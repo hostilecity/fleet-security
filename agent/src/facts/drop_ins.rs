@@ -81,10 +81,13 @@ pub fn fits(pattern: &str, name: &str) -> Option<bool> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::symlink;
     use std::time::Duration;
 
     use super::super::fake::FakeHost;
+    use super::super::host::RealHost;
     use super::*;
+    use crate::test_support::TempDir;
 
     const DIRS: &[&str] = &["/etc/x.d", "/run/x.d", "/usr/lib/x.d"];
 
@@ -124,6 +127,32 @@ mod tests {
             paths(&host),
             Ok(vec![("/etc/x.d/a.conf".to_owned(), String::new())])
         );
+    }
+
+    #[test]
+    fn the_same_on_a_real_filesystem() {
+        let tmp = TempDir::new();
+        let (etc, lib) = (tmp.path("etc"), tmp.path("lib"));
+        for dir in [&etc, &lib] {
+            std::fs::create_dir(dir).unwrap();
+        }
+        symlink("/dev/null", etc.join("a.conf")).unwrap();
+        std::fs::write(lib.join("a.conf"), "vendor").unwrap();
+        std::fs::write(lib.join("b.conf"), "b").unwrap();
+        let host = RealHost::new();
+        let texts = || {
+            let dirs = [etc.to_str().unwrap(), lib.to_str().unwrap()];
+            let files = read(&Ctx::new(&host, Duration::from_secs(5)), &dirs)?;
+            Ok::<_, String>(files.into_iter().map(|f| f.text).collect::<Vec<_>>())
+        };
+        assert_eq!(texts(), Ok(vec![String::new(), "b".into()]));
+        // A link to a secret file is refused, and so is a broken one.
+        for target in ["/etc/shadow", "/nonexistent"] {
+            let link = lib.join("c.conf");
+            symlink(target, &link).unwrap();
+            assert!(texts().is_err(), "{target}");
+            std::fs::remove_file(link).unwrap();
+        }
     }
 
     #[test]
