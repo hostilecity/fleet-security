@@ -6,7 +6,7 @@ How to size the server past the homelab, and the steps after that. The defaults 
 
 | Process | Count | Threads | Setting |
 |---|---|---|---|
-| Puma | 1 (`WEB_CONCURRENCY` unset) | 3 | `RAILS_MAX_THREADS` |
+| Puma | 1 (`WEB_CONCURRENCY` unset or 1) | 3 | `RAILS_MAX_THREADS` |
 | Solid Queue supervisor, dispatcher, scheduler | 1 each | | |
 | Solid Queue worker, realtime queue only | 1 | 1 | `JOB_REALTIME_THREADS` |
 | Solid Queue worker, default queue (and realtime when free) | 1 (`JOB_CONCURRENCY`) | 3 | `JOB_THREADS` |
@@ -42,9 +42,11 @@ Requests a second = agents x requests per agent a second. Processes = that / 110
 
 | Agents | Task poll every 30 s (default) | Task poll every 300 s (#190) |
 |---|---|---|
-| Up to 2,000 | 1 (unset) | 1 |
+| Up to 2,000 | 1 (or unset) | 1 |
 | 5,000 | 3 (255 requests a second) | 1 (106) |
 | 10,000 | 5 (510) | 2 (212) |
+
+From 2 on, Puma adds a small main process that starts the others and holds no requests. With jobs inside the app container, 1 is the same as unset: one process, no main process. Before #535 it started no job process at all.
 
 These leave little headroom: add a process for bursts, such as every agent reporting after an outage.
 

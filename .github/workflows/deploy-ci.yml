@@ -196,6 +196,25 @@ jobs:
           expect "the app container runs a realtime, a default, and an evaluation worker" "default,solid_queue_recurring,realtime,evaluation,realtime" \
             "$(queue "SELECT string_agg(metadata::json->>'queues', ',' ORDER BY metadata::json->>'queues') FROM solid_queue_processes WHERE kind = 'Worker'")"
 
+          echo "== and so with every number of Puma processes (#535): WEB_CONCURRENCY 1, 2, and auto on one CPU"
+          for puma in "1 0-1 single" "2 0-1 cluster" "auto 0 single"; do
+            read -r count cpus mode <<< "$puma"
+            docker rm -f fleet-cmdb >/dev/null
+            queue "DELETE FROM solid_queue_processes" >/dev/null
+            docker run -d --init --name fleet-cmdb --cpuset-cpus "$cpus" --network fleet-db -v fleet-cmdb_storage:/rails/storage \
+              --env-file "$RUNNER_TEMP/fleet-cmdb-nojobs.env" -e SOLID_QUEUE_IN_PUMA=1 -e "WEB_CONCURRENCY=$count" fleet-cmdb:ci >/dev/null
+            for _ in $(seq 1 60); do docker exec fleet-cmdb curl -fsS -o /dev/null http://localhost:3000/up 2>/dev/null && break; sleep 1; done
+            for _ in $(seq 1 30); do [ "$(queue "SELECT count(*) FROM solid_queue_processes WHERE kind = 'Worker'")" = 3 ] && break; sleep 1; done
+            expect "$count on CPUs $cpus: three job workers, with Puma in $mode mode" "3 1" \
+              "$(queue "SELECT count(*) FROM solid_queue_processes WHERE kind = 'Worker'") $(docker logs fleet-cmdb 2>&1 | grep -c "Puma starting in $mode mode" || true)"
+          done
+          # deploy.sh's own count, with the app's log lines around it: Rails' before it at this level, and Sentry's after it.
+          count="$(sed -n "s/.*rails runner '\(print .*\)' \"\$jobs_host\".*/\1/p" ops/deploy/deploy.sh)"
+          out="$(docker exec -e RAILS_LOG_LEVEL=debug -e SENTRY_DSN=https://public@sentry.example.com/1 fleet-cmdb ./bin/rails runner "$count" \
+            "$(docker inspect -f '{{.Config.Hostname}}' fleet-cmdb)")"
+          expect "deploy.sh's count is a line of its own among the log lines of debug and Sentry" "1 yes yes" \
+            "$(grep -cx 'job workers: 3' <<< "$out") $(sed '/^job workers/,$d' <<< "$out" | grep -q DEBUG && echo yes || echo no) $(sed '1,/^job workers/d' <<< "$out" | grep -q DEBUG && echo yes || echo no)"
+
           docker rm -f fleet-cmdb >/dev/null
           queue "DELETE FROM solid_queue_processes; DELETE FROM solid_queue_jobs" >/dev/null
           docker run -d --init --name fleet-cmdb -p 127.0.0.1:8443:3443 --network fleet-db \
