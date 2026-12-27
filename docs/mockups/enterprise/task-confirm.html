@@ -73,14 +73,14 @@
 <h1>Update all packages on 2 hosts</h1></div></div>
 <div class="form-split">
 <form class="form" action="fleet.html">
-<div class="lead-list"><h2>On each host</h2><ol class="list"><li>Every installed package moves to its newest version, not only those with findings.</li><li>Packages on hold stay. Changed configuration files keep your version.</li><li>The host reports what changed and whether it needs a reboot.</li></ol>
-<p>It never reboots, restarts a service, or installs a new kernel. Once started it cannot be stopped.</p>
+<div class="lead-list"><h2>On each host</h2><ol class="list"><li>Installed packages move to their newest versions, not only those with findings.</li><li>Updates that would add or remove a package, or that Ubuntu is still phasing in, are held back and listed. So are packages on hold.</li><li>Changed configuration files keep your version.</li><li>The host reports what changed and whether it needs a reboot.</li></ol>
+<p>It never reboots, restarts a service, or installs a new kernel. Once started it cannot be cancelled. It stops itself after 60 minutes; the package database may then need repair, and the task says so.</p>
 <details class="more"><summary>The exact commands</summary><div><pre class="commands">/usr/bin/apt-get -q --error-on=any -o DPkg::Lock::Timeout=300 update
 /usr/bin/apt-get -q -y -o DPkg::Lock::Timeout=300 -o APT::Get::Never-Include-Phased-Updates=true -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -o APT::Get::Upgrade-Allow-New=false --no-remove upgrade</pre><p class="muted">Built into the agent, never sent by the server. Today’s page lists the two read-only checks after them too.</p></div></details></div>
 <div class="field"><label for="code">Code from your authenticator app</label><input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="code"></div>
 <div class="actions"><button class="btn" type="submit">Update 2 hosts</button><a class="btn quiet" href="fleet.html">Cancel</a></div>
 </form>
-<aside class="aside" aria-labelledby="who"><h2 id="who">2 hosts</h2><ul class="log"><li class="one"><span><a href="host.html">Media server</a></span></li><li class="one"><span><a href="#main">File server 01</a></span></li></ul><p class="small muted">All start within about a minute, and may take up to an hour.</p></aside>
+<aside class="aside" aria-labelledby="who"><h2 id="who">2 hosts</h2><ul class="log"><li class="one"><span><a href="host.html">Media server</a></span></li><li class="one"><span><a href="#main">File server 01</a></span></li></ul><p class="small muted">All start within about a minute.</p></aside>
 </div>
 </main>
 </div>
