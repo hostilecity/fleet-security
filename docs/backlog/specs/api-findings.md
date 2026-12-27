@@ -12,6 +12,8 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Rules and edge cases
 
+- `updated_at` is set before commit, so polling by it can miss a row that commits late. The change cursor is a sequence or transaction id with a safe upper bound (no older transaction still running). Retention deletes resolved findings: the contract says how a client learns of it. The index and its write cost are measured.
+- Today `GET /hosts` needs a hostname: a paged list of the fleet is added, or a client cannot find the host ids.
 - Page size 100 by default, 500 at most. Cursors are opaque and name their filter, so a changed filter with an old cursor is refused.
 - Served only on the private hostname, as ADR 0033 says.
 - Existing credentials gain no scope.

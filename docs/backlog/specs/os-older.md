@@ -8,7 +8,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Scope
 
-- An ADR amending 0001 and 0036: rows in the profile tables, tracker releases, signed sources and baselines. One release at a time, Ubuntu 24.04 first.
+- An ADR amending 0001 and 0036: rows in the profile tables, tracker releases, signed sources and baselines. One release at a time, Ubuntu 24.04 first. This takes over the Ubuntu part of #163.
 
 ## Rules and edge cases
 

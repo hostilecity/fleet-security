@@ -6,7 +6,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Scope
 
-- Fact `filesystem.mounts` from `/proc/self/mountinfo` for `/tmp`, `/dev/shm`, `/home`, `/var`, `/var/tmp`, `/var/log`, `/var/log/audit`.
+- Fact `filesystem.mounts` from `/proc/1/mountinfo` for `/tmp`, `/dev/shm`, `/home`, `/var`, `/var/tmp`, `/var/log`, `/var/log/audit`.
 
 ## Rules and edge cases
 

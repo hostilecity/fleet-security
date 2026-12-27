@@ -1139,7 +1139,7 @@
   milestone: 7
   labels: ["area:dashboard", "area:server"]
   covers: [FR-6.2]
-  goal: "Operators find and compare hosts without reading nine drop-downs."
+  goal: "Operators find and compare hosts without reading a wall of drop-downs."
   done:
     - "Search and applied filters show as removable chips, with the other filters behind one Filter button; every existing filter still works and is still in the URL."
     - "An operator can save, rename and delete named views, which only they see."
@@ -1213,7 +1213,7 @@
   done:
     - "One command starts a local server with a seeded fleet of 40 hosts, two distributions, 60 days of history, findings in every bucket and tier, and tasks."
     - "The seed refuses to run in production, and every name and address in it is example data."
-    - "A script captures the README's screenshots from it, in light and dark."
+    - "A script captures the README's screenshots from it, in dark too once UX-DARK is built."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
@@ -1228,7 +1228,7 @@
     - "Entering a CVE id gives a definite answer: affected hosts, not affected, or not known, with the reason and the data's date."
     - "The CVE's page shows severity, KEV and EPSS, the affected packages with fixed versions per distribution, and its hosts in pages, with open and resolved counts."
     - "Both pages take a fixed number of statements at 100 and 10,000 hosts, using the existing CVE id index."
-  blocked_by: []
+  blocked_by: [API-FINDINGS]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 
@@ -1326,7 +1326,7 @@
     - "A policy gives days to fix by tier and severity, optionally tighter for a tag; the default is off until an operator turns it on."
     - "The host tab, CVE page, overview and API show due and overdue findings, counted from when the fix became available to the host."
     - "Changing the policy recomputes due dates in the background and is audited."
-  blocked_by: [ASSET-CONTEXT]
+  blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Default days (proposed: known exploited 7, critical 15, high 30, medium 90)."]
 
@@ -1339,8 +1339,8 @@
   done:
     - "A host has an owner, an environment, a criticality (low, normal, high, critical) and whether it is reachable from the internet, set in the dashboard, in bulk by tag, or through the operator API."
     - "Every change is audited, and an unset value is shown as not set, never as low."
-    - "The fleet list and API can be filtered by each."
-  blocked_by: []
+    - "The fleet list and the API's host list can be filtered by each."
+  blocked_by: [API-FINDINGS]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 
@@ -1368,7 +1368,7 @@
     - "A report for a date range and optional tag shows exposure, trend, overdue work, compliance, exceptions and data freshness, and prints cleanly on A4 and Letter."
     - "It can be sent weekly or monthly to an alert destination as a link or an attached file."
     - "Every number in it matches the dashboard for the same moment."
-  blocked_by: [EXPORT-CSV, ALERT-CHANNELS]
+  blocked_by: [EXPORT-CSV, ALERT-CHANNELS, SLA-POLICY, CIS-EXCEPTIONS, CIS-TREND]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 
@@ -1386,6 +1386,48 @@
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 
+- key: DECISION-SCOPE
+  title: "FR-6.8: record a vulnerability decision for a tag or many hosts at once"
+  milestone: 8
+  labels: ["area:server", "area:dashboard", "security"]
+  covers: [FR-6.8]
+  goal: "One accepted risk or control can cover every host it is true for, without hundreds of separate decisions."
+  done:
+    - "From a CVE's page an operator can accept a risk for all affected hosts, or those with a tag, including hosts affected later, until it expires."
+    - "Each host still shows the decision with its own evidence, and a host whose evidence is worse than what was accepted is left out and shown as due."
+    - "A compensating control is still confirmed host by host, or for a tag only with a statement that every host with it has the control."
+  blocked_by: [CVE-SEARCH]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether a control may be stated for a tag at all (ADR 0032 confirms each host)."]
+
+- key: CIS-TREND
+  title: "FR-6.7: daily compliance totals, so a trend exists when reports need it"
+  milestone: 8
+  labels: ["area:server"]
+  covers: [FR-6.7]
+  goal: "Fleet starts keeping daily compliance totals now, because history cannot be made up later."
+  done:
+    - "A row a day holds hosts evaluated, and passing, failing, not readable and not evaluated results by severity and distribution, written once from the summaries."
+    - "A day that was missed is a gap, never filled with a guess."
+    - "The operator API returns the series for a date range."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: AGENT-DEPLOY
+  title: "FR-6.15: deploy agents in bulk with an apt repository and an Ansible role"
+  milestone: 10
+  labels: ["area:ops", "area:agent", "area:api", "security"]
+  covers: [FR-6.15]
+  goal: "An administrator can put the agent on hundreds of servers with the tools they already use."
+  done:
+    - "An Ansible role pre-registers hosts through the operator API, installs the agent with its signature checked, and enrolls it, and running it twice changes nothing."
+    - "A cloud-init example does the same at first boot."
+    - "A signed apt repository is offered, or the ADR says why the agent's own update channel rules it out."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether an apt repository is wanted, given ADR 0018."]
+
 - key: CIS-KERNEL
   title: "FR-6.9: sysctl and kernel module facts and rules"
   milestone: 9
@@ -1393,7 +1435,7 @@
   covers: [FR-6.9]
   goal: "The CIS-aligned checks cover kernel network and process settings and disabled kernel modules."
   done:
-    - "The agent reports the running value of a fixed list of sysctls, and for a fixed list of modules whether each is loaded, loadable or blocked by configuration."
+    - "The agent reports the running value of a fixed list of sysctls, and for a fixed list of modules whether each is loaded and whether modprobe configuration blocks it; what it cannot see is not readable, never a pass."
     - "The Debian 13 and Ubuntu 26.04 rule files gain rules for each recommendation those facts can answer, with pass, fail and not readable covered by fixtures."
     - "The agent's unit gains no privilege and its exposure score does not rise."
   blocked_by: []
@@ -1452,7 +1494,7 @@
     - "Each rule can name controls in several frameworks, imported with the rule file and versioned."
     - "A framework's page lists its mapped controls with passing, failing, excepted and not covered, and never claims compliance."
     - "An evidence pack exports the results, exceptions, rule versions and data dates for a period."
-  blocked_by: [CIS-EXCEPTIONS, EXPORT-CSV]
+  blocked_by: [CIS-EXCEPTIONS, EXPORT-CSV, CIS-TREND]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Which framework to finish first (proposed: NIST 800-53, which is public domain)."]
 
@@ -1589,8 +1631,8 @@
   covers: [FR-6.7, FR-S.6]
   goal: "Other tools can read what the dashboard shows, not only counts."
   done:
-    - "`GET /findings`, `/hosts/:id/findings`, `/hosts/:id/packages`, `/hosts/:id/cis-results` and `/cves/:id` return keyset pages with filters, under new read scopes."
-    - "A client can follow changes with `updated_since` without missing or repeating a finding."
+    - "`GET /findings`, a paged list of hosts, `/hosts/:id/findings`, `/hosts/:id/packages`, `/hosts/:id/cis-results` and `/cves/:id` return keyset pages with filters, under new read scopes."
+    - "A client can follow changes, deletions included, from a cursor without missing one, even when transactions commit out of order; a repeat is allowed and documented."
     - "Each answer carries the evaluation time and the same caveats as the compliance read, and costs a fixed number of statements."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
@@ -1662,7 +1704,7 @@
     - "One command on a connected machine builds a bundle of advisories, triage data, KEV, EPSS, rules and an agent release, with checksums."
     - "One command or upload imports it as a whole or not at all, and an older bundle is refused."
     - "Data sources shows the bundle's date and warns when it is stale."
-  blocked_by: [SELF-HOST]
+  blocked_by: [SELF-HOST, ACCESS-OIDC]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Who holds the bundle key."]
 
@@ -1727,7 +1769,7 @@
   milestone: 11
   labels: ["area:agent", "area:ops", "area:api"]
   covers: [FR-6.16]
-  goal: "ARM servers, cloud instances and Raspberry Pis can run the agent."
+  goal: "ARM servers and cloud instances can run the agent."
   done:
     - "Releases carry a signed static aarch64 binary, and an agent only ever installs the one for its architecture."
     - "Install, updates with rollback, facts and tasks pass the VM tests on ARM64."
@@ -1760,7 +1802,7 @@
     - "A task upgrades named installed packages, or those with an open fixable finding, to the version the host's own sources offer."
     - "It installs nothing new, removes nothing and refuses held packages, saying so."
     - "A CVE's page and a work item can start it for the hosts affected."
-  blocked_by: []
+  blocked_by: [CVE-SEARCH, FINDING-WORK]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Approve the new task type and what it runs."]
 
@@ -1788,6 +1830,6 @@
     - "A published set of combinations is evaluated from evidence Fleet already has, each with every link and its source shown."
     - "Combinations are ranked above single findings on the overview, and breaking any link clears them."
     - "Nothing is inferred without evidence, and missing evidence is named."
-  blocked_by: [RISK-CONTEXT, CIS-AUTH, SCA-LANG]
+  blocked_by: [RISK-CONTEXT, CIS-AUTH, CIS-LOGGING, SCA-LANG]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Whether the agent may report authorised key fingerprints."]

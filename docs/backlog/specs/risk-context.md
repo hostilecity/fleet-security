@@ -4,6 +4,8 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
+**Approval.** This changes the score published in ADR 0032: the ADR is approved by the owner before it merges.
+
 ## Scope
 
 - An ADR extending 0032 with the multipliers. Scores recomputed in batches by the existing re-triage run.

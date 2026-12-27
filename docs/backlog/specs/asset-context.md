@@ -8,8 +8,8 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Scope
 
-- Columns on `hosts` with check constraints; `teams` or free-text owner stays a string until ACCESS-ROLES defines groups.
-- Operator API: optional fields on create, and `PATCH /hosts/:id/context` under a new scope `hosts:context`.
+- Columns on `hosts` with check constraints, copied to `host_compliance_summaries` with indexes, because the fleet list filters there (ADR 0026); `teams` or free-text owner stays a string until ACCESS-ROLES defines groups.
+- Operator API: optional fields on create, and `PATCH /hosts/:id/context` under a new scope `hosts:context`. It keeps ADR 0033's rule: a credential writes only to hosts its lineage pre-registered.
 
 ## Rules and edge cases
 

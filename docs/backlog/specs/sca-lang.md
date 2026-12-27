@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - Sliced: (1) ADR, contract and storage; (2) Go and Rust binaries; (3) Python and Node.js; (4) Java and Ruby; (5) pages.
-- The scan runs in its own short-lived unit without network, like the library scan (VT-A02), as reading application directories needs more than the main unit has.
+- The scan runs in its own short-lived unit without network, like the library scan (VT-A02), so that parsing hostile archives, and the memory it takes, stay out of the network-facing agent.
 - Storage reuses content-addressed chunks (ADR 0028) with a `source` per package.
 
 ## Rules and edge cases

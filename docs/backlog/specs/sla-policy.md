@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - `vulnerability_findings.fix_seen_at` records when the finding first had a fix for its host; the due date is derived from it and the policy, stored for paging.
-- Summary columns for overdue counts, kept by the existing triggers.
+- Summary columns for overdue counts. A finding becomes overdue because time passes, so an hourly job recounts the hosts whose next due date has passed, through an index on it.
 
 ## Rules and edge cases
 

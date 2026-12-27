@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** Unattended tasks and reboots are owner decisions (DEC-14).
+**Approval.** Unattended tasks and reboots change DEC-14 and the automatic remediation limit in requirements section 1: both are owner decisions, taken before any code.
 
 ## Scope
 
@@ -12,6 +12,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Rules and edge cases
 
+- Requirements section 1 rules out automatic remediation. A plan is approved by an operator but runs with nobody present, so this issue needs the owner to change that limit as well as DEC-14.
 - A window that closes stops new starts and never interrupts a running task.
 
 ## Tests

@@ -8,7 +8,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Scope
 
-- Uses the load test work (#534) once merged, and continues #198.
+- #534 owns generating load and finding a server's limit. #198 owns the topology plan. This issue publishes results from the first and tests the layout of the second.
 
 ## Rules and edge cases
 

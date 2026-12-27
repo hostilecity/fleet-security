@@ -4,6 +4,8 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
+**Approval.** This replaces the Google-only sign-in of ADR 0006: a superseding ADR is approved by the owner before it merges.
+
 ## Scope
 
 - Operators keyed by issuer and subject. Existing Google operators keep their identity through a migration.

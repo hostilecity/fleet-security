@@ -30,13 +30,13 @@ milestones:
     description: "A refreshed, accessible interface: design system, navigation, overview, search, first run and demo (FR-6.1 to FR-6.3, ADR 0040). Views wait for the owner's approval of the mockups."
     stub_extras: true
   - title: "Enterprise 2 — Act on findings"
-    description: "CVE search, alerts, exceptions, exports, asset context, deadlines and work (FR-6.4 to FR-6.8, ADR 0040)."
+    description: "CVE search, alerts, exceptions, exports, asset context and deadlines (FR-6.4 to FR-6.8, ADR 0040)."
     stub_extras: true
   - title: "Enterprise 3 — See everything"
     description: "Benchmark depth, frameworks, language packages, containers, certificates and file integrity (FR-6.9 to FR-6.12, ADR 0040)."
     stub_extras: true
   - title: "Enterprise 4 — Access, integration and self-hosting"
-    description: "Roles, single sign-on, the findings API, SIEM, tickets, metrics and packaged installs (FR-6.7, FR-6.13 to FR-6.15, ADR 0040)."
+    description: "Roles, single sign-on, the findings API, SIEM, tickets, work items, metrics and packaged installs (FR-6.7, FR-6.13 to FR-6.15, ADR 0040)."
     stub_extras: true
   - title: "Enterprise 5 — Reach"
     description: "More distributions and architectures, discovery, patch orchestration and combined exposure (FR-6.16 to FR-6.18, ADR 0040)."

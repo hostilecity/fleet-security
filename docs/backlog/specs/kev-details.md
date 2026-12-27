@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** A mockup in `docs/mockups/enterprise/` is approved by the owner before any view is merged.
+**Approval.** Changing the order within a tier amends ADR 0032: the owner approves it before that part merges. A mockup in `docs/mockups/enterprise/` is approved by the owner before any view is merged.
 
 ## Scope
 

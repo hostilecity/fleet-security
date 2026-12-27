@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** Publishing images publicly is the owner's decision.
+**Approval.** A second way to deploy, and another certificate source, extend ADRs 0005, 0023 and 0024: the ADR, and publishing images publicly, are approved by the owner before it merges.
 
 ## Scope
 

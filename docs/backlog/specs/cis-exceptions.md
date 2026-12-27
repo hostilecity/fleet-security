@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - Table `cis_exceptions`, following `finding_decisions`: never deleted, ended with a reason.
-- `HostComplianceSummary` gains the count of excepted failures, kept by the existing triggers.
+- `HostComplianceSummary` gains the count of excepted failures, kept by a trigger on `cis_exceptions` beside the existing ones, and by a scheduled recount at expiry, as the passing of a date fires no trigger.
 - The engine, summaries and operator API (`cis.excepted`) come first; the pages follow the mockups.
 
 ## Rules and edge cases

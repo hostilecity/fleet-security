@@ -7,6 +7,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - `bin/demo` in `server/`, built on the fleet simulator's payloads and example advisories; it runs the real matching and evaluation jobs so counts are consistent.
+- Not a load test: #534 fills a throwaway copy with many plain hosts; this seeds a small, varied fleet for people to look at.
 - A development-only sign-in as a demo operator.
 
 ## Rules and edge cases

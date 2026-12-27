@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - `GET /` becomes the overview and the fleet list moves to `GET /hosts`; `/` with any fleet-list query parameter redirects to `/hosts` with it, so old links work.
-- Sources: `FleetRisk`, `FleetCompliance`, `HostLiveness` counts, `vulnerability_daily_totals`, `vulnerability_quick_wins`. No new aggregate.
+- Sources: `FleetRisk`, `FleetCompliance`, `HostLiveness` counts, `vulnerability_daily_totals`, `vulnerability_quick_wins`. One addition: the daily quick-win build also records how many of an item's findings are known exploited, as no source has that today.
 
 ## Rules and edge cases
 
