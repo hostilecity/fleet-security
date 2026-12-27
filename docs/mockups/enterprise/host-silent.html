@@ -31,7 +31,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -72,7 +72,7 @@
 </header>
 <main class="main" id="main" tabindex="-1">
 <div class="page-head"><div><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="fleet.html">Hosts</a></li></ol></nav>
-<h1>Lab 03</h1><div class="sub"><span class="mono">lab-03.example.lan</span><span class="lamp off">Offline, 23 days</span><span>Ubuntu 26.04 LTS</span><span class="tags"><a class="tag" href="fleet.html">lab</a></span></div></div><div class="actions"><a class="btn danger" href="#main">Retire host</a><details class="pop right"><summary class="btn quiet">More<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary><div class="pop-body menu"><a href="#main">Edit details</a><a href="#main">Re-enroll</a><a href="#main">Audit entries</a><div class="apart"><a href="#main">Revoke credential</a></div></div></details></div></div>
+<h1>Lab 03</h1><div class="sub"><span class="mono">lab-03.example.lan</span><span class="lamp off">Offline, 23 days</span><span>Ubuntu 26.04 LTS</span><span class="tags"><a class="tag" href="fleet.html">lab</a></span></div></div><div class="actions"><a class="btn danger" href="#main">Retire host</a><details class="pop right"><summary class="btn quiet">More<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary><div class="pop-body menu"><a href="#main">Edit details</a><a href="#main">Re-enroll</a><a href="#main">Audit entries</a><div class="apart"><form class="inline" action="#main"><button class="" type="submit">Revoke credential</button></form></div></div></details></div></div>
 <div class="note" role="note"><svg class="icon" aria-hidden="true"><use href="#i-warn"/></svg><div><b>Likely terminated.</b> Silent since 4 December. A VM that is powered off or cut off from the network looks the same. If it is gone for good, retire it.</div></div>
 <dl class="readout">
 <div><dt>Exposure on 4 December</dt><dd class="big"><span class="mark high"><svg aria-hidden="true"><use href="#m-tier3"/></svg>Exposed, no fix</span></dd><dd>225 points, 8 need attention</dd></div>

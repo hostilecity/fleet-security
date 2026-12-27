@@ -30,7 +30,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -72,7 +72,7 @@
 <main class="main" id="main" tabindex="-1">
 <div class="page-head"><div><h1>Alerts</h1></div><div class="actions"><a class="btn" href="#main"><svg class="icon s" aria-hidden="true"><use href="#i-plus"/></svg>Add destination</a></div></div><nav class="views" aria-label="Alerts"><a href="alerts.html">Rules<span class="n">3</span></a><a href="alert-destinations.html" aria-current="page">Destinations<span class="n">2</span></a><a href="alert-deliveries.html">Deliveries</a></nav>
 <div class="scroll" role="region" aria-label="Destinations table" tabindex="0">
-<table class="table"><caption class="vh">Destinations</caption><thead><tr><th scope="col">Destination</th><th scope="col">Used by</th><th scope="col">Last result</th><th scope="col"><span class="vh">Action</span></th></tr></thead><tbody><tr><th scope="row"><a class="name" href="#main">On call</a><span class="sub mono">https://oncall.example.lan/hooks/fleet</span></th><td>1 rule</td><td><span class="lamp ok">Delivered</span><span class="sub">Today, 06:11</span></td><td class="num"><a class="btn quiet sm" href="#main">Send test</a></td></tr><tr><th scope="row"><a class="name" href="#main">Operations</a><span class="sub mono">https://chat.example.lan/hooks/ops</span></th><td>2 rules, 1 paused</td><td><span class="lamp stale">Trying again</span><span class="sub">Answered 503, next at 09:50</span></td><td class="num"><a class="btn quiet sm" href="#main">Send test</a></td></tr></tbody></table>
+<table class="table"><caption class="vh">Destinations</caption><thead><tr><th scope="col">Destination</th><th scope="col">Used by</th><th scope="col">Last result</th><th scope="col"><span class="vh">Action</span></th></tr></thead><tbody><tr><th scope="row"><a class="name" href="#main">On call</a><span class="sub mono">https://oncall.example.lan/hooks/fleet</span></th><td>1 rule</td><td><span class="lamp ok">Delivered</span><span class="sub">Today, 06:11</span></td><td class="num"><form class="inline" action="#main"><button class="btn quiet sm" type="submit">Send test</button></form></td></tr><tr><th scope="row"><a class="name" href="#main">Operations</a><span class="sub mono">https://chat.example.lan/hooks/ops</span></th><td>2 rules, 1 paused</td><td><span class="lamp stale">Trying again</span><span class="sub">Answered 503, next at 09:50</span></td><td class="num"><form class="inline" action="#main"><button class="btn quiet sm" type="submit">Send test</button></form></td></tr></tbody></table>
 </div>
 </main>
 </div>

@@ -18,25 +18,32 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Design
 
-Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). Everything here waits for the owner's approval; the index holds the five questions, each with a recommendation.
+Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). Everything here waits for the owner's approval; the index holds the six questions, each with a recommendation.
 
 - **One direction, not several.** The brand's own idea, signal lamps on an equipment panel, taken further. One accent (petrol), calm surfaces, rules one pixel wide instead of boxes, and status colours used for status only.
 - **The panel** (`panel.html`) is the overview's first element: every active host is a lamp, grouped by exposure tier.
   - Up to 24 hosts each lamp has its name. Up to 200 there is one lamp a host. Above that one lamp stands for a fixed number of hosts (100 at 10,000), rounded up per group, so one known exploited host always lights a lamp.
-  - Filled: reporting. A ring: silent, shown as last known. An unlit socket: not evaluated, in a group of its own, never counted as low.
+  - Filled: heard from in the last day (a stale agent among them; the Agents section counts those). A ring: silent for longer, shown as last known. An unlit socket: not evaluated, in a group of its own, never counted as low.
+  - Where a lamp stands for many hosts it cannot show silence, so each group gives its silent hosts as a number.
+  - The sentence above it counts over the hosts evaluated ("2 of 141 evaluated hosts"), never over the whole fleet.
   - Each group's count and name are a link to the list it counts. Lamps are pointer shortcuts, hidden from assistive technology and the tab order, because the list says the same.
   - It reads tier counts and, up to 200 hosts, one row a host from the summaries. No score is invented.
 - **Navigation** as in UX-SHELL, in a rail that becomes a menu below 900 pixels. Data freshness and the live state sit at its foot on every page. A page repeats staleness only when its own figures depend on the stale source.
 - **Host list**: search, one Filter button holding every filter of today, removable chips, saved views, columns, two row heights, and a selection bar. Compact rows drop second lines except a qualifier ("As of 23 days ago", why a host is not evaluated).
-- **CVE answers**: affected, not affected and not known are always shown together. "Not affected" is tinted only when no evaluated host is affected, and the hosts not known stay beside it.
-- **Exceptions**: the pass rate without exceptions is the large figure and the one with them is beside it. Suspended and soon-ending exceptions come first.
+- **CVE answers**: affected, not affected and not known are always shown together. Silent hosts inside an answer are counted beside it ("4 as last known"), since they were last matched on an old report. "Not affected" is tinted only when no evaluated host is affected, and the hosts not known stay beside it.
+- **Exceptions**: the pass rate without exceptions is the large figure and the one with them is beside it. Suspended and soon-ending exceptions come first. Checks that are not readable are counted apart wherever a pass rate is shown, since they are in its divisor.
+- **Updates.** The task moves every package on a host, on at most 25 hosts a batch, and only where the VM enables it (ADR 0014, ADR 0016). So a button says "all packages", and above 25 hosts it shows the hosts instead. The confirmation (`task-confirm.html`, and `task-confirm-batch.html` for more than 3 hosts) lists the hosts left out with the reason, and asks for the number typed and the second factor. It is today's confirmation in the new look; no rule of it changes.
+- **Jumps are marked** (VT-M5 rule 7): each 30-day line has a dashed mark on the days in `vulnerability_daily_totals.marks`, named in words under the table.
+- **Narrow lists.** A column is hidden by its class, never its position, and the Columns menu says when one has no room. Compact rows keep the Needs attention count (VT-M5 rule 3) and every "as of".
+- **Actions are buttons in forms** (`button_to`) and look the same in menus and rows as links do (`.menu`, `.btn`, `.link-btn`).
 - **Do next** follows the order in UX-OVERVIEW. Reboots only list their hosts, because there is no reboot task (DEC-14). Overdue work is not drawn before SLA-POLICY.
 - **Tokens** are at the top of `enterprise.css`: surfaces, text, lines, accent, status, the panel, type, space, elevation, shape, motion. The dark set replaces colours only. The index lists each text and status colour with its contrast ratio; the lowest is 4.5 for text and 3 for shapes, or better.
 
 ## Checked (2026-12-27)
 
-- axe-core (WCAG 2.0 to 2.2 A and AA, and best practice) over every screen in both themes at 1440, 768 and 390 pixels: no violation. The phone page's frames were left out of its own run, since each framed screen has its own.
-- No page scrolls sideways at any of the three widths. Wide tables scroll in their own box. Every request is to a local file.
+- axe-core (WCAG 2.0 to 2.2 A and AA, and best practice) over every screen in both themes at 1440, 768 and 390 pixels, and in light at 1200 and 320: no violation. The phone page's frames were left out of its own run, since each framed screen has its own.
+- No page scrolls sideways at any of the five widths. Wide tables scroll in their own box. Every request is to a local file.
+- Lamps are 24 pixels apart at every width, the target size of WCAG 2.5.8.
 - One made-up fleet of 148 hosts feeds every screen, so tiers, statuses, findings, checks and exceptions add up across them.
 
 ## Tests
@@ -45,4 +52,4 @@ Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). Ever
 
 ## Open questions
 
-- The five on the mockups' index: the panel, the front page, deadlines, the default theme, the default row height.
+- The six on the mockups' index: the panel, the front page, deadlines, the default theme, the longest exception (CIS-EXCEPTIONS), the default row height.

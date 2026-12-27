@@ -31,7 +31,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -72,7 +72,7 @@
 </header>
 <main class="main" id="main" tabindex="-1">
 <div class="page-head"><div><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="fleet.html">Hosts</a></li></ol></nav>
-<h1>Media server</h1><div class="sub"><span class="mono">media-01.example.lan</span><span class="lamp ok">Online, 9 seconds ago</span><span>Debian 13</span><span class="tags"><a class="tag" href="fleet.html">files</a></span></div></div><div class="actions"><a class="btn quiet" href="#main">Run a task</a><details class="pop right"><summary class="btn quiet">More<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary><div class="pop-body menu"><a href="#main">Edit details</a><a href="#main">Re-enroll</a><a href="#main">Audit entries</a><div class="apart"><a href="#main">Revoke credential</a><a href="#main">Retire host</a></div></div></details></div></div>
+<h1>Media server</h1><div class="sub"><span class="mono">media-01.example.lan</span><span class="lamp ok">Online, 9 seconds ago</span><span>Debian 13</span><span class="tags"><a class="tag" href="fleet.html">files</a></span></div></div><div class="actions"><a class="btn quiet" href="#main">Run a task</a><details class="pop right"><summary class="btn quiet">More<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary><div class="pop-body menu"><a href="#main">Edit details</a><a href="#main">Re-enroll</a><a href="#main">Audit entries</a><div class="apart"><form class="inline" action="#main"><button class="" type="submit">Revoke credential</button></form><form class="inline" action="#main"><button class="" type="submit">Retire host</button></form></div></div></details></div></div>
 <dl class="readout">
 <div><dt>Exposure</dt><dd class="big"><span class="mark crit"><svg aria-hidden="true"><use href="#m-tier4"/></svg>Known exploited</span></dd><dd>CVE-2026-90412 in samba, listening on the network</dd></div>
 <div><dt>Work</dt><dd class="big">5 items</dd><dd>4 updates and a reboot</dd></div>
@@ -85,7 +85,7 @@
 <section class="section" aria-labelledby="do-next">
 <div class="section-head"><h2 id="do-next">Do next</h2></div>
 <ol class="next">
-<li><span class="rank" aria-hidden="true">1</span><div><p class="what">Update 4 packages</p><p class="why"><span class="mark crit"><svg aria-hidden="true"><use href="#m-tier4"/></svg>Known exploited</span> Clears 26 findings, CVE-2026-90412 among them.</p></div><a class="btn" href="#main">Update packages</a></li>
+<li><span class="rank" aria-hidden="true">1</span><div><p class="what">Update all packages</p><p class="why"><span class="mark crit"><svg aria-hidden="true"><use href="#m-tier4"/></svg>Known exploited</span> 4 of them have fixes for 26 findings, CVE-2026-90412 among them.</p></div><a class="btn" href="#main">Update packages</a></li>
 <li><span class="rank" aria-hidden="true">2</span><div><p class="what">Reboot into kernel <span class="mono">6.12.57+deb13-amd64</span></p><p class="why">Already installed, not running. Clears 38 findings.</p></div><a class="btn quiet" href="#main">Show steps</a></li>
 <li><span class="rank" aria-hidden="true">3</span><div><p class="what">Decide on 3 CVEs with no fix</p><p class="why">1 more has an accepted risk until 24 January.</p></div><a class="btn quiet" href="host-vulns.html#attn">Review</a></li>
 </ol>

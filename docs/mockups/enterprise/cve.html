@@ -33,7 +33,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -74,10 +74,10 @@
 </header>
 <main class="main" id="main" tabindex="-1">
 <div class="page-head"><div><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="cves.html">CVEs</a></li></ol></nav>
-<h1><span class="mono">CVE-2026-90412</span></h1><div class="sub"><span class="mark crit"><svg aria-hidden="true"><use href="#m-critical"/></svg>Critical</span><span class="tags"><span class="tag crit">Known exploited since today</span></span><span>samba file server</span></div></div><div class="actions"><a class="btn quiet" href="#main">Export hosts</a><a class="btn" href="#main">Update 2 hosts</a></div></div>
+<h1><span class="mono">CVE-2026-90412</span></h1><div class="sub"><span class="mark crit"><svg aria-hidden="true"><use href="#m-critical"/></svg>Critical</span><span class="tags"><span class="tag crit">Known exploited since today</span></span><span>samba file server</span></div></div><div class="actions"><a class="btn quiet" href="#main">Export hosts</a><a class="btn" href="task-confirm.html">Update all packages on 2 hosts</a></div></div>
 <dl class="answer">
 <div class="is"><dt><svg aria-hidden="true"><use href="#m-high"/></svg>Affected</dt><dd class="figure">2</dd><dd>Both have a fix waiting</dd></div>
-<div><dt><svg aria-hidden="true"><use href="#m-yes"/></svg>Not affected</dt><dd class="figure">139</dd><dd>5 run a fixed version, 134 do not have samba</dd></div>
+<div><dt><svg aria-hidden="true"><use href="#m-yes"/></svg>Not affected</dt><dd class="figure">139</dd><dd>5 run a fixed version, 134 do not have samba. <a class="nowrap" href="fleet-silent.html">4 as last known</a></dd></div>
 <div><dt><svg aria-hidden="true"><use href="#m-unknown"/></svg>Not known</dt><dd class="figure">7</dd><dd><a href="fleet-silent.html">Not evaluated</a>, so it cannot be said</dd></div>
 </dl>
 <div class="split lead">

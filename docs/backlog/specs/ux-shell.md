@@ -14,7 +14,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Rules and edge cases
 
 - URLs do not change here (UX-OVERVIEW moves the fleet list, with a redirect), so bookmarks and alert links keep working.
-- Turbo morphing, live refresh and `keep-edits` behave as before.
+- Turbo morphing, live refresh and `keep-edits` behave as before. An open menu, popover or disclosure stays open and ticked rows stay ticked through a live refresh.
 - No build step: importmap, Propshaft and plain CSS stay.
 
 ## Tests

@@ -39,7 +39,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -80,7 +80,7 @@
 </header>
 <main class="main" id="main" tabindex="-1">
 <div class="page-head"><div><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a href="fleet.html">Hosts</a></li></ol></nav>
-<h1>Media server</h1><div class="sub"><span class="mono">media-01.example.lan</span><span class="lamp ok">Online, 9 seconds ago</span><span>Debian 13</span><span class="tags"><a class="tag" href="fleet.html">files</a></span></div></div><div class="actions"><a class="btn quiet" href="#main">Run a task</a><details class="pop right"><summary class="btn quiet">More<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary><div class="pop-body menu"><a href="#main">Edit details</a><a href="#main">Re-enroll</a><a href="#main">Audit entries</a><div class="apart"><a href="#main">Revoke credential</a><a href="#main">Retire host</a></div></div></details></div></div>
+<h1>Media server</h1><div class="sub"><span class="mono">media-01.example.lan</span><span class="lamp ok">Online, 9 seconds ago</span><span>Debian 13</span><span class="tags"><a class="tag" href="fleet.html">files</a></span></div></div><div class="actions"><a class="btn quiet" href="#main">Run a task</a><details class="pop right"><summary class="btn quiet">More<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary><div class="pop-body menu"><a href="#main">Edit details</a><a href="#main">Re-enroll</a><a href="#main">Audit entries</a><div class="apart"><form class="inline" action="#main"><button class="" type="submit">Revoke credential</button></form><form class="inline" action="#main"><button class="" type="submit">Retire host</button></form></div></div></details></div></div>
 <dl class="readout">
 <div><dt>Exposure</dt><dd class="big"><span class="mark crit"><svg aria-hidden="true"><use href="#m-tier4"/></svg>Known exploited</span></dd><dd>CVE-2026-90412 in samba, listening on the network</dd></div>
 <div><dt>Work</dt><dd class="big">5 items</dd><dd>4 updates and a reboot</dd></div>
@@ -93,7 +93,7 @@
 <div class="scroll" role="region" aria-label="Findings table" tabindex="0">
 <table class="table top"><caption class="vh">Open findings on Media server by what you can do</caption><thead><tr><th scope="col">Package</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here</th><th scope="col" class="num">Findings</th></tr></thead>
 <tbody>
-<tr class="group-row"><th colspan="5" scope="rowgroup"><span class="in"><span class="mark act"><svg aria-hidden="true"><use href="#m-fix"/></svg>Fix available</span><b>64</b><span class="muted">4 updates and a reboot</span><a class="btn sm" href="#main">Update packages</a></span></th></tr>
+<tr class="group-row"><th colspan="5" scope="rowgroup"><span class="in"><span class="mark act"><svg aria-hidden="true"><use href="#m-fix"/></svg>Fix available</span><b>64</b><span class="muted">4 updates and a reboot</span><a class="btn sm" href="#main">Update all packages</a></span></th></tr>
 <tr><th scope="row"><a class="name mono" href="#main">samba</a><span class="sub"><a href="cve.html">CVE-2026-90412</a> and 2 more</span></th><td><span class="mark crit plain"><svg aria-hidden="true"><use href="#m-critical"/></svg>Critical</span></td><td class="mono small">2:4.22.4+dfsg-1~deb13u1<span class="sub">2:4.22.4+dfsg-1~deb13u2</span></td><td><span class="tags"><span class="tag crit">Known exploited</span><span class="tag">Listening on the network</span></span></td><td class="num">6</td></tr>
 <tr><th scope="row"><a class="name mono" href="#main">linux</a><span class="sub">CVE-2026-87215 and 37 more</span></th><td><span class="mark high plain"><svg aria-hidden="true"><use href="#m-high"/></svg>High</span></td><td class="mono small">6.12.48-1<span class="sub">6.12.57-1, reboot to use it</span></td><td>Fixed kernel installed, not running</td><td class="num">38</td></tr>
 <tr><th scope="row"><a class="name mono" href="#main">openssl</a><span class="sub">CVE-2026-88101 and 5 more</span></th><td><span class="mark high plain"><svg aria-hidden="true"><use href="#m-high"/></svg>High</span></td><td class="mono small">3.5.1-1+deb13u1<span class="sub">3.5.1-1+deb13u2</span></td><td><span class="tags"><span class="tag">Listening on the network</span></span></td><td class="num">12</td></tr>

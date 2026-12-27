@@ -30,7 +30,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -79,7 +79,7 @@
 </div>
 <section class="section" aria-labelledby="ready-to-turn-on">
 <div class="section-head"><h2 id="ready-to-turn-on">Ready to turn on</h2></div>
-<ul class="next offers"><li><div><p class="what">A check fails at critical severity</p><p class="why">On any host</p></div><a class="btn quiet" href="alert-rule.html">Turn on</a></li><li><div><p class="what">An update rollout stops</p><p class="why">A new agent version is held back</p></div><a class="btn quiet" href="alert-rule.html">Turn on</a></li><li><div><p class="what">A background job fails</p><p class="why">An import or a cleanup did not finish</p></div><a class="btn quiet" href="alert-rule.html">Turn on</a></li></ul>
+<ul class="next offers"><li><div><p class="what">A check fails at critical severity</p><p class="why">On any host</p></div><form class="inline" action="alert-rule.html"><button class="btn quiet" type="submit" aria-label="Turn on: A check fails at critical severity">Turn on</button></form></li><li><div><p class="what">An update rollout stops</p><p class="why">A new agent version is held back</p></div><form class="inline" action="alert-rule.html"><button class="btn quiet" type="submit" aria-label="Turn on: An update rollout stops">Turn on</button></form></li><li><div><p class="what">A background job fails</p><p class="why">An import or a cleanup did not finish</p></div><form class="inline" action="alert-rule.html"><button class="btn quiet" type="submit" aria-label="Turn on: A background job fails">Turn on</button></form></li></ul>
 </section>
 </main>
 </div>

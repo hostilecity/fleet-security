@@ -14,6 +14,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Rules and edge cases
 
 - Next actions, in order: known exploited with a fix, overdue findings (once SLA exists), reboot into an installed kernel, the quick win clearing the most findings, hosts silent for a day, stale data sources.
+- An update action names its real effect (all packages, on at most 25 hosts; ADR 0014 and ADR 0016): above 25 hosts it links to the hosts.
 - A fleet not evaluated says so and shows no score. No single invented score is shown.
 
 ## Tests

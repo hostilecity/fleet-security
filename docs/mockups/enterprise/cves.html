@@ -35,7 +35,7 @@
 <div class="app">
 <header class="rail">
 <a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
-<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
 <nav class="nav" aria-label="Main">
 <ul>
 <li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
@@ -82,8 +82,8 @@ CVE-2026-99121</textarea><p class="hint" id="ids-h">Paste up to 50</p></div><but
 <section class="section" aria-labelledby="3-answers">
 <div class="section-head"><h2 id="3-answers">3 answers</h2><span class="muted">Advisory data from 3 hours ago</span></div>
 <div class="scroll" role="region" aria-label="Answers table" tabindex="0">
-<table class="table"><caption class="vh">Answers</caption><thead><tr><th scope="col">CVE</th><th scope="col">Package</th><th scope="col">Answer</th><th scope="col" class="num">Affected</th><th scope="col" class="num">Not affected</th><th scope="col" class="num">Not known</th></tr></thead><tbody><tr><th scope="row"><a class="name mono" href="cve.html">CVE-2026-90412</a></th><td>samba</td><td><span class="mark crit"><svg aria-hidden="true"><use href="#m-high"/></svg>Affected</span></td><td class="num">2</td><td class="num">139</td><td class="num">7</td></tr>
-<tr><th scope="row"><a class="name mono" href="cve-not-affected.html">CVE-2026-84420</a></th><td>nginx</td><td><span class="mark ok"><svg aria-hidden="true"><use href="#m-yes"/></svg>None of 141 affected</span></td><td class="num">0</td><td class="num">141</td><td class="num">7</td></tr>
+<table class="table"><caption class="vh">Answers</caption><thead><tr><th scope="col">CVE</th><th scope="col">Package</th><th scope="col">Answer</th><th scope="col" class="num">Affected</th><th scope="col" class="num">Not affected</th><th scope="col" class="num">Not known</th></tr></thead><tbody><tr><th scope="row"><a class="name mono" href="cve.html">CVE-2026-90412</a></th><td>samba</td><td><span class="mark crit"><svg aria-hidden="true"><use href="#m-high"/></svg>Affected</span></td><td class="num">2</td><td class="num">139<span class="sub">4 as last known</span></td><td class="num">7</td></tr>
+<tr><th scope="row"><a class="name mono" href="cve-not-affected.html">CVE-2026-84420</a></th><td>nginx</td><td><span class="mark ok"><svg aria-hidden="true"><use href="#m-yes"/></svg>None of 141 affected</span></td><td class="num">0</td><td class="num">141<span class="sub">4 as last known</span></td><td class="num">7</td></tr>
 <tr><th scope="row"><a class="name mono" href="cve-not-known.html">CVE-2026-99121</a></th><td class="muted">Not named</td><td><span class="mark none"><svg aria-hidden="true"><use href="#m-unknown"/></svg>Not known</span></td><td class="num muted">Not known</td><td class="num muted">Not known</td><td class="num">148</td></tr></tbody></table>
 </div>
 </section>
