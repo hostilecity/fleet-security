@@ -1,0 +1,25 @@
+# CIS-KERNEL: sysctl and kernel module facts and rules
+
+Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
+
+Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
+
+## Scope
+
+- Facts `kernel.sysctl` (from `/proc/sys`, read only) and `kernel.modules` (from `/proc/modules`, `modules.builtin`, `modules.dep` and the `modprobe.d` directories, parsed, never run).
+- The lists live in the manifest format so a rule can only ask for a listed key.
+- Rules written in our own words (DEC-10).
+
+## Rules and edge cases
+
+- Running and configured values can differ. The rule judges the running value; a mismatch with the files is named in the observed value where it is known.
+- IPv6 sysctls missing because IPv6 is off read as absent, and the rule treats that as a pass where the benchmark does.
+- A module built into the kernel is reported as built in, not as loadable.
+
+## Tests
+
+- Parser specs for `install /bin/false`, `blacklist`, comments and later files winning; fixtures from both distributions; an evaluation spec per rule.
+
+## Open questions
+
+None.

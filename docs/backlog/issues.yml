@@ -1077,3 +1077,717 @@
   decisions: [docs/decisions/0036-ubuntu-2604-lts.md]
   questions:
     - "When is the op-works Ubuntu 26.04 image available, and on which test server does the owner run acceptance? Acceptance needs both (ADR 0036 section 9 and decided here 11)."
+
+- key: UX-DESIGN
+  title: "FR-6.1: design system and mockups for the refreshed dashboard"
+  milestone: 7
+  labels: ["area:dashboard"]
+  covers: [FR-6.1]
+  goal: "The owner can judge the whole refreshed look (navigation, overview, fleet, host, CVE, alerts, exceptions; light and dark) from static screens before anything is built."
+  done:
+    - "Every screen listed in the spec exists in docs/mockups/enterprise/ in light and dark, renders offline without JavaScript, and has no axe-core violation."
+    - "The tokens (colour, type, space, elevation, motion) are written once in the mockup's stylesheet, each text and status colour with its contrast ratio."
+    - "The owner has approved the screens, and the index records what was decided."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which of the proposed directions to build."]
+
+- key: UX-SHELL
+  title: "FR-6.1: grouped navigation, page headers and a responsive app shell"
+  milestone: 7
+  labels: ["area:dashboard"]
+  covers: [FR-6.1]
+  goal: "Every page sits in one shell with grouped navigation, a consistent header and a layout that works from a phone to a wide screen."
+  done:
+    - "All pages are reachable in at most two steps from the navigation, which marks the current page and collapses to a menu below 900 pixels."
+    - "No page scrolls sideways at 390 pixels wide; wide tables scroll inside their own box."
+    - "The accessibility specs pass on every page, with skip link, landmarks and focus order kept."
+  blocked_by: [UX-DESIGN]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-DARK
+  title: "FR-6.1: dark theme that follows the system or the operator's choice"
+  milestone: 7
+  labels: ["area:dashboard"]
+  covers: [FR-6.1]
+  goal: "Operators can use the dashboard in a dark theme that follows their system or their saved choice."
+  done:
+    - "Light, dark and system can be chosen per operator, and the choice is applied before first paint."
+    - "Every text and status colour meets WCAG 2.1 AA contrast in both themes, checked by a spec over the tokens."
+    - "Charts, code, diffs and the print view read correctly in both themes."
+  blocked_by: [UX-SHELL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-OVERVIEW
+  title: "FR-6.2: an overview page that answers what changed and what to do next"
+  milestone: 7
+  labels: ["area:dashboard", "area:server"]
+  covers: [FR-6.2]
+  goal: "An operator who signs in sees posture, what changed since yesterday and the next best actions on one page."
+  done:
+    - "The page shows exposure by tier, open findings by bucket with a 30-day trend, the CIS pass rate, agent health and data freshness, each linking to its list."
+    - "It names up to five next actions, ranked by a published order, each with its effect (findings cleared, hosts affected)."
+    - "It reads precomputed summaries in a fixed number of statements and loads in under 2 seconds at 50 hosts."
+  blocked_by: [UX-SHELL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-FLEET
+  title: "FR-6.2: a fleet list with quick filters, saved views and column choice"
+  milestone: 7
+  labels: ["area:dashboard", "area:server"]
+  covers: [FR-6.2]
+  goal: "Operators find and compare hosts without reading nine drop-downs."
+  done:
+    - "Search and applied filters show as removable chips, with the other filters behind one Filter button; every existing filter still works and is still in the URL."
+    - "An operator can save, rename and delete named views, which only they see."
+    - "Columns and row density can be chosen and are remembered per operator."
+  blocked_by: [UX-SHELL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-HOST
+  title: "FR-6.2: a host page that leads with its state and next step"
+  milestone: 7
+  labels: ["area:dashboard"]
+  covers: [FR-6.2]
+  goal: "A host's page says in its first screen how exposed the host is, why, and what to do about it."
+  done:
+    - "The header shows liveness, tier with its reason, open work, CIS pass rate and distribution, the same on every tab."
+    - "The overview tab lists the host's next actions; raw inventory follows it."
+    - "Every caveat the page shows today is still reachable, in place or in one disclosure."
+  blocked_by: [UX-SHELL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-WORDS
+  title: "FR-6.1: plain, short interface text with detail on demand"
+  milestone: 7
+  labels: ["area:dashboard"]
+  covers: [FR-6.1]
+  goal: "Pages say what an operator needs to decide in plain words, and keep the reasoning one click away."
+  done:
+    - "No page shows more than one paragraph of help before its content; longer explanations are in a disclosure or linked docs."
+    - "A glossary of terms (exposure tier, bucket, deviation, compensating control) is linked from where each is used."
+    - "A lint spec refuses issue numbers, ADR numbers and table or column names in visible text."
+  blocked_by: [UX-DESIGN]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-PALETTE
+  title: "FR-6.2: global search and keyboard commands"
+  milestone: 8
+  labels: ["area:dashboard", "area:server"]
+  covers: [FR-6.2]
+  goal: "From any page an operator can jump to a host, CVE, package, rule or page by typing."
+  done:
+    - "A search box on every page and the / and Ctrl or Command K keys find hosts, CVEs, packages, rules and pages, and work without JavaScript as a results page."
+    - "Results come back in under 200 ms at 10,000 hosts, in a fixed number of statements."
+    - "It is usable by keyboard and screen reader (combobox pattern)."
+  blocked_by: [CVE-SEARCH, UX-SHELL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-FIRSTRUN
+  title: "FR-6.3: first-run guide from empty server to first evaluated host"
+  milestone: 7
+  labels: ["area:dashboard", "area:server"]
+  covers: [FR-6.3]
+  goal: "A new administrator reaches a first evaluated host without reading the docs."
+  done:
+    - "An empty server shows a checklist (advisory data, rules, install an agent, first report, second factor) with each step's live state."
+    - "Each step can be done from its row, and the guide disappears when all are done or it is dismissed."
+    - "A new server offers to import the starter rule files with one click."
+  blocked_by: [UX-SHELL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: UX-DEMO
+  title: "FR-6.3: a demo server with a realistic fleet and README screenshots"
+  milestone: 7
+  labels: ["area:ops", "area:server", "area:dashboard"]
+  covers: [FR-6.3]
+  goal: "Anyone can see the product with a believable fleet in minutes, and the README shows what it looks like."
+  done:
+    - "One command starts a local server with a seeded fleet of 40 hosts, two distributions, 60 days of history, findings in every bucket and tier, and tasks."
+    - "The seed refuses to run in production, and every name and address in it is example data."
+    - "A script captures the README's screenshots from it, in light and dark."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CVE-SEARCH
+  title: "FR-6.4: fleet-wide CVE search and a page per CVE"
+  milestone: 8
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.4]
+  goal: "An operator can enter any CVE and see at once whether the fleet is affected, where, and what fixes it."
+  done:
+    - "Entering a CVE id gives a definite answer: affected hosts, not affected, or not known, with the reason and the data's date."
+    - "The CVE's page shows severity, KEV and EPSS, the affected packages with fixed versions per distribution, and its hosts in pages, with open and resolved counts."
+    - "Both pages take a fixed number of statements at 100 and 10,000 hosts, using the existing CVE id index."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: ALERT-CORE
+  title: "FR-6.5: alert events, rules and signed webhook delivery"
+  milestone: 8
+  labels: ["area:server", "security"]
+  covers: [FR-6.5]
+  goal: "Fleet tells operators about important changes through signed webhooks instead of waiting for them to look."
+  done:
+    - "A new known-exploited finding, a host going offline, a new critical CIS failure, stale advisory data, a halted rollout and a failed job each raise one event, once."
+    - "A rule selects event kinds, tags and a minimum severity, and sends to a destination; deliveries are signed (HMAC-SHA256), retried with backoff and recorded."
+    - "A destination that resolves to a loopback, link-local or metadata address is refused at save and at delivery."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: ALERT-UI
+  title: "FR-6.5: manage alert rules, destinations and deliveries in the dashboard"
+  milestone: 8
+  labels: ["area:dashboard", "area:server"]
+  covers: [FR-6.5]
+  goal: "Operators set up and check alerts without a console."
+  done:
+    - "Rules and destinations can be created, edited, paused and deleted, with errors in place and every change audited."
+    - "A test message can be sent to a destination, and its result is shown."
+    - "Recent deliveries show what was sent, to where, the result and the next try, with a resend."
+  blocked_by: [ALERT-CORE, UX-DESIGN]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: ALERT-CHANNELS
+  title: "FR-6.5: Slack, Microsoft Teams and email destinations with daily digests"
+  milestone: 8
+  labels: ["area:server"]
+  covers: [FR-6.5]
+  goal: "Alerts arrive where teams already work, in a form they can read."
+  done:
+    - "Slack, Teams and SMTP email destinations send readable messages with a link to the page concerned."
+    - "A rule can send at once or as a daily digest at a chosen hour and time zone."
+    - "Host and package names are escaped for each channel, so they cannot inject links or mentions."
+  blocked_by: [ALERT-CORE]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether email should be sent through your own SMTP relay only."]
+
+- key: CIS-EXCEPTIONS
+  title: "FR-6.6: per-host and per-tag exceptions for CIS rules"
+  milestone: 8
+  labels: ["area:server", "security"]
+  covers: [FR-6.6]
+  goal: "A rule that does not fit some hosts can be excepted there, with a reason and an end date, instead of being switched off everywhere."
+  done:
+    - "An exception names a rule, a host or a tag, a reason and an expiry of at most 365 days, and is audited when made, changed, ended and expired."
+    - "An excepted failure still shows as failing, marked excepted; the pass rate is shown with and without exceptions, never only with."
+    - "Exceptions end by themselves at expiry, and one page lists all in force and due."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether 365 days is the right maximum."]
+
+- key: EXPORT-CSV
+  title: "FR-6.7: CSV and JSON exports of hosts, findings, compliance and audit"
+  milestone: 8
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.7]
+  goal: "Operators and auditors can take the data out in a form they can work with."
+  done:
+    - "The fleet list, findings, CIS results and audit log can each be exported as CSV or JSON Lines with the page's current filters."
+    - "An export of 1,000,000 findings streams within 256 MB of extra memory and without holding a request thread."
+    - "Cells that a spreadsheet would run as a formula are made safe, and each export is audited."
+  blocked_by: [API-FINDINGS]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: KEV-DETAILS
+  title: "FR-6.4: use KEV due dates and ransomware use in triage and pages"
+  milestone: 8
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.4]
+  goal: "Fleet uses the exploitation facts it already imports: CISA's due date and known ransomware use."
+  done:
+    - "A finding whose CVE is in KEV shows its due date and whether ransomware is known to use it, on the host tab, the CVE page and the operator API."
+    - "Among findings of one tier, known ransomware use sorts first, and the published score table says so."
+    - "Findings past CISA's due date can be filtered and counted."
+  blocked_by: [CVE-SEARCH]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether ransomware use should add points or only sort first (default: sort only)."]
+
+- key: SLA-POLICY
+  title: "FR-6.8: remediation deadlines by severity and exposure, with overdue tracking"
+  milestone: 8
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.8]
+  goal: "Each fixable finding has a deadline from a policy the operator sets, and overdue work is visible."
+  done:
+    - "A policy gives days to fix by tier and severity, optionally tighter for a tag; the default is off until an operator turns it on."
+    - "The host tab, CVE page, overview and API show due and overdue findings, counted from when the fix became available to the host."
+    - "Changing the policy recomputes due dates in the background and is audited."
+  blocked_by: [ASSET-CONTEXT]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Default days (proposed: known exploited 7, critical 15, high 30, medium 90)."]
+
+- key: ASSET-CONTEXT
+  title: "FR-6.8: owner, environment, criticality and internet exposure per host"
+  milestone: 8
+  labels: ["area:server", "area:api"]
+  covers: [FR-6.8]
+  goal: "Fleet knows what each host is for, so it can rank the same flaw differently on a lab VM and a production gateway."
+  done:
+    - "A host has an owner, an environment, a criticality (low, normal, high, critical) and whether it is reachable from the internet, set in the dashboard, in bulk by tag, or through the operator API."
+    - "Every change is audited, and an unset value is shown as not set, never as low."
+    - "The fleet list and API can be filtered by each."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: RISK-CONTEXT
+  title: "FR-6.8: asset context in the exposure score"
+  milestone: 8
+  labels: ["area:server"]
+  covers: [FR-6.8]
+  goal: "The exposure order puts critical and internet-facing hosts first, by a published rule."
+  done:
+    - "Criticality and internet exposure multiply a host's points by a published table; the tier itself does not change."
+    - "The score's breakdown on the host page names each factor and its effect."
+    - "A host with nothing set scores exactly as today."
+  blocked_by: [ASSET-CONTEXT]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["The multipliers (proposed: high 1.5, critical 2, internet-facing 1.5)."]
+
+- key: REPORT-EXEC
+  title: "FR-6.7: printable posture report and scheduled delivery"
+  milestone: 8
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.7]
+  goal: "A manager or auditor gets a one-page posture report on a schedule without signing in."
+  done:
+    - "A report for a date range and optional tag shows exposure, trend, overdue work, compliance, exceptions and data freshness, and prints cleanly on A4 and Letter."
+    - "It can be sent weekly or monthly to an alert destination as a link or an attached file."
+    - "Every number in it matches the dashboard for the same moment."
+  blocked_by: [EXPORT-CSV, ALERT-CHANNELS]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: FINDING-WORK
+  title: "FR-6.8: assign remediation work and follow it to done"
+  milestone: 10
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.8]
+  goal: "Work on findings can be given to someone and followed until the hosts' reports prove it is done."
+  done:
+    - "A work item groups findings by fix (package and version, kernel or reboot) across chosen hosts, with an assignee, a due date and notes."
+    - "It closes itself when the reports show the fix on every host, and reopens if one regresses."
+    - "The overview and the assignee's list show open work by due date."
+  blocked_by: [SLA-POLICY, ACCESS-ROLES]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CIS-KERNEL
+  title: "FR-6.9: sysctl and kernel module facts and rules"
+  milestone: 9
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.9]
+  goal: "The CIS-aligned checks cover kernel network and process settings and disabled kernel modules."
+  done:
+    - "The agent reports the running value of a fixed list of sysctls, and for a fixed list of modules whether each is loaded, loadable or blocked by configuration."
+    - "The Debian 13 and Ubuntu 26.04 rule files gain rules for each recommendation those facts can answer, with pass, fail and not readable covered by fixtures."
+    - "The agent's unit gains no privilege and its exposure score does not rise."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CIS-MOUNTS
+  title: "FR-6.9: mount option and partition facts and rules"
+  milestone: 9
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.9]
+  goal: "The CIS-aligned checks cover separate partitions and nodev, nosuid and noexec on the paths the benchmarks name."
+  done:
+    - "The agent reports, for a fixed list of paths, whether each is its own mount and its options."
+    - "Both rule files gain the partition and mount option rules, with a missing mount reported apart from a missing option."
+    - "Existing hosts show not readable until their agent is updated, never pass."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CIS-AUTH
+  title: "FR-6.9: PAM, sudo, SSH access and account facts and rules"
+  milestone: 9
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.9]
+  goal: "The CIS-aligned checks cover account lockout, password history, sudo and who may sign in over SSH."
+  done:
+    - "The agent reports pam_faillock, pam_pwhistory and pam_unix options in effect, sudo's use_pty, logfile and timeout, and SSH allow and deny lists."
+    - "Both rule files gain the matching rules, tested on stock and hardened fixtures."
+    - "No secret, hash or full sudoers line leaves the host."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CIS-LOGGING
+  title: "FR-6.9: auditd, journald, cron and time sync facts and rules"
+  milestone: 9
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.9]
+  goal: "The CIS-aligned checks cover audit rules, log retention, cron access and time synchronisation."
+  done:
+    - "The agent reports audit rules on disk by normalised key, auditd and journald settings, cron and at allow lists, and which time service runs."
+    - "A rule may combine two facts, so that chrony or timesyncd satisfies the time rule."
+    - "Coverage of each benchmark is published in the docs: automated here, manual, and not covered, by section."
+  blocked_by: [CIS-KERNEL, CIS-MOUNTS, CIS-AUTH]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CIS-FRAMEWORKS
+  title: "FR-6.10: map checks to PCI DSS, NIST 800-53, SOC 2 and ISO 27001"
+  milestone: 9
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.10]
+  goal: "One set of checks answers several frameworks, with evidence an auditor can follow."
+  done:
+    - "Each rule can name controls in several frameworks, imported with the rule file and versioned."
+    - "A framework's page lists its mapped controls with passing, failing, excepted and not covered, and never claims compliance."
+    - "An evidence pack exports the results, exceptions, rule versions and data dates for a period."
+  blocked_by: [CIS-EXCEPTIONS, EXPORT-CSV]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which framework to finish first (proposed: NIST 800-53, which is public domain)."]
+
+- key: SCA-LANG
+  title: "FR-6.11: language packages and binaries on hosts"
+  milestone: 9
+  labels: ["area:agent", "area:server", "area:api", "security"]
+  covers: [FR-6.11]
+  goal: "Fleet finds vulnerable libraries installed outside dpkg: Python, Node.js, Ruby, Java, Go and Rust."
+  done:
+    - "The agent reports installed packages from Python, Node.js and Ruby metadata, Java archives, and Go and Rust build information, with the path's class and never file contents."
+    - "The server matches them with OSV data for each ecosystem using that ecosystem's version order, with buckets and signals as for dpkg packages."
+    - "The scan is off by default, bounded in time, memory and files, and what it skipped is reported and shown."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether the scan may read home directories when enabled (default: no)."]
+
+- key: SCA-CONTAINERS
+  title: "FR-6.11: container images and running containers"
+  milestone: 9
+  labels: ["area:agent", "area:server", "area:api", "area:dashboard", "security"]
+  covers: [FR-6.11]
+  goal: "Fleet shows which images run on which hosts and what is vulnerable inside them."
+  done:
+    - "The agent reports running containers with image name and digest, and the packages of each image once per digest."
+    - "Image findings are matched as host packages are, shown per image with the hosts that run it, and counted apart from host findings."
+    - "Hosts with containers whose images are not scanned say so."
+  blocked_by: [SCA-LANG]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["How the agent may read images (proposed: read-only storage directories in the scan unit)."]
+
+- key: VENDOR-PKGS
+  title: "FR-6.11: advisories for vendor repository packages"
+  milestone: 9
+  labels: ["area:server"]
+  covers: [FR-6.11]
+  goal: "Packages from Docker, PostgreSQL and other vendor repositories are matched with data that describes them."
+  done:
+    - "For each vendor in a table, packages are matched as their upstream project's versions, with the source of the verdict shown."
+    - "Vendors not in the table stay marked not tracked."
+    - "Adding a vendor is a data change with a fixture, not code."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which vendors matter to you first."]
+
+- key: SBOM-EXPORT
+  title: "FR-6.7: CycloneDX and SPDX inventory per host"
+  milestone: 9
+  labels: ["area:server", "area:api"]
+  covers: [FR-6.7]
+  goal: "Each host's software inventory can be exported as a standard SBOM."
+  done:
+    - "`GET /api/operator/v1/hosts/:id/sbom` returns CycloneDX 1.6 JSON, or SPDX 2.3 JSON when asked, under its own scope."
+    - "Every package has a correct package URL, with distribution, architecture, epoch and source package."
+    - "Both outputs validate against the published schemas in the test suite."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CERT-INVENTORY
+  title: "FR-6.11: TLS certificates in use and their expiry"
+  milestone: 9
+  labels: ["area:agent", "area:server", "area:dashboard"]
+  covers: [FR-6.11]
+  goal: "Fleet warns before a certificate on a host expires or while it uses weak keys."
+  done:
+    - "The agent reports public certificates in a fixed list of directories, with subject, issuer, expiry, key type and size, and never a private key."
+    - "A list shows expiring, expired and weak certificates across the fleet, and an alert is raised 30, 14 and 3 days ahead."
+    - "Unreadable directories are reported as such."
+  blocked_by: [ALERT-CORE]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: FIM-LITE
+  title: "FR-6.12: file integrity monitoring for sensitive paths"
+  milestone: 9
+  labels: ["area:agent", "area:server", "area:dashboard", "security"]
+  covers: [FR-6.12]
+  goal: "Fleet shows when a sensitive file changed, and whether a package upgrade explains it."
+  done:
+    - "The agent reports hash, owner, mode and time for a fixed list of system files and binaries, and for paths added on the VM."
+    - "A change that a package upgrade explains is marked so; the rest raise an alert and stay open until acknowledged."
+    - "The docs state plainly that this is periodic and not tamper-proof on a compromised host."
+  blocked_by: [ALERT-CORE]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: ACCESS-ROLES
+  title: "FR-6.13: roles and host groups for operators"
+  milestone: 10
+  labels: ["area:server", "area:dashboard", "security"]
+  covers: [FR-6.13]
+  goal: "Each operator has only the access their job needs."
+  done:
+    - "Roles viewer, analyst, operator and administrator have a published permission table, and every dashboard action checks one permission; a spec fails when a route has none."
+    - "A role can be limited to hosts with given tags, and that limit holds on every page, count, search, export and stream."
+    - "Existing operators become administrators at upgrade, and the last administrator cannot be removed."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["The four roles and their permission table are in the ADR for your approval."]
+
+- key: ACCESS-OIDC
+  title: "FR-6.13: sign in with any OpenID Connect provider"
+  milestone: 10
+  labels: ["area:server", "security"]
+  covers: [FR-6.13]
+  goal: "Organisations sign in with their own identity provider instead of Google."
+  done:
+    - "Entra ID, Okta, Keycloak, authentik and Google work through one OpenID Connect configuration with discovery, PKCE, state and nonce."
+    - "Provider groups can map to roles, applied at each sign-in; someone in no mapped group is refused."
+    - "A break-glass administrator can sign in when the provider is down, only from the server's command line."
+  blocked_by: [ACCESS-ROLES]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which provider you can test with."]
+
+- key: ACCESS-SCIM
+  title: "FR-6.13: provision and remove operators with SCIM 2.0"
+  milestone: 10
+  labels: ["area:server", "area:api", "security"]
+  covers: [FR-6.13]
+  goal: "Someone who leaves the company loses access at once."
+  done:
+    - "Users and Groups can be created, changed and deactivated by Entra ID and Okta through SCIM 2.0."
+    - "Deactivation ends the operator's sessions on their next request and keeps their audit history."
+    - "The endpoint has its own credential and appears only on the hostname chosen in settings."
+  blocked_by: [ACCESS-OIDC]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether to expose SCIM on the public hostname at all, given the rule that operator APIs stay private."]
+
+- key: API-FINDINGS
+  title: "FR-6.7: read findings, CVEs, packages and CIS results through the operator API"
+  milestone: 8
+  labels: ["area:server", "area:api"]
+  covers: [FR-6.7, FR-S.6]
+  goal: "Other tools can read what the dashboard shows, not only counts."
+  done:
+    - "`GET /findings`, `/hosts/:id/findings`, `/hosts/:id/packages`, `/hosts/:id/cis-results` and `/cves/:id` return keyset pages with filters, under new read scopes."
+    - "A client can follow changes with `updated_since` without missing or repeating a finding."
+    - "Each answer carries the evaluation time and the same caveats as the compliance read, and costs a fixed number of statements."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: AUDIT-STREAM
+  title: "FR-6.14: stream audit and security events to a SIEM"
+  milestone: 10
+  labels: ["area:server"]
+  covers: [FR-6.14]
+  goal: "Fleet's audit log and finding changes reach the organisation's SIEM."
+  done:
+    - "Audit entries and alert events can be sent as JSON over HTTPS (Splunk HEC and generic) or syslog over TLS (RFC 5424)."
+    - "Delivery is at least once and in order per stream, resumes where it stopped after an outage, and shows its lag."
+    - "A stream that is behind never slows the action that is audited."
+  blocked_by: [ALERT-CORE]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which SIEM you want to try first."]
+
+- key: TICKET-SYNC
+  title: "FR-6.14: create and sync Jira, ServiceNow and GitHub issues"
+  milestone: 10
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.14]
+  goal: "Remediation work can live in the ticket system a team already uses."
+  done:
+    - "A work item or CVE can open a ticket with the fix, hosts and due date, by hand or by rule."
+    - "When the reports prove the fix, the ticket gets a comment and moves to a configured state; a ticket closed by hand never closes the finding."
+    - "Tickets are created once, whatever is retried."
+  blocked_by: [FINDING-WORK, ALERT-CORE]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which system you use."]
+
+- key: OPS-METRICS
+  title: "FR-6.14: Prometheus metrics and an OpenAPI description"
+  milestone: 10
+  labels: ["area:server", "area:api", "area:ops"]
+  covers: [FR-6.14]
+  goal: "Fleet can be monitored like any other service, and its API explored with standard tools."
+  done:
+    - "`GET /metrics` on the private hostname gives hosts by liveness, findings by bucket and tier, data age, queue depth and failed jobs, for a credential with `metrics:read`."
+    - "A scrape reads only summaries, takes a fixed number of statements, and is cached for 15 seconds."
+    - "An OpenAPI 3.1 document is generated from the operator API's schemas and checked in CI against the routes."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: SELF-HOST
+  title: "FR-6.15: install the server anywhere with Docker Compose"
+  milestone: 10
+  labels: ["area:ops", "area:server", "security"]
+  covers: [FR-6.15]
+  goal: "Anyone can install a production server in 15 minutes without GitHub Actions or Cloudflare."
+  done:
+    - "One compose file and one environment file start the server and PostgreSQL, with TLS from a given certificate or an internal CA, on two hostnames."
+    - "A `doctor` command checks settings, database rights, clock, certificates, hostnames and outbound access, and says how to fix each."
+    - "Signed, versioned images are published with an SBOM and provenance, and upgrade and rollback are documented and tested."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Where images are published (proposed: ghcr.io/hostilecity)."]
+
+- key: SELF-HOST-AIRGAP
+  title: "FR-6.15: run without internet access"
+  milestone: 10
+  labels: ["area:ops", "area:server"]
+  covers: [FR-6.15]
+  goal: "A server with no internet access stays current from a signed bundle."
+  done:
+    - "One command on a connected machine builds a bundle of advisories, triage data, KEV, EPSS, rules and an agent release, with checksums."
+    - "One command or upload imports it as a whole or not at all, and an older bundle is refused."
+    - "Data sources shows the bundle's date and warns when it is stale."
+  blocked_by: [SELF-HOST]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Who holds the bundle key."]
+
+- key: OPS-SCALE
+  title: "FR-6.15: high availability guide, tested at 10,000 and 100,000 hosts"
+  milestone: 10
+  labels: ["area:ops", "area:server"]
+  covers: [FR-6.15, NFR-3]
+  goal: "Buyers can see how the product behaves at their size, with figures and a tested layout."
+  done:
+    - "Published results for 1,000, 10,000 and 100,000 simulated hosts: server size, page times, matching time and database size."
+    - "A tested layout with two app nodes, a pooler, a replica and database failover, with recovery times measured."
+    - "Every page stays under 2 seconds at 100,000 hosts, or the exception is listed with an issue."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["A machine large enough for the 100,000 host run."]
+
+- key: TRUST-PACK
+  title: "FR-6.15: security documentation for reviewers"
+  milestone: 10
+  labels: ["area:ops", "security"]
+  covers: [FR-6.15]
+  goal: "A security reviewer can assess Fleet from its own documents."
+  done:
+    - "A public security overview covers architecture, data collected by the agent, privileges, encryption, update signing and the threat model, checked against the code."
+    - "Each release has an SBOM, provenance and reproducible-build notes for the agent."
+    - "A data dictionary lists every field the agent sends, generated from the schemas and checked in CI."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether to commission an external penetration test."]
+
+- key: OS-OLDER
+  title: "FR-6.16: Debian 12 and Ubuntu 24.04 and 22.04 LTS"
+  milestone: 11
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.16]
+  goal: "The Debian and Ubuntu releases most organisations run today are fully supported."
+  done:
+    - "Install, inventory, packages, vulnerabilities with triage, update tasks and signed updates work on Debian 12, Ubuntu 24.04 and 22.04, proved in the VM tests."
+    - "Each release has its own rule file, or its hosts say plainly that CIS checks are not available."
+    - "Kernel rules, backports and Pro are handled per release as the ADR says."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Order of releases (proposed: Ubuntu 24.04, Debian 12, Ubuntu 22.04)."]
+
+- key: OS-RPM
+  title: "FR-6.16: RHEL, Rocky Linux, AlmaLinux and Amazon Linux 2023"
+  milestone: 11
+  labels: ["area:agent", "area:server", "area:api"]
+  covers: [FR-6.16]
+  goal: "Fleet covers the RPM distributions enterprises standardise on."
+  done:
+    - "The agent reads the RPM database without running rpm where it can, and reports epoch, version, release, architecture and module stream."
+    - "Findings are matched with each vendor's own advisories and RPM's version order, tested against rpm's own comparisons."
+    - "Update tasks, facts and rules work with dnf, firewalld and SELinux."
+  blocked_by: [OS-OLDER]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Access to a RHEL subscription for testing."]
+
+- key: ARCH-ARM64
+  title: "FR-6.16: ARM64 agents"
+  milestone: 11
+  labels: ["area:agent", "area:ops", "area:api"]
+  covers: [FR-6.16]
+  goal: "ARM servers, cloud instances and Raspberry Pis can run the agent."
+  done:
+    - "Releases carry a signed static aarch64 binary, and an agent only ever installs the one for its architecture."
+    - "Install, updates with rollback, facts and tasks pass the VM tests on ARM64."
+    - "Pages and matching handle arm64 packages and kernels."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: ASSET-DISCOVERY
+  title: "FR-6.17: find machines without an agent"
+  milestone: 11
+  labels: ["area:server", "area:api", "area:dashboard"]
+  covers: [FR-6.17]
+  goal: "Fleet shows what it does not cover."
+  done:
+    - "Sources (a CSV, vSphere or ESXi, Proxmox, AWS, DHCP leases) can post machine lists through the operator API, matched to hosts by machine id, MAC address or hostname."
+    - "A coverage page lists machines without an agent and the percentage covered, by source and age."
+    - "A machine can be marked as not needing an agent, with a reason."
+  blocked_by: [API-FINDINGS]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Which source to build first (proposed: ESXi, then OPNsense Kea leases)."]
+
+- key: PATCH-SECURITY
+  title: "FR-6.18: update only chosen or security packages"
+  milestone: 11
+  labels: ["area:agent", "area:server", "area:dashboard", "risk:high"]
+  covers: [FR-6.18]
+  goal: "An operator can fix one flaw without upgrading everything on the host."
+  done:
+    - "A task upgrades named installed packages, or those with an open fixable finding, to the version the host's own sources offer."
+    - "It installs nothing new, removes nothing and refuses held packages, saying so."
+    - "A CVE's page and a work item can start it for the hosts affected."
+  blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Approve the new task type and what it runs."]
+
+- key: PATCH-WINDOWS
+  title: "FR-6.18: maintenance windows, rings and reboots"
+  milestone: 11
+  labels: ["area:agent", "area:server", "area:dashboard", "risk:high"]
+  covers: [FR-6.18]
+  goal: "Routine patching runs by itself inside agreed hours, ring by ring, and stops when something breaks."
+  done:
+    - "A plan names hosts by tag, a weekly window with time zone, rings and a wait between them, and is approved with the second factor."
+    - "The next ring starts only when the last one's hosts are back, healthy and evaluated; otherwise the plan halts and alerts."
+    - "A reboot task exists, off by default on each VM, and reports the host's return."
+  blocked_by: [PATCH-SECURITY, ALERT-CORE]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether tasks may run with nobody present, which ADR 0014 does not allow today."]
+
+- key: ATTACK-PATHS
+  title: "FR-6.17: show how exposures combine"
+  milestone: 11
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-6.17]
+  goal: "Fleet shows chains that matter, such as an internet-facing service with an exploited flaw on a host that can sign in to a critical one."
+  done:
+    - "A published set of combinations is evaluated from evidence Fleet already has, each with every link and its source shown."
+    - "Combinations are ranked above single findings on the overview, and breaking any link clears them."
+    - "Nothing is inferred without evidence, and missing evidence is named."
+  blocked_by: [RISK-CONTEXT, CIS-AUTH, SCA-LANG]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Whether the agent may report authorised key fingerprints."]
