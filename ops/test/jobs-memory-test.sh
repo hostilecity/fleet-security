@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tests the jobs container's memory limit in ops/deploy/deploy.sh against a stub `docker`, for the servers Deploy CI does
 # not have: a kernel that cannot limit memory, or only not swap, where Docker drops the limit, warns, and starts the
-# container all the same. The deploy must say so and go on. Also that cd.yml hands the setting over. Deploy CI runs it;
+# container all the same. The deploy must say so and go on. Also that cd.yml hands the setting over, and that a deploy
+# whose job workers do not start fails, wherever they belong (#535). Deploy CI runs it;
 # it needs bash and flock.
 set -euo pipefail
 
@@ -16,6 +17,7 @@ mkdir -p "$root/bin" "$root/home" "$root/deploy"
 export HOME="$root/home" STUB_STATE="$root/state" PATH="$root/bin:$PATH" DEPLOY_HTTPS_PORT=9444
 mkdir -p "$STUB_STATE"
 printf '#!/bin/sh\n' > "$root/bin/ss"
+cp "$root/bin/ss" "$root/bin/sleep" # no waiting
 cat > "$root/bin/docker" << 'EOF'
 #!/usr/bin/env bash
 s="$STUB_STATE"
@@ -29,13 +31,14 @@ case "$1" in
     esac ;;
   inspect)
     case "$3" in
-      *Hostname*) echo jobs ;;
+      *Hostname*) echo "host-of-$4" ;;
       *HostConfig.Memory*) [ -s "$s/limits" ] || { echo "template parsing error" >&2; exit 1; }; cat "$s/limits" ;;
     esac ;;
-  exec) case "$*" in *SolidQueue::Process*) echo 3 ;; esac ;;
+  exec) case "$*" in *SolidQueue::Process*" $(cat "$s/jobs_host")") echo 3 ;; *SolidQueue::Process*) echo 0 ;; esac ;;
+  logs) echo "log of $4" ;;
 esac
 EOF
-chmod +x "$root/bin/docker" "$root/bin/ss"
+chmod +x "$root/bin/docker" "$root/bin/ss" "$root/bin/sleep"
 
 # deploy JOBS_CONTAINER [MEMORY]: runs deploy.sh, setting out, rc, and jobs_run (the jobs container's docker run).
 deploy() {
@@ -44,6 +47,7 @@ deploy() {
   out="$(bash "$repo/ops/deploy/deploy.sh" "$root/deploy" abc fleet-db "$@" 2>&1)" && rc=0 || rc=$?
   jobs_run="$(grep -e '^run .*--name fleet-cmdb-jobs' "$STUB_STATE/calls" || true)"
 }
+echo host-of-fleet-cmdb-jobs > "$STUB_STATE/jobs_host" # the container whose workers have registered
 # answers STDERR LIMITS [STATUS]: what docker prints for the jobs container's run, and reports of it afterwards.
 answers() { printf '%s' "$1" > "$STUB_STATE/run_stderr"; printf '%s' "$2" > "$STUB_STATE/limits"; echo "${3:-0}" > "$STUB_STATE/run_status"; }
 warnings() { grep -c '^::warning::' <<< "$out" || true; }
@@ -86,8 +90,21 @@ deploy true
 expect "with Docker's error" "1 0" "$rc $(warnings)"
 contains "as before" "starting the jobs container failed (docker run): no space left on device" "$out"
 
+echo "== a jobs container whose workers do not start"
+answers "" "1610612736 1610612736"
+echo none > "$STUB_STATE/jobs_host"
+deploy true
+expect "fails the deploy" 1 "$rc"
+contains "and says so" "the jobs container's workers did not start, so no background job runs" "$out"
+contains "with its log" "log of fleet-cmdb-jobs" "$out"
+
 echo "== one container"
 answers "" ""
+deploy false
+expect "whose job workers do not start fails the deploy" 1 "$rc"
+contains "and says so" "the app is up, but its job workers did not start, so no background job runs" "$out"
+contains "with its log" "log of fleet-cmdb" "$out"
+echo host-of-fleet-cmdb > "$STUB_STATE/jobs_host"
 deploy false
 expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
 expect "and gives no container a limit" 0 "$(grep -c -e '--memory' "$STUB_STATE/calls" || true)"

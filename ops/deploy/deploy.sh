@@ -147,18 +147,27 @@ if [ "$jobs_container" = true ]; then
     echo "::warning::the jobs container is not limited to $jobs_memory MiB of memory with no swap on top: Docker reports '${has:-nothing}' (memory, memory with swap), expected '$limit $limit'. Background jobs run, but a large one can take the server's memory (docs/operations/scaling.md)"
   fi
   rm -f fleet-cmdb-jobs.env
-  # Up when its three workers (realtime, default, evaluation) have registered in the queue database.
-  jobs_host="$(docker inspect -f '{{.Config.Hostname}}' fleet-cmdb-jobs)"
-  for _ in $(seq 1 12); do
-    workers="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>/dev/null || true)"
-    [ "${workers:-0}" -ge 3 ] && break
-    sleep 5
-  done
-  if [ "${workers:-0}" -lt 3 ]; then
-    docker logs --tail 100 fleet-cmdb-jobs
+  jobs_in=fleet-cmdb-jobs
+else
+  jobs_in=fleet-cmdb
+fi
+# Jobs run once the three workers (realtime, default, evaluation) of the container they belong to have registered in the
+# queue database. The app answers /up without them, so nothing else here would notice (#535).
+echo "==> wait for the job workers in $jobs_in"
+jobs_host="$(docker inspect -f '{{.Config.Hostname}}' "$jobs_in")"
+for _ in $(seq 1 12); do
+  workers="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>/dev/null || true)"
+  [ "${workers:-0}" -ge 3 ] && break
+  sleep 5
+done
+if [ "${workers:-0}" -lt 3 ]; then
+  docker logs --tail 100 "$jobs_in"
+  if [ "$jobs_container" = true ]; then
     echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
-    exit 1
+  else
+    echo "the app is up, but its job workers did not start, so no background job runs: the log above says why" >&2
   fi
+  exit 1
 fi
 rm -f fleet-cmdb.env
 # The HTTPS listener agents and the tunnel use (inside the container; -k: this checks the listener, the deploy
