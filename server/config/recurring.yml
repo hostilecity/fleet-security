@@ -48,6 +48,14 @@ development:
   live_refresh_sweep:
     class: LiveRefreshSweepJob
     schedule: every minute
+  # FR-6.5, ADR 0042: queues the alert jobs that have something to do.
+  alert_sweep:
+    class: AlertSweepJob
+    schedule: every minute
+  # FR-6.5, ADR 0042: alert conditions that come with time: stale advisory data and failed jobs.
+  alert_watch:
+    class: AlertWatchJob
+    schedule: every 5 minutes
   # P2-D06: rules file previews are kept 15 minutes (owner decision Q13); expired ones are deleted here.
   rule_import_preview_pruning:
     class: RuleImportPreviewPruneJob
@@ -122,6 +130,14 @@ production:
   live_refresh_sweep:
     class: LiveRefreshSweepJob
     schedule: every minute
+  # FR-6.5, ADR 0042: queues the alert jobs that have something to do.
+  alert_sweep:
+    class: AlertSweepJob
+    schedule: every minute
+  # FR-6.5, ADR 0042: alert conditions that come with time: stale advisory data and failed jobs.
+  alert_watch:
+    class: AlertWatchJob
+    schedule: every 5 minutes
   # P2-D06: rules file previews are kept 15 minutes (owner decision Q13); expired ones are deleted here.
   rule_import_preview_pruning:
     class: RuleImportPreviewPruneJob

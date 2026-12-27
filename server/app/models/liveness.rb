@@ -56,6 +56,7 @@ module Liveness
     Rollouts.restarts_seen!(host:, recent: updates[:agent_recent_restarts], now:) if restarted.positive?
     unless was == "online"
       HostStatusEvent.insert!({ host_id: host.id, from_status: was, to_status: "online", reason: "heartbeat", occurred_at: now })
+      Alerts.clear!(Alerts::HOST_OFFLINE, [ [ host.id, "" ] ], now:) if was == "offline"
     end
     # The row's "last seen" changes on every heartbeat; broadcast only status changes (P1-D05), a new agent
     # version, such as the one an update installed (P1-D09), entering or leaving recovery mode (#180), and a change in
@@ -272,6 +273,8 @@ module Liveness
         RETURNING l.host_id, t.was, t.target
       SQL
       HostStatusEvent.insert_all!(moved.map { |id, from, to| { host_id: id, from_status: from, to_status: to, reason: "evaluation", occurred_at: now } }) if moved.any?
+      Alerts.clear!(Alerts::HOST_OFFLINE, moved.filter_map { |id, from, _| [ id, "" ] if from == "offline" }, now:)
+      Alerts.record!(Alerts::HOST_OFFLINE, moved.filter_map { |id, _, to| { host_id: id } if to == "offline" }, now:)
       [ found, moved.map(&:first) ]
     end
   end

@@ -130,6 +130,13 @@ class EvaluationRun < ApplicationRecord
     end
   end
 
+  # Whether a run goes over old data again because an upgrade changed how it is matched or triaged ("matching", "all"),
+  # not because anything new was learnt: it raises no alert (FR-6.5, ADR 0042). A run that takes over from one that would
+  # have raised them is not quiet ("loud", supersede!).
+  def self.quiet_scope?(scope) = %w[matching all].include?(scope["reason"]) && scope["loud"] != true
+
+  def quiet? = self.class.quiet_scope?(scope)
+
   def unfinished? = UNFINISHED.include?(state)
 
   def failed? = state == "failed"
@@ -259,6 +266,7 @@ class EvaluationRun < ApplicationRecord
     return if older.empty?
 
     superseded = self.class.where(id: older)
+    self.scope = scope.merge("loud" => true) if quiet? && superseded.any? { |run| !run.quiet? }
     self.shown_changed ||= superseded.where(shown_changed: true, state: UNFINISHED).exists? # a failed run refreshed when it failed
     EvaluationBatch.where(evaluation_run_id: older).delete_all
     Triage.drop_sets(older) if kind == "triage"

@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "id": "0d1f9f6a-2f5c-4b8e-8a83-1f6f3f0f1c22",
+  "created_at": "2026-12-27T10:06:02Z",
+  "rule": null,
+  "kind": "test",
+  "severity": "low",
+  "url": "https://fleet.example.com/",
+  "first_event_at": null,
+  "last_event_at": null,
+  "event_count": 0,
+  "cleared_count": 0,
+  "host_count": 0,
+  "hosts": [],
+  "subject_count": 0,
+  "subjects": []
+}

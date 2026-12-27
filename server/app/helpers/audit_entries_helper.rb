@@ -95,11 +95,22 @@ module AuditEntriesHelper
     Audit::Actions::SERVICE_CREDENTIAL_CREATED => "Service credential created",
     Audit::Actions::SERVICE_CREDENTIAL_REVOKED => "Service credential revoked",
     Audit::Actions::SERVICE_CREDENTIAL_REPLACED => "Service credential replaced",
-    Audit::Actions::SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED => "Pre-registration refused"
+    Audit::Actions::SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED => "Pre-registration refused",
+    # Alerts (FR-6.5, ADR 0042).
+    Audit::Actions::ALERT_DESTINATION_CREATED => "Alert destination created",
+    Audit::Actions::ALERT_DESTINATION_SECRET_REPLACED => "Alert signing secret replaced",
+    Audit::Actions::ALERT_DESTINATION_PAUSED => "Alert destination paused",
+    Audit::Actions::ALERT_DESTINATION_RESUMED => "Alert destination resumed",
+    Audit::Actions::ALERT_DESTINATION_TESTED => "Test alert sent",
+    Audit::Actions::ALERT_DESTINATION_DELETED => "Alert destination deleted",
+    Audit::Actions::ALERT_RULE_CREATED => "Alert rule created",
+    Audit::Actions::ALERT_RULE_PAUSED => "Alert rule paused",
+    Audit::Actions::ALERT_RULE_RESUMED => "Alert rule resumed",
+    Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted"
   }.freeze
 
   # Groups for the action filter, by the part before the dot. Actions added later group themselves.
-  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials" }.freeze
+  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules" }.freeze
 
   SETTING_NAMES = { "liveness.online_threshold_minutes" => "Online threshold", "liveness.stale_threshold_minutes" => "Stale threshold" }.freeze
   INTERVAL_SETTING_NAMES = { "agent.heartbeat_seconds" => "Agent heartbeat interval", "agent.inventory_seconds" => "Agent inventory interval" }.freeze

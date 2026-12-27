@@ -96,6 +96,7 @@ class EvaluationRun
       @packages = scope["packages"].to_h.transform_values { |sources| Array(sources) }.except(*@all)
       @changed_after = scope["changed_after"]&.to_i
       @run_id = run_id
+      @quiet = EvaluationRun.quiet_scope?(scope)
     end
 
     # packages: the named sources changed, { ecosystem => [sources] }, of the ecosystems not in all. all: the ecosystems
@@ -153,7 +154,7 @@ class EvaluationRun
     def call(range)
       # Not as a prepared statement, as Triage#call: a generic plan cannot see how narrow the range is.
       ids = Host.connection.unprepared_statement { hosts(range).pluck(:id) }
-      VulnerabilityMatcher.match!(ids).changed_host_ids
+      VulnerabilityMatcher.match!(ids, quiet: @quiet).changed_host_ids
     end
 
     # A later import of the same sources (or more) makes an older run redundant: it finds the same hosts, and

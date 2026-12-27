@@ -136,7 +136,7 @@ class EvaluationRun
       # Not as a prepared statement: a worker's connection runs it for batch after batch, and PostgreSQL's generic plan
       # (from the sixth run on) cannot see how narrow the range is: a sparse run's batch went from 5 ms to 450 ms.
       ids = Host.connection.unprepared_statement { hosts(range).pluck(:id) }
-      advisory_ids ? VulnerabilityMatcher.retriage!(ids, advisory_ids:) : VulnerabilityMatcher.match!(ids).changed_host_ids
+      advisory_ids ? VulnerabilityMatcher.retriage!(ids, advisory_ids:) : VulnerabilityMatcher.match!(ids, quiet: EvaluationRun.quiet_scope?(scope)).changed_host_ids
     end
 
     # A full run covers a prepared one: it re-runs every host. A run that is not prepared is never covered, not even by

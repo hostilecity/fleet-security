@@ -48,6 +48,10 @@ module CisEvaluation
   # The results a host can drop out from: a row holding one keeps a change to not_applicable in the history when its
   # rule stops applying; any other row (not_applicable, not_evaluated) goes with no history row.
   REAL_RESULTS = %w[pass fail not_readable].freeze
+  # The results a new failure is alerted after (FR-6.5, ADR 0042). A rule's first result on a host, and its first since the
+  # rule was enabled, say nothing about what changed. A failure that was only unreadable meanwhile is not raised again
+  # (Alerts.record!).
+  ALERTED_FROM = %w[pass not_applicable not_readable].freeze
   NOT_RECORDED = "none".freeze
   RULE_DISABLED = "disabled".freeze
 
@@ -145,6 +149,8 @@ module CisEvaluation
     stale = []
     changes = []
     shown_changed = []
+    failed = [] # what to alert on, and what is over (FR-6.5, ADR 0042)
+    passed = []
     host_ids.each do |host_id|
       snapshot_id = snapshots[host_id]
       # A host with a snapshot whose facts were not read needs none of them: every rule is decided before a fact is.
@@ -162,6 +168,7 @@ module CisEvaluation
 
           # The rule stopped applying: its row goes, and only a real result leaves a change in the history.
           stale << before.id
+          passed << [ host_id, rule.id ]
           next unless REAL_RESULTS.include?(recorded)
 
           shown = true
@@ -179,6 +186,10 @@ module CisEvaluation
         shown ||= changed || (outcome.result == "fail" && before.cis_rule_version_id != version_id) || (evaluated && before.config_snapshot_id != used_snapshot)
         next if waiting || !change?(recorded, outcome.result)
 
+        case outcome.result
+        when "fail" then failed << { host_id:, subject: rule.id, severity: rule.current_version.severity } if ALERTED_FROM.include?(recorded)
+        when "pass", "not_applicable" then passed << [ host_id, rule.id ] if recorded # nothing failed before a first result
+        end
         changes << { host_id:, cis_rule_id: rule.id, cis_rule_version_id: version_id, config_snapshot_id: used_snapshot, from_result: recorded,
                      to_result: outcome.result, observed: outcome.observed, reason: outcome.reason, occurred_at: now, after_reenrollment: }
       end
@@ -187,6 +198,8 @@ module CisEvaluation
     CisResult.where(id: stale).delete_all if stale.any?
     CisResult.upsert_all(rows, unique_by: %i[host_id cis_rule_id], update_only: COLUMNS - %i[host_id cis_rule_id], record_timestamps: false) if rows.any?
     CisResultChange.insert_all!(changes, record_timestamps: false) if changes.any?
+    Alerts.clear!(Alerts::CIS_FAILED, passed, now:)
+    Alerts.record!(Alerts::CIS_FAILED, failed, now:)
     [ rows.size, changes.size, shown_changed ]
   end
 

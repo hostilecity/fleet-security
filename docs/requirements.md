@@ -406,7 +406,7 @@ For any CVE: affected, not affected, or not known, with hosts, fixes, exploitati
 
 ### FR-6.5 Alerts
 
-Important changes raise an event once and are delivered to webhooks, chat and email by rules operators set. Deliveries are signed where the channel allows, retried and recorded. Alert messages carry no secrets.
+Important changes raise an event once and are delivered to webhooks, chat and email by rules operators set. An event is raised again only after it was over. Many events of one kind within 5 minutes are one message. Deliveries are signed where the channel allows, retried and recorded, and can arrive more than once. They never go to the server's own, link-local or cloud metadata addresses. Alert messages carry no secrets and no text an agent wrote beyond host names ([ADR 0042](decisions/0042-alerts.md)).
 
 ### FR-6.6 Compliance exceptions
 

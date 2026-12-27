@@ -1,0 +1,129 @@
+module Alerts
+  # Sends one signed alert (FR-6.5, ADR 0042; docs/api/alerts/README.md is the receiver's side).
+  #
+  # - The signature is HMAC-SHA256 with the destination's secret over "<timestamp>.<body>", the time being this try's, so a
+  #   receiver can refuse an old one that is played back.
+  # - It connects only to an address AddressGuard has just allowed: the name is looked up once and the connection is made to
+  #   that address, while TLS still checks the certificate against the name. No redirect is followed, and no proxy from the
+  #   environment is used, since a proxy would look the name up itself.
+  # - The whole try takes at most DEADLINE, and at most READ_LIMIT of the answer's body is read, and thrown away.
+  # - Only a 2xx answer counts. An error names what happened, never the URL or what was answered.
+  module Webhook
+    DEADLINE = 10
+    CONNECT_TIMEOUT = 4
+    READ_LIMIT = 64.kilobytes
+    URL_MAX = 2_048
+
+    class InvalidUrl < StandardError; end
+    class DeadlineExceeded < StandardError; end
+
+    # code: the HTTP status, or nil without an answer. error: nil when it was delivered. unreachable: the destination takes
+    # nothing now (no answer, or it asked to wait), so its other deliveries can wait too.
+    Result = Data.define(:code, :error, :unreachable) do
+      def delivered? = error.nil?
+    end
+
+    CONNECT_ERRORS = [ SystemCallError, Net::OpenTimeout, SocketError ].freeze
+
+    module_function
+
+    # The URL as a URI, or InvalidUrl saying what is wrong with it.
+    def parse(url)
+      uri = URI.parse(url.to_s.strip)
+      raise InvalidUrl, "the URL must start with https://" unless uri.is_a?(URI::HTTPS) || (uri.is_a?(URI::HTTP) && Alerts.config.allow_http)
+      raise InvalidUrl, "the URL has no host" if uri.hostname.blank?
+      raise InvalidUrl, "the URL must not hold a user name or password" if uri.userinfo
+      raise InvalidUrl, "the URL must not have a # part" if uri.fragment
+      raise InvalidUrl, "the URL is longer than #{URL_MAX} characters" if uri.to_s.length > URL_MAX
+
+      uri
+    rescue URI::Error
+      raise InvalidUrl, "the URL cannot be read"
+    end
+
+    # The host and port, the part of a URL that is shown.
+    def address(uri) = "#{uri.host}:#{uri.port}"
+
+    def signature(secret, timestamp, body) = "v1=#{OpenSSL::HMAC.hexdigest('SHA256', secret, "#{timestamp}.#{body}")}"
+
+    # Sends the body and returns a Result; raises nothing the network, the name, or the receiver causes.
+    def post(url:, secret:, uid:, kind:, body:, now: Time.current)
+      uri = parse(url)
+      timestamp = now.to_i.to_s
+      request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "User-Agent" => "Fleet-Security-Alerts/1", "X-Fleet-Delivery" => uid,
+                                         "X-Fleet-Event" => kind, "X-Fleet-Timestamp" => timestamp, "X-Fleet-Signature" => signature(secret, timestamp, body))
+      request["Accept-Encoding"] = "identity"
+      request.body = body
+      code = Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname)) }
+      result(code)
+    rescue InvalidUrl, AddressGuard::Refused, AddressGuard::Unresolved => e
+      failure(e.message)
+    rescue Net::OpenTimeout
+      failure("could not connect in time")
+    rescue DeadlineExceeded, Timeout::Error
+      failure("no answer within #{DEADLINE} seconds")
+    rescue OpenSSL::SSL::SSLError => e
+      failure("TLS failed: #{e.message[/certificate verify failed \([^)]*\)/] || e.class.name.demodulize}")
+    rescue SystemCallError, SocketError, IOError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError => e
+      failure("the connection failed (#{e.class.name.demodulize})")
+    end
+
+    # Connects to the first address that answers, and sends the request once.
+    def deliver(uri, request, addresses)
+      connected(uri, addresses) do |http|
+        code = nil
+        catch(:enough) do
+          http.request(request) do |response|
+            code = response.code.to_i
+            read = 0
+            response.read_body { |chunk| (read += chunk.bytesize) >= READ_LIMIT && throw(:enough) }
+          end
+        end
+        code
+      end
+    end
+
+    def connected(uri, addresses)
+      http = nil
+      addresses.each_with_index do |address, index|
+        http = connection(uri, address)
+        http.start
+        break
+      rescue *CONNECT_ERRORS
+        raise if index == addresses.size - 1
+      end
+      yield http
+    ensure
+      http.finish if http&.started?
+    end
+
+    def connection(uri, address)
+      http = Net::HTTP.new(uri.hostname, uri.port, nil) # nil: no proxy, whatever the environment says
+      http.ipaddr = address # the address checked is the address connected to
+      http.max_retries = 0
+      http.open_timeout = CONNECT_TIMEOUT
+      http.ssl_timeout = CONNECT_TIMEOUT
+      http.read_timeout = http.write_timeout = DEADLINE
+      return http unless uri.is_a?(URI::HTTPS)
+
+      http.use_ssl = true
+      http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+      http.cert_store = OpenSSL::X509::Store.new.tap do |store|
+        store.set_default_paths
+        store.add_file(Alerts.config.ca_file) if Alerts.config.ca_file
+      end
+      http
+    end
+
+    def result(code)
+      return Result.new(code:, error: nil, unreachable: false) if code.between?(200, 299)
+
+      error = code.between?(300, 399) ? "HTTP #{code}: redirects are not followed" : "HTTP #{code}"
+      Result.new(code:, error:, unreachable: [ 429, 503 ].include?(code))
+    end
+
+    def failure(error) = Result.new(code: nil, error: error.truncate(300), unreachable: true)
+
+    private_class_method :deliver, :connected, :connection, :result, :failure
+  end
+end

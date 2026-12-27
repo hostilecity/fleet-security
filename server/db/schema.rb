@@ -183,6 +183,79 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.check_constraint "outcome::text = ANY (ARRAY['succeeded'::character varying, 'failed'::character varying, 'rolled_back'::character varying]::text[])", name: "agent_updates_outcome_valid"
   end
 
+  create_table "alert_batches", force: :cascade do |t|
+    t.string "kind", limit: 40, null: false
+    t.datetime "closed_at", null: false
+    t.datetime "dispatched_at"
+    t.index ["id"], name: "index_alert_batches_not_dispatched", where: "(dispatched_at IS NULL)"
+  end
+
+  create_table "alert_deliveries", force: :cascade do |t|
+    t.uuid "uid", null: false
+    t.string "kind", limit: 40, null: false
+    t.bigint "alert_destination_id", null: false
+    t.bigint "alert_rule_id"
+    t.bigint "alert_batch_id"
+    t.text "body", null: false
+    t.string "state", limit: 16, null: false
+    t.integer "attempts", limit: 2, default: 0, null: false
+    t.datetime "next_attempt_at"
+    t.datetime "last_attempt_at"
+    t.datetime "delivered_at"
+    t.integer "response_code", limit: 2
+    t.string "error", limit: 300
+    t.datetime "created_at", null: false
+    t.index ["alert_batch_id", "alert_rule_id"], name: "index_alert_deliveries_on_alert_batch_id_and_alert_rule_id", unique: true
+    t.index ["alert_destination_id"], name: "index_alert_deliveries_on_alert_destination_id"
+    t.index ["alert_rule_id"], name: "index_alert_deliveries_on_alert_rule_id"
+    t.index ["created_at"], name: "index_alert_deliveries_on_created_at"
+    t.index ["next_attempt_at"], name: "index_alert_deliveries_on_next_attempt_at", where: "(next_attempt_at IS NOT NULL)"
+    t.index ["uid"], name: "index_alert_deliveries_on_uid", unique: true
+    t.check_constraint "(state::text = ANY (ARRAY['pending'::character varying, 'sending'::character varying]::text[])) = (next_attempt_at IS NOT NULL)", name: "alert_deliveries_next_attempt_when_unfinished"
+    t.check_constraint "state::text = ANY (ARRAY['pending'::character varying, 'sending'::character varying, 'delivered'::character varying, 'failed'::character varying]::text[])", name: "alert_deliveries_state_valid"
+  end
+
+  create_table "alert_destinations", force: :cascade do |t|
+    t.string "name", limit: 100, null: false
+    t.text "url", null: false
+    t.text "secret", null: false
+    t.string "address", limit: 300, null: false
+    t.boolean "enabled", default: true, null: false
+    t.datetime "last_attempt_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
+  create_table "alert_events", force: :cascade do |t|
+    t.string "kind", limit: 40, null: false
+    t.bigint "host_id"
+    t.string "subject", limit: 200, default: "", null: false
+    t.integer "severity", limit: 2, null: false
+    t.jsonb "details", default: {}, null: false
+    t.datetime "occurred_at", null: false
+    t.datetime "cleared_at"
+    t.bigint "alert_batch_id"
+    t.index ["alert_batch_id"], name: "index_alert_events_on_alert_batch_id", where: "(alert_batch_id IS NOT NULL)"
+    t.index ["cleared_at"], name: "index_alert_events_on_cleared_at", where: "(cleared_at IS NOT NULL)"
+    t.index ["host_id", "kind", "subject"], name: "index_alert_events_uncleared", unique: true, where: "(cleared_at IS NULL)", nulls_not_distinct: true
+    t.index ["kind", "occurred_at"], name: "index_alert_events_waiting", where: "(alert_batch_id IS NULL)"
+    t.check_constraint "severity >= 1 AND severity <= 4", name: "alert_events_severity_valid"
+  end
+
+  create_table "alert_rules", force: :cascade do |t|
+    t.string "name", limit: 100, null: false
+    t.string "kinds", null: false, array: true
+    t.string "tags", default: [], null: false, array: true
+    t.integer "min_severity", limit: 2, default: 1, null: false
+    t.boolean "enabled", default: true, null: false
+    t.bigint "alert_destination_id", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["alert_destination_id"], name: "index_alert_rules_on_alert_destination_id"
+    t.check_constraint "cardinality(kinds) > 0 AND kinds <@ ARRAY['vulnerability.known_exploited'::character varying, 'host.offline'::character varying, 'cis.failed'::character varying, 'advisory_data.stale'::character varying, 'rollout.halted'::character varying, 'job.failed'::character varying]", name: "alert_rules_kinds_valid"
+    t.check_constraint "min_severity >= 1 AND min_severity <= 4", name: "alert_rules_min_severity_valid"
+  end
+
   create_table "audit_entries", primary_key: ["id", "occurred_at"], options: "PARTITION BY RANGE (occurred_at)", force: :cascade do |t|
     t.bigserial "id", null: false
     t.string "actor_type", null: false
@@ -1374,6 +1447,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
   add_foreign_key "agent_releases", "operators", column: "imported_by_id"
   add_foreign_key "agent_updates", "hosts"
   add_foreign_key "agent_updates", "rollouts"
+  add_foreign_key "alert_deliveries", "alert_batches"
+  add_foreign_key "alert_deliveries", "alert_destinations"
+  add_foreign_key "alert_deliveries", "alert_rules", on_delete: :nullify
+  add_foreign_key "alert_rules", "alert_destinations"
   add_foreign_key "cis_results", "cis_rule_versions"
   add_foreign_key "cis_results", "cis_rules"
   add_foreign_key "cis_results", "hosts"
