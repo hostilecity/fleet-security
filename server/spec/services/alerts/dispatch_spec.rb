@@ -63,6 +63,44 @@ RSpec.describe Alerts::Dispatch do
     expect(AlertBatch.count).to eq(1)
   end
 
+  it "keeps what a destination was waiting for when it was paused, and nothing from after (review of #595)" do
+    rule = alert_rule
+    other = alert_rule(destination: alert_destination(name: "Other"))
+    before, after = create_list(:host, 2)
+    raise_offline([ before ], at: 2.minutes.ago)
+    Alerts::Setup.enable!(rule.alert_destination, false, actor: Audit::SYSTEM)
+    raise_offline([ after ], at: 1.minute.from_now)
+    messages = dispatched_alerts.index_by { |message| message["rule"]["id"] }
+    expect(messages[rule.id]["hosts"].pluck("name")).to eq([ before.name ])
+    expect(messages[other.id]["host_count"]).to eq(2)
+    held = AlertDelivery.find_by!(alert_rule: rule)
+    expect(AlertDelivery.due(1.hour.from_now)).not_to include(held)
+    Alerts::Setup.enable!(rule.alert_destination.reload, true, actor: Audit::SYSTEM)
+    expect(AlertDelivery.due(1.hour.from_now)).to include(held)
+  end
+
+  it "goes on past a batch it cannot make into messages, says so, and tries it again (review of #595)" do
+    alert_rule
+    AlertEvent.transaction { Alerts.record!(Alerts::JOB_FAILED, [ { subject: "KevRefreshJob" } ]) }
+    AlertBatch.create!(kind: Alerts::JOB_FAILED, closed_at: 6.minutes.from_now)
+    raise_offline([ create(:host) ])
+    broken = true
+    allow(Alerts::Message).to receive(:content).and_wrap_original { |original, batch, **options| broken && batch.kind == Alerts::JOB_FAILED ? raise("boom") : original.call(batch, **options) }
+    now = 7.minutes.from_now
+    expect { described_class.run!(now:) }.to raise_error("boom")
+    expect(AlertDelivery.pluck(:kind)).to eq([ Alerts::HOST_OFFLINE ])
+    broken = false
+    described_class.run!(now:)
+    expect(AlertDelivery.order(:id).pluck(:kind)).to eq([ Alerts::HOST_OFFLINE, Alerts::JOB_FAILED ])
+  end
+
+  it "stops at once when it lost its lock" do
+    alert_rule
+    raise_offline([ create(:host) ])
+    allow(SessionLock).to receive(:hold) { |_key, &block| block.call(-> { raise SessionLock::Lost }) }
+    expect { described_class.run!(now: 6.minutes.from_now) }.to raise_error(SessionLock::Lost)
+  end
+
   it "keeps an event that commits late for the next message" do
     alert_rule
     first, late = create_list(:host, 2)

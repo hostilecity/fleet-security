@@ -77,9 +77,9 @@ module Alerts
     def enable!(record, enabled, actor:)
       record.transaction do
         record.lock!
-        next false if record.enabled == enabled
+        next false if record.paused_at.nil? == enabled
 
-        record.update!(enabled:)
+        record.update!(paused_at: enabled ? nil : Time.current)
         Audit.record(actor:, action: TOGGLES.fetch(record.class)[enabled ? 0 : 1], target: record, changes: { "name" => record.name, "enabled" => [ !enabled, enabled ] })
         true
       end

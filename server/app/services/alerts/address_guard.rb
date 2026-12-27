@@ -19,7 +19,7 @@ module Alerts
       "::/128" => "unspecified", "::1/128" => "loopback", "fe80::/10" => "link-local", "fec0::/10" => "site-local", "ff00::/8" => "multicast",
       "fd00:ec2::254/128" => "cloud metadata", "fd20:ce::254/128" => "cloud metadata",
       # Forms that carry an IPv4 address, which would need the IPv4 rules (and a tunnel) to judge.
-      "::ffff:0:0/96" => "IPv4-mapped", "::/96" => "IPv4-compatible", "64:ff9b:1::/48" => "local NAT64", "2002::/16" => "6to4", "2001::/32" => "Teredo"
+      "::ffff:0:0/96" => "IPv4-mapped", "::ffff:0:0:0/96" => "IPv4-translated", "::/96" => "IPv4-compatible", "64:ff9b:1::/48" => "local NAT64", "2002::/16" => "6to4", "2001::/32" => "Teredo"
     }.map { |range, name| [ IPAddr.new(range), name ] }.freeze
     # What DNS64 answers for an IPv4-only name on an IPv6-only network: judged by the IPv4 address in its last 32 bits.
     NAT64 = IPAddr.new("64:ff9b::/96")
@@ -31,7 +31,7 @@ module Alerts
       addresses = lookup(host)
       raise Unresolved, "#{host} has no address" if addresses.empty?
 
-      addresses.each { |address| (why = refusal(address)) && raise(Refused, "#{host} resolves to #{address}, a #{why} address, which alerts are never sent to") }
+      addresses.each { |address| (why = refusal(address)) && raise(Refused, "#{host} resolves to #{address} (#{why}), where alerts are never sent") }
       addresses
     end
 

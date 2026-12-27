@@ -130,12 +130,26 @@ class EvaluationRun < ApplicationRecord
     end
   end
 
-  # Whether a run goes over old data again because an upgrade changed how it is matched or triaged ("matching", "all"),
-  # not because anything new was learnt: it raises no alert (FR-6.5, ADR 0042). A run that takes over from one that would
-  # have raised them is not quiet ("loud", supersede!).
-  def self.quiet_scope?(scope) = %w[matching all].include?(scope["reason"]) && scope["loud"] != true
+  # Whether a scope's run goes over old data again because an upgrade changed how it is matched or triaged.
+  def self.old_data?(scope) = OLD_DATA.include?(scope["reason"])
+  OLD_DATA = %w[matching all].freeze
 
-  def quiet? = self.class.quiet_scope?(scope)
+  # Whether a run's hosts raise no alert (FR-6.5, ADR 0042), for VulnerabilityMatcher.match!: false, or for a run over old
+  # data a proc that answers when it is asked, since new data can land while the run's batches wait.
+  def self.quiet(scope, run_id) = old_data?(scope) && -> { nothing_new?(run_id) }
+
+  # Nothing new was learnt that the run could be the one to show: it claimed no such change, none waits, no import of
+  # advisories or of CISA's list succeeded since it was made, and no run that would raise alerts was left for it to finish
+  # (unfinished or failed when it was made, or since).
+  def self.nothing_new?(run_id)
+    run = find_by(id: run_id)
+    return false if run.nil? || run.scope["new_data"] || TriageSignalChange.exists?(kind: Triage::AT_ONCE)
+    return false if AdvisoryImport.stamping.exists?(finished_at: run.created_at..)
+    return false if SignalImport.where(signal: Signals::KEV).stamping.exists?(finished_at: run.created_at..)
+
+    others = where(kind: %w[advisories triage]).where.not(id: run_id).where("COALESCE(scope ->> 'reason', '') NOT IN (?)", OLD_DATA)
+    !others.where(state: UNFINISHED + %w[failed]).or(others.where(finished_at: run.created_at..)).exists?
+  end
 
   def unfinished? = UNFINISHED.include?(state)
 
@@ -266,7 +280,6 @@ class EvaluationRun < ApplicationRecord
     return if older.empty?
 
     superseded = self.class.where(id: older)
-    self.scope = scope.merge("loud" => true) if quiet? && superseded.any? { |run| !run.quiet? }
     self.shown_changed ||= superseded.where(shown_changed: true, state: UNFINISHED).exists? # a failed run refreshed when it failed
     EvaluationBatch.where(evaluation_run_id: older).delete_all
     Triage.drop_sets(older) if kind == "triage"

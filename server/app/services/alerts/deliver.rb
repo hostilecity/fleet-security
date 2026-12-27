@@ -8,7 +8,7 @@ module Alerts
   #   (its destination was paused, or had too many waiting) fails unsent: old news is not sent as new.
   # - One run at a time, one request at a time, for at most BUDGET; the next minute's run goes on. The destination tried
   #   longest ago goes first, and one that does not answer is left alone for the rest of the run, so a dead destination
-  #   costs a run one timeout and never holds up the others.
+  #   costs a run one timeout. A few of them delay the others by a run or two, never for good.
   module Deliver
     LOCK_KEY = 0x616c6476 # "aldv"
     RETRY_AFTER = [ 1.minute, 5.minutes, 15.minutes, 1.hour, 3.hours, 7.hours, 13.hours ].freeze
@@ -42,7 +42,7 @@ module Alerts
     def test!(destination, now: Time.current)
       uid = SecureRandom.uuid
       delivery = AlertDelivery.create!(uid:, kind: TEST, alert_destination: destination, body: Message.body(uid:, content: Message.test_content, rule: nil, now:),
-                                       state: "pending", next_attempt_at: now, created_at: now)
+                                       state: "sending", next_attempt_at: now + ABANDONED, created_at: now) # never due, so no job sends it too
       attempt!(delivery)
       delivery.reload
     end

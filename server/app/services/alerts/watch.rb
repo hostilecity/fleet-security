@@ -31,17 +31,20 @@ module Alerts
     end
 
     # { job class => details } of the jobs that failed every try within JOB_QUIET, from the failed-jobs page's rows. The
-    # error's class only: its message can quote anything.
+    # error's class only: its message can quote anything. Each class's newest failure is found first and only those are
+    # read: an error carries its backtrace, and a job of every host can fail at once.
     def failed_jobs(now)
-      SolidQueue::FailedExecution.joins(:job).where(created_at: (now - JOB_QUIET)..).order(:created_at, :id)
-                                 .pluck("solid_queue_jobs.class_name", :created_at, :error).to_h do |name, at, error|
+      recent = SolidQueue::FailedExecution.joins(:job).where(created_at: (now - JOB_QUIET)..)
+      newest = recent.order("solid_queue_jobs.class_name", created_at: :desc, id: :desc).pluck(Arel.sql("DISTINCT ON (solid_queue_jobs.class_name) solid_queue_failed_executions.id"))
+      SolidQueue::FailedExecution.joins(:job).where(id: newest).pluck("solid_queue_jobs.class_name", :created_at, :error).to_h do |name, at, error|
         [ name.to_s.first(200), { failed_at: at.utc.iso8601, error_class: (error["exception_class"].to_s.first(200) if error.is_a?(Hash)) } ]
       end
     end
 
     # A retired host's conditions are over: nothing will report on it again.
     def clear_retired!(now)
-      AlertEvent.uncleared.where(host_id: Host.where(enrollment_state: "retired").select(:id)).update_all(cleared_at: now)
+      retired = AlertEvent.uncleared.where(host_id: Host.where(enrollment_state: "retired").select(:id))
+      AlertEvent.where(id: retired.order(:id).lock.select(:id)).update_all(cleared_at: now) # in id order, as every other lock of events
     end
   end
 end

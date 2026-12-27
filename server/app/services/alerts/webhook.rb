@@ -7,7 +7,7 @@ module Alerts
   #   that address, while TLS still checks the certificate against the name. No redirect is followed, and no proxy from the
   #   environment is used, since a proxy would look the name up itself.
   # - The whole try takes at most DEADLINE, and at most READ_LIMIT of the answer's body is read, and thrown away.
-  # - Only a 2xx answer counts. An error names what happened, never the URL or what was answered.
+  # - Only a 2xx answer counts, and it counts once its status has arrived, whatever becomes of its body. An error names what happened, never the URL or what was answered.
   module Webhook
     DEADLINE = 10
     CONNECT_TIMEOUT = 4
@@ -48,38 +48,37 @@ module Alerts
 
     # Sends the body and returns a Result; raises nothing the network, the name, or the receiver causes.
     def post(url:, secret:, uid:, kind:, body:, now: Time.current)
+      code = nil
       uri = parse(url)
       timestamp = now.to_i.to_s
       request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "User-Agent" => "Fleet-Security-Alerts/1", "X-Fleet-Delivery" => uid,
                                          "X-Fleet-Event" => kind, "X-Fleet-Timestamp" => timestamp, "X-Fleet-Signature" => signature(secret, timestamp, body))
       request["Accept-Encoding"] = "identity"
       request.body = body
-      code = Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname)) }
+      Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname)) { |status| code = status } }
       result(code)
     rescue InvalidUrl, AddressGuard::Refused, AddressGuard::Unresolved => e
       failure(e.message)
     rescue Net::OpenTimeout
       failure("could not connect in time")
     rescue DeadlineExceeded, Timeout::Error
-      failure("no answer within #{DEADLINE} seconds")
+      code ? result(code) : failure("no answer within #{DEADLINE} seconds")
     rescue OpenSSL::SSL::SSLError => e
-      failure("TLS failed: #{e.message[/certificate verify failed \([^)]*\)/] || e.class.name.demodulize}")
+      code ? result(code) : failure("TLS failed: #{e.message[/certificate verify failed \([^)]*\)/] || e.class.name.demodulize}")
     rescue SystemCallError, SocketError, IOError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError => e
-      failure("the connection failed (#{e.class.name.demodulize})")
+      code ? result(code) : failure("the connection failed (#{e.class.name.demodulize})")
     end
 
-    # Connects to the first address that answers, and sends the request once.
+    # Connects to the first address that answers, sends the request once, and yields the answer's status as it arrives.
     def deliver(uri, request, addresses)
       connected(uri, addresses) do |http|
-        code = nil
         catch(:enough) do
           http.request(request) do |response|
-            code = response.code.to_i
+            yield response.code.to_i
             read = 0
             response.read_body { |chunk| (read += chunk.bytesize) >= READ_LIMIT && throw(:enough) }
           end
         end
-        code
       end
     end
 

@@ -96,7 +96,7 @@ class EvaluationRun
       @packages = scope["packages"].to_h.transform_values { |sources| Array(sources) }.except(*@all)
       @changed_after = scope["changed_after"]&.to_i
       @run_id = run_id
-      @quiet = EvaluationRun.quiet_scope?(scope)
+      @quiet = EvaluationRun.quiet(scope, run_id)
     end
 
     # packages: the named sources changed, { ecosystem => [sources] }, of the ecosystems not in all. all: the ecosystems

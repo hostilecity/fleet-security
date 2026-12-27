@@ -31,10 +31,10 @@ namespace :alerts do
   task list: :environment do
     destinations = AlertDestination.order(:id).to_a
     puts destinations.any? ? "Destinations:" : "No destinations. Add one with bin/rails alerts:create_destination."
-    destinations.each { |d| puts "  #{d.id}  #{d.name} (#{d.address})#{', paused' unless d.enabled}, last tried #{d.last_attempt_at&.utc&.iso8601 || 'never'}" }
+    destinations.each { |d| puts "  #{d.id}  #{d.name} (#{d.address})#{', paused' if d.paused_at}, last tried #{d.last_attempt_at&.utc&.iso8601 || 'never'}" }
     rules = AlertRule.includes(:alert_destination).order(:id).to_a
     puts rules.any? ? "Rules:" : "No rules, so no alert is raised. Add one with bin/rails alerts:create_rule."
-    rules.each { |rule| puts "  #{rule.id}  #{AlertsTask.words(rule)}#{', paused' unless rule.enabled}" }
+    rules.each { |rule| puts "  #{rule.id}  #{AlertsTask.words(rule)}#{', paused' if rule.paused_at}" }
   end
 
   desc "Pause a destination or a rule: DESTINATION=1 or RULE=1"

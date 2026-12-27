@@ -7,6 +7,9 @@ module Alerts
   # - Events join their batch CLAIM at a time, each page a short transaction, so nothing that writes or clears an event (a
   #   heartbeat of a host that comes back) waits longer than a page. A batch's deliveries are written once, in one
   #   transaction with its dispatched_at.
+  # - A batch that cannot be made into messages stays open for the next run, and holds up no other: the run goes on, and
+  #   fails at its end, so the job is retried and shows on the failed-jobs page.
+  # - A destination that is paused gets the events from before it was paused, held until it is resumed (Alerts::Deliver).
   # - One run at a time (SessionLock). A run that dies leaves its batch open, and the next one finishes it. Events are
   #   found by having no batch, not by id or time, so one that commits late is in the next window, never lost.
   module Dispatch
@@ -22,10 +25,20 @@ module Alerts
     # Returns the deliveries made.
     def run!(now: Time.current)
       made = 0
+      failed = []
       SessionLock.hold(LOCK_KEY.to_s) do |still_held|
-        AlertBatch.not_dispatched.order(:id).each { |batch| made += finish!(batch, still_held) }
-        due_kinds(now).each { |kind| made += finish!(AlertBatch.create!(kind:, closed_at: now), still_held) }
+        left = AlertBatch.not_dispatched.order(:id).to_a
+        (left + due_kinds(now).map { |kind| AlertBatch.create!(kind:, closed_at: now) }).each do |batch|
+          made += finish!(batch, still_held)
+        rescue SessionLock::Lost
+          raise
+        rescue StandardError => e
+          failed << e
+          Rails.logger.error("[alerts] batch #{batch.id} (#{batch.kind}) could not be dispatched: #{e.class.name}: #{e.message}")
+        end
       end
+      raise failed.first if failed.any?
+
       made
     end
 
@@ -56,10 +69,10 @@ module Alerts
 
     # One delivery row for each rule that takes any of the batch's events. Rules with the same filter share the reads.
     def messages(batch)
-      contents = Hash.new { |all, (tags, severity)| all[[ tags, severity ]] = Message.content(batch, tags:, min_severity: severity) }
+      contents = Hash.new { |all, (tags, severity, before)| all[[ tags, severity, before ]] = Message.content(batch, tags:, min_severity: severity, before:) }
       now = Time.current
-      AlertRule.sending.of_kind(batch.kind).order(:id).filter_map do |rule|
-        content = contents[[ rule.tags.sort, rule.min_severity ]] or next
+      AlertRule.where(paused_at: nil).of_kind(batch.kind).includes(:alert_destination).order(:id).filter_map do |rule|
+        content = contents[[ rule.tags.sort, rule.min_severity, rule.alert_destination.paused_at ]] or next
         uid = SecureRandom.uuid
         { uid:, kind: batch.kind, alert_destination_id: rule.alert_destination_id, alert_rule_id: rule.id, alert_batch_id: batch.id,
           body: Message.body(uid:, content:, rule:, now:), state: "pending", next_attempt_at: now, created_at: now }

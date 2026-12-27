@@ -6,7 +6,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 ## Alerts (#547)
 
-**No step.** Migration `20261227540001` adds five empty tables. Nothing is sent or recorded until you add a destination and a rule ([alerts.md](alerts.md)). **Rolling back:** the older code ignores the tables; what waits is sent after you roll forward, unless it is over 2 days old.
+**No step.** Migration `20261227540001` adds six empty tables. Nothing is sent or recorded until you add a destination and a rule ([alerts.md](alerts.md)). **Rolling back:** the older code ignores the tables; what waits is sent after you roll forward, unless it is over 2 days old.
 
 ## The rename to Fleet Security (#500)
 

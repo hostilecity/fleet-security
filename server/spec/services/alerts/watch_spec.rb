@@ -16,6 +16,17 @@ RSpec.describe Alerts::Watch do
       expect(AlertEvent.find_by(subject: "KevRefreshJob").details).to match("failed_at" => String, "error_class" => "RuntimeError")
     end
 
+    it "reads one error for each class, however many jobs failed (review of #595)" do
+      3.times { |i| failed_job(class_name: "KevRefreshJob", at: i.minutes.ago, error_class: "Error#{i}") }
+      failed_job(class_name: "RetentionPruneJob")
+      read = 0
+      subscriber = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, payload| read += payload[:row_count].to_i if payload[:sql].match?(/SELECT.*"error"/) }
+      described_class.failed_jobs(Time.current)
+      ActiveSupport::Notifications.unsubscribe(subscriber)
+      expect(read).to eq(2)
+      expect(described_class.failed_jobs(Time.current)["KevRefreshJob"]).to include(error_class: "Error0")
+    end
+
     it "is over after an hour without a failure, and then raises the next one" do
       failed_job(class_name: "KevRefreshJob")
       watch
@@ -61,6 +72,13 @@ RSpec.describe Alerts::Watch do
     watch
     expect(Signals::Freshness).not_to have_received(:statuses)
     expect(AlertEvent.count).to eq(0)
+  end
+
+  it "runs in its job" do
+    alert_rule(kinds: Alerts::JOB_FAILED)
+    failed_job
+    AlertWatchJob.perform_now
+    expect(AlertEvent.count).to eq(1)
   end
 
   it "ends what is about a retired host" do

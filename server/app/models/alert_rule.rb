@@ -6,6 +6,6 @@ class AlertRule < ApplicationRecord
   validates :name, presence: true, length: { maximum: AlertDestination::NAME_MAX }, format: { without: /[[:cntrl:]]/, message: "has characters that cannot be shown" }
 
   # The rules that send now: neither they nor their destination is paused.
-  scope :sending, -> { joins(:alert_destination).where(enabled: true, alert_destinations: { enabled: true }) }
+  scope :sending, -> { joins(:alert_destination).where(paused_at: nil, alert_destinations: { paused_at: nil }) }
   scope :of_kind, ->(kind) { where("alert_rules.kinds @> ARRAY[?]::varchar[]", kind) }
 end

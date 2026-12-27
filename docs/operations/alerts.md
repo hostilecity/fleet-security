@@ -29,8 +29,10 @@ The first command prints the signing secret **once**. Give it to the receiver.
 | `job.failed` | A background job failed every retry. Once for each kind of job | high | That kind has not failed for an hour |
 
 - **Once.** Each is told once, and again only after it was over. There is no message when it ends.
-- **What a new rule tells you.** Only what changes after you made it, except stale data and jobs that failed within the last hour, which it finds within 5 minutes. Look at the dashboard once for what is already wrong.
-- **Not told:** what a new host's first evaluation finds, the first result of a newly enabled check, and what an upgrade finds by going over old data. The dashboard shows them.
+- **What a new rule tells you.** Only what changes after you made it, except stale data and jobs that failed within the last hour, which it finds within 5 minutes. Those two it learns of only if no other rule was told already. Look at the dashboard once for what is already wrong.
+- **After the server was down** for more than 5 minutes, hosts that turn Offline are told only once they had 15 minutes (the stale threshold) to report again, so a server outage does not look like a fleet outage.
+- **CISA's list.** The first one ever loaded raises nothing for findings you already have. Clearing it ends nothing.
+- **Not told:** what a new host's first evaluation finds, the first result of a newly enabled check, and what an upgrade finds by going over old data (unless new advisories or a new list arrive meanwhile). The dashboard shows them.
 
 ## Rules
 
@@ -61,7 +63,7 @@ A message that is not answered with a `2xx` within 10 seconds is tried 8 times o
 
 To change a rule or a URL, make a new one and delete the old. Every change is in the audit log, as **System**, with a destination's host and port but never its URL or secret.
 
-**Paused.** While a rule or its destination is paused, events that no other rule takes are not recorded, so they are not sent later either. What was already waiting for a paused destination is kept, and sent when it is resumed within 2 days.
+**Paused.** What happens while a rule or its destination is paused is not sent later either. What a destination was already waiting for when it was paused is kept, and sent when it is resumed within 2 days. Pausing a rule drops what it was still collecting.
 
 Deliveries and events that are over are kept for the retention window (`retention.days`).
 

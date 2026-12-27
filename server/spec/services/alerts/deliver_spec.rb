@@ -74,7 +74,7 @@ RSpec.describe Alerts::Deliver do
     answer(code: 400, error: "HTTP 400")
     2.times { delivery }
     expect(described_class.run!).to eq(2)
-    destination.update!(enabled: false)
+    destination.update!(paused_at: Time.current)
     travel_to(2.minutes.from_now) { expect(described_class.run!).to eq(0) }
   end
 
@@ -86,6 +86,23 @@ RSpec.describe Alerts::Deliver do
     described_class.run!
     expect(first.reload).to have_attributes(state: "pending", attempts: 1, error: /FLEET_ENCRYPTION_KEY/)
     expect(second.reload.state).to eq("delivered")
+  end
+
+  it "records an error of its own by its class, and reports it" do
+    allow(Alerts::Webhook).to receive(:post).and_raise(ArgumentError, "t0psecret")
+    allow(Rails.error).to receive(:report)
+    row = delivery
+    described_class.run!
+    expect(row.reload).to have_attributes(state: "pending", error: "an error on this server (ArgumentError)")
+    expect(Rails.error).to have_received(:report).with(ArgumentError, hash_including(source: "alerts"))
+  end
+
+  it "sends a test itself, never through a job as well (review of #595)" do
+    seen = []
+    allow(Alerts::Webhook).to receive(:post) { seen << described_class.due? && result }
+    allow(AlertDelivery).to receive(:create!).and_wrap_original { |original, **values| original.call(**values).tap { seen << described_class.due? } }
+    expect(described_class.test!(destination)).to have_attributes(state: "delivered", attempts: 1)
+    expect(seen).to eq([ false, false ])
   end
 
   it "keeps the URL and the secret out of the log, the database, and inspect" do

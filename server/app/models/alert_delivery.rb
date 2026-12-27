@@ -10,5 +10,5 @@ class AlertDelivery < ApplicationRecord
   belongs_to :alert_rule, optional: true # none for a test, or once the rule was deleted
   belongs_to :alert_batch, optional: true
 
-  scope :due, ->(now) { joins(:alert_destination).where(next_attempt_at: ..now, alert_destinations: { enabled: true }) }
+  scope :due, ->(now) { joins(:alert_destination).where(next_attempt_at: ..now, alert_destinations: { paused_at: nil }) }
 end

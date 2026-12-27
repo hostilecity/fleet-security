@@ -29,10 +29,10 @@ RSpec.describe Alerts do
 
       rule.update!(min_severity: 2)
       record(Alerts::CIS_FAILED, failure)
-      rule.update!(enabled: false)
+      rule.update!(paused_at: Time.current)
       record(Alerts::CIS_FAILED, [ { host_id: host.id, subject: 2, severity: "critical" } ])
-      rule.update!(enabled: true)
-      rule.alert_destination.update!(enabled: false)
+      rule.update!(paused_at: nil)
+      rule.alert_destination.update!(paused_at: Time.current)
       record(Alerts::CIS_FAILED, [ { host_id: host.id, subject: 2, severity: "critical" } ])
       expect(alert_events(Alerts::CIS_FAILED)).to eq([ [ host.id, "1" ] ])
     end
@@ -66,7 +66,8 @@ RSpec.describe Alerts do
       AlertEvent.insert!({ kind: Alerts::HOST_OFFLINE, host_id: host.id, severity: 3, occurred_at: Time.current })
       record_heartbeat(host)
       expect(AlertEvent.uncleared.pluck(:host_id)).to match_array(hosts.map(&:id))
-      travel_to(1.hour.from_now) { Liveness.evaluate! }
+      HostLiveness.where(host_id: host.id).update_all(last_seen_at: 1.hour.ago)
+      Liveness.evaluate!
       expect(AlertEvent.where(host_id: host.id).count).to eq(2)
     end
 
@@ -76,6 +77,60 @@ RSpec.describe Alerts do
       expect { Liveness.evaluate! }.to raise_error(ActiveRecord::StatementInvalid)
       expect(HostLiveness.pluck(:liveness_status).uniq).to eq([ "online" ])
       expect(HostStatusEvent.count).to eq(0)
+    end
+
+    describe "after the server was away" do
+      before do
+        alert_rule
+        HostLiveness.update_all(last_seen_at: Time.current)
+        Liveness.evaluate!
+        travel_to(1.hour.from_now) # the server was down: it heard from no one
+      end
+
+      it "waits until the hosts had their turn to report, then raises only those that still are" do
+        back, gone = hosts
+        Liveness.evaluate!
+        expect(HostLiveness.pluck(:liveness_status).uniq).to eq([ "offline" ]) # as ever; only the alert waits
+        expect(AlertEvent.count).to eq(0)
+        HostLiveness.where(host_id: back.id).update_all(liveness_status: "online", last_seen_at: 13.minutes.from_now)
+        15.times do
+          travel(1.minute)
+          expect(AlertEvent.count).to eq(0)
+          Liveness.evaluate!
+        end
+        expect(alert_events(Alerts::HOST_OFFLINE)).to eq([ [ gone.id, "" ] ])
+        expect(LivenessClock.sole).to have_attributes(held_since: nil, held_until: nil)
+        travel(1.minute)
+        expect { Liveness.evaluate! }.not_to(change(AlertEvent, :count))
+      end
+
+      it "goes on where a stopped run left, a page of hosts at a time, and waits again after a second outage" do
+        stub_const("Liveness::BATCH_SIZE", 1)
+        Liveness.evaluate!
+        travel(10.minutes)
+        Liveness.evaluate! # away again: the hold starts over
+        14.times do
+          travel(1.minute)
+          Liveness.evaluate!
+        end
+        expect(AlertEvent.count).to eq(0)
+        travel(1.minute)
+        calls = 0
+        allow(described_class).to receive(:record!).and_wrap_original { |original, *args, **options| (calls += 1) == 2 ? raise(SignalException, "KILL") : original.call(*args, **options) }
+        expect { Liveness.evaluate! }.to raise_error(SignalException)
+        expect(AlertEvent.count).to eq(1)
+        travel(1.minute)
+        Liveness.evaluate!
+        expect(alert_events(Alerts::HOST_OFFLINE)).to match_array(hosts.map { |host| [ host.id, "" ] })
+      end
+
+      it "does not wait after a deploy's short gap" do
+        travel_back
+        HostLiveness.update_all(last_seen_at: 1.hour.ago)
+        LivenessClock.update_all(last_run_at: 4.minutes.ago)
+        Liveness.evaluate!
+        expect(AlertEvent.count).to eq(2)
+      end
     end
 
     it "costs one read without a rule" do
@@ -140,7 +195,7 @@ RSpec.describe Alerts do
     let(:advisory) { Advisory.find_by!(advisory_id: "DEBIAN-CVE-2026-92001") }
     let(:libraries) { [ [ "openssl", "3.5.0-1", "openssl" ], [ "libssl3t64", "3.5.0-1", "openssl" ] ] }
 
-    def import(**) = import_advisories(osv_record(id: "DEBIAN-CVE-2026-92001", package: "openssl", fixed: "3.5.1-1", **))
+    def import(id: "DEBIAN-CVE-2026-92001", **) = import_advisories(osv_record(id:, package: "openssl", fixed: "3.5.1-1", **))
     def match(*hosts, **) = VulnerabilityMatcher.match!(hosts.map(&:id), **)
 
     def list_as_exploited(*cves)
@@ -212,26 +267,151 @@ RSpec.describe Alerts do
       expect(AlertEvent.count).to eq(0)
     end
 
-    it "is not raised by a pass over old data after an upgrade, but by one that took over from an import's" do
-      alert_rule
-      host = debian_host(packages: [ [ "bash", "5.2.37-2", "bash" ], *libraries ])
-      import_advisories(osv_record(id: "DEBIAN-CVE-2026-92009", package: "bash", fixed: nil))
-      match(host)
-      list_as_exploited("CVE-2026-92001")
-      import
-      clear_enqueued_jobs
-      EvaluationRun.delete_all
-      scope = { "packages" => {}, "all" => [ "Debian:13" ], "reason" => "matching" }
-      old = EvaluationRun.create!(kind: "advisories", scope: { "packages" => { "Debian:13" => [ "openssl" ] } })
-      quiet = EvaluationRun.create!(kind: "advisories", scope:)
-      expect(quiet).to be_quiet
-      quiet.fan_out!
-      expect(old.reload.state).to eq("superseded")
-      expect(quiet.reload).not_to be_quiet
+    describe "in a pass over old data after an upgrade" do
+      let(:host) { debian_host(packages: [ [ "bash", "5.2.37-2", "bash" ], *libraries ]) }
+      let(:matching) { { "packages" => {}, "all" => [ "Debian:13" ], "reason" => "matching" } }
 
-      match(host, quiet: true)
-      expect(VulnerabilityFinding.active.where(host:, kev: true)).to be_any
-      expect(AlertEvent.count).to eq(0)
+      # The evaluation jobs one at a time in queue order, as the review of #595 ran them. The block runs before a run's
+      # first batch.
+      def in_queue_order
+        names = %w[EvaluationRunJob EvaluationBatchJob]
+        batches = 0
+        while (job = queue_adapter.enqueued_jobs.find { |entry| names.include?(entry["job_class"]) })
+          queue_adapter.enqueued_jobs.delete(job)
+          yield if block_given? && job["job_class"] == "EvaluationBatchJob" && (batches += 1) == 1
+          ActiveJob::Base.execute(job.slice(*job.keys.grep(String)))
+        end
+      end
+
+      def exploited = VulnerabilityFinding.active.where(host:, kev: true)
+
+      # A day later, so what was imported before is old news.
+      def start_run(kind, scope)
+        travel(1.day)
+        EvaluationRun.start!(kind, scope)
+      end
+
+      before do
+        alert_rule
+        import_advisories(osv_record(id: "DEBIAN-CVE-2026-92009", package: "bash", fixed: nil))
+        import_kev(kev_file("CVE-2026-91999", "CVE-2026-92001"))
+        match(host)
+        in_queue_order
+      end
+
+      it "is not raised, for what only the new code found" do
+        import # a finding the code before the upgrade missed
+        in_queue_order
+        AlertEvent.delete_all
+        VulnerabilityFinding.where(host:, advisory:).delete_all
+        start_run("advisories", matching)
+        in_queue_order
+        expect(exploited).to be_any
+        expect(AlertEvent.count).to eq(0)
+      end
+
+      it "is raised when an advisory import lands while its batches wait" do
+        start_run("advisories", matching)
+        in_queue_order { import }
+        expect(exploited).to be_any
+        expect(alert_events(Alerts::KNOWN_EXPLOITED)).to eq([ [ host.id, advisory.id.to_s ] ])
+      end
+
+      it "is raised when it takes in a change of CISA's list that waited" do
+        import(id: "DEBIAN-CVE-2026-92002")
+        in_queue_order
+        start_run("triage", { "reason" => "all" })
+        import_kev(kev_file("CVE-2026-91999", "CVE-2026-92001", "CVE-2026-92002"))
+        in_queue_order
+        expect(exploited).to be_any
+        expect(AlertEvent.count).to eq(1)
+        expect(EvaluationRun.find_by!("scope ->> 'reason' = 'all'").scope["new_data"]).to be(true)
+      end
+
+      it "is raised when it finishes another run's work, one that failed too" do
+        import
+        clear_enqueued_jobs
+        EvaluationRun.where(state: "queued").update_all(state: "failed", finished_at: Time.current)
+        EvaluationRun.start!("advisories", { "packages" => { "Debian:13" => [ "openssl" ] } }).update!(state: "failed", finished_at: Time.current)
+        clear_enqueued_jobs
+        start_run("advisories", matching)
+        in_queue_order
+        expect(AlertEvent.count).to eq(1)
+      end
+
+      it "is raised for a host whose packages changed since, and when the run itself is gone" do
+        import
+        clear_enqueued_jobs
+        report_packages(host, [ *libraries, [ "zlib1g", "1.3-1", "zlib" ] ])
+        match(host, quiet: -> { true })
+        expect(AlertEvent.count).to eq(1)
+        expect(EvaluationRun.nothing_new?(0)).to be(false)
+      end
+    end
+
+    describe "with CISA's list first loaded, cleared, and loaded again" do
+      let(:host) { debian_host(packages: libraries) }
+
+      before { alert_rule }
+
+      def load_list(*cves)
+        import_kev(kev_file("CVE-2026-91999", *cves))
+        perform_evaluation_jobs
+      end
+
+      def kev_flags = VulnerabilityFinding.active.where(host:).pluck(:kev).uniq
+
+      it "raises nothing for what a host had when the first list came, and what comes after it" do
+        import
+        import(id: "DEBIAN-CVE-2026-92002")
+        match(host)
+        load_list("CVE-2026-92001")
+        expect(VulnerabilityFinding.active.where(host:, kev: true)).to be_any
+        expect(AlertEvent.count).to eq(0)
+        load_list("CVE-2026-92001", "CVE-2026-92002")
+        expect(AlertEvent.sole.subject).to eq(Advisory.find_by!(advisory_id: "DEBIAN-CVE-2026-92002").id.to_s)
+      end
+
+      it "ends nothing when it is cleared, and raises nothing twice when it is loaded again" do
+        import
+        match(host)
+        load_list
+        load_list("CVE-2026-92001")
+        Signals.clear!(Signals::KEV)
+        perform_evaluation_jobs
+        expect(kev_flags).to eq([ false ])
+        expect(AlertEvent.sole.cleared_at).to be_nil
+        load_list("CVE-2026-92001")
+        expect(kev_flags).to eq([ true ])
+        expect(AlertEvent.sole.cleared_at).to be_nil
+      end
+
+      it "ends what was fixed while it was cleared, and what the new list leaves out" do
+        import
+        import(id: "DEBIAN-CVE-2026-92002")
+        match(host)
+        load_list
+        load_list("CVE-2026-92001", "CVE-2026-92002")
+        Signals.clear!(Signals::KEV)
+        perform_evaluation_jobs
+        load_list("CVE-2026-92001")
+        expect(AlertEvent.uncleared.pluck(:subject)).to eq([ advisory.id.to_s ])
+        Signals.clear!(Signals::KEV)
+        perform_evaluation_jobs
+        report_packages(host, libraries.map { |name, _, source| [ name, "3.5.1-1", source ] })
+        match(host)
+        expect(AlertEvent.uncleared).to be_empty
+      end
+
+      it "ends what CISA no longer lists" do
+        import
+        match(host)
+        load_list
+        load_list("CVE-2026-92001")
+        import_kev(kev_file("CVE-2026-91999"), allowed_drops: 1)
+        perform_evaluation_jobs
+        expect(AlertEvent.uncleared).to be_empty
+      end
     end
 
     it "costs the matcher nothing while no known-exploited finding changes, and one read without a rule" do

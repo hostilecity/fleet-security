@@ -67,7 +67,7 @@ RSpec.describe "alerts rake tasks" do
     expect(run("alerts:pause")[1]).to include("Set DESTINATION or RULE, not both.")
     expect(run("alerts:test", DESTINATION: 99)[1]).to include("No alert destination has that id.")
     resolve_alert_hosts_to("127.0.0.1")
-    expect(run("alerts:create_destination", NAME: "x", URL: url)[1]).to include("Nothing was changed: hooks.example.com resolves to 127.0.0.1, a loopback address")
+    expect(run("alerts:create_destination", NAME: "x", URL: url)[1]).to include("Nothing was changed: hooks.example.com resolves to 127.0.0.1 (loopback)")
     expect(AlertDestination.count).to eq(0)
   end
 end

@@ -43,8 +43,15 @@ RSpec.describe Alerts::Webhook do
   it "makes no request to a refused address, whatever the name answered when it was saved" do
     request = stub_request(:post, url)
     resolve_alert_hosts_to("169.254.169.254")
-    expect(post).to have_attributes(code: nil, error: /link-local address/)
+    expect(post).to have_attributes(code: nil, error: /\(link-local\)/)
     expect(request).not_to have_been_requested
+  end
+
+  it "sends to http when that is turned on" do
+    allow(Alerts).to receive(:config).and_return(ActiveSupport::OrderedOptions[allow_http: true])
+    request = stub_request(:post, "http://hooks.example.lan:8080/x").to_return(status: 200)
+    expect(post("http://hooks.example.lan:8080/x")).to be_delivered
+    expect(request).to have_been_requested
   end
 
   it "takes https only unless http is turned on, and no user, password, or fragment" do
@@ -127,6 +134,23 @@ RSpec.describe Alerts::Webhook do
     ensure
       ENV.delete("https_proxy")
       saved&.each { |name, value| ENV[name] = value }
+    end
+
+    it "takes a 2xx as delivered though its body stalls or is cut short (review of #595)" do
+      stub_const("Alerts::Webhook::DEADLINE", 1)
+      serve(->(socket) { socket.write("HTTP/1.1 200 OK\r\nContent-Length: 10\r\n\r\n") && sleep(3) })
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/")).to have_attributes(code: 200, error: nil)
+      @server.kill
+      serve("HTTP/1.1 500 Oops\r\nContent-Length: 10\r\n\r\nab")
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/")).to have_attributes(code: 500, error: "HTTP 500")
+    end
+
+    it "tries a name's next address when the first does not answer, and says when none does" do
+      serve("HTTP/1.1 204 No Content\r\n\r\n")
+      resolve_alert_hosts_to("127.0.0.2", "127.0.0.1") # nothing listens on the first
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/")).to have_attributes(code: 204, error: nil)
+      resolve_alert_hosts_to("127.0.0.2")
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/").error).to eq("the connection failed (ECONNREFUSED)")
     end
 
     it "reads at most 64 KB of the answer, and gives up on one that never ends" do

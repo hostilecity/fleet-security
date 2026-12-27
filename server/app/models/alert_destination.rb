@@ -10,6 +10,4 @@ class AlertDestination < ApplicationRecord
   has_many :alert_deliveries, dependent: nil
 
   validates :name, presence: true, length: { maximum: NAME_MAX }, format: { without: /[[:cntrl:]]/, message: "has characters that cannot be shown" }
-
-  scope :enabled, -> { where(enabled: true) }
 end

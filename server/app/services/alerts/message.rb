@@ -11,8 +11,10 @@ module Alerts
     module_function
 
     # What the batch says to a rule with these tags and this minimum severity, or nil when it takes none of its events.
-    def content(batch, tags:, min_severity:)
+    # before: leaves out the events from then on (when its destination was paused), or nil.
+    def content(batch, tags:, min_severity:, before: nil)
       events = AlertEvent.where(alert_batch_id: batch.id, severity: min_severity..)
+      events = events.where(occurred_at: ...before) if before
       events = events.where(host_id: Host.where("hosts.tags && ARRAY[?]::varchar[]", tags).select(:id)) if tags.any?
       count, hosts, subjects, severity, first, last, cleared = events.pick(
         Arel.sql("count(*)"), Arel.sql("count(DISTINCT host_id)"), Arel.sql("count(DISTINCT subject) FILTER (WHERE subject <> '')"), Arel.sql("max(severity)"),

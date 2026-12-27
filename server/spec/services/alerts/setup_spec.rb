@@ -27,7 +27,8 @@ RSpec.describe Alerts::Setup do
     resolve_alert_hosts_to
     expect { create_destination }.to raise_error(described_class::Invalid, /has no address/)
     expect { create_destination(url: "http://hooks.example.com/") }.to raise_error(described_class::Invalid, /https/)
-    expect { create_destination(name: " ") }.to raise_error(described_class::Invalid)
+    resolve_alert_hosts_to("10.0.0.5")
+    expect { create_destination(name: " ") }.to raise_error(described_class::Invalid, /Name can't be blank/)
     expect([ AlertDestination.count, audits.size ]).to eq([ 0, 0 ])
   end
 
@@ -37,6 +38,7 @@ RSpec.describe Alerts::Setup do
     expect { create_rule(tags: %w[prod]) }.to raise_error(described_class::Invalid, /not about a host/)
     expect { create_rule(min_severity: "critical") }.to raise_error(described_class::Invalid, /never as severe as critical/)
     expect { create_rule(min_severity: "worst") }.to raise_error(described_class::Invalid, /one of low, medium, high, critical/)
+    expect { create_rule(kinds: %w[host.offline], tags: Array.new(21) { |i| "t#{i}" }) }.to raise_error(described_class::Invalid, /at most 20 tags/)
     expect { create_rule(kinds: %w[host.offline], tags: [ "not/a tag" ]) }.to raise_error(described_class::Invalid, /not a tag/)
     expect(AlertRule.count).to eq(0)
     rule = create_rule(kinds: %w[cis.failed], tags: [ "Prod", "prod " ], min_severity: "critical")

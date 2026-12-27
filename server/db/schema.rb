@@ -220,7 +220,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.text "url", null: false
     t.text "secret", null: false
     t.string "address", limit: 300, null: false
-    t.boolean "enabled", default: true, null: false
+    t.datetime "paused_at"
     t.datetime "last_attempt_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -247,7 +247,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.string "kinds", null: false, array: true
     t.string "tags", default: [], null: false, array: true
     t.integer "min_severity", limit: 2, default: 1, null: false
-    t.boolean "enabled", default: true, null: false
+    t.datetime "paused_at"
     t.bigint "alert_destination_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
@@ -863,6 +863,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.string "product", limit: 128
     t.index ["cve_id"], name: "index_kev_entries_on_cve_id", unique: true
     t.check_constraint "cve_id::text ~ '^CVE-[0-9]{4}-[0-9]{4,19}$'::text", name: "kev_entries_cve_id_valid"
+  end
+
+  create_table "liveness_clock", id: { type: :integer, limit: 2, default: 1 }, force: :cascade do |t|
+    t.datetime "last_run_at", null: false
+    t.datetime "held_since"
+    t.datetime "held_until"
+    t.check_constraint "(held_since IS NULL) = (held_until IS NULL)", name: "liveness_clock_held_whole"
+    t.check_constraint "id = 1", name: "liveness_clock_one_row"
   end
 
   create_table "onboarding_requests", force: :cascade do |t|

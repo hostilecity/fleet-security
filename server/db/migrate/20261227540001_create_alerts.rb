@@ -11,7 +11,7 @@ class CreateAlerts < ActiveRecord::Migration[8.1]
       t.text :url, null: false     # encrypted: a webhook's address often holds a token
       t.text :secret, null: false  # encrypted: the key the deliveries are signed with
       t.string :address, limit: 300, null: false # the address's host and port, all that is ever shown of it
-      t.boolean :enabled, null: false, default: true
+      t.datetime :paused_at
       t.datetime :last_attempt_at
       t.timestamps
     end
@@ -21,11 +21,21 @@ class CreateAlerts < ActiveRecord::Migration[8.1]
       t.string :kinds, array: true, null: false
       t.string :tags, array: true, null: false, default: []
       t.integer :min_severity, limit: 2, null: false, default: 1
-      t.boolean :enabled, null: false, default: true
+      t.datetime :paused_at
       t.references :alert_destination, null: false, foreign_key: true
       t.timestamps
       t.check_constraint "cardinality(kinds) > 0 AND kinds <@ ARRAY[#{KINDS.map { |kind| "'#{kind}'" }.join(', ')}]::varchar[]", name: "alert_rules_kinds_valid"
       t.check_constraint "min_severity BETWEEN 1 AND 4", name: "alert_rules_min_severity_valid"
+    end
+
+    # When liveness was last evaluated, and until when hosts that turn Offline are not told (LivenessClock): one row.
+    create_table :liveness_clock, id: false do |t|
+      t.integer :id, limit: 2, primary_key: true, default: 1
+      t.datetime :last_run_at, null: false
+      t.datetime :held_since
+      t.datetime :held_until
+      t.check_constraint "id = 1", name: "liveness_clock_one_row"
+      t.check_constraint "(held_since IS NULL) = (held_until IS NULL)", name: "liveness_clock_held_whole"
     end
 
     create_table :alert_batches do |t|

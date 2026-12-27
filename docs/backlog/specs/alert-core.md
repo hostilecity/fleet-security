@@ -25,10 +25,13 @@ Decided in [ADR 0042](../../decisions/0042-alerts.md). Direction and priority: [
 
 Decisions: [ADR 0042](../../decisions/0042-alerts.md). For operators: [alerts.md](../../operations/alerts.md). For receivers: [docs/api/alerts](../../api/alerts/README.md).
 
-- **Tables.** As above, and `alert_batches`: the events of one kind told in one message. The dedup key is the unique index on `(host_id, kind, subject)` of the events with no `cleared_at`, not a column of its own. `alert_events` has no foreign keys, as the history tables.
+- **Tables.** As above, and `alert_batches`: the events of one kind told in one message, and `liveness_clock`: one row, when liveness last ran. The dedup key is the unique index on `(host_id, kind, subject)` of the events with no `cleared_at`, not a column of its own. `alert_events` has no foreign keys, as the history tables.
 - **Written only when wanted.** `Alerts.record!` writes an event only if a rule that is not paused, to a destination that is not paused, takes its kind and severity. So a rule tells what changes after it was made.
 - **Where.** Findings: `VulnerabilityMatcher`, by host and advisory (`Alerts::KnownExploited`), except Ignorable ones. CIS: `CisEvaluation`, after `pass`, `not_applicable` or `not_readable`. Offline: `Liveness`. Rollouts: `Rollouts`, with one fixed word for the cause, since the reason can quote an agent. Stale data and failed jobs: `Alerts::Watch`, every 5 minutes; a job is told by its class, once until that class has not failed for an hour.
-- **Not raised:** a host's first evaluation; a check's first result, also after it was enabled; a run with reason `matching` or `all` (an upgrade's), unless the host's packages changed too or the run took over from an import's.
+- **Not raised:** a host's first evaluation; a check's first result, also after it was enabled; findings a host already had when CISA's list was first loaded; a run with reason `matching` or `all` (an upgrade's), unless the host's packages changed too or anything new was learnt since the run was made (`EvaluationRun.nothing_new?`: a claimed or waiting change, an import, or another run's unfinished work).
+- **CISA's list cleared** ends no event. When it is loaded again, what it leaves out is ended.
+- **After the server was away** more than 5 minutes, offline events wait for the stale threshold, then are raised for hosts still offline (`LivenessClock`).
+- **Paused destination:** gets a delivery, held until it is resumed, for the events from before it was paused.
 - **Severity.** Known exploited is critical, a CIS failure has its rule's, the others are high. A rule that could never send a kind it names is refused.
 - **Stale data** covers CISA's list and EPSS as well as advisories: without the first there is no known-exploited alert.
 - **Jobs.** `AlertSweepJob` (every minute, `realtime`) only looks; `AlertDispatchJob` and `AlertDeliveryJob` work on `default`, one of each at a time. A delivery that is not sent within 2 days is failed.
