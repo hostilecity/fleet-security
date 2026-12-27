@@ -55,8 +55,8 @@ module CisEvaluation
 
   # The most hosts locked at once: a chunk is read, evaluated, and written while its rows are held.
   LOCK_CHUNK = 100
-  # The most host-and-rule evaluations in one chunk: 100 hosts for one rule, 14 for the 71 Debian 13 rules, 13 for the
-  # 73 Ubuntu 26.04 rules (with both files imported, too: a host is evaluated only against the rules that can apply).
+  # The most host-and-rule evaluations in one chunk: 100 hosts for one rule, 8 for the 117 Debian 13 rules or the
+  # 119 Ubuntu 26.04 rules (with both files imported, too: a host is evaluated only against the rules that can apply).
   EVALUATIONS_PER_CHUNK = 1_000
   # How long a chunk should hold its host rows, in seconds; the next chunk is sized from the last one's time.
   LOCK_TARGET = 0.2

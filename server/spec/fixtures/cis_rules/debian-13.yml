@@ -520,3 +520,51 @@ rsh-not-in-use:
     - [rsh-server]
     - [rsh.socket]
     - [rsh-redone-server, telnetd]
+
+# Kernel settings and modules (FR-6.9).
+hardlinks-protected: { pass: 1, fail: 0 }
+symlinks-protected: { pass: 1, fail: 0 }
+ptrace-restricted: { pass: 1, fail: 0, also_pass: [2, 3] }
+suid-core-dumps-off: { pass: 0, fail: 2, also_fail: [1] }
+dmesg-restricted: { pass: 1, fail: 0 }
+kernel-pointers-hidden: { pass: 1, fail: 0, also_pass: [2] }
+address-space-randomised: { pass: 2, fail: 0, also_fail: [1] }
+ip-forwarding-off: { pass: 0, fail: 1 }
+ip-forwarding-off-all-interfaces: { pass: 0, fail: 1 }
+ip-forwarding-off-new-interfaces: { pass: 0, fail: 1 }
+send-redirects-off-all-interfaces: { pass: 0, fail: 1 }
+send-redirects-off-new-interfaces: { pass: 0, fail: 1 }
+bogus-icmp-errors-ignored: { pass: 1, fail: 0 }
+broadcast-pings-ignored: { pass: 1, fail: 0 }
+redirects-refused-all-interfaces: { pass: 0, fail: 1 }
+redirects-refused-new-interfaces: { pass: 0, fail: 1 }
+gateway-redirects-refused-all-interfaces: { pass: 0, fail: 1 }
+gateway-redirects-refused-new-interfaces: { pass: 0, fail: 1 }
+source-check-strict-all-interfaces: { pass: 1, fail: 0, also_fail: [2] }
+source-check-strict-new-interfaces: { pass: 1, fail: 0, also_fail: [2] }
+source-routes-refused-all-interfaces: { pass: 0, fail: 1 }
+source-routes-refused-new-interfaces: { pass: 0, fail: 1 }
+martians-logged-all-interfaces: { pass: 1, fail: 0 }
+martians-logged-new-interfaces: { pass: 1, fail: 0 }
+syn-cookies-on: { pass: 1, fail: 0, also_fail: [2] }
+ipv6-forwarding-off-all-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ipv6-forwarding-off-new-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ipv6-redirects-refused-all-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ipv6-redirects-refused-new-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ipv6-source-routes-refused-all-interfaces: { pass: "0", fail: "1", also_pass: ["-1", "not_present"] }
+ipv6-source-routes-refused-new-interfaces: { pass: "0", fail: "1", also_pass: ["-1", "not_present"] }
+ipv6-router-advertisements-ignored-all-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"], also_fail: ["2"] }
+ipv6-router-advertisements-ignored-new-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"], also_fail: ["2"] }
+cramfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+freevxfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+hfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+hfsplus-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+jffs2-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+overlay-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+squashfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+udf-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+usb-storage-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+dccp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+tipc-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+rds-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+sctp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }

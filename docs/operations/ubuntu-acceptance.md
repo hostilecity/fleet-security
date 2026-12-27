@@ -74,7 +74,7 @@ docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml
 docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
 ```
 
-**See:** for Ubuntu, `Created: 73`, or `Unchanged: 73` if you had them. If the preview could not show the other file's rules before, preview both again now and **Cancel**. **Evidence:** the command's output and both "left enabled" lines.
+**See:** for Ubuntu, `Created: 119`, or `Created: 46` and `Unchanged: 73` if you had the ones from before the kernel rules (#562), or `Unchanged: 119`. If the preview could not show the other file's rules before, preview both again now and **Cancel**. **Evidence:** the command's output and both "left enabled" lines.
 **Otherwise:** the command names the problem, and nothing was imported.
 
 The op-works image uses nftables, not ufw. Disable `ubuntu-2604-firewall-ufw` and `ubuntu-2604-ufw-service` on their rule pages.
@@ -143,13 +143,24 @@ First ask for both reports and wait a few minutes.
 |---|---|
 | Fleet | "Ubuntu 26.04 LTS", without "Deviates from the baseline". The **Distribution** filter works |
 | Overview | "Ubuntu Pro: not attached." and "Matches the op-works baseline (as of …)." |
-| Configuration | "71 rules for other systems", more if you added some. Nothing "not readable" |
+| Configuration | "117 rules for other systems", more if you added some. Nothing "not readable" |
 | Packages | The count that `dpkg-query --show --showformat='${db:Status-Abbrev}\n' \| grep -c '^.i'` gives on A |
 | Vulnerabilities | Four buckets, Ubuntu's status beside the findings, no notice about the kernel |
 | Compliance, Risk | Both distributions. Compliance filters by it; Risk has a row for each |
-| A Debian host's Configuration | "73 rules for other systems", and the results of step 1 |
+| A Debian host's Configuration | "119 rules for other systems", and the results of step 1 |
 
 `compliance ID` for A: `ubuntu`, `26.04`, `true`, and no [baseline code](ubuntu-image.md#the-baseline). **Evidence:** the panel's text, both package counts, the pass line, the `compliance` output.
+
+**The kernel, on the op-works image.** Only Ubuntu's own cloud image was measured (#562). On A:
+
+```sh
+uname -r; ls /boot/config-"$(uname -r)"
+sysctl net.ipv4.ip_forward net.ipv4.conf.all.accept_redirects fs.suid_dumpable kernel.yama.ptrace_scope
+lsmod | grep -E '^(overlay|squashfs|udf|usb_storage|sctp) '; grep -rhE '^(install|blacklist) (cramfs|overlay|squashfs|udf|usb.storage|sctp)' /etc/modprobe.d
+```
+
+**See:** the same values under **Other** on **Configuration**: each `sysctl.` fact, and `loaded` for a module that `lsmod` lists. **Evidence:** the output, and the Configuration tab's `kernel_module.` and `sysctl_files.differences` facts. They become the record of what the hardened image sets.
+**Otherwise:** a different value is a bug: open an issue with both.
 **Otherwise:** the panel names what differs. Fix the image by [ubuntu-image.md](ubuntu-image.md), not the VM.
 
 ### 11. A finding opens, and an upgrade closes it

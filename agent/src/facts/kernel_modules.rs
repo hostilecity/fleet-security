@@ -311,3 +311,202 @@ fn loads_nothing(command: &str) -> bool {
         .unwrap_or(program);
     matches!(plain, "false" | "true") && words.next().is_none_or(|word| word.starts_with('#'))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::fake::{FakeHost, server_manifest_parsed};
+    use super::super::{Fact, State, collect};
+    use super::*;
+
+    const CONFIG: &str = "/boot/config-6.12.0-test";
+
+    /// A host with every module as `state` (`y`, `m`, or left out), none loaded and nothing blocked.
+    fn host(state: &str) -> FakeHost {
+        let options: String = MODULES
+            .iter()
+            .filter(|_| !state.is_empty())
+            .map(|module| format!("{}={state}\n", module.option))
+            .collect();
+        FakeHost::default()
+            .with_file("/etc/os-release", b"ID=debian\n")
+            .with_file(RELEASE, b"6.12.0-test\n")
+            .with_file(CONFIG, whole(&options).as_bytes())
+            .with_file(PROC_MODULES, b"ext4 1138688 1 - Live 0x0000000000000000\n")
+            .with_file(PROC_FILESYSTEMS, b"nodev\tproc\n\text4\n")
+    }
+
+    fn whole(options: &str) -> String {
+        format!("CONFIG_MODULES=y\n{options}# end of Kernel hacking\n")
+    }
+
+    fn with_modprobe(host: FakeHost, text: &str) -> FakeHost {
+        host.with_dir("/etc/modprobe.d", &["local.conf"])
+            .with_file("/etc/modprobe.d/local.conf", text.as_bytes())
+    }
+
+    fn facts(host: &FakeHost) -> std::collections::BTreeMap<String, Fact> {
+        collect(host, &server_manifest_parsed())
+    }
+
+    fn state(host: &FakeHost, name: &str) -> String {
+        let fact = &facts(host)[&format!("kernel_module.{name}")];
+        let unreadable = || format!("? {}", fact.reason().unwrap());
+        fact.value().as_str().map_or_else(unreadable, str::to_owned)
+    }
+
+    #[test]
+    fn every_module_is_looked_up_by_its_own_name_and_option() {
+        assert_eq!(MODULES.len(), 13);
+        for module in MODULES {
+            let is = |host: &FakeHost| state(host, &module.key["kernel_module.".len()..]);
+            assert_eq!(is(&host("m")), NOT_BLOCKED, "{}", module.name);
+            assert_eq!(is(&host("y")), BUILT_IN, "{}", module.name);
+            assert_eq!(is(&host("")), NOT_IN_KERNEL, "{}", module.name);
+            let one = whole(&format!("{}=m\n", module.option));
+            assert_eq!(is(&host("").with_file(CONFIG, one.as_bytes())), NOT_BLOCKED);
+            let loaded = format!("{} 16384 0 - Live 0x0000000000000000\n", module.name);
+            let loaded = host("m").with_file(PROC_MODULES, loaded.as_bytes());
+            assert_eq!(is(&loaded), LOADED, "{}", module.name);
+            let block = format!("install {} /bin/false\n", module.name.replace('_', "-"));
+            assert_eq!(is(&with_modprobe(host("m"), &block)), BLOCKED);
+            assert_eq!(is(&with_modprobe(loaded, &block)), LOADED_BUT_BLOCKED);
+            // No configuration of modprobe's reaches a driver in the kernel.
+            assert_eq!(is(&with_modprobe(host("y"), &block)), BUILT_IN);
+        }
+    }
+
+    #[test]
+    fn a_name_that_only_starts_the_same_is_another_module() {
+        let hfsplus = host("m").with_file(PROC_MODULES, b"hfsplus 1 0 - Live 0x0\n");
+        assert_eq!(state(&hfsplus, "hfs"), NOT_BLOCKED);
+        // Used by another module: only the first word names the one that is loaded.
+        let user = host("m").with_file(PROC_MODULES, b"cdrom 1 2 udf,sr_mod, Live 0x0\n");
+        assert_eq!(state(&user, "udf"), NOT_BLOCKED);
+    }
+
+    #[test]
+    fn without_the_kernels_configuration_only_a_file_system_can_be_judged() {
+        let host = || {
+            with_modprobe(
+                host("m"),
+                "install tipc /bin/false\ninstall cramfs /bin/false\n",
+            )
+        };
+        let without = host().without_file(CONFIG);
+        assert_eq!(state(&without, "cramfs"), BLOCKED);
+        assert_eq!(state(&without, "hfs"), NOT_BLOCKED);
+        assert_eq!(
+            state(&without, "tipc"),
+            "? it may be built into the kernel: /boot/config-6.12.0-test does not exist"
+        );
+        let built_in = without.with_file(PROC_FILESYSTEMS, b"nodev\tproc\n\tsquashfs\n\tvxfs\n");
+        assert_eq!(state(&built_in, "squashfs"), BUILT_IN);
+        assert_eq!(state(&built_in, "freevxfs"), BUILT_IN);
+        // One that is cut short, or of a kernel without modules, is no configuration.
+        for text in [
+            "",
+            "CONFIG_MODULES=y\nCONFIG_TIPC=m\n",
+            "CONFIG_TIPC=m\n# end of Kernel hacking\n",
+        ] {
+            assert_eq!(
+                state(&host().with_file(CONFIG, text.as_bytes()), "tipc"),
+                "? it may be built into the kernel: /boot/config-6.12.0-test is not a whole kernel configuration",
+                "{text:?}"
+            );
+        }
+        for release in ["", "../../etc/passwd", "6.12 x"] {
+            assert_eq!(
+                state(&host().with_file(RELEASE, release.as_bytes()), "tipc"),
+                "? it may be built into the kernel: /proc/sys/kernel/osrelease is not a plain kernel release"
+            );
+        }
+    }
+
+    #[test]
+    fn sources_that_disagree_or_cannot_be_read_are_unreadable() {
+        let registered = |state: &str| host(state).with_file(PROC_FILESYSTEMS, b"\thfs\n");
+        for option in ["m", ""] {
+            assert!(
+                state(&registered(option), "hfs").starts_with("? /proc/filesystems has hfs"),
+                "{option}"
+            );
+        }
+        assert_eq!(state(&registered("y"), "hfs"), BUILT_IN);
+        assert!(state(&host("weird"), "hfs").starts_with("? the kernel's configuration gives"));
+        for path in [PROC_MODULES, PROC_FILESYSTEMS] {
+            assert_eq!(
+                state(&host("m").denying(path), "hfs"),
+                format!("? permission denied reading {path}")
+            );
+        }
+        // modprobe's files do not matter to a driver that is built in or left out.
+        for (option, expected) in [
+            ("y", BUILT_IN),
+            ("", NOT_IN_KERNEL),
+            ("m", "? permission denied reading /etc/modprobe.d"),
+        ] {
+            assert_eq!(
+                state(&host(option).denying("/etc/modprobe.d"), "hfs"),
+                expected
+            );
+        }
+        let gone = facts(&FakeHost::debian13().without_file(PROC_MODULES));
+        for (key, _) in keys() {
+            assert_eq!(gone[key].state(), State::Unreadable, "{key}");
+        }
+    }
+
+    // What kmod 34.2's `modprobe -n -v` did with the same lines, 2026-12-27.
+    #[test]
+    fn modprobes_files_are_read_as_modprobe_reads_them() {
+        let judged = |files: &[&str]| {
+            let mut all = Modprobe::default();
+            for (n, text) in files.iter().enumerate() {
+                all.add(&format!("{n}.conf"), text);
+            }
+            all.block("cramfs").map_err(|_| "unknown")
+        };
+        let own = "install cramfs /sbin/modprobe --ignore-install cramfs";
+        let block = "install cramfs /bin/false";
+        for (files, expected) in [
+            (vec![block], Ok(BLOCKED)),
+            // The first line wins, in one file and across files.
+            (vec![block, own], Ok(BLOCKED)),
+            (vec![own, block], Err("unknown")),
+            (
+                vec!["install cramfs /bin/echo one\ninstall cramfs /bin/false"],
+                Err("unknown"),
+            ),
+            (vec!["blacklist cramfs"], Ok(BLACKLISTED)),
+            (
+                vec!["blacklist cramfs\ninstall cramfs /bin/true"],
+                Ok(BLOCKED),
+            ),
+            (vec!["install cr* /bin/false"], Ok(BLOCKED)),
+            (vec!["blacklist cr*"], Ok(NOT_BLOCKED)),
+            (vec!["install cr[a]mfs /bin/false"], Err("unknown")),
+            (vec!["install cramfs /bin/false # note"], Ok(BLOCKED)),
+            (vec!["  install   cramfs    /usr/bin/false  "], Ok(BLOCKED)),
+            (vec!["install\tcramfs\t/bin/true"], Ok(BLOCKED)),
+            (vec!["install cramfs \\\n/bin/false"], Ok(BLOCKED)),
+            // The comment goes on.
+            (vec!["# x \\\ninstall cramfs /bin/false"], Ok(NOT_BLOCKED)),
+            (vec!["#install cramfs /bin/false"], Ok(NOT_BLOCKED)),
+            // Bad lines: modprobe says so, and loads the module.
+            (vec!["install cramfs"], Ok(NOT_BLOCKED)),
+            (vec!["INSTALL cramfs /bin/false"], Ok(NOT_BLOCKED)),
+            // An alias does not stop a load by name.
+            (vec!["alias fs-cramfs off"], Ok(NOT_BLOCKED)),
+            (vec!["install fs-cramfs /bin/false"], Ok(NOT_BLOCKED)),
+            // More than a refusal.
+            (
+                vec!["install cramfs /bin/true; insmod cramfs.ko"],
+                Err("unknown"),
+            ),
+            (vec!["install cramfs /bin/true && x"], Err("unknown")),
+            (vec!["install cramfs /opt/bin/false"], Err("unknown")),
+        ] {
+            assert_eq!(judged(&files), expected, "{files:?}");
+        }
+    }
+}

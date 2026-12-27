@@ -332,3 +332,252 @@ fn number(text: &str) -> Option<i64> {
     };
     value.ok().map(|value| sign * value)
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::Value;
+
+    use super::super::fake::{FakeHost, server_manifest_parsed};
+    use super::super::{Fact, State, collect};
+    use super::*;
+
+    const FORWARD: &str = "/proc/sys/net/ipv4/ip_forward";
+
+    fn facts(host: &FakeHost) -> std::collections::BTreeMap<String, Fact> {
+        collect(host, &server_manifest_parsed())
+    }
+
+    fn configured(files: &[(&str, &str)]) -> Configured {
+        let mut all = Configured::default();
+        for (name, text) in files {
+            all.add(name, text);
+        }
+        all
+    }
+
+    /// What `files` give `net.ipv4.conf.<which>.log_martians`.
+    fn martians<'a>(files: &'a Configured, which: &str) -> Option<&'a str> {
+        let path = format!("net/ipv4/conf/{which}/log_martians");
+        files.value(&path).unwrap().map(|(value, _)| value)
+    }
+
+    #[test]
+    fn every_setting_is_the_number_in_its_own_file() {
+        // A number of its own for each, so none is read from another's file.
+        let names: Vec<_> = KEYS
+            .iter()
+            .filter_map(|(key, ty)| Some((key, key.strip_prefix(PREFIX)?, ty)))
+            .collect();
+        assert_eq!(names.len(), 33);
+        let mut host = FakeHost::debian13();
+        for (n, (_, name, _)) in names.iter().enumerate() {
+            let path = format!("/proc/sys/{}", name.replace('.', "/"));
+            host = host.with_file(&path, format!("{n}\n").as_bytes());
+        }
+        let facts = facts(&host);
+        for (n, (key, name, ty)) in names.into_iter().enumerate() {
+            let expected = match ty {
+                FactType::String => json!(n.to_string()),
+                _ => json!(n),
+            };
+            assert_eq!(facts[*key], Fact::Ok(expected), "{key}");
+            assert_eq!(*ty == FactType::String, name.starts_with("net.ipv6."));
+        }
+    }
+
+    #[test]
+    fn what_is_not_one_number_or_cannot_be_read_is_unreadable() {
+        let fact = |host: FakeHost| facts(&host)["sysctl.net.ipv4.ip_forward"].clone();
+        for text in ["", "\n", "1 0\n", "on\n", "0x1\n", "99999999999999999999\n"] {
+            let fact = fact(FakeHost::debian13().with_file(FORWARD, text.as_bytes()));
+            assert_eq!(
+                fact.reason(),
+                Some("/proc/sys/net/ipv4/ip_forward does not hold one number"),
+                "{text:?}"
+            );
+        }
+        // Outside the manifest's limits.
+        let large = fact(FakeHost::debian13().with_file(FORWARD, b"4294967296\n"));
+        assert_eq!(large.state(), State::Unreadable);
+        assert_eq!(
+            fact(FakeHost::debian13().without_file(FORWARD)).reason(),
+            Some("/proc/sys/net/ipv4/ip_forward does not exist")
+        );
+        assert_eq!(
+            fact(FakeHost::debian13().denying(FORWARD)).reason(),
+            Some("permission denied reading /proc/sys/net/ipv4/ip_forward")
+        );
+    }
+
+    #[test]
+    fn an_ipv6_setting_is_not_present_only_where_the_kernel_has_no_ipv6() {
+        const KEY: &str = "sysctl.net.ipv6.conf.all.accept_ra";
+        let without = || {
+            let mut host = FakeHost::debian13().without_file(IPV6_ADDRESSES);
+            for (key, _) in KEYS {
+                if let Some(name) = key.strip_prefix("sysctl.net.ipv6.") {
+                    let path = format!("/proc/sys/net/ipv6/{}", name.replace('.', "/"));
+                    host = host.without_file(&path);
+                }
+            }
+            host.with_dir(NET, &["core", "ipv4", "unix"])
+        };
+        let off = facts(&without());
+        for (key, _) in KEYS {
+            if key.starts_with("sysctl.net.ipv6.") {
+                assert_eq!(off[*key], Fact::Ok(json!("not_present")), "{key}");
+            }
+        }
+        // One sign missing, or not to be read: the setting is not known.
+        for host in [
+            without().with_file(IPV6_ADDRESSES, b""),
+            without().denying(IPV6_ADDRESSES),
+            without().with_dir(NET, &["core", "ipv4", "ipv6"]),
+            without().with_dir(NET, &["core"]),
+            without().denying(NET),
+        ] {
+            assert_eq!(
+                facts(&host)[KEY].reason(),
+                Some("/proc/sys/net/ipv6/conf/all/accept_ra does not exist")
+            );
+        }
+        // An IPv4 setting is never absent.
+        let host = without().without_file(FORWARD);
+        assert_eq!(
+            facts(&host)["sysctl.net.ipv4.ip_forward"].state(),
+            State::Unreadable
+        );
+    }
+
+    // What systemd-sysctl 255 did with the same files in a network namespace of their own, 2026-12-27.
+    #[test]
+    fn the_files_are_applied_as_systemd_sysctl_applies_them() {
+        let named = "net.ipv4.conf.all.log_martians = 3\nnet.ipv4.conf.*.log_martians = 5";
+        for (files, all, default, lo) in [
+            (vec![("a", named)], Some("3"), Some("5"), Some("5")),
+            (
+                vec![(
+                    "a",
+                    "-net.ipv4.conf.all.log_martians\nnet.ipv4.conf.*.log_martians = 5",
+                )],
+                None,
+                Some("5"),
+                Some("5"),
+            ),
+            // A pattern given again with another value goes last; with the same value it keeps its place.
+            (
+                vec![(
+                    "a",
+                    "net.ipv4.conf.*.log_martians = 5\nnet.ipv4.conf.*.log_martians=6\nnet.ipv4.conf.d*.log_martians=7\nnet.ipv4.conf.*.log_martians=6",
+                )],
+                Some("6"),
+                Some("7"),
+                Some("6"),
+            ),
+            // A later file wins, and an exclusion takes back a value.
+            (
+                vec![
+                    ("a", "net.ipv4.conf.all.log_martians=4"),
+                    ("b", "net/ipv4/conf/all/log_martians=8"),
+                ],
+                Some("8"),
+                None,
+                None,
+            ),
+            (
+                vec![(
+                    "a",
+                    "net.ipv4.conf.all.log_martians=3\n-net.ipv4.conf.all.log_martians\nnet.ipv4.conf.*.log_martians=5",
+                )],
+                None,
+                Some("5"),
+                Some("5"),
+            ),
+            // A minus with a value only hides an error; a name alone is no line.
+            (
+                vec![(
+                    "a",
+                    " # x\n;y\n-net.ipv4.conf.all.log_martians=3\nnet.ipv4.conf.all.log_martians",
+                )],
+                Some("3"),
+                None,
+                None,
+            ),
+        ] {
+            let read = configured(&files);
+            assert_eq!(martians(&read, "all"), all, "{files:?}");
+            assert_eq!(martians(&read, "default"), default, "{files:?}");
+            assert_eq!(martians(&read, "lo"), lo, "{files:?}");
+        }
+    }
+
+    #[test]
+    fn numbers_as_the_kernel_takes_them() {
+        for (text, value) in [
+            ("1", Some(1)),
+            ("0x01b6", Some(438)),
+            ("010", Some(8)),
+            ("0", Some(0)),
+            ("-1", Some(-1)),
+            ("4 # note", Some(4)),
+            ("", None),
+            ("on", None),
+            ("--1", None),
+            ("+1", None),
+            ("1x", None),
+        ] {
+            assert_eq!(number(text), value, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_running_value_that_is_not_the_files_is_named_with_the_file() {
+        let differences = |host: FakeHost| facts(&host)["sysctl_files.differences"].clone();
+        let host = |text: &str| {
+            FakeHost::debian13()
+                .with_dir("/etc/sysctl.d", &["99-local.conf"])
+                .with_file("/etc/sysctl.d/99-local.conf", text.as_bytes())
+                .with_file(FORWARD, b"1\n")
+        };
+        assert_eq!(
+            differences(host("net.ipv4.ip_forward = 1\n")),
+            Fact::Ok(json!([]))
+        );
+        assert_eq!(
+            differences(host(
+                "net.ipv4.ip_forward = 0\nkernel.randomize_va_space = full\nvm.swappiness = 200\n"
+            )),
+            Fact::Ok(json!([
+                "kernel.randomize_va_space: running 2, set to something that is not a number in /etc/sysctl.d/99-local.conf",
+                "net.ipv4.ip_forward: running 1, set to 0 in /etc/sysctl.d/99-local.conf",
+            ]))
+        );
+        // A setting that cannot be read has no running value to compare.
+        let unread = host("net.ipv4.ip_forward = 0\n").without_file(FORWARD);
+        assert_eq!(differences(unread), Fact::Ok(json!([])));
+        // A file that cannot be read could set anything.
+        let denied = host("").denying("/etc/sysctl.d/99-local.conf");
+        assert_eq!(
+            differences(denied).reason(),
+            Some("permission denied reading /etc/sysctl.d/99-local.conf")
+        );
+        assert_eq!(
+            differences(host("net.ipv4.ip_f[o]rward = 0\n")).reason(),
+            Some("/etc/sysctl.d/99-local.conf has a pattern this agent does not read")
+        );
+        assert_eq!(
+            differences(host("net.core.[a-z]*_max = 0\n")),
+            Fact::Ok(Value::Array(Vec::new()))
+        );
+    }
+
+    #[test]
+    fn the_running_values_do_not_depend_on_the_files() {
+        let host = FakeHost::debian13()
+            .with_file(FORWARD, b"1\n")
+            .denying("/etc/sysctl.d");
+        let facts = facts(&host);
+        assert_eq!(facts["sysctl.net.ipv4.ip_forward"], Fact::Ok(json!(1)));
+        assert_eq!(facts[DIFFERENCES].state(), State::Unreadable);
+    }
+}

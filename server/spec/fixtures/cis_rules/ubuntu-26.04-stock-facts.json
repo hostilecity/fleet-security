@@ -235,6 +235,71 @@
     ],
     "reason": null
   },
+  "kernel_module.cramfs": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.dccp": {
+    "state": "ok",
+    "value": "not_in_kernel",
+    "reason": null
+  },
+  "kernel_module.freevxfs": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.hfs": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.hfsplus": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.jffs2": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.overlay": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.rds": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.sctp": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.squashfs": {
+    "state": "ok",
+    "value": "built_in",
+    "reason": null
+  },
+  "kernel_module.tipc": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.udf": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
+  "kernel_module.usb_storage": {
+    "state": "ok",
+    "value": "not_blocked",
+    "reason": null
+  },
   "livepatch.state": {
     "state": "ok",
     "value": "absent",
@@ -687,6 +752,176 @@
   "sshd.x11forwarding": {
     "state": "ok",
     "value": true,
+    "reason": null
+  },
+  "sysctl.fs.protected_hardlinks": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.fs.protected_symlinks": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.fs.suid_dumpable": {
+    "state": "ok",
+    "value": 2,
+    "reason": null
+  },
+  "sysctl.kernel.dmesg_restrict": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.kernel.kptr_restrict": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.kernel.randomize_va_space": {
+    "state": "ok",
+    "value": 2,
+    "reason": null
+  },
+  "sysctl.kernel.yama.ptrace_scope": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.accept_redirects": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.accept_source_route": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.forwarding": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.log_martians": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.rp_filter": {
+    "state": "ok",
+    "value": 2,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.secure_redirects": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.all.send_redirects": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.accept_redirects": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.accept_source_route": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.forwarding": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.log_martians": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.rp_filter": {
+    "state": "ok",
+    "value": 2,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.secure_redirects": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.conf.default.send_redirects": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.icmp_echo_ignore_broadcasts": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.icmp_ignore_bogus_error_responses": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv4.ip_forward": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sysctl.net.ipv4.tcp_syncookies": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.all.accept_ra": {
+    "state": "ok",
+    "value": "1",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.all.accept_redirects": {
+    "state": "ok",
+    "value": "1",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.all.accept_source_route": {
+    "state": "ok",
+    "value": "0",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.all.forwarding": {
+    "state": "ok",
+    "value": "0",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.default.accept_ra": {
+    "state": "ok",
+    "value": "1",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.default.accept_redirects": {
+    "state": "ok",
+    "value": "1",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.default.accept_source_route": {
+    "state": "ok",
+    "value": "0",
+    "reason": null
+  },
+  "sysctl.net.ipv6.conf.default.forwarding": {
+    "state": "ok",
+    "value": "0",
+    "reason": null
+  },
+  "sysctl_files.differences": {
+    "state": "ok",
+    "value": [],
     "reason": null
   },
   "useradd.inactive": {

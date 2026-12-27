@@ -10,12 +10,12 @@ There is one file per distribution and release, and each carries `platforms` (se
 
 | File | For | Rules | Keys | References |
 |---|---|---|---|---|
-| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 71 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
-| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 73 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
+| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 117 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
+| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 119 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
 
 Each rule applies to its own release only, so a Debian host shows every Ubuntu rule as not applicable, and the reverse; not applicable rules are left out of the pass rate, which therefore does not change when the other file is imported.
 
-`debian-13.yml`'s 71 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
+`debian-13.yml`'s 117 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
 
 - **SSH server**: root login, empty and password logins, host-based trust, `.rhosts`, user environment, PAM, attempt and session limits, login grace time, log level, banner, keep-alives, weak ciphers, key exchange methods, and MACs, forwarding, and access to `sshd_config`.
 - **Login and password policy**: password age limits and warning, the hashing method in `login.defs`, locking inactive accounts, default umask, and `pwquality` length, credits, character classes, and repeats.
@@ -23,6 +23,8 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 - **Firewall and automatic updates**: a host firewall is enabled, and security updates install automatically.
 - **File permissions**: `passwd`, `group`, `shadow`, and `gshadow` and their backups, `sudoers`, `grub.cfg`, `crontab` and the cron directories, and the login banners.
 - **Services**: cron, auditd, AppArmor, and the journal run; mDNS, printing, SNMP, DHCP, NFS, rpcbind, Samba, FTP, web servers, telnet, and rsh do not.
+- **Kernel settings**: 33 `sysctl` values for processes, IPv4 and IPv6 ([below](#kernel-settings-and-modules)).
+- **Kernel modules**: 13 file systems, network protocols and USB storage that most servers do not need are switched off.
 
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
@@ -35,9 +37,9 @@ bin/rails rules:list
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:
 
 - no `cis_results` or `cis_result_changes` rows, and no evaluation work beyond reading the host's os;
-- a chunk is sized by the rules one platform can have (73 with both starter files, so 13 hosts a chunk), not by every rule.
+- a chunk is sized by the rules one platform can have (119 with both starter files, so 8 hosts a chunk), not by every rule.
 
-On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 73 rules for other systems"), and a filter that only they match offers them.
+On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 119 rules for other systems"), and a filter that only they match offers them.
 
 On the rules list, a rule's hosts are counted from their platform: Not applicable only where the host's os cannot match the rule. A host the rule can apply to that has not been evaluated for it yet (a new rule, a widened `applies_to`, a run not finished or failed) is "Not evaluated yet", and while any are left the list never says the rule passes on all hosts.
 
@@ -76,7 +78,48 @@ The two units still count because somebody can have made one for a server from e
 
 The import gives these rules a new version under the same keys, so a disabled rule stays disabled and history is kept. The hosts are evaluated again at once. A host whose last report does not have the fact goes from pass to **not readable**, which lowers its pass rate, until its updated agent reports (at startup, then every 6 hours). Then the rule passes or fails.
 
-Some rules depend on what a host is for. A web server runs Apache or nginx, and a file server runs NFS or Samba. On such hosts, disable the rule rather than editing it to pass. (Disabling one rule for some hosts only is not supported yet; disabling is fleet-wide.)
+### Kernel settings and modules
+
+46 rules in each file read the kernel (#562, FR-6.9): one for each `sysctl.*` and `kernel_module.*` fact. What the agent reads, and what each word means, is in [agent-config-facts.md](agent-config-facts.md#kernel-settings-and-modules).
+
+**Hosts that need what a rule switches off.** Disable the rule rather than editing it to pass:
+
+| Host | Rules it fails |
+|---|---|
+| Runs Docker, Podman, containerd or Kubernetes | `ip-forwarding-off`, `ip-forwarding-off-all-interfaces`, `ip-forwarding-off-new-interfaces`, `overlay-off`; with IPv6 in containers, the two `ipv6-forwarding-off-…` |
+| Is a router or a VPN server | The same forwarding rules; perhaps `send-redirects-off-…` |
+| Sends replies by another interface than the request came in on | `source-check-strict-…` |
+| Gets its IPv6 address from a router through the kernel | `ipv6-router-advertisements-ignored-…` |
+| Has snaps | `squashfs-off` |
+| Runs Ubuntu's own kernel | `ubuntu-2604-squashfs-off`: squashfs is built in, and no setting removes it |
+| Uses USB disks | `usb-storage-off` |
+
+Do not fight Docker by setting `net.ipv4.ip_forward = 0`: its containers lose their network until Docker sets it again.
+
+**To meet the settings,** put them in one file, `/etc/sysctl.d/99-local.conf`, and run `sudo sysctl --system`. A setting for "all interfaces" is not all there is to it: each interface has its own value, and depending on the setting the kernel takes both, either, or the higher. The rules read `all` and `default` only. So set the interfaces too, with a pattern:
+
+```
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.*.accept_redirects = 0
+```
+
+- **ufw** applies `/etc/ufw/sysctl.conf` when it starts, after these files. As shipped it switches the logging of packets with impossible addresses off, so change it there too.
+- **apport** on Ubuntu sets `fs.suid_dumpable` to 2 each time it starts, so a stock Ubuntu server fails `ubuntu-2604-suid-core-dumps-off`.
+- **IPv6 switched off** with `net.ipv6.conf.all.disable_ipv6` still has its settings, and the rules judge them. Only a kernel without IPv6 (`ipv6.disable=1` at boot) passes them as `not_present`.
+- `sysctl_files.differences` on the Configuration tab lists each setting that runs with another value than the files give it, with the file. No rule reads it.
+
+**To switch a module off,** write `install cramfs /bin/false` in a file in `/etc/modprobe.d`. `modprobe` uses the **first** `install` line for a module, in order of file name. A `blacklist` line stops only an automatic load, so it does not pass. If the initial RAM disk loads the module, also run `sudo update-initramfs -u`.
+
+**On stock servers** (each system's cloud image, checked in `spec/rules/`), 23 of the 46 pass on Debian 13 and 19 on Ubuntu 26.04 LTS; the rest fail. Expect the pass rate to drop when you import them. Debian's cloud kernel is built without six of the drivers, and those rules pass with nothing done. Debian's other kernels and the op-works image were not measured.
+
+**To apply the new rules,** deploy the server, update the agents, then import both files again. The import adds these rules and changes no other. Until a host's updated agent reports, they are **not readable** on it, never passed.
+
+**Not seen:** an interface's own values, the kernel's command line (`module_blacklist=`), and a module that somebody loads with `insmod` later.
+
+**References.** 12 Debian rules name a recommendation; the other kernel rules name the section, because its number could not be confirmed.
+
+Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, and a container host forwards packets and loads `overlay`. On such hosts, disable the rule rather than editing it to pass. (Disabling one rule for some hosts only is not supported yet; disabling is fleet-wide.)
 
 Two areas have no rule yet, because a rule inspects one fact and these need two:
 
@@ -97,12 +140,12 @@ Two areas have no rule yet, because a rule inspects one fact and these need two:
 - **Wording that names a unit.** The DHCP rule says exactly what it reads (the ISC server's unit), because a Kea server is not seen. It therefore cites section 2.1, not the recommendation for Kea, whose check it does not make. The telnet rule cited 2.1 for the same reason until it read packages (#496); it now cites 2.1.16. It is stricter than that recommendation, which lets the package stay where another one needs it.
 - **Password complexity.** `ubuntu-2604-password-complexity` requires `minclass` 4, as the Debian set does. The benchmark leaves the number of character classes to site policy, so this rule is stricter than it.
 
-**On a stock server** (Ubuntu's cloud image, measured by UB-SPIKE and checked in `spec/rules/ubuntu_2604_stock_host_spec.rb`), 45 rules pass, 20 fail and 8 are not readable. Two results need reading with care:
+**On a stock server** (Ubuntu's cloud image, measured by UB-SPIKE and checked in `spec/rules/ubuntu_2604_stock_host_spec.rb`), 64 rules pass, 47 fail and 8 are not readable (45, 20 and 8 of them without the kernel rules). Two results need reading with care:
 
 - `ubuntu-2604-ufw-service` **passes while ufw is off**: 26.04 enables `ufw.service` whether or not ufw is. `ubuntu-2604-firewall-enabled` reads ufw's own setting and fails on the same host, so keep both on. The rule's title says so, and it counts as partial (below).
 - `ubuntu-2604-default-umask` and the seven `pwquality` rules are **not readable** until the image sets `UMASK` in `/etc/login.defs` and installs and configures `libpam-pwquality`: the stock system states neither.
 
-**Profile.** 64 of the 73 rules map to a Level 1 Server recommendation, `ubuntu-2604-firewall-ufw` among them. The other nine are marked with a comment in the file:
+**Profile.** Of the 73 rules besides the kernel ones, whose levels are not stated, 64 map to a Level 1 Server recommendation, `ubuntu-2604-firewall-ufw` among them. The other nine are marked with a comment in the file:
 
 - **Level 2 Server:** `ubuntu-2604-auditd-running` and `ubuntu-2604-password-min-age`.
 - **Ours, beyond the benchmark:** `ubuntu-2604-ssh-password-login-off`, `ubuntu-2604-firewall-enabled`, `ubuntu-2604-automatic-updates`, `ubuntu-2604-sudoers-access`, and `ubuntu-2604-rsh-not-in-use`. No recommendation makes these checks, so each cites the section it belongs to (5.1, 4, 1.2.2, 5.2, 2.1). They are our requirements, not CIS's.
