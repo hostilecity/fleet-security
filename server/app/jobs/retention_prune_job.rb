@@ -9,6 +9,7 @@ class RetentionPruneJob < ApplicationJob
   def perform(dry_run: false)
     Retention.prune!(dry_run:)
     PackageStore.collect!(dry_run:)
+    FindingDeletion.prune! unless dry_run # what it tells the operator API's clients, not history (ADR 0041)
     # Last, so a failure in its batches (the lock lost, a deadlock) never skips the collection (review of #330, N2).
     Retention::RemovedFindings.prune!(dry_run:)
   end

@@ -5,6 +5,8 @@ module ServiceCredentialsHelper
     "hosts:preregister" => "Pre-register new hosts and receive their one-time enrollment tokens; issue a new token for its own pending hosts that never enrolled.",
     "hosts:read" => "Read a host's enrollment state, liveness, agent version, first and last seen, and tags. Never the machine identifier.",
     "compliance:read" => "Read a host's CIS-aligned summary and its vulnerability bucket counts.",
+    "findings:read" => "Read every host's vulnerability findings, follow their changes, and look up a CVE across the fleet.",
+    "packages:read" => "Read the installed packages of any host, with their versions.",
     "hosts:reenroll" => "Re-enroll its own active hosts. If this credential leaks, whoever holds it can take over the identity of the active hosts it created.",
     "hosts:retire" => "Retire its own hosts, which also revokes their agents. Retiring cannot be undone."
   }.freeze
