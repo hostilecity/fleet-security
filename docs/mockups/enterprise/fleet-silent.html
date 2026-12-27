@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en" id="dark" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hosts: silent or not evaluated · Fleet Security mockup</title>
+<link rel="stylesheet" href="enterprise.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-agents" viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9"/><path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/></symbol>
+<symbol id="i-alerts" viewBox="0 0 20 20"><path d="M5 14V8.75a5 5 0 0 1 10 0V14l1.5 1.5h-13zM8.25 17.75h3.5"/></symbol>
+<symbol id="i-audit" viewBox="0 0 20 20"><rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/></symbol>
+<symbol id="i-close" viewBox="0 0 20 20"><path d="m5 5 10 10M15 5 5 15"/></symbol>
+<symbol id="i-columns" viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12"/><path d="M8 4v12M12.5 4v12"/></symbol>
+<symbol id="i-cves" viewBox="0 0 20 20"><path d="M3 3.5h6.75l7.25 7.25-6.25 6.25L3 9.25z"/><circle class="solid" cx="6.5" cy="7" r="1.2"/></symbol>
+<symbol id="i-data" viewBox="0 0 20 20"><ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/></symbol>
+<symbol id="i-decisions" viewBox="0 0 20 20"><path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/></symbol>
+<symbol id="i-down" viewBox="0 0 20 20"><path d="m5 7.5 5 5 5-5"/></symbol>
+<symbol id="i-exceptions" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.75" stroke-dasharray="3.2 2.1"/><path d="M7 10h6"/></symbol>
+<symbol id="i-filter" viewBox="0 0 20 20"><path d="M2.5 5h15M5.5 10h9M8.5 15h3"/></symbol>
+<symbol id="i-findings" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/></symbol>
+<symbol id="i-hosts" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g></symbol>
+<symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></symbol>
+<symbol id="i-overview" viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="15" height="11"/><g class="solid"><circle cx="6.25" cy="8.25" r="1.2"/><circle cx="10" cy="8.25" r="1.2"/><circle cx="13.75" cy="8.25" r="1.2"/></g><path d="M5 12.25h10"/></symbol>
+<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="i-results" viewBox="0 0 20 20"><path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/></symbol>
+<symbol id="i-rules" viewBox="0 0 20 20"><rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/></symbol>
+<symbol id="i-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4.75 4.75"/></symbol>
+<symbol id="i-settings" viewBox="0 0 20 20"><path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/></symbol>
+<symbol id="i-tasks" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13"/><path class="solid" d="M8.25 6.9v6.2l4.75-3.1z"/></symbol>
+<symbol id="m-noteval" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2.6 1.8"/></symbol>
+<symbol id="m-tier1" viewBox="0 0 16 16"><rect x="1.0" y="10" width="2.75" height="5" fill="currentColor"/><rect class="rest" x="4.75" y="7" width="2.75" height="8" fill="currentColor"/><rect class="rest" x="8.5" y="4" width="2.75" height="11" fill="currentColor"/><rect class="rest" x="12.25" y="1" width="2.75" height="14" fill="currentColor"/></symbol>
+<symbol id="m-tier2" viewBox="0 0 16 16"><rect x="1.0" y="10" width="2.75" height="5" fill="currentColor"/><rect x="4.75" y="7" width="2.75" height="8" fill="currentColor"/><rect class="rest" x="8.5" y="4" width="2.75" height="11" fill="currentColor"/><rect class="rest" x="12.25" y="1" width="2.75" height="14" fill="currentColor"/></symbol>
+<symbol id="m-tier3" viewBox="0 0 16 16"><rect x="1.0" y="10" width="2.75" height="5" fill="currentColor"/><rect x="4.75" y="7" width="2.75" height="8" fill="currentColor"/><rect x="8.5" y="4" width="2.75" height="11" fill="currentColor"/><rect class="rest" x="12.25" y="1" width="2.75" height="14" fill="currentColor"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app">
+<header class="rail">
+<a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
+<input class="menu-box" type="checkbox" id="menu" aria-label="Show the menu"><label class="menu-button" for="menu"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</label>
+<nav class="nav" aria-label="Main">
+<ul>
+<li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
+<li><a href="fleet.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a></li>
+</ul>
+<h2 id="nav-risk">Risk</h2>
+<ul aria-labelledby="nav-risk">
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings</a></li>
+<li><a href="cves.html"><svg class="icon" aria-hidden="true"><use href="#i-cves"/></svg>CVEs</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-decisions"/></svg>Decisions<span class="n">5<span class="vh"> due</span></span></a></li>
+</ul>
+<h2 id="nav-compliance">Compliance</h2>
+<ul aria-labelledby="nav-compliance">
+<li><a href="compliance.html"><svg class="icon" aria-hidden="true"><use href="#i-results"/></svg>Results</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-rules"/></svg>Rules</a></li>
+<li><a href="exceptions.html"><svg class="icon" aria-hidden="true"><use href="#i-exceptions"/></svg>Exceptions<span class="n">2<span class="vh"> due</span></span></a></li>
+</ul>
+<h2 id="nav-operations">Operations</h2>
+<ul aria-labelledby="nav-operations">
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-tasks"/></svg>Tasks</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-agents"/></svg>Agents</a></li>
+</ul>
+<h2 id="nav-administration">Administration</h2>
+<ul aria-labelledby="nav-administration">
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data sources</a></li>
+<li><a href="alerts.html"><svg class="icon" aria-hidden="true"><use href="#i-alerts"/></svg>Alerts</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-audit"/></svg>Audit log</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a></li>
+</ul>
+</nav>
+<div class="rail-foot">
+<span class="lamp ok">Live</span>
+<a href="#main"><span class="lamp ok">Data current</span></a>
+<details class="who"><summary>Example Operator<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary>
+<div class="theme" role="group" aria-label="Theme"><span>System</span><a class="is-on on-light" href="#light">Light</a><a class="is-on on-dark" href="#dark">Dark</a></div>
+<a href="sign-in.html">Sign out</a></details>
+</div>
+</header>
+<main class="main" id="main" tabindex="-1">
+<div class="page-head"><div><h1>Hosts</h1></div><div class="actions"><a class="btn" href="#main"><svg class="icon s" aria-hidden="true"><use href="#i-plus"/></svg>Add host</a></div></div>
+<nav class="views" aria-label="Views"><a href="fleet.html">All hosts<span class="n">148</span></a><a href="#main">Act first<span class="n">11</span></a><a href="#main">Reboot waiting<span class="n">16</span></a><a href="fleet-silent.html" aria-current="page">Silent or not evaluated<span class="n">11</span></a><button class="add" type="button"><svg class="icon s" aria-hidden="true"><use href="#i-plus"/></svg>Save view</button></nav>
+<div class="toolbar"><div class="search"><svg class="icon" aria-hidden="true"><use href="#i-search"/></svg><label class="vh" for="q">Search hosts</label><input type="search" id="q" placeholder="Name or hostname"></div><details class="pop"><summary class="btn quiet"><svg class="icon s" aria-hidden="true"><use href="#i-filter"/></svg>Filter</summary><form class="pop-body filters" action="fleet.html" aria-label="Filters"><label>Exposure<select><option>Any</option><option>Known exploited</option><option>Exposed, no fix</option><option>Fixes waiting</option><option>Low</option><option>Minimal</option><option>Not evaluated</option></select></label><label>Agent<select><option>Any</option><option>Online</option><option>Stale</option><option>Offline</option><option>Likely terminated</option><option>Awaiting first contact</option></select></label><label>Findings<select><option>Any</option><option>Fix available</option><option>Needs attention</option><option>Low risk</option><option>Ignorable</option><option>Critical</option><option>High</option></select></label><label>Work<select><option>Any</option><option>Nothing to install</option><option>Reboot waiting</option></select></label><label>Distribution<select><option>Any</option><option>Debian 13</option><option>Ubuntu 26.04 LTS</option><option>Not in the fleet profile</option><option>Not reported</option></select></label><label>Baseline<select><option>Any</option><option>Deviates or not known</option></select></label><label>Tag<select><option>Any</option><option>app</option><option>ci</option><option>db</option><option>files</option><option>infra</option><option>lab</option><option>staging</option><option>web</option></select></label><label>Agent health<select><option>Any</option><option>Restarting often</option><option>Recovery mode not set up</option></select></label><div class="actions"><a class="btn quiet" href="fleet.html">Clear</a><button class="btn" type="submit">Show hosts</button></div></form></details><div class="chips"><span class="chip">Silent for over a day, or not evaluated<a href="fleet.html" aria-label="Remove filter: Silent for over a day, or not evaluated"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></a></span></div><span class="grow"></span>
+<fieldset class="seg"><legend class="vh">Row height</legend><input type="radio" name="d" id="cosy" checked><label for="cosy">Comfortable</label><input type="radio" name="d" id="compact"><label for="compact">Compact</label></fieldset>
+<details class="pop right"><summary class="btn quiet"><svg class="icon s" aria-hidden="true"><use href="#i-columns"/></svg>Columns</summary><div class="pop-body checks"><label><input type="checkbox" checked>Exposure</label><label><input type="checkbox" checked>Work</label><label><input type="checkbox" checked>CIS checks</label><label><input type="checkbox" checked>Distribution</label><label><input type="checkbox" checked>Agent</label><label><input type="checkbox">Tags</label><label><input type="checkbox">Agent version</label><label><input type="checkbox">Last report</label></div></details></div>
+<div class="picks">
+<table class="table fleet" role="table"><caption class="vh">Hosts: silent or not evaluated</caption><thead role="rowgroup"><tr role="row"><th class="pick" scope="col" role="columnheader"><input type="checkbox" aria-label="Select every host on this page"></th><th scope="col" role="columnheader"><a href="#main">Host</a></th><th scope="col" role="columnheader" aria-sort="descending"><a href="#main">Exposure</a></th><th scope="col" role="columnheader"><a href="#main">Work</a></th><th scope="col" role="columnheader"><a href="#main">CIS checks</a></th><th scope="col" role="columnheader"><a href="#main">Distribution</a></th><th scope="col" role="columnheader"><a href="#main">Agent</a></th></tr></thead>
+<tbody role="rowgroup">
+<tr class="group-row" role="row"><th colspan="7" role="cell"><span class="in"><b>4 silent for over a day</b><span class="muted">Shown as last known</span></span></th></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Lab 03"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="host-silent.html">Lab 03</a><span class="sub mono">lab-03.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark high"><svg aria-hidden="true"><use href="#m-tier3"/></svg>Exposed, no fix</span><span class="sub keep">As of 23 days ago</span></td><td class="c-work" role="cell"><b>2 items</b><span class="sub">2 updates</span></td><td class="c-cis" role="cell">95.9%<span class="sub">3 failing</span></td><td class="c-distro" role="cell">Ubuntu 26.04 LTS</td><td class="c-seen" role="cell"><span class="lamp off">Offline</span><span class="sub">23 days, <b class="nowrap">likely terminated</b></span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Lab 08"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Lab 08</a><span class="sub mono">lab-08.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark med"><svg aria-hidden="true"><use href="#m-tier2"/></svg>Fixes waiting</span><span class="sub keep">As of 3 days ago</span></td><td class="c-work" role="cell"><b>6 items</b><span class="sub">6 updates</span></td><td class="c-cis" role="cell">94.5%<span class="sub">4 failing</span></td><td class="c-distro" role="cell">Ubuntu 26.04 LTS</td><td class="c-seen" role="cell"><span class="lamp off">Offline</span><span class="sub">3 days</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Backup 03"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Backup 03</a><span class="sub mono">backup-03.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark low"><svg aria-hidden="true"><use href="#m-tier1"/></svg>Low</span><span class="sub keep">As of 2 days ago</span></td><td class="c-work" role="cell"><span class="muted">Nothing to install</span></td><td class="c-cis" role="cell">98.6%<span class="sub">1 failing</span></td><td class="c-distro" role="cell">Debian 13</td><td class="c-seen" role="cell"><span class="lamp off">Offline</span><span class="sub">2 days</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Staging 04"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Staging 04</a><span class="sub mono">staging-04.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark low"><svg aria-hidden="true"><use href="#m-tier1"/></svg>Low</span><span class="sub keep">As of 27 hours ago</span></td><td class="c-work" role="cell"><b>1 item</b><span class="sub">1 update</span></td><td class="c-cis" role="cell">98.6%<span class="sub">1 failing</span></td><td class="c-distro" role="cell">Ubuntu 26.04 LTS</td><td class="c-seen" role="cell"><span class="lamp off">Offline</span><span class="sub">27 hours</span></td></tr>
+<tr class="group-row" role="row"><th colspan="7" role="cell"><span class="in"><b>7 not evaluated</b><span class="muted">Their exposure is not known, not zero</span></span></th></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Lab 11"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Lab 11</a><span class="sub mono">lab-11.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">No package report yet</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Ubuntu 26.04 LTS</td><td class="c-seen" role="cell"><span class="lamp ok">Online</span><span class="sub">6 seconds</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Cache 05"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Cache 05</a><span class="sub mono">cache-05.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">Re-enrolled, new machine has not reported</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Ubuntu 26.04 LTS</td><td class="c-seen" role="cell"><span class="lamp ok">Online</span><span class="sub">54 seconds</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Database 07"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Database 07</a><span class="sub mono">db-07.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">Re-enrolled, new machine has not reported</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Debian 13</td><td class="c-seen" role="cell"><span class="lamp ok">Online</span><span class="sub">34 seconds</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Lab 06"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Lab 06</a><span class="sub mono">lab-06.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">Ubuntu 26.10 is not in the fleet profile</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Ubuntu 26.10</td><td class="c-seen" role="cell"><span class="lamp ok">Online</span><span class="sub">34 seconds</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Lab 12"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Lab 12</a><span class="sub mono">lab-12.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">Ubuntu 26.10 is not in the fleet profile</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Ubuntu 26.10</td><td class="c-seen" role="cell"><span class="lamp ok">Online</span><span class="sub">13 seconds</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Staging 09"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Staging 09</a><span class="sub mono">staging-09.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">Waiting for its first report</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Not reported</td><td class="c-seen" role="cell"><span class="lamp none">Awaiting first contact</span></td></tr>
+<tr role="row"><td class="pick" role="cell"><input type="checkbox" aria-label="Select Staging 10"></td>
+<th scope="row" class="c-name" role="rowheader"><a class="name" href="#main">Staging 10</a><span class="sub mono">staging-10.example.lan</span></th>
+<td class="c-exposure" role="cell"><span class="mark none"><svg aria-hidden="true"><use href="#m-noteval"/></svg>Not evaluated</span><span class="sub keep">Waiting for its first report</span></td><td class="c-work" role="cell"><span class="muted">Not known</span></td><td class="c-cis" role="cell"><span class="muted">Not known</span></td><td class="c-distro" role="cell">Not reported</td><td class="c-seen" role="cell"><span class="lamp none">Awaiting first contact</span></td></tr>
+</tbody></table>
+<div class="bulk" role="region" aria-label="Selected hosts"><span class="count"> selected</span><a class="btn sm" href="#main">Update packages</a><a class="btn sm" href="#main">Run another task</a><a class="btn sm" href="#main">Edit tags</a></div>
+</div>
+<nav class="pager" aria-label="Pages"><span>11 hosts</span></nav>
+</main>
+</div>
+</body>
+</html>
