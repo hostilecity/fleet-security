@@ -32,4 +32,4 @@ Fleet Security knows when a host goes silent or a finding becomes known exploite
 - A lost `FLEET_ENCRYPTION_KEY` makes every destination unusable; they are made again.
 - A server that may only reach the internet through a proxy cannot send alerts outside its own network. That needs a decision of its own if anyone asks.
 - An alert depends on its data: no known-exploited alert comes while CISA's list is stale, which is why stale data is a kind.
-- Measured on PostgreSQL 16 on a 2-CPU machine: for 100 hosts that all gain a known-exploited finding, about 3 ms in their transaction without a rule and 4 ms with one; one message for each of 5 rules from 100,000 events in about 6 s, in pages of 1,000, on the default queue.
+- Measured on PostgreSQL 16 on a 2-CPU machine: for 100 hosts that all gain a known-exploited finding, about 4 ms in their transaction without a rule and 8 ms with one; one message for each of 5 rules from 100,000 events in about 6 s, in pages of 1,000, on the default queue.
