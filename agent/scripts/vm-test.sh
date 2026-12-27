@@ -26,9 +26,10 @@
 # and starts from the same fresh install, so CI runs them side by side, one VM each (agent-vm.yml).
 #
 #   all        every scenario below, in one VM, in the order below (the default)
-#   install    290, 291, 300, 309 to 313: the install refusals, the tools line waiting out apt's lists
+#   install    290, 291, 300, 309 to 314: the install refusals, the tools line waiting out apt's lists
 #              lock, the package report, what is in use, the config report, the inventory
-#              against the VM's own tools, the units' sandbox exposure, and (Ubuntu) AppArmor (fleet-agent-1.0.0)
+#              against the VM's own tools, the kernel settings and modules against them, the units' sandbox exposure, and
+#              (Ubuntu) AppArmor (fleet-agent-1.0.0)
 #   updates-a  301 to 304: the supervisor killed, a hard reset, a reboot after confirming (1.0.0, 1.0.1)
 #   updates-b  305, 306, 308: a reboot before the switch, a crash loop, the units refresh (1.0.0, 1.0.1)
 #   packages   370 to 373, 376, 377 (and 378 on Ubuntu): apply_package_updates, restart_service's refusals,
@@ -1527,6 +1528,123 @@ sandbox_exposure() {
     printf 'service %d.%d, recovery %d.%d' $((service / 10)) $((service % 10)) $((recovery / 10)) $((recovery % 10)) > "$tmp/last-result"
 }
 
+# --- Kernel settings and modules (CIS-KERNEL) ----------------------------------------------------
+
+KERNEL_MODULES="cramfs dccp freevxfs hfs hfsplus jffs2 overlay rds sctp squashfs tipc udf usb_storage"
+SYSCTL_TEST=/etc/sysctl.d/zz-vm-test.conf
+MODPROBE_TEST=/etc/modprobe.d/aa-vm-test.conf
+MODPROBE_LATER=/etc/modprobe.d/ab-vm-test.conf
+GRUB_TEST=/etc/default/grub.d/zz-vm-test.cfg
+# However the scenario ends: the stock files, the settings and modules as at boot, and no manifest for the other scenarios.
+kernel_cleanup() {
+    rm -f "$stub/config-manifest.json"
+    vm "rm -f $SYSCTL_TEST $MODPROBE_TEST $MODPROBE_LATER; [ ! -e $GRUB_TEST ] || { rm -f $GRUB_TEST; update-grub > /dev/null 2>&1; }" || true
+    reboot_vm soft || true
+}
+
+# What this VM's own tools say of each module, in the agent's words. The agent may not see /lib/modules; root here can.
+# shellcheck disable=SC2016 # expanded in the guest
+module_words='release=$(uname -r)
+for m in $modules; do
+    file=$(printf "%s" "$m" | tr _ -)
+    if lsmod | cut -d" " -f1 | grep -qx "$m"; then
+        modprobe --showconfig | grep -qE "^install $m /bin/(false|true)" && word=loaded_but_blocked || word=loaded
+    elif grep -qE "/($m|$file)\.ko$" "/lib/modules/$release/modules.builtin"; then word=built_in
+    elif ! find "/lib/modules/$release/" -name "$m.ko*" -o -name "$file.ko*" | grep -q .; then word=not_in_kernel
+    else
+        case $(modprobe -n -v "$m" 2>&1 | tail -n 1) in
+            "install /bin/false"* | "install /bin/true"*) word=blocked ;;
+            insmod*) modprobe --showconfig | grep -qx "blacklist $m" && word=blacklisted || word=not_blocked ;;
+            *) word=unclear ;;
+        esac
+    fi
+    echo "kernel_module.$m \"$word\""
+done'
+
+# kernel_facts_are WHAT: a new config report has the settings and modules this VM's own tools see.
+kernel_facts_are() {
+    local report=$stub/config.json key names seen want
+    rm -f "$report"
+    fresh_reports
+    wait_until "a config report ($1)" 120 config_since
+    names=$(jq -r '.facts | keys[] | select(startswith("sysctl."))' "$report")
+    want=$(vm "for key in $(printf '%s' "$names" | tr '\n' ' '); do echo \"\$key \$(sysctl -n \"\${key#sysctl.}\" 2> /dev/null || echo not_present)\"; done; modules='$KERNEL_MODULES'; $module_words" | tr -d '"' | sort)
+    seen=$(jq -r '.facts | to_entries[] | select(.key | test("^(sysctl|kernel_module)[.]")) | "\(.key) \(if .value.state == "ok" then .value.value else .value.state + ": " + .value.reason end)"' "$report" | sort)
+    echo "kernel facts, $1:"
+    printf '%s\n' "$seen" | sed 's/^/  /'
+    echo "  differences from the files: $(jq -c '.facts["sysctl_files.differences"]' "$report")"
+    [ "$seen" = "$want" ] || fail "the kernel facts ($1) are not what the VM's own tools say (<: tools, >: report): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$seen") | grep '^[<>]' | tr '\n' ';')"
+}
+
+# kernel_fact KEY JSON: that fact of the last report has this value.
+kernel_fact() {
+    local got
+    got=$(jq -c --arg key "$1" '.facts[$key] | if .state == "ok" then .value else . end' "$stub/config.json")
+    [ "$got" = "$2" ] || fail "$1 is $got, expected $2"
+}
+
+# 314: the kernel settings and modules the agent reports from inside its sandbox are the host's, by the host's own sysctl,
+# lsmod, modprobe and module files: stock, after changes at run time and in the files, and with IPv6 left out of the kernel.
+# The stock values, the kernel's configuration and the stock files are printed: the fixtures are taken from them.
+kernel_facts_match_host() {
+    reset
+    trap kernel_cleanup EXIT
+    python3 "$here/test-config-manifest.py" "$here/../../server/config" "$VENDOR_REPO" vendor stable main > "$stub/config-manifest.json"
+    echo "evidence: this system's kernel and files"
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'uname -r; dpkg-query -W "linux-image-$(uname -r)" kmod procps systemd linux-sysctl-defaults 2> /dev/null
+        stat -c "%a %U %s %n" "/boot/config-$(uname -r)"
+        grep -E "^(# )?CONFIG_(MODULES|CRAMFS|VXFS_FS|HFS_FS|HFSPLUS_FS|JFFS2_FS|OVERLAY_FS|SQUASHFS|UDF_FS|USB_STORAGE|IP_DCCP|TIPC|RDS|IP_SCTP|SECURITY_YAMA)[= ]|^# end of Kernel hacking" "/boot/config-$(uname -r)"
+        echo "/proc/filesystems:"; cat /proc/filesystems
+        echo "/proc/modules:"; cat /proc/modules
+        for f in /etc/sysctl.conf /etc/ufw/sysctl.conf /etc/sysctl.d/* /run/sysctl.d/* /usr/local/lib/sysctl.d/* /usr/lib/sysctl.d/* /etc/modprobe.d/* /run/modprobe.d/* /usr/local/lib/modprobe.d/* /usr/lib/modprobe.d/*; do
+            [ -e "$f" ] || continue
+            ls -l "$f"; grep -vE "^[[:space:]]*(#|;|$)" "$f" | head -n 40 | sed "s/^/    /"
+        done'
+    kernel_facts_are "stock"
+    kernel_fact sysctl_files.differences '[]'
+
+    # Running values that differ from the files, a module blocked by the first line that fits, one only blacklisted, one
+    # loaded and then blocked.
+    local loadable
+    # shellcheck disable=SC2016 # expanded in the guest
+    loadable=$(vm 'for m in hfs udf jffs2 sctp; do find "/lib/modules/$(uname -r)/" -name "$m.ko*" | grep -q . && printf "%s " $m; done')
+    echo "loadable here: $loadable"
+    vm "printf 'net.ipv4.conf.*.log_martians = 1\nnet.ipv4.ip_forward = 0\nkernel.dmesg_restrict=1\n' > $SYSCTL_TEST
+        /usr/lib/systemd/systemd-sysctl; sysctl -qw net.ipv4.ip_forward=1
+        printf 'install hfs /bin/false\nblacklist jffs2\ninstall sctp /bin/true # off\ninstall udf /bin/false\n' > $MODPROBE_TEST
+        printf 'install hfs /sbin/modprobe --ignore-install hfs\n' > $MODPROBE_LATER"
+    case " $loadable " in *" udf "*) vm "modprobe --ignore-install udf" ;; esac
+    kernel_facts_are "changed"
+    vm "rm -f $MODPROBE_LATER"
+    kernel_fact sysctl.net.ipv4.ip_forward 1
+    kernel_fact sysctl.net.ipv4.conf.default.log_martians 1
+    kernel_fact sysctl_files.differences "[\"net.ipv4.ip_forward: running 1, set to 0 in $SYSCTL_TEST\"]"
+    case " $loadable " in *" udf "*) kernel_fact kernel_module.udf '"loaded_but_blocked"' ;; esac
+    case " $loadable " in *" hfs "*) kernel_fact kernel_module.hfs '"blocked"'; ! vm_ok 'modprobe hfs' || fail "modprobe loads hfs, which the agent calls blocked" ;; esac
+    case " $loadable " in *" jffs2 "*) kernel_fact kernel_module.jffs2 '"blacklisted"'; vm 'modprobe jffs2 && modprobe -r jffs2' ;; esac
+
+    # A kernel without IPv6, and one whose configuration is not there: only a file system can still be judged.
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm "printf '%s\n' 'GRUB_CMDLINE_LINUX=\"\$GRUB_CMDLINE_LINUX ipv6.disable=1\"' > $GRUB_TEST; update-grub > /dev/null 2>&1; rm -f $SYSCTL_TEST"
+    reboot_vm soft
+    vm_ok 'grep -q ipv6.disable=1 /proc/cmdline' || fail "the VM did not boot with ipv6.disable=1"
+    kernel_facts_are "without IPv6"
+    kernel_fact sysctl.net.ipv6.conf.all.accept_ra '"not_present"'
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mv "/boot/config-$(uname -r)" /root/vm-test-kernel-config'
+    rm -f "$stub/config.json"
+    fresh_reports
+    wait_until "a config report without the kernel's configuration" 120 config_since
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mv /root/vm-test-kernel-config "/boot/config-$(uname -r)"'
+    echo "without /boot/config: $(jq -c '[.facts | to_entries[] | select(.key | startswith("kernel_module.")) | {(.key): (.value.value // .value.reason)}] | add' "$stub/config.json")"
+    jq -e '.facts["kernel_module.tipc"] | .state == "unreadable" and (.reason | startswith("it may be built into the kernel: "))' "$stub/config.json" > /dev/null \
+        || fail "kernel_module.tipc without the kernel's configuration is $(jq -c '.facts["kernel_module.tipc"]' "$stub/config.json")"
+    agent_limits "config reports with the kernel facts"
+    printf '%s kernel facts match the host' "$(jq '[.facts | keys[] | select(test("^(sysctl|kernel_module)[.]"))] | length' "$stub/config.json")" > "$tmp/last-result"
+}
+
 AA_PROFILES=/etc/apparmor.d
 # label PID: the process's AppArmor label, as the kernel shows it.
 label() { vm "cat /proc/$1/attr/apparmor/current 2> /dev/null || cat /proc/$1/attr/current"; }
@@ -2279,6 +2397,7 @@ if in_group install; then
     scenario 310 "Inventory matches hostnamectl, os-release, uname, meminfo and findmnt (UB-AGENT-INSTALL)" inventory_matches_host
     scenario 311 "systemd-analyze security: service at most 1.9, recovery no higher (UB-AGENT-INSTALL)" sandbox_exposure
     scenario 313 "Config report before anyone has logged in: every fact, vendor packages from the allowed repository (UB-AGENT-EVIDENCE)" config_report_before_login
+    scenario 314 "Kernel settings and modules match sysctl, lsmod and modprobe, under the unit (CIS-KERNEL)" kernel_facts_match_host
     if [ "$distro" = ubuntu-26.04 ]; then
         scenario 312 "Ubuntu's AppArmor defaults: agent unconfined, confined listener scanned, denied scan reported (UB-AGENT-INSTALL)" apparmor_defaults
     fi
