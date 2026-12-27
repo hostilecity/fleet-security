@@ -11,7 +11,7 @@
 # GitHub runner may have a program of its own on port 443 (#448). cd.yml does not set it.
 #
 # First it takes the backup lock (~/.local/state/fleet-cmdb/backup.lock, ops/backup/lock.sh), held through the build
-# until the new app is up: it refuses at once while a restore runs, or while an unfinished restore left its marker
+# until the new app is up and the old app images are removed: it refuses at once while a restore runs, or while an unfinished restore left its marker
 # (~/.local/state/fleet-cmdb/restore-incomplete), and waits up to 20 minutes for a running backup or restore drill,
 # well inside cd.yml's 60-minute job timeout, so its own message is what fails the job. A running pg_dump holds a share lock on every table, so the new app's migrations would otherwise
 # queue behind it, and every query on those tables behind the migrations (#138). The backup timer, in turn, waits for
@@ -168,4 +168,21 @@ docker exec fleet-cmdb curl -fsSk -o /dev/null https://localhost:3443/up \
 docker ps --filter name='^fleet-cmdb(-jobs)?$' --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
 echo "/health: $(docker exec fleet-cmdb curl -s http://localhost:3000/health)"
 docker images fleet-cmdb --format '{{.Tag}}' | grep -vx -e latest -e "$sha" | sed 's/^/fleet-cmdb:/' | xargs -r docker rmi >/dev/null || true
-docker image prune -f >/dev/null
+# The backup lock ends here, so a slow clean-up holds up no backup, restore or other deploy: what follows touches no
+# container and no database. The old app images above are removed under it: later, that could be the image the next deploy
+# just built.
+exec 9>&-
+# The app is replaced and answers: a clean-up that fails or hangs from here on is a warning, never a failed deploy.
+clean_up() {
+  local what="$1" why
+  shift
+  if ! why="$(timeout -k 10 300 "$@" 2>&1 >/dev/null)"; then
+    echo "::warning::the deploy succeeded, but removing $what failed or took over 5 minutes: ${why//$'\n'/ }. The disk can fill up (docs/operations/install-server.md)"
+  fi
+}
+clean_up "old images" docker image prune -f
+# The build cache no build has used for 3 days (#530): every build adds to it, and the limits at which Docker removes it by
+# itself are too high for a small disk. BuildKit goes by the last use, not by age, so what this deploy's build used stays.
+# After the images, whose layers count as in use. Without --all, which would also take the cache of layers that images
+# still hold, and the Dockerfile frontend: it frees little and slows the next build.
+clean_up "unused build cache" docker builder prune -f --filter until=72h
