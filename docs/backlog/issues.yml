@@ -1833,3 +1833,120 @@
   blocked_by: [RISK-CONTEXT, CIS-AUTH, CIS-LOGGING, SCA-LANG]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Whether the agent may report authorised key fingerprints."]
+
+# Load testing (ADR 0039, DEC-39, FR-S.8), asked for by the owner 2026-12-27. Proposed: created on GitHub only once the
+# owner approves. No gate. Built in order; LT-AGENTS completes the first step (a few hundred hosts, end to end).
+
+- key: LT-CONTAINERS
+  title: "FR-S.8: two limited containers for the load test, and its tab"
+  milestone: 12
+  labels: ["area:server", "area:dashboard", "area:ops", "security"]
+  covers: [FR-S.8, AC-5.3]
+  goal: "A deploy setting starts the load test's two limited containers on a network of their own, and the new tab says whether load testing is off or ready."
+  done:
+    - "With FLEET_LOAD_TEST=true both containers run with their CPU and memory limits, hold no production secret, and can reach neither the real PostgreSQL nor the internet (Deploy CI); without it nothing of them exists."
+    - "The supervisor's check-in is answered only on the unpublished port and with the token, and is a 404 everywhere else (request specs)."
+    - "The Load test tab shows off with the steps to turn it on, ready, and not answering, as the mockups draw them."
+  blocked_by: []
+  decisions: [docs/decisions/0039-load-test.md]
+  questions:
+    - "Are the default limits right for the server: all cores but half of one, 3 GiB of memory, and 10 GB or a tenth of the disk kept free?"
+
+- key: LT-FILL
+  title: "FR-S.8: Start sets up a simulated fleet and Stop removes it"
+  milestone: 12
+  labels: ["area:server", "area:dashboard", "area:ops"]
+  covers: [FR-S.8, FR-S.3, AC-5.2]
+  goal: "An operator starts a test of up to 1,000 hosts from the tab, watches it being set up, and stops it, and nothing of it is left."
+  done:
+    - "After Stop, the time limit, a killed supervisor, a restart or a deploy, no test database is left, and the real databases hold one summary and the audit entries (specs, Deploy CI)."
+    - "A test that does not fit the disk is refused before the start, with what it needs and what is free."
+    - "A clean-up that fails is shown with Try again and blocks a new test; the fill refuses to run on any database but the test's own (specs)."
+  blocked_by: [LT-CONTAINERS]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
+- key: LT-SIM-DASH
+  title: "FR-S.8: the simulated fleet in its own read-only dashboard"
+  milestone: 12
+  labels: ["area:server", "area:dashboard", "security"]
+  covers: [FR-S.8, FR-S.4]
+  goal: "While a test runs, a signed-in operator opens the simulated fleet's full dashboard from the tab, read-only and marked as simulated on every page."
+  done:
+    - "Every page on the read-only list opens under /load-test/fleet with its links, forms and assets, and none offers an action; every other request is refused (a spec over all routes)."
+    - "No cookie passes in either direction, and without a sign-in or a running test nothing of the copy is reachable (request specs)."
+    - "A slow copy holds at most one of a web process's request threads, for at most 5 seconds (spec)."
+  blocked_by: [LT-FILL]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions:
+    - "Is a refresh every 10 seconds enough for the simulated dashboard, instead of live updates?"
+
+- key: LT-AGENTS
+  title: "AC-5.1: simulated agents, live numbers and a summary"
+  milestone: 12
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-S.8, AC-5.1]
+  goal: "Simulated agents bring a few hundred hosts online with real requests, the tab shows how the server copes, and a summary is kept."
+  done:
+    - "A test of 300 hosts has every host online within 2 minutes of its set-up, seen in the simulated dashboard, and stops on request with nothing left (Deploy CI)."
+    - "The tab shows hosts kept online, requests answered beside requests due, response time, disk, and the real server's state, refreshed every 2 seconds."
+    - "Requests go only to the copy, at the real fleet's current intervals, and one that is not answered in time is counted, never hidden (specs)."
+  blocked_by: [LT-SIM-DASH]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
+- key: LT-GUARDS
+  title: "AC-5.4: a load test stops by itself when the real server suffers"
+  milestone: 12
+  labels: ["area:server", "area:ops", "risk:high"]
+  covers: [FR-S.8, NFR-4, AC-5.4]
+  goal: "A test ends and cleans up by itself, with the reason on the tab, when the real server slows down, its agents drop off, or disk or memory runs short."
+  done:
+    - "Each rule in the spec stops a test on one side of its threshold and not on the other (specs), and the tab names the rule, the time and the figure."
+    - "With the app container paused, a running test ends and is removed within a minute (Deploy CI)."
+    - "The effect of a fill and of a running test on a second app and on the real fleet page is measured with Docker's limits, in the PR."
+  blocked_by: [LT-AGENTS]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
+- key: LT-LIMIT
+  title: "AC-5.5: find how many hosts the server keeps online"
+  milestone: 12
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-S.8, NFR-3, AC-5.5]
+  goal: "A test of up to 10,000 hosts grows step by step until the server cannot keep up, checks the last number that held, and reports it."
+  done:
+    - "Over made-up servers the search ends at the highest number that holds for 4 minutes, and never reports one that was not checked (specs)."
+    - "A step holds only when at least 99% of its requests are answered in time and 99% of its hosts are online."
+    - "The tab shows still growing, checking and found, with the chart and the same figures as a table."
+  blocked_by: [LT-GUARDS]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
+- key: LT-LARGE
+  title: "FR-S.8: load tests of up to 100,000 hosts"
+  milestone: 12
+  labels: ["area:server"]
+  covers: [FR-S.8, NFR-3]
+  goal: "A test sets up 100,000 hosts in batches, with progress and the time left, without slowing the real server past its automatic stop."
+  done:
+    - "100,000 hosts with light data are set up, run and removed on the owner's server, with time, disk and the effect on the real fleet page in the PR."
+    - "Stop during the set-up ends it within 30 seconds and leaves nothing (spec)."
+    - "The page's estimates of time and disk are within a third of what was measured, for light and realistic data."
+  blocked_by: [LT-LIMIT]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
+- key: LT-MILLION
+  title: "AC-5.6: a load test of a million hosts"
+  milestone: 12
+  labels: ["area:server", "area:ops"]
+  covers: [FR-S.8, NFR-3, AC-5.6]
+  goal: "A million simulated hosts are set up, shown in the simulated dashboard with as many online as the server can serve, and removed."
+  done:
+    - "A million hosts with light data are set up, run and removed on a server with the disk for them, with the figures in docs/operations/benchmark.md."
+    - "The simulated fleet list, Compliance and Risk pages answer within 5 seconds at a million hosts, or an issue names what is in the way."
+  blocked_by: [LT-LARGE]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions:
+    - "Does the owner's server have about 33 GB of disk to spare, plus the reserve?"

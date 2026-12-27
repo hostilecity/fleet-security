@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load test mockups · Fleet Security mockup</title>
+<link rel="stylesheet" href="../phase-1/mockup.css">
+<link rel="stylesheet" href="../phase-2/phase2.css">
+<link rel="stylesheet" href="../vuln-triage/triage.css">
+<link rel="stylesheet" href="load-test.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../ubuntu/fleet.html"><span class="lamp online" aria-hidden="true"></span>Fleet Security</a>
+  <nav aria-label="Main"><a href="../ubuntu/fleet.html">Fleet</a><a href="../phase-3/tasks.html">Tasks</a><a href="../ubuntu/compliance.html">Compliance</a><a href="../ubuntu/risk.html">Risk</a><a href="../phase-2/rules.html">Rules</a><a href="../ubuntu/data-sources.html">Data sources</a><a href="../phase-1/agents.html">Agents</a><a href="ready.html" aria-current="page">Load test</a><a href="../phase-1/audit.html">Audit log</a><a href="../phase-1/settings.html">Settings</a></nav>
+  <div class="who"><span>Example Operator</span><button type="button">Sign out</button></div>
+</header>
+<main>
+<div class="page-head"><div><h1>Load test mockups</h1><p>Static screens for the load test (<a href="../../requirements.md">FR-S.8</a>, <a href="../../decisions/0039-load-test.md">ADR 0039</a>). Example data only.</p></div></div>
+<p class="note"><span class="review-q">Status.</span> Proposed 2026-12-27, waiting for the owner's approval. Built by LT-CONTAINERS to LT-LIMIT.</p>
+<div class="table-wrap"><table><thead><tr><th scope="col">Screen</th><th scope="col">What it shows</th></tr></thead><tbody>
+<tr><td><a href="ready.html">Ready</a></td><td>The three settings with their defaults, what the test needs, Start, and previous tests.</td></tr>
+<tr><td><a href="not-enough-disk.html">Not enough disk</a></td><td>What it needs, what is free, and two ways to make it fit.</td></tr>
+<tr><td><a href="setting-up.html">Setting up</a></td><td>Progress, and how the real server is doing.</td></tr>
+<tr><td><a href="running-small.html">Running, 300 hosts</a></td><td>A small test the server handles with ease.</td></tr>
+<tr><td><a href="running.html">Running, still growing</a></td><td>Live numbers while the number of active hosts grows.</td></tr>
+<tr><td><a href="running-limit.html">Running, limit found</a></td><td>The answer, held until the test ends.</td></tr>
+<tr><td><a href="stopping.html">Stopping</a></td><td>The simulated fleet being removed.</td></tr>
+<tr><td><a href="finished.html">Finished</a></td><td>The summary that is kept.</td></tr>
+<tr><td><a href="stopped-automatically.html">Stopped automatically</a></td><td>The reason, and the sentence for every other reason.</td></tr>
+<tr><td><a href="clean-up-failed.html">Clean-up failed</a></td><td>What is left, Try again, and no new test until it is gone.</td></tr>
+<tr><td><a href="not-answering.html">Not answering</a></td><td>Turned on, but not heard from.</td></tr>
+<tr><td><a href="off.html">Turned off</a></td><td>How to turn it on.</td></tr>
+<tr><td><a href="simulated-fleet.html">The simulated fleet</a></td><td>The second dashboard with its banner, and its three special answers.</td></tr>
+</tbody></table></div>
+<h2>Good to know</h2>
+<ul><li>The figures follow the prototype's measurements on 2 CPUs with two web processes (ADR 0039).</li>
+<li>"Asked for" is how many hosts the test has active at that moment.</li>
+<li>Tests of up to 1,000 hosts come first; the larger choices appear as they are built.</li></ul>
+</main>
+</body>
+</html>
