@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Daily compliance totals response",
+  "description": "Body of GET /api/operator/v1/compliance/daily-totals?from=&to= (scope compliance:read): the fleet's CIS-aligned totals for each UTC day of the range, by distribution. A day with no totals is left out of days and named in missing_days, never filled in. Counts only: never a host, a rule, or anything about a credential.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from", "to", "days", "missing_days"],
+  "properties": {
+    "from": { "type": "string", "format": "date", "description": "The first UTC day asked for." },
+    "to": { "type": "string", "format": "date", "description": "The last UTC day asked for." },
+    "days": {
+      "type": "array",
+      "maxItems": 366,
+      "description": "The days that have totals, oldest first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day", "taken_at", "distributions"],
+        "properties": {
+          "day": { "type": "string", "format": "date" },
+          "taken_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the totals were counted: normally in the first hour after the day ended, later when the server was down then. They are the fleet's state at that moment."
+          },
+          "distributions": {
+            "type": "array",
+            "minItems": 1,
+            "description": "One entry per distribution the server knew that day, by name, a distribution with no host included. They add up to the fleet's active hosts.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["distribution", "rules_changed", "hosts_evaluated", "hosts_not_evaluated", "passed", "failed", "not_readable", "failed_by_severity"],
+              "properties": {
+                "distribution": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "A release of the fleet profile (debian-13, ubuntu-26.04), not_in_profile (another release), or not_reported (no operating system reported yet). New releases can be added."
+                },
+                "rules_changed": {
+                  "type": "boolean",
+                  "description": "Whether a change to the CIS-aligned rules for these hosts can have reached them since the previous day with totals, so the counts can differ with no host having changed. When false, none did."
+                },
+                "hosts_evaluated": { "type": "integer", "minimum": 0, "description": "Active hosts with at least one result that passed, failed or could not be read." },
+                "hosts_not_evaluated": { "type": "integer", "minimum": 0, "description": "The other active hosts. They are in none of the counts below." },
+                "passed": { "type": ["integer", "null"], "minimum": 0, "description": "Passing results of the evaluated hosts; null when none is evaluated." },
+                "failed": { "type": ["integer", "null"], "minimum": 0, "description": "Failing results; null when no host is evaluated." },
+                "not_readable": { "type": ["integer", "null"], "minimum": 0, "description": "Results that could not be read; null when no host is evaluated." },
+                "failed_by_severity": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "required": ["critical", "high", "medium", "low"],
+                  "description": "The failing results by the rule's severity, adding up to failed; null when no host is evaluated.",
+                  "properties": {
+                    "critical": { "type": "integer", "minimum": 0 },
+                    "high": { "type": "integer", "minimum": 0 },
+                    "medium": { "type": "integer", "minimum": 0 },
+                    "low": { "type": "integer", "minimum": 0 }
+                  }
+                }
+              },
+              "if": { "type": "object", "required": ["hosts_evaluated"], "properties": { "hosts_evaluated": { "const": 0 } } },
+              "then": {
+                "properties": { "passed": { "type": "null" }, "failed": { "type": "null" }, "not_readable": { "type": "null" }, "failed_by_severity": { "type": "null" } }
+              },
+              "else": {
+                "properties": { "passed": { "type": "integer" }, "failed": { "type": "integer" }, "not_readable": { "type": "integer" }, "failed_by_severity": { "type": "object" } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "missing_days": {
+      "type": "array",
+      "maxItems": 366,
+      "items": { "type": "string", "format": "date" },
+      "description": "The days of the range with no totals, oldest first: missed (the server was down), not over or not counted yet, from before the totals were kept, or past their retention. Show them as gaps."
+    }
+  }
+}
