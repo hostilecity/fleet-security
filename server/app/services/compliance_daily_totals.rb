@@ -6,9 +6,9 @@
 #   counted as the Compliance page counts them (FleetCompliance). Its summaries split only failures by severity.
 # - every distribution the fleet views offer (FleetDistributions.values) has a row, one with no host too. So a day is
 #   either there for all of them or missing, and a missing day never has to be told from an empty fleet.
-# - rules_changed: whether a rule change reached the distribution's hosts between the previous rows' taken_at and these
-#   rows', because a changed rule moves the line without any host changing. Per distribution: a change to Debian's rules
-#   does not move Ubuntu's line.
+# - rules_changed: whether a rule change can have reached the distribution's hosts since the previous rows' taken_at,
+#   because a changed rule moves the line without any host changing. Per distribution: a change to Debian's rules does not
+#   move Ubuntu's line.
 #
 # A day is written once, all its rows in one statement: the first write wins (INSERT ... ON CONFLICT DO NOTHING), so
 # running the job twice, or a retry, changes nothing. The job runs hourly, so a run lost to a restart is caught up an
@@ -50,25 +50,39 @@ module ComplianceDailyTotals
       return
     end
 
-    changed = changed_distributions(day, now)
+    changed = changed_distributions(day)
     FleetDistributions.values.map do |slug, distribution|
       { day:, distribution: slug, taken_at: now, **COLUMNS.zip(sums.fetch(distribution) { Array.new(COLUMNS.size, 0) }).to_h, rules_changed: changed.include?(slug) }
     end
   end
 
-  # The distributions (the filter's values) that a rule change reached after the previous rows were taken (or since day
-  # began, with no earlier rows) and up to now. A run that ended counts when it changed what a host shows. One still
-  # going counts whatever it changed: these rows may hold part of its work, and the next ones hold the rest.
-  def changed_distributions(day, now)
+  # The distributions (the filter's values) whose hosts a rule change can have reached since the previous rows were taken
+  # (or since day began, with no earlier rows). Every rule change starts a run, and one counts here when it ended since
+  # then or has not evaluated every host: queued, running, or failed (until its retry or a later run ends). Whether the
+  # run itself saw a result change (shown_changed) is not asked, since a run can end without having seen what it moved: a
+  # batch in flight when its run was superseded, a batch that failed after some of its hosts, or a host's own report
+  # evaluated with the new rule first. A mark too many says the line can move; one too few would be a false statement.
+  def changed_distributions(day)
     from = ComplianceDailyTotal.where(day: ...day).maximum(:taken_at) || day.in_time_zone("UTC").beginning_of_day
-    runs = EvaluationRun.where(kind: "cis_rules", started_at: ..now)
-    runs = runs.where(finished_at: nil).or(runs.where(shown_changed: true).where("finished_at > ?", from))
-    rule_ids = runs.pluck(:scope).flat_map { |scope| EvaluationRun::CisRules.new(scope).rule_ids }.uniq
-    return [] if rule_ids.empty?
+    runs = EvaluationRun.where(kind: "cis_rules")
+    platforms = platforms_reached(runs.where(state: %w[queued running failed]).or(runs.where("finished_at > ?", from)).to_a)
+    return [] if platforms.empty?
 
-    # Every version of the rules: a rule that no longer applies to a distribution moved its line by leaving it.
-    platforms = CisRuleVersion.where(cis_rule_id: rule_ids).distinct.pluck(:applies_to)
     FleetDistributions.values.filter_map { |slug, distribution| slug if reached?(platforms, Ecosystems::TABLE.key(distribution)) }
+  end
+
+  # The applies_to of the rule versions these runs moved hosts between: for each rule, the version in force before its
+  # first run here, so a release the rule stopped applying to is marked, and every one since. Not older versions: they
+  # were left behind by runs that ended before. A run that superseded others does their work too, so theirs count.
+  def platforms_reached(runs)
+    superseded = runs
+    superseded = EvaluationRun.where(superseded_by_id: superseded.map(&:id)).to_a.tap { |older| runs |= older } while superseded.any?
+    since = runs.each_with_object({}) { |run, first| run.work.rule_ids.each { |id| first[id] = [ first[id], run.created_at ].compact.min } }
+    versions = CisRuleVersion.where(cis_rule_id: since.keys).order(:version).pluck(:cis_rule_id, :created_at, :applies_to).group_by(&:first)
+    versions.flat_map do |rule_id, rows|
+      before, later = rows.partition { |_, created_at, _| created_at <= since.fetch(rule_id) }
+      before.last(2) + later # the run's own version is stored just before the run is
+    end.map(&:last).uniq
   end
 
   # Whether any of the rules applies to a release. Which releases the hosts outside the fleet profile run is not known

@@ -416,7 +416,7 @@ A CIS rule can be excepted for a host or tag with a reason and an expiry, audite
 
 Findings, packages, compliance results and audit entries can be read through the operator API, exported, and reported. The operator API stays on the private hostname (ADR 0033).
 
-The server keeps the fleet's compliance totals for each UTC day and distribution, 400 days by default, and marks the days on which a rule change moved them. A day it missed stays missing. A service credential with `compliance:read` reads the totals for a range of days (CIS-TREND).
+The server keeps the fleet's compliance totals for each UTC day and distribution, 400 days by default, and marks the days on which a rule change can have moved them. A day it missed stays missing. A service credential with `compliance:read` reads the totals for a range of days (CIS-TREND).
 
 ### FR-6.8 Context, deadlines and work
 

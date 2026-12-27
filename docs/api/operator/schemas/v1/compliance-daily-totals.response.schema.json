@@ -39,7 +39,7 @@
                 },
                 "rules_changed": {
                   "type": "boolean",
-                  "description": "Whether a change to the CIS-aligned rules reached these hosts since the previous day with totals, so the counts can differ with no host having changed."
+                  "description": "Whether a change to the CIS-aligned rules for these hosts can have reached them since the previous day with totals, so the counts can differ with no host having changed. When false, none did."
                 },
                 "hosts_evaluated": { "type": "integer", "minimum": 0, "description": "Active hosts with at least one result that passed, failed or could not be read." },
                 "hosts_not_evaluated": { "type": "integer", "minimum": 0, "description": "The other active hosts. They are in none of the counts below." },

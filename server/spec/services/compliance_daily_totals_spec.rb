@@ -26,10 +26,6 @@ RSpec.describe ComplianceDailyTotals do
 
   def rows(on = day) = ComplianceDailyTotal.where(day: on).index_by(&:distribution)
 
-  def finished_run(at, rule_ids: rules.values.map(&:id), started: at - 1.minute, **options)
-    EvaluationRun.create!(kind: "cis_rules", scope: { "rule_ids" => rule_ids }, state: "finished", shown_changed: true, started_at: started, finished_at: at, **options)
-  end
-
   it "writes a row per distribution, each the sum of its active hosts' summaries, and one with zeros for a distribution with no host" do
     debian("critical" => "fail", "high" => "fail", "medium" => "pass", "low" => "not_readable")
     debian("high" => "fail", "low" => "fail", "medium" => "not_applicable")
@@ -37,6 +33,7 @@ RSpec.describe ComplianceDailyTotals do
     host_with(%w[debian 12])
     host_with(nil)
     debian("critical" => "fail").retire!(actor: create(:operator))
+    EvaluationRun.delete_all # the one that defining the rules started
 
     expect { expect(described_class.build!(now:)).to be(true) }.to change(ComplianceDailyTotal, :count).by(4)
     expect(rows.keys).to match_array(FleetDistributions.values.keys)
@@ -114,54 +111,132 @@ RSpec.describe ComplianceDailyTotals do
   end
 
   describe "the days on which rules changed" do
+    include ActiveJob::TestHelper
+
+    let(:ubuntu_only) { { applies_to: [ { "distribution" => "ubuntu", "versions" => [ "26.04" ] } ] } }
+
     def changed(on = day) = rows(on).select { |_, row| row.rules_changed }.keys
 
+    # Stores a new version of a rule at a time, and returns the run it starts.
+    def edit!(at, key: "high-0", **definition)
+      travel_to(at) { define_cis_rules(cis_rule_hash(key:, severity: "high", **definition)) }
+      EvaluationRun.order(:id).last
+    end
+
+    def finish!(run, at, **values) = run.update!(state: "finished", started_at: run.created_at, finished_at: at, **values)
+
     before do
-      rules
+      travel_to(Time.utc(2026, 11, 1)) { rules }
       EvaluationRun.delete_all # defining the rules started one
     end
 
     # Which releases the hosts outside the profile run is not known, so they are marked with any change.
     it "marks the distributions the changed rules apply to, and leaves the others alone" do
-      finished_run(Time.utc(2026, 12, 1, 12))
+      finish!(edit!(Time.utc(2026, 12, 1, 12), title: "Another title"), Time.utc(2026, 12, 1, 12, 5))
       described_class.build!(now:)
       expect(changed).to contain_exactly("debian-13", "not_in_profile", "not_reported")
     end
 
-    it "marks a distribution that a rule stopped applying to" do
-      ubuntu = [ { "distribution" => "ubuntu", "versions" => [ "26.04" ] } ]
-      rule = define_cis_rules(cis_rule_hash(key: "high-0", severity: "high", applies_to: ubuntu)).first # it applied to Debian 13
-      EvaluationRun.delete_all
-      finished_run(Time.utc(2026, 12, 1, 12), rule_ids: [ rule.id ])
+    it "marks a distribution that a rule stopped applying to, and not again for the rule's later changes" do
+      finish!(edit!(Time.utc(2026, 12, 1, 12), **ubuntu_only), Time.utc(2026, 12, 1, 12, 5))
       described_class.build!(now:)
       expect(changed).to include("debian-13", "ubuntu-26.04")
+      finish!(edit!(Time.utc(2026, 12, 2, 12), title: "Another title", **ubuntu_only), Time.utc(2026, 12, 2, 12, 5))
+      described_class.build!(now: now + 1.day)
+      expect(changed(day + 1)).to contain_exactly("ubuntu-26.04", "not_in_profile", "not_reported")
     end
 
-    it "does not mark a change that no host shows, another kind of run, a run not started, or a day with none" do
-      finished_run(Time.utc(2026, 12, 1, 12), shown_changed: false)
+    it "marks a distribution a rule stopped applying to when the run that carries it out superseded that change's own" do
+      older = edit!(Time.utc(2026, 12, 1, 23, 50), **ubuntu_only)
+      newer = edit!(Time.utc(2026, 12, 1, 23, 55), title: "Another title", **ubuntu_only)
+      older.update!(state: "superseded", superseded_by: newer, finished_at: Time.utc(2026, 12, 1, 23, 56))
+      described_class.build!(now:)
+      finish!(newer, now + 1.minute)
+      described_class.build!(now: now + 1.day)
+      expect([ changed, changed(day + 1) ]).to all(include("debian-13"))
+    end
+
+    it "does not mark another kind of run, or a day with none" do
       EvaluationRun.create!(kind: "advisories", state: "finished", shown_changed: true, started_at: Time.utc(2026, 12, 1, 6), finished_at: Time.utc(2026, 12, 1, 7))
-      EvaluationRun.create!(kind: "cis_rules", scope: { "rule_ids" => [ rules["high"].id ] }, state: "queued")
       described_class.build!(now:)
       expect(changed).to be_empty
     end
 
     it "covers the time since the previous rows were taken, the missed days' too, and gives each change to one day" do
+      finish!(edit!(now - 3.days - 5.minutes, title: "Second title"), now - 3.days - 1.minute) # in the rows of 11-28
       described_class.build!(now: now - 3.days)
-      finished_run(now - 3.days - 1.minute) # in the rows of 11-28
-      finished_run(now - 2.days) # 11-29 and 11-30 are missed: shown on the next day written
+      expect(changed(day - 3)).to include("debian-13")
+      described_class.build!(now: now - 2.days)
+      expect(changed(day - 2)).to be_empty
+      finish!(edit!(now - 1.day - 5.minutes, title: "Third title"), now - 1.day) # 11-30 is missed: shown on the next day written
       described_class.build!(now:)
-      expect(changed(day - 3)).to be_empty
       expect(changed).to include("debian-13")
-      described_class.build!(now: now + 1.day)
-      expect(changed(day + 1)).to be_empty
     end
 
-    it "marks both days when a run is still going as the rows are taken, since each holds part of its change" do
-      run = finished_run(nil, state: "running", shown_changed: false, started: now - 1.minute)
-      described_class.build!(now:)
-      run.update!(state: "finished", shown_changed: true, finished_at: now + 1.minute)
-      described_class.build!(now: now + 1.day)
-      expect([ changed, changed(day + 1) ]).to all(include("debian-13"))
+    it "marks every day whose rows are taken before the change has reached every host: queued, running, or failed" do
+      run = edit!(now - 1.minute, title: "Another title")
+      { "queued" => nil, "running" => nil, "failed" => now + 1.day }.each_with_index do |(state, finished_at), i|
+        run.update!(state:, finished_at:)
+        described_class.build!(now: now + i.days)
+        expect(changed(day + i)).to include("debian-13"), state
+      end
+      finish!(run, now + 2.days + 1.minute)
+      described_class.build!(now: now + 3.days)
+      expect(changed(day + 3)).to include("debian-13")
+      described_class.build!(now: now + 4.days)
+      expect(changed(day + 4)).to be_empty
+    end
+
+    # Runs that moved the line without having seen it (review of #593): performed for real, not made up.
+    describe "by a run that did not see a result change" do
+      let!(:host) do
+        enrolled_host.first.tap do |host|
+          report_os!(host, "debian", "13")
+          record_config(host, "sshd.permitrootlogin" => ok_fact("yes"))
+          CisEvaluation.evaluate!([ host.id ])
+        end
+      end
+
+      before { clear_enqueued_jobs }
+
+      def edit_severity!(severity) = define_cis_rules(cis_rule_hash(key: "high-0", title: "High check 0", severity:))
+      def batch_job = enqueued_jobs.reverse.find { |job| job["job_class"] == "EvaluationBatchJob" }
+      def build_today! = ComplianceDailyTotals.build!(now: Time.current + 1.minute, day: Date.current)
+
+      it "marks a change made by a batch still working when its run was superseded" do
+        edit_severity!("medium")
+        perform_enqueued_jobs(only: EvaluationRunJob)
+        job = batch_job
+        clear_enqueued_jobs
+        allow(CisEvaluation).to receive(:evaluate!).and_wrap_original do |original, *args, **options|
+          RSpec::Mocks.space.proxy_for(CisEvaluation).reset
+          edit_severity!("low") # edited again while the first run's batch works, which writes the newest version
+          original.call(*args, **options).tap { perform_evaluation_jobs }
+        end
+        EvaluationBatchJob.perform_now(*job["arguments"])
+        expect(EvaluationRun.order(:id).pluck(:state, :shown_changed)).to eq([ [ "superseded", false ], [ "finished", false ] ])
+        build_today!
+        expect(rows(Date.current)["debian-13"]).to have_attributes(critical: 1, high: 0, medium: 1, low: 2, rules_changed: true)
+      end
+
+      it "marks a change made by a batch that failed after it" do
+        edit_severity!("low")
+        perform_enqueued_jobs(only: EvaluationRunJob)
+        allow(EvaluationRun).to receive(:batch_done!).and_raise(ActiveRecord::StatementInvalid, "boom")
+        expect { perform_enqueued_jobs(only: EvaluationBatchJob) while batch_job }.to raise_error(ActiveRecord::StatementInvalid)
+        expect(EvaluationRun.sole).to have_attributes(state: "failed", shown_changed: false)
+        build_today!
+        expect(rows(Date.current)["debian-13"].rules_changed).to be(true)
+      end
+
+      it "marks a change that the host's own evaluation made before the run reached it" do
+        edit_severity!("low")
+        CisEvaluation.evaluate!([ host.id ])
+        perform_evaluation_jobs
+        expect(EvaluationRun.sole).to have_attributes(state: "finished", shown_changed: false)
+        build_today!
+        expect(rows(Date.current)["debian-13"].rules_changed).to be(true)
+      end
     end
   end
 
