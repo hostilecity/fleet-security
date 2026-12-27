@@ -147,18 +147,59 @@ if [ "$jobs_container" = true ]; then
     echo "::warning::the jobs container is not limited to $jobs_memory MiB of memory with no swap on top: Docker reports '${has:-nothing}' (memory, memory with swap), expected '$limit $limit'. Background jobs run, but a large one can take the server's memory (docs/operations/scaling.md)"
   fi
   rm -f fleet-cmdb-jobs.env
-  # Up when its three workers (realtime, default, evaluation) have registered in the queue database.
-  jobs_host="$(docker inspect -f '{{.Config.Hostname}}' fleet-cmdb-jobs)"
-  for _ in $(seq 1 12); do
-    workers="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>/dev/null || true)"
-    [ "${workers:-0}" -ge 3 ] && break
-    sleep 5
-  done
-  if [ "${workers:-0}" -lt 3 ]; then
-    docker logs --tail 100 fleet-cmdb-jobs
-    echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
-    exit 1
+  jobs_in=fleet-cmdb-jobs
+else
+  jobs_in=fleet-cmdb
+fi
+# Jobs run once the three workers (realtime, default, evaluation) of the container they belong to have registered in the
+# queue database. The app answers /up without them, so nothing else here would notice (#535).
+echo "==> wait for the job workers in $jobs_in"
+jobs_host="$(docker inspect -f '{{.Config.Hostname}}' "$jobs_in")"
+# The count is a line of its own, found by its label: the app logs to the same output, before it and after it, with
+# RAILS_LOG_LEVEL=debug.
+workers=''
+count_error="$(mktemp)"
+for _ in $(seq 1 12); do
+  answer="$(docker exec fleet-cmdb ./bin/rails runner 'print "\njob workers: #{SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count}\n"' "$jobs_host" 2>"$count_error" || true)"
+  counted="$(sed -n 's/^job workers: \([0-9][0-9]*\)$/\1/p' <<< "$answer" | tail -n 1)"
+  workers="${counted:-$workers}" # the last count that could be read
+  if [ "${workers:-0}" -ge 3 ]; then break; fi
+  sleep 5
+done
+error="$(head -n 5 "$count_error")" # Ruby writes the cause first, then where it happened
+rm -f "$count_error"
+# A container's log from where Puma starts (or its first line), where the cause is, and its end: on a busy server the app
+# has logged many requests since.
+show_log() {
+  local log start
+  log="$(mktemp)"
+  docker logs "$1" > "$log" 2>&1 || true
+  start="$(grep -n -m 1 'Puma starting' "$log" | cut -d: -f1 || true)"
+  start="${start:-1}"
+  if [ "$(wc -l < "$log")" -le $((start + 159)) ]; then
+    tail -n "+$start" "$log"
+  else
+    sed -n "$start,$((start + 59))p" "$log"
+    echo "[... lines left out ...]"
+    tail -n 100 "$log"
   fi
+  rm -f "$log"
+}
+if [ -z "$workers" ]; then
+  # Never counted: that is no sign that jobs do not run, so it does not fail a deploy that may be healthy. One whose app
+  # does not answer fails at the check below.
+  show_log fleet-cmdb
+  head -n 5 <<< "$answer"
+  printf '%s\n' "$error"
+  echo "::warning::the new version was started, but its job workers could not be counted (error above), so it is not known whether background jobs run: job_liveness in /health says so within about 5 minutes"
+elif [ "$workers" -lt 3 ]; then
+  show_log "$jobs_in"
+  if [ "$jobs_container" = true ]; then
+    echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
+  else
+    echo "the new version was started, but its job workers did not start, so no background job runs: fix the cause (log above) and run the workflow again, or roll back (docs/operations/install-server.md)" >&2
+  fi
+  exit 1
 fi
 rm -f fleet-cmdb.env
 # The HTTPS listener agents and the tunnel use (inside the container; -k: this checks the listener, the deploy
