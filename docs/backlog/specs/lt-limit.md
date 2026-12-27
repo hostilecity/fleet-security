@@ -4,32 +4,24 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 **Proposed**, not yet approved by the owner: [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
 
-**What you get:** the answer the test is for: "This server keeps about 7,000 hosts online."
+**What the owner gets:** the answer the test is for: "This server keeps about 5,500 hosts online." Tests of up to 10,000 hosts.
 
-## Finding it
+## The search
 
-- **Growing:** from 500 active hosts, or all of them if there are fewer, by a quarter every minute.
-- **A step holds** when at least 99% of the requests due in it were answered within 10 seconds, and at least 99% of its hosts are online in the copy's database.
-- **When one fails,** the test goes back to the last number that held and keeps it for 4 minutes. If that fails too, it takes a tenth off and tries again. The first number to hold for 4 minutes is the limit.
-- The page says "Still growing", "Checking the limit" or "Limit found", and never shows a limit before it was checked.
-- After that the test holds the number until it is stopped.
-- Every host online with none left to add: the page says the server keeps them all online, and that the limit is higher.
-
-**Why not just "online".** A host stays online for 3 minutes after a heartbeat. In the prototype all 8,000 hosts were online while the server answered 92% of their requests.
-
-## The next test's warning
-
-A limit that was found replaces the estimate in the box before Start ([LT-FILL](lt-fill.md#is-the-server-large-enough)): the newest one from a test with the same cores, memory, limits and web processes. With at most that many hosts there is no line about cores or settings. With more, the box says "At this size it kept 6,550 hosts online on 2026-12-28." A test that kept all its hosts online counts as at least that number. After a resize the estimate is back until the next test.
-
-## The chart
-
-Hosts asked for and hosts kept online over the test, on one axis, both named at the line. Drawn by the server as inline SVG, no script, with the same figures in a table for screen readers.
+- **Growing** by half from 500 active hosts, or from all of them if fewer. The added hosts are sent for first.
+- **A step** lasts the heartbeat interval plus 30 seconds. With a shorter one, some hosts have sent nothing when it ends.
+- **It holds** when 99% of the requests due were answered within 2 seconds of when they were due, 99% of its hosts are online, and no job has waited for a minute. With 5 seconds, a server that was slowly falling behind passed.
+- **A step that fails is tried once more,** with an empty waiting list, before it counts: hosts that just came online cost more for a minute.
+- **After a failure,** three more steps halve the gap. The highest that held is kept for 4 minutes. If that fails, a tenth comes off and the 4 minutes start again.
+- **So the result is within about 10% of the real limit.** Near it, the same number held once and failed once in the prototype. The page rounds it to two figures and says "about".
+- With every host online and none left to add: "All 10,000 hosts are online. Its limit is higher."
+- The time limit may come first. Then the result is "Limit not found".
 
 ## Test notes
 
-- The search is one object fed with numbers, so specs run it over made-up servers: one that holds everything, one with a limit, one that gets slower with time, one that fails at once.
-- Run it on a server with one and with two web processes and compare with ADR 0039: about 4,000 and 7,000 on 2 CPUs.
-- **Check first:** with `WEB_CONCURRENCY=1` set (not unset), the prototype's job workers did not run, because the Solid Queue plugin raised an error in Puma's cluster mode with one worker. If that is so in the image too, it is a bug of its own, for the real server as well.
+- The search is one object fed with numbers. Specs run it over made-up servers: one that holds everything, limits between two steps, one that slows down with time, one whose new hosts cost more, one whose jobs pile up, one that fails at once. Each result is within 10% of the made-up limit, or not reported.
+- Compare with ADR 0039's figures on 2 cores.
+- Measure a fill of 10,000 realistic hosts, and correct the page's estimate of time and disk.
 
 ## Open questions
 

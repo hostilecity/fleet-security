@@ -35,18 +35,6 @@
 .real { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: center; padding: 0.75rem 1rem; margin: 0 0 1rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
 .real h2 { margin: 0; font-size: 1rem; }
 
-/* Chart */
-.chart { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 1rem 1.25rem; margin: 0 0 1.5rem; }
-.chart h2 { margin: 0 0 0.5rem; font-size: 1rem; }
-.chart svg { display: block; width: 100%; height: auto; }
-.chart .grid { stroke: var(--rule); stroke-width: 1; }
-.chart .tick { fill: var(--ink-soft); font-size: 12px; font-family: var(--sans); font-variant-numeric: tabular-nums; }
-.chart .name { fill: var(--ink); font-size: 13px; font-family: var(--sans); font-weight: 700; }
-.chart .asked { fill: none; stroke: #7d8b87; stroke-width: 2; stroke-dasharray: 5 4; }
-.chart .online { fill: none; stroke: var(--petrol); stroke-width: 2.5; stroke-linejoin: round; }
-.chart .dot { fill: var(--petrol); stroke: var(--sheet); stroke-width: 2; }
-.chart .narrow { display: none; }
-
 /* Set-up and clean-up progress */
 .progress-card { max-width: 46rem; }
 .progress-card progress { width: 100%; height: 0.75rem; accent-color: var(--petrol); }
@@ -69,9 +57,6 @@
   .lt-form { padding: 1rem; }
   .figure .big { font-size: 1.375rem; }
   .answer .big { font-size: 1.625rem; }
-  .chart { padding: 0.875rem; }
-  .chart .wide { display: none; }
-  .chart .narrow { display: block; }
   .past thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .past, .past tbody, .past tr, .past td { display: block; }
   .past tr { padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--rule); }
@@ -81,7 +66,6 @@
 }
 
 .mt { margin-top: 1rem; }
-.actions.mt { margin-top: 0.75rem; }
 
 /* The warning before Start: one box, a line for each thing that is short */
 .notice.size p { margin: 0.25rem 0 0; }

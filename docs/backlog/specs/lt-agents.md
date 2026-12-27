@@ -1,44 +1,38 @@
-# LT-AGENTS: Simulated agents bring the hosts online, with live numbers and a summary
+# LT-AGENTS: Simulated agents, live numbers and a summary
 
 Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
 
 **Proposed**, not yet approved by the owner: [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
 
-**What you get:** the first complete load test. A few hundred hosts come online, the tab shows how the server copes, and a summary stays afterwards. **This ends the first step of the milestone.**
+**What the owner gets:** the first whole test. Up to 1,000 hosts come online, the tab shows how the server copes, and a summary stays.
 
 ## The agents
 
-- `server/lib/load_test/agents.rb`: a child process in plain Ruby, without Rails. In the prototype it took 1.2 to 1.4 ms of CPU a request, 12% to 18% of a core at the copy's limit.
-- **At the real fleet's current intervals,** read at the start: `agent.heartbeat_seconds`, `agent.inventory_seconds` and `tasks.poll_seconds`, else the agents' defaults (60 s, 15 min, 300 s), and 6 hours for configuration and packages.
-- **Spread evenly,** with no list of hosts in memory: for each kind of request, the next host in turn is due every interval / hosts seconds.
-- **As a real agent sends them:** HTTPS with a new connection for each request (the agent keeps none open between heartbeats), gzip for packages, the host's own credential, bodies from the contract's examples. The certificate is made for the test. The target is fixed to the copy on `127.0.0.1`, so it cannot be pointed at the real server.
-- **At most 24 requests at once.** One that cannot be sent within 10 seconds of when it was due is dropped and counted as not answered, as a real agent moves on to its next heartbeat. It sends no retries.
-- The copy's rate limit per credential stays as it is; no simulated host comes near it.
-- **Not simulated:** tasks being run, agent updates, enrolling, and changes in the reports. A host's first inventory report does write a snapshot.
+- `lib/load_test/agents.rb`, plain Ruby without Rails: one process for each 10,000 active hosts.
+- **At the real fleet's intervals,** spread evenly, without a list of hosts in memory: for each kind of request the next host in turn is due every interval / hosts seconds.
+- **As a real agent sends them:** HTTPS with a new connection each, gzip for packages, the host's own credential, the contract's examples for its distribution. The target is fixed to `127.0.0.1`.
+- **In flight at once:** the requests due in a second, at least 24.
+- One not sent within 10 seconds of when it was due is dropped and counts as not answered.
+- **Not simulated:** changing reports, tasks, updates and enrolment.
 
 ## The numbers
 
-Every 2 seconds the supervisor reads the agents' counters and, every 10 seconds, the copy's database, and sends them with its check-in:
-
 | On the page | What it is |
 |---|---|
-| Hosts kept online | Online hosts in the copy's own database |
-| Requests answered | Requests answered with success a second, over the last minute, beside those due |
-| Response time | 95th percentile over the last minute, as the agents see it |
-| Disk used | The test's databases and write-ahead log, beside the free space |
-| Your real server | The check-in's own response time, and real hosts online |
+| Hosts online | Online in the copy's database, only among the hosts asked for: a host stays online for minutes after it goes quiet |
+| Requests answered | A second, over the last minute, beside those due |
+| Response time | 95th percentile **from when each request was due,** so waiting in the agents' own queue counts |
+| Disk used | The test's folder, beside the free space |
+| Your real server | How long a check-in takes ("Slow" over half a second), and real hosts online |
 
-The page's numbers are a Turbo frame that refreshes every 2 seconds from the run's row. No history is kept but one point every 10 seconds for the chart, in the run's row, removed when the test ends.
-
-## The summary
-
-Kept when a test ends: hosts simulated, most hosts kept online, requests a second at that point, response time, disk used, how long it ran, who started it, why it ended. **Previous tests** lists the newest 20 of them.
+- **The test's own limit:** when requests went out late because every slot was taken while answers were quick, or the agents were short of CPU, the page says the test reached its own limit, and no limit is reported for the server.
+- A Turbo frame reads the run's row every 2 seconds. No history is kept.
+- **The summary:** hosts, whether all stayed online, requests, response time, disk, duration, who, why it ended. Light data is named in its headline. **Previous tests** lists the newest 20.
 
 ## Test notes
 
-- Specs over a fake clock: how many requests of each kind are due for a number of hosts, and what is dropped.
-- The agents' bodies validate against the contract's schemas.
-- Deploy CI: 300 hosts, all online within 2 minutes, none lost for 2 more, then stop and the checks of [LT-FILL](lt-fill.md).
+- Specs over a fake clock for what is due, dropped, and late by whose fault. Bodies validate against the schemas.
+- **Deploy CI:** 300 hosts online within 2 minutes, none lost for 2 more, then LT-FILL's checks.
 
 ## Open questions
 

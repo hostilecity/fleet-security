@@ -3,209 +3,164 @@
 - Status: Proposed
 - Decision issue: DEC-39
 - Requirements: `FR-S.8`, `FR-S.3`, `FR-S.4`, `NFR-3`, `NFR-4`, `AC-5.1` to `AC-5.6`
-- Builds on: [ADR 0019](0019-scale-direction.md) (scale direction), [ADR 0025](0025-first-scale-step.md) (an optional second container), [ADR 0026](0026-dashboard-summaries-and-keyset-pages.md), [ADR 0027](0027-time-partitioned-history.md), [ADR 0031](0031-second-scale-step-readiness.md)
+- Builds on: [ADR 0019](0019-scale-direction.md), [ADR 0025](0025-first-scale-step.md) (an optional second container), [ADR 0026](0026-dashboard-summaries-and-keyset-pages.md)
 
 ## Context
 
-The owner asked (2026-12-27) for a load test, started and stopped from its own tab in the dashboard, that simulates large numbers of active hosts: a few hundred at first, a million in the end. It cleans up after itself, and a dashboard shows the simulated fleet.
+The owner asked (2026-12-27) for a load test, started and stopped from its own tab in the dashboard, that simulates large numbers of active hosts: a few hundred at first, a million in the end. It cleans up after itself, and a dashboard shows the simulated fleet. The owner decided:
 
-The owner decided two things the same day:
-
-1. **A separate copy.** Start creates temporary databases and a second full dashboard, opened from the Load test tab. Stop deletes it all. The real fleet, its audit log and its backups stay untouched.
+1. **A separate copy.** Start creates temporary databases and a second full dashboard, opened from the tab. Stop deletes it all. The real fleet, its audit log and its backups stay untouched.
 2. **This server, with limits** on CPU, memory and disk, and an automatic stop. It shows up to a million hosts if the disk allows, but only as many active as the server can serve.
-
-On seeing this design, the owner added (2026-12-27):
-
 3. "just put a warning on the fleet load test screen if the server isnt scaled right for the test".
 4. The server can be made as large as the tests need.
 
-What makes this hard is the shared machine. The real server, its PostgreSQL and the owner's other apps run on it, and the database does much of the work, so limits on an app container alone would not limit the test.
-
-A throwaway prototype was built to test the risky parts. Its results are in [Measurements](#measurements).
+The hard part is the shared machine: the real server, its PostgreSQL and the owner's other apps run on it, and the database does much of the work. A throwaway prototype tested the risky parts ([Measurements](#measurements)).
 
 ## Decision
 
-### Two containers of its own, on a network of its own
+### One container, with everything of the test in it
 
-With the variable `FLEET_LOAD_TEST` set to `true`, each deploy starts two more containers:
+With the variable `FLEET_LOAD_TEST` set to `true`, each deploy starts one more container, `fleet-cmdb-loadtest`. Idle, it runs a small supervisor in plain Ruby. During a test, the supervisor also runs, as its child processes, a PostgreSQL server, a copy of the web server and its job workers, and the simulated agents.
 
-| Container | Image | What it runs |
-|---|---|---|
-| `fleet-cmdb-loadtest` | the app's, same commit | Idle: a small supervisor in plain Ruby. During a test, also a copy of the web server, its job workers and the simulated agents, as child processes |
-| `fleet-cmdb-loadtest-db` | the PostgreSQL image backups use (`FLEET_BACKUP_PG_IMAGE`) | A PostgreSQL server only for the test |
+- **One limit covers all of it.** All of the server's cores but half of one, at a low priority, so the real server goes first. Half of the server's memory, from 3 to 8 GB, with no swap. Both follow the server's size at each deploy. When the server runs out of memory, the kernel ends the test's processes first.
+- **All its data is in one folder of the container's own,** the database included. No volume is mounted. So the clean-up can delete that whole folder and can reach nothing else.
+- **A network of its own,** with the app as the only other member. From it, the real PostgreSQL, the internet and the server's own services (SSH, other apps) cannot be reached. It publishes no port.
+- **No production secret.** It gets a random token, new at each deploy, and placeholders where the app insists on a value.
+- **Its image** is the app's with a PostgreSQL server added, built only when load testing is on. The app's own image does not change.
+- **The web app never gets the Docker socket.** It asks for a test; the supervisor does the work.
 
-- **An internal Docker network,** `fleet-cmdb_loadtest`, holds the two and the app container (with `FLEET_JOBS_CONTAINER`, the jobs container stays out). It has no route to the internet and none to the real PostgreSQL, and neither container publishes a port.
-- **No production secret.** The deploy makes a random token and a random database password for the two containers. They get no `DATABASE_PASSWORD`, session key, encryption key, Google client, Sentry DSN or certificate, and not the storage volume.
-- **Limits.** Together they may use all of the server's cores but half of one (two thirds the copy, one third its database), at a low priority, so the real server goes first when both want CPU. They may use half of the server's memory, but at least 3 GB and at most 8 GB (two thirds and one third), with no swap. Both follow the server's size at each deploy, so there is nothing to set after a resize. `FLEET_LOAD_TEST_CPUS` and `FLEET_LOAD_TEST_MEMORY_MB` override them.
-- **The web app never gets the Docker socket.** It asks for a test; the supervisor, already running, does the work.
-
-**Why a PostgreSQL server of its own,** and not temporary databases on the real one:
-
-| | On the real PostgreSQL | On its own |
-|---|---|---|
-| CPU and memory limits | Do not cover the database | Cover everything the test runs |
-| Connections | 28 to 33 more, beside 57 planned of 100 | None of the real server's |
-| Reaching real data | The network and a role on the same server | No route and no password |
-| Dropping the wrong database | Prevented by role ownership, or with the role `cmdb` only by careful code | The real databases are not on that server |
-| Write-ahead log, crash recovery | Shared: a full log stops the real database too | Its own |
-| Free disk space | Not visible without a superuser | Read from its volume |
-| Set-up | The owner runs a superuser step and adds a password secret | Nothing |
-| Idle memory | None | About 22 MB, and up to about 150 MB after a test (estimate) |
-
-Both still share the disk; see [What the limits do not cover](#what-the-limits-do-not-cover).
+**Why not the existing PostgreSQL.** The limits would not cover it, a full write-ahead log would stop the real database too, the test would need about 30 of its connections and a password for it, and the owner would have a superuser step to do. Dropping the wrong database would be prevented only by care or by role ownership.
 
 ### The supervisor asks, the server answers
 
-The supervisor checks in with the real server every few seconds, over HTTP on the internal network, with its token. It sends how the test is going and gets back what it should be doing. So it never reads the real database, and the real server never has to reach in to start or stop anything.
+The supervisor checks in with the real server every few seconds over that network, with its token. It says how the test is going and is told what to do. It never reads the real database.
 
-- **The endpoint** answers only on the app container's plain HTTP port, which is not published, and only with the token. It is a `404` everywhere else, and when load testing is off.
-- **Losing touch means stop.** If no check-in succeeds for 30 seconds, the supervisor ends the test and cleans up. That covers a stopped app, a restore, and a real server too busy to answer.
-- **The check-in's own response time** is the measure of how the real server is doing, since it waits in the same queue as real agents' requests.
+- **Losing touch means stop.** With no answer for 30 seconds, it ends the test and cleans up. That covers a stopped app, a restore, a rollback, and a real server too busy to answer.
+- **How long the answer takes** is the measure of how the real server is doing, since the check-in waits in the same queue as real agents.
 
 ### A test, from start to clean-up
 
-1. **Check.** Start works out the disk the test needs and refuses if it would leave less than the reserve (10 GB, or a tenth of the disk if that is more), or if the server has under 4 GB of memory available. Anything else the server is short of is a warning, not a refusal ([below](#is-the-server-large-enough)).
-2. **Set up.** The supervisor creates the test's four databases, migrates them, and fills them from template hosts built through the real API and jobs, in batches of at most 10,000 hosts. The copying is the scale benchmark's (`script/benchmark/seed.rb`), moved to where both can use it. Hosts start as offline.
-3. **Run.** The copy starts with the real server's process and thread settings, so a change to those can be tested. Simulated agents then send real requests, over HTTPS, a new connection each, at the real fleet's current intervals.
-4. **Find the limit.** The number of active hosts grows by a quarter a minute from 500, or starts at the full number for smaller tests. A step fails when under 99% of its requests are answered within 10 seconds of when they were due, or under 99% of its hosts are online in the copy's own database. The test then goes back to the last number that held, checks it for four minutes, and stays there.
-5. **Stop.** By the operator, the time limit (30 minutes, 1 hour or 4 hours; 1 hour by default), or automatically. The supervisor ends the child processes and drops the databases.
+1. **Check.** Start is refused when the disk would be left with less than the reserve (10 GB, or a tenth of the disk if that is more), or when the server has less memory free than the test may use, plus 1 GB.
+2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches with a pause after each. The copying is the scale benchmark's (`script/benchmark/seed.rb`). Half of the hosts are Ubuntu. All start offline.
+3. **Run.** The copy uses the real server's process, thread and liveness settings. Simulated agents send real requests over HTTPS, a new connection each, at the real fleet's current intervals.
+4. **Find the limit** ([below](#finding-the-limit)).
+5. **Stop,** by the operator, by the time limit (1 hour, or 4), or automatically.
+6. **Clean up.** The supervisor ends its child processes and deletes the folder. That is the only way anything is removed, and it needs no database to be running. The supervisor does the same whenever it starts, so a crash, a reboot, a power cut or a full disk end the same way.
 
-**Clean-up never depends on a clean end.** At its start the supervisor drops every database on its server that a test made, and each deploy removes the test's volume and makes a new one. If a clean-up fails, the tab says so, offers to try again, and allows no new test until it succeeds.
-
-### Is the server large enough?
-
-Before Start, one box on the tab warns when the server is small for the chosen hosts and data. It names what is short, what the server has and about what the test needs. It changes with the choices.
-
-**A warning, not a refusal,** for processor cores and memory: with too little, the test runs and finds a lower limit. Two things still refuse a start, because they could harm the real server:
-
-- **Disk,** as above.
-- **Under 4 GB of memory available now.** 3 GB is the least the prototype ran in, and so the least a test is given. The other 1 GB keeps the server clear of the automatic stop's 512 MB. With less, the kernel could end one of the real server's own processes. This is what is free, not the server's size: other apps count.
-
-**What a test needs is an estimate,** from [the measurements](#measurements):
-
-| | Worked out as | 10,000 hosts, all active | 1,000,000 hosts |
-|---|---|---|---|
-| Cores | hosts / 3,500, plus the half core tests leave alone, rounded up. 2 cores kept 7,000 active | about 4 | no figure (below) |
-| Memory of the test | 2.5 GB, plus 0.3 GB for each web process it needs (hosts / 4,000, at most one a core), plus 0.15 GB for each 100,000 hosts | 3.4 GB | about 6 GB, on 8 cores |
-| Memory of the server | twice that, since a test gets half, rounded up to a multiple of 4 | about 8 GB | about 16 GB |
-| Disk | [LT-FILL](../backlog/specs/lt-fill.md)'s estimate, plus the reserve | 11 GB, light | 43 GB, light |
-
-- **Only 2 cores were measured.** More cores are a straight line from there, and the memory figures come from the sizes of a few processes and tables. So the page says "about", and rounds.
-- **Above 50,000 active hosts there is no core count.** The line would say about 30 cores for 100,000 and about 290 for a million. That is far past anything measured, and past where the [scaling guide](../operations/scaling.md) spreads the work over several servers. The page says that no single server is expected to keep that many active, and about how many this one should.
-- **The server's settings count too.** One web process kept about 4,000 hosts active, and more cores do not change that. When the cores suffice but `WEB_CONCURRENCY` is too low, the box says so. Without this, a server with 8 cores and the default settings would find 4,000 with no warning.
-- **Its own results come first.** Once a test has found a limit on a server of this size and with these settings, the box gives that number and its date instead of the estimate.
-
-**Where the server's figures come from.** The supervisor reads them and sends them with its check-in: the cores from the processors its container sees (a `--cpus` limit does not hide any), the total and available memory from `/proc/meminfo`, which in Docker is the server's and not the container's, and the disk from the test's volume.
-
-**After a resize without a deploy** the containers keep the limits they were started with. The deploy tells the supervisor the size it worked from, so the tab can see the difference:
-
-- **Larger:** tests run as before, within the old limits. The box says to run the Deploy workflow, and works with the old limits until then.
-- **Smaller:** Start waits for a deploy, since the old memory limit may be more than the server can now spare.
+**A deploy** removes the container before it builds anything, so a test's disk is free for the build.
 
 ### The automatic stop
 
-A test stops by itself when:
+A test stops by itself, and the tab says why, when:
 
-- the real server takes over a second to answer a check-in three times in a row, or does not answer for 30 seconds;
-- a check of the real server's `/health` that was fine at the start is failing (its backup's age excepted);
+- the real server takes over a second to answer three times in a row, or does not answer for 30 seconds;
+- its database, its every-minute jobs or its live updates fail in `/health` and did not at the start;
 - at least 2 real hosts, and at least 5% of those online at the start, are no longer online;
-- free disk space falls under the reserve, or the test has used 1.5 times its estimate;
+- the free disk falls under the reserve, or the test uses 1.5 times its estimate;
 - the server has under 512 MB of memory available;
-- one of the test's own processes ends unexpectedly.
+- one of the test's own processes ends.
 
-The tab says which it was, with the time and the figure.
+It is there from the first test an operator can start.
+
+### Finding the limit
+
+- The number of active hosts grows by half at each step, from 500. The added hosts go first. A step lasts as long as the heartbeat interval plus 30 seconds.
+- **A step holds** when 99% of its requests are answered within 2 seconds of when they were due, 99% of its hosts are online, and no background job has waited for a minute. At 5 seconds, a server that was slowly falling behind still passed.
+- **A step that fails is tried once more.** Hosts that just came online cost more for a minute: 5,697 failed when 1,900 of them were new, and held right after.
+- After a step that fails twice, three more halve the gap. The highest number that held is then kept for 4 minutes. If that fails, it takes a tenth off and checks again.
+- **The result is within about 10% of the real limit,** and the page rounds it: "about 5,500". Near the limit, the same number can hold once and fail once. On 2 cores the search takes about half an hour.
+- If the agents themselves could not send on time, the page says the test reached its own limit, not the server's.
 
 ### The simulated dashboard
 
-It is at `/load-test/fleet`, on the dashboard's own hostname and behind the usual sign-in. The real server passes each request on to the copy. So it needs no new hostname, certificate or sign-in setup.
+At `/load-test/fleet` on the dashboard's own hostname, behind the usual sign-in. The real server passes each request on. So it needs no new hostname, certificate or sign-in set-up.
 
-- **Read-only.** Only GET and HEAD are passed on, and the copy refuses anything else itself. Pages that only start an action are not there, and no page shows a button for one.
-- **A banner on every page** says the fleet is simulated, and links back to the tab.
-- **No cookies either way.** The operator's session cookie is never sent to the copy, and the copy cannot set one. Only a fixed list of response headers comes back, the copy's Content Security Policy among them, and redirects only within `/load-test/fleet`.
-- **It refreshes itself every 10 seconds** instead of using live updates. The prototype's live updates did work through the real server, but each open page held a connection and two threads there. A timer is simpler, ends with the test, and costs the busy copy less.
-- **It cannot tie up the real server.** One request at a time per web process is passed on, for at most 5 seconds. Otherwise the page says the simulated fleet is busy and tries again. The default server has three request threads, which agents need.
+- **Read-only, without Settings.** Only GET is passed on. Pages that only change something are not there, and no page shows a button for one. Every page has a banner.
+- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which reloads the page every 10 seconds. So nothing the copy sends can run as the operator. No cookie passes either way.
+- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit.
+
+### Is the server large enough?
+
+One box before Start warns when the server is small for the chosen hosts and data. It names what is short, what the server has, and about what the test needs. **It warns and does not refuse:** with too little, the test finds a lower limit. Only the two checks above refuse, since they protect the real server.
+
+| | Worked out as | 10,000 hosts |
+|---|---|---|
+| Cores | hosts / 3,500, plus the half core tests leave alone, rounded up | about 4 |
+| Memory of the test | 2.5 GB, plus 0.3 GB for each web process it needs, plus 0.15 GB for each 100,000 hosts, at most 8 GB | 3.4 GB |
+| Memory of the server | twice that, rounded up to a multiple of 4 | about 8 GB |
+| Disk | 1 GB, plus 32 KB a host (light) or 2 MB (realistic) | 1.3 GB, or 21 GB |
+
+- **These are estimates from one server with 2 cores.** The page says "about" or "perhaps". Once a test has found a limit on a server of this size and settings, that number replaces them.
+- **Above 50,000 active hosts there is no core count.** A straight line would say about 30 cores for 100,000 and 290 for a million, far past anything measured. The page says that no single server is expected to keep that many active.
+- **The settings count too.** One web process keeps about 3,500 hosts active, however many cores there are. The box says so when `WEB_CONCURRENCY` is what is short.
+- **The figures are the server's own,** read by the supervisor: a container's limits hide neither the cores nor the memory from it.
+- **After a resize** the container keeps its old limits until the next deploy. The box says so, and Start waits for that deploy.
 
 ### What is kept
 
-One row per test in the real database: settings, who started and stopped it, times, the most hosts kept online, requests asked and answered, response time, disk used, and why it ended. Start and stop are in the audit log, with the operator or the system as actor. Nothing else.
+One row per test in the real database, with its settings, who started and stopped it, the limit found and why it ended, and the audit entries for start and stop. A backup taken during a test holds that row. After a restore it is closed as interrupted, never started.
 
-## Honest numbers
+## What the numbers mean
 
-- **A million agents** send about 21,200 requests a second on today's default intervals: 60 heartbeats, 12 task polls and 4 inventory reports an hour each, and a config and a package report every 6 hours. The 51,000 a second of the scale assessment assumed a task poll every 30 seconds; the server has asked for 300 since #190.
-- **"Online" alone flatters.** In the prototype the copy counted all 8,000 hosts online while it answered only 92% of their requests, because a host stays online for 3 minutes after a heartbeat. So a step also needs its requests answered.
-- **Short steps flatter too.** 10,000 hosts held for 45 seconds (9,000 had not, just before), but 8,000 did not hold for 4 minutes. So the limit is checked for four minutes before it is shown.
-- **The agents' own cost is shown as part of the test.** They share its CPU limit, so the real server alone could serve somewhat more.
+They are an estimate for this server under a steady fleet that changes nothing. They are neither a floor nor a ceiling:
+
+- **Higher than a real fleet's:** reports never change, so there is almost nothing to evaluate or match. No tasks, updates or enrolments run. With light data the tables are small. The test's PostgreSQL serves nothing else, and has its own version and settings.
+- **Lower:** the agents share the test's CPU limit, and the real server keeps half a core and goes first.
+
+A million agents would send about 21,200 requests a second on today's default intervals.
 
 ## Measurements
 
-Measured on 2026-12-27 with a prototype since deleted: 2 CPUs shared by everything, 7 GB of memory, PostgreSQL 16, Ruby 3.3 without jemalloc, `main` at 522a4eed. One run of each unless said otherwise, so read them as rough. Docker was not available: the limits were applied with the same kernel controls (CPU weight 51 of 1024, 1.5 CPUs, 3 GB), and the network isolation, the volume's free space and what a container sees of the server's size are **not tested**.
+On 2026-12-27, with a prototype since deleted: 2 CPUs, 8 GB of memory, PostgreSQL 16, Ruby 3.3 without jemalloc. One run of each, so they are rough.
 
-**Filling and dropping.** Light data is each host's current state, its CIS results and one round of history, with findings on the first 100 hosts only. Realistic data adds about 4,450 findings a host and a full retention window of history.
+**Set-up,** in one container held to 1.5 CPUs unless noted:
 
-| Hosts | Data | Set-up time | Disk | Drop |
-|---|---|---|---|---|
-| 300 | Light | 11 s | 89 MB | 0.6 s |
-| 300 | Realistic | 30 s | 555 MB | 0.7 s |
-| 10,000 | Light | 28 s | 399 MB | 0.8 s |
-| 10,000 | Realistic | 22 minutes | 15.6 GB | 4.6 s |
-| 100,000 | Light | 2.4 minutes | 3.2 GB | 1.0 s |
-| 1,000,000 | Light | *about 25 minutes (estimate)* | *about 32 GB (estimate)* | *seconds (estimate)* |
-| 100,000 | Realistic | *about 4 hours (estimate)* | *about 155 GB (estimate)* | |
-| 1,000,000 | Realistic | *not practical* | *about 1.5 TB (estimate)* | |
+| Hosts | Data | Time | Disk |
+|---|---|---|---|
+| 300 | Realistic | 32 s | 0.6 GB, 1.6 with the log |
+| 10,000 | Realistic | 22 minutes (2 CPUs, Debian only) | 15.6 GB |
+| 100,000 | Light | 2.5 minutes | 3.2 GB, 4.1 with the log |
+| 1,000,000 | Light | *about 25 minutes (estimate)* | *about 33 GB (estimate)* |
+| 1,000,000 | Realistic | *not practical* | *over 1.5 TB (estimate)* |
 
-- The estimates are straight lines from the largest size measured. The database's share of the CPU limit would make set-up slower.
-- With the database's triggers on (and on the real server's settings), 10,000 light hosts took 630 s to fill instead of 25 s. The fill turns them off and rebuilds the summaries after, as the benchmark can.
-- The realistic 10,000 wrote 105 GB of write-ahead log. With settings that are safe only for data nobody needs (`fsync` and `full_page_writes` off, `wal_level=minimal`), a 3,000-host fill wrote 8.9 GB, under a third as much per host. They are for the fill; the run turns `fsync` and full-page writes back on, so its numbers are the real server's.
+**Hosts kept active for 4 minutes,** in one container held to 1.5 CPUs, with the copy, its jobs, its database and the agents in it, 100,000 hosts of light data, half of them Ubuntu:
 
-**Hosts kept active on 2 CPUs,** with the copy, its jobs, its database and the agents all sharing them, over 4 minutes:
-
-| Web processes | Kept up | Fell behind |
+| Web processes | Held | Did not hold |
 |---|---|---|
-| 1 (the default) | about 4,000 hosts, 84 requests a second (99.4% answered in time) | 6,000 (45 s run) |
-| 2 | 7,000 hosts, 148 a second, 95% within 214 ms | 8,000 (92% answered in time) |
+| 1 (the default) | 3,500 hosts, 74 requests a second, 95% within 99 ms | 4,000: 96.6% within 2 seconds |
+| 2 | 5,459 hosts, 116 a second, 95% within 345 ms | 6,765. Around 6,000 it held once and failed once |
 
-**The agents' share of the CPU,** written in Ruby without Rails: 12% to 18% of one core at 84 to 156 requests a second, 1.2 to 1.4 ms a request. Most of that is the HTTPS connection: over plain, kept-open connections it was 2%. So Ruby is enough, and a second language would save little.
+Times count from when a request was due. Nothing else used the machine: under 0.05 of a CPU outside the container, load average 2 to 6. Earlier figures of this pull request (7,000 hosts, and about 5,000) were taken without the limit, or while other work ran, and are withdrawn.
 
-**What a test does to a second app** on the same machine (20 small transactions a second), and to the real fleet page. One 60-second run each:
+**Other results**
 
-| | Second app: p50, p95, longest | Fleet page: p50, p95 |
-|---|---|---|
-| Nothing else running | 2, 3, 10 ms | 102, 138 ms |
-| Filling, on the same PostgreSQL, no limits | 4, 13, 152 ms | 113, 171 ms |
-| Filling, own PostgreSQL, low priority | 2, 13, 154 ms | 95, 116 ms |
-| 9,000 hosts active, on the same PostgreSQL, no limits | 3, 7, 190 ms | 148, 185 ms |
-| 9,000 hosts active, own PostgreSQL, low priority | 1, 4, 10 ms | 99, 124 ms |
+- **The agents** used 1.5 to 1.9 ms of CPU a request, most of it for HTTPS: about a fifth of a core at 5,459 hosts. So Ruby is enough.
+- **Memory:** the test's processes held 1.1 GB with two web processes; the rest of what it used was file cache. The idle supervisor needs about 25 MB.
+- **A second app on the machine** answered its slowest request in 10 ms normally, and in about 150 ms while a test was filling, on the real PostgreSQL or on its own. While a test ran, it was 190 ms on the real PostgreSQL without limits and 10 ms with this design's.
+- **In Docker 29:** the real PostgreSQL, the internet and the server's own services were out of reach, and the app was not. An ordinary internal network leaves the server's own services open on its gateway address; `gateway_mode_ipv4=isolated` closes that.
+- **A full disk:** with its write-ahead log out of space, PostgreSQL stopped with a PANIC and did not start again. Deleting the folder freed the disk, and a new server started in it. The same after the container was killed.
+- **The dashboard without its JavaScript:** 13 pages, the menu, sorting and the search form worked in a browser under a policy that allows only the reload script. Typed text and the scroll position survived the reloads. A page made to attack ran nothing.
 
-The rows compared differ in two things at once, the PostgreSQL server and the priority, so they show this design against its alternative, not which of the two helps.
-
-**Other costs.** The copy used 28 to 33 connections and about 1.3 GB of memory with two web processes (shared pages counted more than once). The idle supervisor needs about 25 MB and its idle PostgreSQL about 22 MB.
-
-**The sub-path.** 16 pages loaded with their assets under `/load-test/fleet` through the real server, in a real browser with the Content Security Policy on, and the menu, a sort link, the search form and a live update worked. The only address outside the path, apart from the way back, was the favicon's. No page redirected, so redirects are **not tested**.
+**Not tested:** more than 2 cores, PostgreSQL 17, a deploy from start to end, the kernel's choice when memory runs out, and the pause between batches.
 
 ## What the limits do not cover
 
-- **The disk's speed.** The table shows it: while a test fills, a second app's slowest requests take over ten times as long, own PostgreSQL or not, and the throwaway settings did not change that (p95 11 ms, longest 120 ms). Docker can limit disk speed only per named device, which the deploy does not know. The fill therefore pauses between batches and checks the real server before each.
-- **The disk's size.** Docker's standard storage has no size limit, so this is a check before the start and a watch every few seconds, not a wall. The reserve is sized for that: at the fastest rate measured, about 100 MB a second with the log, 10 GB lasts well over a minute.
-- **A backup during a test** runs at normal priority and is not touched, but both use the disk. Nothing of the test is in it. Start refuses nothing at backup time; the automatic stop covers it.
-- **A deploy ends a running test,** before the app is replaced. The test's row says so.
+- **The disk's speed.** The set-up writes hard, and the owner's other apps feel it. The pauses and the automatic stop help. Docker can limit disk speed only for a named device, which the deploy does not know.
+- **The disk's size.** It is checked before the start and watched every 2 seconds. At the fastest rate measured, about 100 MB a second, the reserve lasts over a minute.
 
 ## Alternatives rejected
 
-- **Temporary databases on the real PostgreSQL, as the role `cmdb`.** `cmdb` owns the real databases, so one wrong name in a drop loses them, and the copy would hold their password.
-- **The same, as a role of its own.** Safer: in the prototype that role could neither drop a real database nor read a real table. But the limits still do not cover PostgreSQL, the owner needs a superuser step, and `DROP DATABASE … WITH (FORCE)` was refused once because the role may not end another role's process (most likely PostgreSQL's own autovacuum), so clean-up can fail for no fault of its own.
-- **The test inside the app container.** No separate limits, and its processes could read the production secrets.
-- **The app starts containers itself.** That needs the Docker socket, which is root on the server.
-- **A second hostname for the simulated dashboard.** It needs DNS, a tunnel route, an Access policy and a Google redirect address.
-- **Live updates through the real server.** See above; possible, and not worth its cost.
-- **Every host sending from the start.** With a million, each would get one request in hundreds and all would go offline, so the test would show nothing.
-- **A load generator in Go or Rust, or an existing tool.** It adds a build or a dependency to the image to save a few percent of a core.
-- **A test on another machine.** The owner decided on this server.
+- **Temporary databases on the real PostgreSQL:** see above.
+- **Two containers, one for the database:** Docker cannot give two containers one shared limit without a systemd slice that root sets up. Two fixed parts waste what one leaves, and a second container needs a volume, a password and its own clean-up.
+- **The test inside the app container:** no separate limits, and its processes could read the production secrets.
+- **The app starts containers itself:** that needs the Docker socket, which is root on the server.
+- **A second hostname:** it needs DNS, a tunnel route, an Access policy and a Google redirect address.
+- **Live updates in the simulated dashboard:** they worked in the prototype, but each open page held a connection and two threads on the real server, and the copy would choose what runs in the operator's browser.
+- **Every host sending from the start:** a million would each get one request in hundreds, and all would go offline.
 
 ## Consequences
 
-- The feature is off by default, and then nothing is started. On, it costs about 50 MB of memory while idle.
-- The production image gains the example reports the fill uses (`docs/api/examples`), and the seeding code runs in production mode for the first time. It refuses any database but the test's own server.
-- The numbers are for this server while it also does its real work and simulates the agents. They are a floor for what a dedicated server would do.
-- Finding the limit needs real time: about 12 minutes of growth to reach 7,000 hosts.
-- Deploy CI has to run a short test end to end, since the prototype could not test Docker's part.
-- Built by the eight issues of the milestone "Load testing", [LT-CONTAINERS](../backlog/specs/lt-containers.md) to [LT-MILLION](../backlog/specs/lt-million.md).
+- Off by default. On, it costs about 25 MB of memory and the disk for a PostgreSQL server in one image.
+- The benchmark's seeding code runs in production mode for the first time. It refuses any database but the test's own.
+- A rollback to a commit from before this feature leaves the idle container in place, with no test data. `upgrades.md` has the one command that removes it.
+- Built by the seven issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).

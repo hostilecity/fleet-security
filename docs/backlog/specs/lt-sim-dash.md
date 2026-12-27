@@ -1,48 +1,35 @@
-# LT-SIM-DASH: Open the simulated fleet in its own read-only dashboard
+# LT-SIM-DASH: The simulated fleet in its own read-only dashboard
 
 Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
 
 **Proposed**, not yet approved by the owner: [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
 
-**What you get:** an **Open the simulated fleet** button that shows the whole dashboard with the simulated hosts.
+**What the owner gets:** a button that opens the whole dashboard with the simulated hosts in it, to look at but not change.
 
-## The copy's web server
+## The copy
 
-- One copy of the web server per test, with the process and thread settings of the real server, on the internal network.
-- `config.ru` mounts the app under `/load-test/fleet` when `LOAD_TEST_COPY` is set, so every address the app makes has the prefix. The prototype did this with `RAILS_RELATIVE_URL_ROOT` and a `map` in `config.ru`, and all 16 pages tried worked.
-- **Assets** come from the real server's own `/assets`: same image, same digests. The prototype passed them on as well, which works but costs the real server requests.
-- **`LoadTest::Gate`,** a middleware after `HostSeparation` in the copy: on the dashboard's host name it needs the token (else `404`) and GET or HEAD (else `405`). The agent API is on a host name of the copy's own, `agent.loadtest.internal`.
-- **No sign-in in the copy:** a fixed viewer, "Simulated fleet", is the operator of every request. The real server has already checked who asks.
+- The app under `/load-test/fleet` (`RAILS_RELATIVE_URL_ROOT` and a `map` in `config.ru`), with the real server's processes and threads.
+- On the dashboard's host name it needs the token and answers GET only. A fixed viewer is the operator of every request. The agent API has a host name of its own.
+- **Its layout loads no JavaScript:** no import map, Turbo or live updates. Links and GET forms work without. Its style sheet, and the one script below, are the real server's own files under `/assets` (the same image, so the same names).
+- **Read-only:** a list of the pages it shows. Any other page says it is not available there. Forms that are not GET, and links to pages off the list, are left out. Settings, sign-out and Load test are not in its menu.
+- It still does the work of live updates in its jobs, so a test includes their cost.
 
 ## Passing requests on
 
-`LoadTest::FleetController` in the real app, `GET /load-test/fleet(/*path)`:
+`GET /load-test/fleet(/*path)` in the real app, for a signed-in operator while a test runs:
 
-- behind `require_operator!`, like every page. Only while a test runs; otherwise a page says the test has ended, with a link back;
-- sends the path, the query, the host, `Accept`, `User-Agent`, `Turbo-Frame`, `If-None-Match` and the token. **Never the cookie;**
-- takes back the status, the body and these headers only: content type, cache control, Content Security Policy, ETag, last modified, content disposition, vary. **Never `Set-Cookie`:** the copy's session cookie has the real one's name and would sign the operator out;
-- follows no redirect; passes one on only when its path is within `/load-test/fleet`, and answers `502` otherwise;
-- **one at a time per web process,** at most 5 seconds. A second request, or a slow answer, gets the "busy" page, which tries again after 10 seconds. The default server has three request threads, which real agents need;
-- opens no WebSocket.
-
-## Read-only
-
-- A list of the pages the copy shows (lists, details, tabs). Any other page answers "Not available in the simulated fleet". Settings, sign-out and the Load test tab are not in its menu.
-- `button_to` and any form that is not a GET render nothing in the copy, and neither do links to a page off the list.
-
-## Keeping it fresh
-
-- The copy's pages have no live updates. A small controller refreshes the page every 10 seconds with Turbo's morph, as a live update does, and the top bar says "Refreshes every 10 seconds". It stops while the tab is hidden, and it does not count as the operator's activity (`records_activity?`).
-- `<meta name="turbo-root" content="/load-test/fleet">` makes every link out of the copy a full page load, and the links into it do the same. The two dashboards share element ids and one WebSocket client, so a page must not carry over from one to the other.
-- The copy still does the work of live updates (its jobs, its cable database), so a test includes that cost.
+- **Out:** the path and query as received, to a fixed address. A path with `..` in it, encoded or not, is refused. With it go `Accept`, `User-Agent` and the token, never a cookie.
+- **Back:** the status and the body, only if it is HTML and at most 5 MB. No header is copied. A redirect is passed on only if it stays within `/load-test/fleet`.
+- **The real app adds its own headers:** `nosniff`, no storing, no framing, and a policy with no inline script and one allowed script by its full path, `load_test_refresh.js`.
+- **That script** reloads the page every 10 seconds and keeps the scroll position. It waits while the tab is hidden or a field has the focus. A reload does not count as the operator's activity.
+- **One at a time per web process,** 5 seconds from first to last byte (a deadline, since `read_timeout` starts again with every byte). A second request waits up to 2 seconds, then gets the "busy" page.
 
 ## Test notes
 
-- A request spec walks every GET route of the copy: each is either on the list or answers "not available", and no listed page holds a POST form or a link to a page off the list.
-- Specs for the headers both ways, a redirect (the prototype did not meet one), the one-at-a-time limit and the time-out.
-- A browser spec over the menu, a sort link, the search form and a host page, with no Content Security Policy error.
-- axe-core on the tab and on the banner.
+- A spec over every GET route of the copy: on the list, or "not available"; and no listed page has another form, a link off the list, or a script of its own.
+- Specs for the headers, a hostile answer (its own policy, a cookie, a script file, a trickle, a huge body, a redirect away), and the slot.
+- A browser spec: menu, sort, search, a host page, the reload; no policy error. axe-core.
 
 ## Open questions
 
-A refresh every 10 seconds instead of live updates (ADR 0039; in the pull request's list for the owner).
+None of its own. The 10-second refresh and what "read-only" leaves out are in the pull request's list for the owner.

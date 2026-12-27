@@ -21,7 +21,7 @@
 <form class="form lt-form" action="setting-up.html" method="get">
 <fieldset><legend>Hosts</legend><div class="pick"><label><input type="radio" name="hosts" checked disabled> 300</label><label><input type="radio" name="hosts" disabled> 1,000</label><label><input type="radio" name="hosts" disabled> 10,000</label><label><input type="radio" name="hosts" disabled> 100,000</label><label><input type="radio" name="hosts" disabled> 1,000,000</label><label><input type="radio" name="hosts" disabled> Other <input type="number" min="1" max="1000000" aria-label="Number of hosts" disabled></label></div></fieldset>
 <fieldset><legend>Data for each host</legend><div class="pick"><label><input type="radio" name="data" checked disabled> Realistic</label><label><input type="radio" name="data" disabled> Light</label></div><p class="hint">Light leaves out most vulnerabilities and history, and needs far less disk.</p></fieldset>
-<fieldset><legend>Stop after</legend><div class="pick"><label><input type="radio" name="time" disabled> 30 minutes</label><label><input type="radio" name="time" checked disabled> 1 hour</label><label><input type="radio" name="time" disabled> 4 hours</label></div></fieldset>
+<fieldset><legend>Stop after</legend><div class="pick"><label><input type="radio" name="time" checked disabled> 1 hour</label><label><input type="radio" name="time" disabled> 4 hours</label></div></fieldset>
 <p class="need"><span>Disk <strong>not known</strong></span></p>
 <div class="actions"><button class="btn" type="submit" aria-disabled="true">Start test</button></div>
 </form>
@@ -29,7 +29,7 @@
 <div class="table-wrap"><table class="past"><caption class="visually-hidden">Previous tests, newest first</caption>
 <thead><tr><th scope="col">Started</th><th scope="col">Hosts</th><th scope="col">Kept online</th><th scope="col">Data</th><th scope="col">Lasted</th><th scope="col">Ended</th></tr></thead>
 <tbody>
-<tr><td data-label="Started"><a href="finished.html">2026-12-28 14:02 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">6,550</td><td data-label="Data">Light</td><td data-label="Lasted">1 hour</td><td data-label="Ended">Time limit</td></tr>
+<tr><td data-label="Started"><a href="finished.html">2026-12-28 14:02 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">About 5,500</td><td data-label="Data">Light</td><td data-label="Lasted">1 hour</td><td data-label="Ended">Time limit</td></tr>
 <tr><td data-label="Started"><a href="stopped-automatically.html">2026-12-28 10:40 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">Not found</td><td data-label="Data">Light</td><td data-label="Lasted">9 minutes</td><td data-label="Ended">Your real server was slowing down</td></tr>
 <tr><td data-label="Started"><a href="finished.html">2026-12-27 18:15 UTC</a></td><td data-label="Hosts">300</td><td data-label="Kept online">300 (all)</td><td data-label="Data">Realistic</td><td data-label="Lasted">12 minutes</td><td data-label="Ended">Stopped by Example Operator</td></tr>
 </tbody></table></div>
