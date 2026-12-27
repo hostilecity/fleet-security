@@ -45,5 +45,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0037](0037-per-rule-fleet-counts.md) | The rules list's per-rule fleet counts are kept by triggers as appended deltas, folded every minute and summed with the rest on read (proposed; amends 0026's rejection of incremental counters for this table) | #415 |
 | [0038](0038-fleet-security.md) | The project is called Fleet Security, its server is in `server/`, and the names production depends on stay (accepted by the owner 2026-12-22) | #500 |
 | [0040](0040-self-hosted-enterprise.md) | Direction: a best-in-class self-hosted enterprise product, its backlog and order (asked for by the owner 2026-12-27) | FR-6.1 to FR-6.18 |
+| [0041](0041-operator-api-reads.md) | Findings, packages, CIS results and CVEs through the operator API, under two new read scopes; changes are followed by transaction id, deletions included (proposed; extends 0033) | #553 |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.

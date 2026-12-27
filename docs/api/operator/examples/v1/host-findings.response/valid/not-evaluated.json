@@ -1,0 +1,47 @@
+{
+  "host": {
+    "id": 1202,
+    "hostname": "vm-02.example.lan",
+    "enrollment_state": "active",
+    "last_evaluated_at": "2026-12-20T08:01:10Z",
+    "evaluated": false,
+    "evaluated_at": null,
+    "package_report_received_at": "2026-12-27T08:00:02Z",
+    "caveats": [
+      {
+        "code": "not_evaluated",
+        "scope": "host"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": 88125,
+      "host_id": 1202,
+      "advisory_id": "DSA-9001-1",
+      "cve_ids": [
+        "CVE-2099-0001"
+      ],
+      "severity": "high",
+      "package": "openssl",
+      "architecture": "amd64",
+      "source_package": "openssl",
+      "installed_version": "3.5.0-1",
+      "fixed_version": null,
+      "state": "open",
+      "resolution": null,
+      "first_seen_at": "2026-12-20T08:01:10Z",
+      "resolved_at": null,
+      "reopened_at": null,
+      "updated_at": "2026-12-27T08:01:10Z",
+      "bucket": null,
+      "rule": null,
+      "known_exploited": null,
+      "listening": null,
+      "needs_ubuntu_pro": false
+    }
+  ],
+  "deleted": [],
+  "next_cursor": null,
+  "updated_since": "eyJleGFtcGxlIjoidXBkYXRlZF9zaW5jZSJ9"
+}

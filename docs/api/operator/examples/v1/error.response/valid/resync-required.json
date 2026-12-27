@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "resync_required",
+    "message": "This position cannot be followed any more. Start again without cursor and updated_since, and replace what you kept.",
+    "request_id": "5f0f4a0e-8b0f-4c4e-9d57-1f6f2c1f9b10"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "cve_id": "CVE-2099-0404",
+  "answer": "not_known",
+  "not_known_because": [
+    {
+      "code": "not_evaluated",
+      "hosts": 1
+    },
+    {
+      "code": "cve_not_in_data",
+      "hosts": 39
+    }
+  ],
+  "counts": {
+    "hosts": 40,
+    "affected": 0,
+    "not_affected": 0,
+    "not_known": 40,
+    "open_findings": 0,
+    "resolved_findings": 0
+  },
+  "severity": null,
+  "known_exploited": false,
+  "kev": null,
+  "epss": null,
+  "advisories": [],
+  "advisories_truncated": false,
+  "data": [
+    {
+      "ecosystem": "Debian:13",
+      "updated_at": "2026-12-27T08:01:10Z",
+      "stale": false,
+      "unreadable_records": 0
+    }
+  ],
+  "caveats": [],
+  "hosts": [],
+  "next_cursor": null
+}

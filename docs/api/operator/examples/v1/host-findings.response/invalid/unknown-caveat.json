@@ -1,0 +1,72 @@
+{
+  "host": {
+    "id": 1201,
+    "hostname": "vm-01.example.lan",
+    "enrollment_state": "active",
+    "last_evaluated_at": "2026-12-27T08:01:10Z",
+    "evaluated": true,
+    "evaluated_at": "2026-12-27T08:01:10Z",
+    "package_report_received_at": "2026-12-27T08:00:02Z",
+    "caveats": [
+      {
+        "code": "made_up",
+        "scope": "host"
+      }
+    ]
+  },
+  "findings": [
+    {
+      "id": 88123,
+      "host_id": 1201,
+      "advisory_id": "DSA-9001-1",
+      "cve_ids": [
+        "CVE-2099-0001"
+      ],
+      "severity": "high",
+      "package": "openssl",
+      "architecture": "amd64",
+      "source_package": "openssl",
+      "installed_version": "3.5.0-1",
+      "fixed_version": "3.5.1-1+deb13u1",
+      "state": "open",
+      "resolution": null,
+      "first_seen_at": "2026-12-20T08:01:10Z",
+      "resolved_at": null,
+      "reopened_at": null,
+      "updated_at": "2026-12-27T08:01:10Z",
+      "bucket": "fix",
+      "rule": "F1",
+      "known_exploited": false,
+      "listening": "network",
+      "needs_ubuntu_pro": false
+    },
+    {
+      "id": 88124,
+      "host_id": 1201,
+      "advisory_id": "DSA-9001-1",
+      "cve_ids": [
+        "CVE-2099-0001"
+      ],
+      "severity": "high",
+      "package": "openssl",
+      "architecture": "amd64",
+      "source_package": "openssl",
+      "installed_version": "3.5.0-1",
+      "fixed_version": "3.5.1-1+deb13u1",
+      "state": "resolved",
+      "resolution": "fixed",
+      "first_seen_at": "2026-12-20T08:01:10Z",
+      "resolved_at": "2026-12-27T08:01:10Z",
+      "reopened_at": null,
+      "updated_at": "2026-12-27T08:01:10Z",
+      "bucket": null,
+      "rule": null,
+      "known_exploited": null,
+      "listening": null,
+      "needs_ubuntu_pro": false
+    }
+  ],
+  "deleted": [],
+  "next_cursor": null,
+  "updated_since": "eyJleGFtcGxlIjoidXBkYXRlZF9zaW5jZSJ9"
+}

@@ -1,0 +1,478 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Findings of the fleet",
+  "description": "Body of GET /api/operator/v1/findings (scope findings:read). A page can have fewer findings than limit, or none, and still have a next one: go on until next_cursor is null. A host with no findings here is not known to have none unless it is evaluated.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "fleet",
+    "hosts",
+    "findings",
+    "deleted",
+    "next_cursor",
+    "updated_since"
+  ],
+  "properties": {
+    "fleet": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hosts",
+        "evaluated",
+        "not_evaluated",
+        "caveats"
+      ],
+      "properties": {
+        "hosts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active hosts."
+        },
+        "evaluated": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those evaluated now."
+        },
+        "not_evaluated": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those that are not: nothing is known of their vulnerabilities now, whatever this answer lists."
+        },
+        "caveats": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The fleet-wide caveats that hold for one of the distributions the active hosts run, with their meaning in the compliance read.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "scope"
+            ],
+            "properties": {
+              "code": {
+                "enum": [
+                  "advisory_data_stale",
+                  "tracker_data_stale",
+                  "kev_data_stale",
+                  "epss_data_stale",
+                  "retriage_pending",
+                  "retriage_failed"
+                ]
+              },
+              "scope": {
+                "const": "fleet"
+              }
+            }
+          }
+        }
+      }
+    },
+    "hosts": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "hostname",
+          "enrollment_state",
+          "last_evaluated_at",
+          "evaluated",
+          "evaluated_at",
+          "package_report_received_at",
+          "caveats"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "enrollment_state": {
+            "enum": [
+              "pending",
+              "active",
+              "revoked",
+              "retired"
+            ]
+          },
+          "last_evaluated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the evaluation these findings are from was made. The same as evaluated_at, or, while the host is not evaluated, the last one; null when there was none or the server did not record it."
+          },
+          "evaluated": {
+            "type": "boolean",
+            "description": "As vulnerabilities.evaluated of the compliance read. When false, the findings are kept from an earlier evaluation, or there are none and that says nothing."
+          },
+          "evaluated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the host's last matching run evaluated it."
+          },
+          "package_report_received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the host's latest package report arrived, or null."
+          },
+          "caveats": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "The compliance read's vulnerability caveats for this host, with their meaning there. A tool must treat a code it does not recognise as not accepted.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "scope"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_evaluated",
+                    "distribution_not_in_profile",
+                    "kernel_not_matched",
+                    "snaps_installed",
+                    "apt_sources_outside_baseline",
+                    "security_source_missing",
+                    "vendor_packages_untracked",
+                    "pro_services_incomplete",
+                    "pro_contract_expired",
+                    "livepatch_active",
+                    "auto_updates_off",
+                    "needrestart_not_list",
+                    "kernel_track_hwe",
+                    "baseline_unknown",
+                    "not_triaged",
+                    "packages_not_checked",
+                    "control_lapsed",
+                    "listener_evidence_unknown",
+                    "package_report_old",
+                    "package_report_pending",
+                    "retriage_queued",
+                    "summary_recount_pending",
+                    "upgrade_recount_pending",
+                    "advisory_data_stale",
+                    "tracker_data_stale",
+                    "kev_data_stale",
+                    "epss_data_stale",
+                    "retriage_pending",
+                    "retriage_failed"
+                  ]
+                },
+                "scope": {
+                  "enum": [
+                    "host",
+                    "fleet"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "if": {
+          "properties": {
+            "evaluated": {
+              "const": false
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "evaluated_at": {
+              "type": "null"
+            }
+          },
+          "description": "Not evaluated: no evaluation time, and a caveat says so."
+        },
+        "else": {
+          "properties": {
+            "evaluated_at": {
+              "type": "string"
+            },
+            "last_evaluated_at": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "description": "Each host with a finding on this page, once."
+    },
+    "findings": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "host_id",
+          "advisory_id",
+          "cve_ids",
+          "severity",
+          "package",
+          "architecture",
+          "source_package",
+          "installed_version",
+          "fixed_version",
+          "state",
+          "resolution",
+          "first_seen_at",
+          "resolved_at",
+          "reopened_at",
+          "updated_at",
+          "bucket",
+          "rule",
+          "known_exploited",
+          "listening",
+          "needs_ubuntu_pro"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "The finding's id. It never changes and is never used again."
+          },
+          "host_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "advisory_id": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "The advisory's id in the distribution's data, such as DSA-1234-1, DEBIAN-CVE-2026-1234 or USN-1234-1."
+          },
+          "cve_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+            },
+            "description": "The CVEs the advisory names, sorted. Read now: a change of it alone is not a change of the finding."
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "unknown"
+            ],
+            "description": "The advisory's severity. Read now: a change of it alone is not a change of the finding."
+          },
+          "package": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "The binary package."
+          },
+          "architecture": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "source_package": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 128
+          },
+          "installed_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256,
+            "description": "Read now: an upgrade that leaves the package affected is not a change of the finding. For a resolved finding, the version last known."
+          },
+          "fixed_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 256,
+            "description": "The version of the host's release that fixes it, or null when there is none."
+          },
+          "state": {
+            "enum": [
+              "open",
+              "reopened",
+              "resolved"
+            ]
+          },
+          "resolution": {
+            "enum": [
+              "fixed",
+              "removed",
+              "withdrawn",
+              "not_affected",
+              null
+            ],
+            "description": "Why a resolved finding was resolved: the package is at a fixed version, it was removed, the advisory was withdrawn, or the advisory no longer names it. null while it is open."
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last resolved. Kept when it is reopened."
+          },
+          "reopened_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was last reopened."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the server last wrote it. For people: follow changes with updated_since, never by this time."
+          },
+          "bucket": {
+            "enum": [
+              "fix",
+              "attention",
+              "low_risk",
+              "ignorable",
+              null
+            ],
+            "description": "The triage bucket (ADR 0032). null when resolved, or not triaged yet, which is never low risk."
+          },
+          "rule": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[A-Z][0-9]$",
+            "description": "The rule that chose the bucket, such as N1 (ADR 0032)."
+          },
+          "known_exploited": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
+          },
+          "listening": {
+            "enum": [
+              "network",
+              "loopback",
+              null
+            ],
+            "description": "Whether a process listening on the network, or on loopback only, loads the package. null when none was seen or it is not known."
+          },
+          "needs_ubuntu_pro": {
+            "type": "boolean",
+            "description": "The only fix is in Ubuntu Pro, and the host cannot install it."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "state": {
+                  "const": "resolved"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "resolution": {
+                  "type": "string"
+                },
+                "resolved_at": {
+                  "type": "string"
+                },
+                "bucket": {
+                  "type": "null"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "resolution": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "deleted": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "host_id"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "host_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "description": "With updated_since: the findings deleted since. Remove them. An id you never had can be here. Always empty without it."
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Send the same request with cursor= set to this for the next page; null on the last."
+    },
+    "updated_since": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "On the last page: send it as updated_since, with the same path and filters, to get what changed since this request began. null on the other pages, and when a filter was used that changes cannot be followed with."
+    }
+  },
+  "if": {
+    "properties": {
+      "next_cursor": {
+        "type": "string"
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "updated_since": {
+        "type": "null"
+      }
+    }
+  }
+}

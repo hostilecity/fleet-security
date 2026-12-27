@@ -4,6 +4,19 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Findings through the operator API (#553)
+
+**No step,** unless the findings table is over 2 GB (about 14 million findings). Migrations `20261227553001` to `3` add a column, two triggers, the small table `finding_deletions`, an index, and two scopes ([ADR 0041](../decisions/0041-operator-api-reads.md)). No row is rewritten, and each lock is given up after 3 s: if a deploy stops there, run it again. The index took 2 s to build for 3,000,000 findings.
+
+- **Over 2 GB** the migration leaves the index out and says so. The server works without it, but `updated_since` is slow. Build it with the server up:
+
+  ```sh
+  docker exec fleet-cmdb bin/rails vulnerabilities:index_changes
+  ```
+
+- **No existing credential gains a scope.** One with `hosts:read` can now also list the fleet (`GET /hosts?all=true`); it could already read each host by its id.
+- **Rolling back.** The older code ignores all of it: leave it. A credential with one of the new scopes keeps working for its other scopes, but the older code cannot replace it.
+
 ## The rename to Fleet Security (#500)
 
 **No step.** The server's folder moved from `cmdb/` to `server/`, and screens say "Fleet Security" ([ADR 0038](../decisions/0038-fleet-security.md)). No migration, no setting and no name on the server VM changes: the deploy replaces the same `fleet-cmdb` container on the same databases and volume, and backups carry on. Operators stay signed in and their second factors keep working. An authenticator app keeps showing "Fleet CMDB" for an account added before; one added later shows "Fleet Security".
