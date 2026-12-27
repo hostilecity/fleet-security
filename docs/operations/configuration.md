@@ -192,7 +192,7 @@ The Deploy workflow installs a daily backup on the VM ([backup-and-restore.md](b
 |---|---|---|
 | `RAILS_LOG_LEVEL` | `info` | `debug` logs much more, including values that may be personal; use it briefly |
 | `RAILS_MAX_THREADS` | `3` | Puma threads in each Puma process. More threads do not serve more agents; add processes instead ([scaling.md](scaling.md)) |
-| `WEB_CONCURRENCY` | unset: one Puma process | Puma processes: a number, or `auto` for one per core. With background jobs inside the app container, `1` is the same as unset, and they run whatever the number (#535). One serves about 2,100 agents on the default intervals; how to size it, and the connections it needs: [scaling.md](scaling.md#step-1-up-to-about-10000-agents) |
+| `WEB_CONCURRENCY` | unset: one Puma process | Puma processes: a number, or `auto` for one per core, or per CPU of the container's limit if it has one (rounded down). With background jobs inside the app container, `1` is the same as unset, and they run whatever the number (#535). One serves about 2,100 agents on the default intervals; how to size it, and the connections it needs: [scaling.md](scaling.md#step-1-up-to-about-10000-agents) |
 | `JOB_THREADS` | `3` | Threads in each Solid Queue worker process for the default queue (which also takes realtime jobs when a thread is free) |
 | `JOB_CONCURRENCY` | `1` | How many of those worker processes |
 | `JOB_REALTIME_THREADS` | `1` | Threads of the worker that serves only the realtime queue: the every-minute jobs (liveness, task leases and expiry, rollout timeouts, report request expiry) and the dashboard's live refreshes, so long jobs never delay them |

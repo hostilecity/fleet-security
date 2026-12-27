@@ -155,17 +155,44 @@ fi
 # queue database. The app answers /up without them, so nothing else here would notice (#535).
 echo "==> wait for the job workers in $jobs_in"
 jobs_host="$(docker inspect -f '{{.Config.Hostname}}' "$jobs_in")"
+count_error="$(mktemp)"
 for _ in $(seq 1 12); do
-  workers="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>/dev/null || true)"
-  [ "${workers:-0}" -ge 3 ] && break
+  answer="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>"$count_error" || true)"
+  workers="$(tail -n 1 <<< "$answer")" # with RAILS_LOG_LEVEL=debug the app's log lines come first
+  [[ "$workers" =~ ^[0-9]+$ ]] || workers=unknown
+  if [ "$workers" != unknown ] && [ "$workers" -ge 3 ]; then break; fi
   sleep 5
 done
-if [ "${workers:-0}" -lt 3 ]; then
-  docker logs --tail 100 "$jobs_in"
+error="$(tail -n 20 "$count_error")"
+rm -f "$count_error"
+# A container's log from where Puma starts (or its first line), where the cause is, and its end: on a busy server the app
+# has logged many requests since.
+show_log() {
+  local log start
+  log="$(mktemp)"
+  docker logs "$1" > "$log" 2>&1 || true
+  start="$(grep -n -m 1 'Puma starting' "$log" | cut -d: -f1 || true)"
+  start="${start:-1}"
+  if [ "$(wc -l < "$log")" -le $((start + 159)) ]; then
+    tail -n "+$start" "$log"
+  else
+    sed -n "$start,$((start + 59))p" "$log"
+    echo "[... lines left out ...]"
+    tail -n 100 "$log"
+  fi
+  rm -f "$log"
+}
+if [ "$workers" = unknown ]; then
+  tail -n 5 <<< "$answer"
+  printf '%s\n' "$error" >&2
+  echo "the app is up, but its job workers could not be counted (error above), so it is not known whether background jobs run: fix that and run the workflow again" >&2
+  exit 1
+elif [ "$workers" -lt 3 ]; then
+  show_log "$jobs_in"
   if [ "$jobs_container" = true ]; then
     echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
   else
-    echo "the app is up, but its job workers did not start, so no background job runs: the log above says why" >&2
+    echo "the app is up, but its job workers did not start, so no background job runs: fix the cause (log above) and run the workflow again, or roll back (docs/operations/install-server.md)" >&2
   fi
   exit 1
 fi

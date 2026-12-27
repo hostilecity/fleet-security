@@ -20,7 +20,7 @@ RSpec.describe "config/puma.rb" do
     end
 
     it "never runs one worker, which would start no job process" do
-      expect([ nil, "", "1", " 1 ", "2", "5" ].map { |count| options(count)[:workers] }).to eq([ 0, 0, 0, 0, 2, 5 ])
+      expect([ nil, "", "  ", "0", "1", " 1 ", "2", "5" ].map { |count| options(count)[:workers] }).to eq([ 0, 0, 0, 0, 0, 0, 2, 5 ])
       expect([ 1, 2, 4 ].map { |processors| options("auto", processors:)[:workers] }).to eq([ 0, 2, 4 ])
     end
 

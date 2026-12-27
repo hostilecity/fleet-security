@@ -208,6 +208,11 @@ jobs:
             expect "$count on CPUs $cpus: three job workers, with Puma in $mode mode" "3 1" \
               "$(queue "SELECT count(*) FROM solid_queue_processes WHERE kind = 'Worker'") $(docker logs fleet-cmdb 2>&1 | grep -c "Puma starting in $mode mode" || true)"
           done
+          # deploy.sh's own count, whose answer has the app's log lines before the number at this level.
+          count="$(sed -n "s/.*rails runner '\(print SolidQueue[^']*\)'.*/\1/p" ops/deploy/deploy.sh)"
+          out="$(docker exec -e RAILS_LOG_LEVEL=debug fleet-cmdb ./bin/rails runner "$count" "$(docker inspect -f '{{.Config.Hostname}}' fleet-cmdb)")"
+          expect "deploy.sh counts them at the log level debug, on the last of several lines" "3 yes" \
+            "$(tail -n 1 <<< "$out") $([ "$(wc -l <<< "$out")" -gt 1 ] && echo yes || echo no)"
 
           docker rm -f fleet-cmdb >/dev/null
           queue "DELETE FROM solid_queue_processes; DELETE FROM solid_queue_jobs" >/dev/null

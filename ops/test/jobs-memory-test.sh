@@ -34,8 +34,14 @@ case "$1" in
       *Hostname*) echo "host-of-$4" ;;
       *HostConfig.Memory*) [ -s "$s/limits" ] || { echo "template parsing error" >&2; exit 1; }; cat "$s/limits" ;;
     esac ;;
-  exec) case "$*" in *SolidQueue::Process*" $(cat "$s/jobs_host")") echo 3 ;; *SolidQueue::Process*) echo 0 ;; esac ;;
-  logs) echo "log of $4" ;;
+  exec)
+    case "$*" in *SolidQueue::Process*)
+      cat "$s/count_noise"
+      cat "$s/count_error" >&2
+      [ ! -s "$s/count_error" ] || exit 1
+      case "$*" in *" $(cat "$s/jobs_host")") printf 3 ;; *) printf '%s' "$(cat "$s/count_other")" ;; esac ;;
+    esac ;;
+  logs) echo "log of $2"; cat "$s/log" ;;
 esac
 EOF
 chmod +x "$root/bin/docker" "$root/bin/ss" "$root/bin/sleep"
@@ -48,6 +54,8 @@ deploy() {
   jobs_run="$(grep -e '^run .*--name fleet-cmdb-jobs' "$STUB_STATE/calls" || true)"
 }
 echo host-of-fleet-cmdb-jobs > "$STUB_STATE/jobs_host" # the container whose workers have registered
+echo 0 > "$STUB_STATE/count_other" # the answer for any other container
+for file in count_noise count_error log; do : > "$STUB_STATE/$file"; done
 # answers STDERR LIMITS [STATUS]: what docker prints for the jobs container's run, and reports of it afterwards.
 answers() { printf '%s' "$1" > "$STUB_STATE/run_stderr"; printf '%s' "$2" > "$STUB_STATE/limits"; echo "${3:-0}" > "$STUB_STATE/run_status"; }
 warnings() { grep -c '^::warning::' <<< "$out" || true; }
@@ -104,6 +112,50 @@ deploy false
 expect "whose job workers do not start fails the deploy" 1 "$rc"
 contains "and says so" "the app is up, but its job workers did not start, so no background job runs" "$out"
 contains "with its log" "log of fleet-cmdb" "$out"
+contains "with what to do" "fix the cause (log above) and run the workflow again, or roll back" "$out"
+
+echo "== the cause in a long log"
+{ seq -f 'migration %g' 200; echo '[7] Puma starting in cluster mode...'; echo 'uninitialized constant SolidQueue'; seq -f 'request %g' 5000; } > "$STUB_STATE/log"
+deploy false
+contains "is shown, from Puma's start" "Puma starting in cluster mode...
+uninitialized constant SolidQueue
+request 1" "$out"
+contains "with the log's end" "[... lines left out ...]
+request 4901" "$out"
+expect "and not the rest" "160 0" "$(grep -c '^request\|Puma starting\|^uninit' <<< "$out") $(grep -c '^migration' <<< "$out" || true)"
+: > "$STUB_STATE/log"
+
+echo "== job workers counted with RAILS_LOG_LEVEL=debug"
+printf '%s\n' '{"level":"DEBUG","message":"SolidQueue::Process Count (0.4ms)"}' '{"level":"DEBUG","message":"3"}' > "$STUB_STATE/count_noise"
+for one in false true; do
+  answers "" "1610612736 1610612736"
+  echo none > "$STUB_STATE/jobs_host"
+  deploy "$one"
+  expect "none fails the deploy (jobs container: $one)" 1 "$rc"
+  contains "and says so" "workers did not start, so no background job runs" "$out"
+  echo "host-of-$([ "$one" = true ] && echo fleet-cmdb-jobs || echo fleet-cmdb)" > "$STUB_STATE/jobs_host"
+  deploy "$one"
+  expect "three pass" 0 "$rc"
+done
+: > "$STUB_STATE/count_noise"
+
+echo "== job workers that cannot be counted"
+echo none > "$STUB_STATE/jobs_host"
+: > "$STUB_STATE/count_other"
+deploy false
+expect "no answer fails the deploy" 1 "$rc"
+contains "and says that they were not counted" "job workers could not be counted (error above), so it is not known" "$out"
+echo 'connection to server at "postgres" failed' > "$STUB_STATE/count_error"
+for one in false true; do
+  deploy "$one"
+  expect "so does an error (jobs container: $one)" 1 "$rc"
+  contains "which is shown" 'connection to server at "postgres" failed' "$out"
+  contains "instead of a wrong cause" "could not be counted" "$out"
+done
+: > "$STUB_STATE/count_error"
+
+echo "== one container whose job workers start"
+answers "" ""
 echo host-of-fleet-cmdb > "$STUB_STATE/jobs_host"
 deploy false
 expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
