@@ -83,6 +83,9 @@ jobs:
       - name: Test the jobs container's memory limit in deploy.sh against a stub docker (servers that cannot apply it)
         run: bash ops/test/jobs-memory-test.sh
 
+      - name: Test deploy.sh's clean-up against a stub docker (one that fails, hangs, or is unknown)
+        run: bash ops/test/build-cache-test.sh
+
       - name: Build the image (as cd.yml does)
         run: docker build -q --build-context api=docs/api --build-context trust=agent/trust --build-context release-keys=agent/release-keys -t fleet-cmdb:ci server
 
@@ -704,6 +707,33 @@ jobs:
           expect "the restored database dumps as cmdb after the step" 0 \
             "$(as_cmdb postgres sh -c 'pg_dump -h 127.0.0.1 -U cmdb -Fc -f /tmp/again.dump cmdb_restore_ci > /dev/null 2>&1; echo $?')"
           if [ "$failed" -ne 0 ]; then docker logs --tail 100 fleet-cmdb; exit 1; fi
+
+      - name: What deploy.sh's clean-up removes on a real Docker (#530)
+        # Its own command with 10 seconds for 72 hours, on two builds that share their first step.
+        run: |
+          failed=0
+          expect() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; failed=1; fi; }
+          prune="$(sed -n 's/^clean_up "unused build cache" \(docker .*\)until=72h$/\1until=10s/p' ops/deploy/deploy.sh)"
+          echo "the clean-up: $prune"
+          mkdir "$RUNNER_TEMP/cache" && cd "$RUNNER_TEMP/cache"
+          printf '%s\n' 'FROM postgres:17 AS build' 'RUN echo first-step > /first' 'COPY app /app' 'RUN echo second-step && cat /app > /out' \
+            'FROM postgres:17' 'COPY --from=build /out /out' > Dockerfile
+          build() { docker build --progress=plain -t cache-ci . 2>&1; }
+          cached() { docker buildx du --verbose | grep -c "$1" || true; }
+          kept() { docker ps -aq --no-trunc | sort; docker volume ls -q | sort; docker images -q --no-trunc | sort -u; }
+          echo 1 > app; build > /dev/null
+          sleep 15
+          echo 2 > app; build > /dev/null
+          docker image prune -f > /dev/null
+          expect "both builds' second steps are in the cache" 2 "$(cached second-step)"
+          before="$(kept)"
+          $prune | tail -n 1
+          expect "the step only the first build used is gone" 1 "$(cached second-step)"
+          expect "the step both used, made as long ago, is still there" 1 "$(cached first-step)"
+          expect "containers, volumes and images are the same" "$before" "$(kept)"
+          echo 3 > app
+          expect "so the next build has it cached" 1 "$(build | grep -A1 -e 'RUN echo first-step' | grep -c CACHED || true)"
+          exit "$failed"
 
   gate:
     name: Deploy CI

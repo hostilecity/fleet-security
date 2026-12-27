@@ -168,4 +168,16 @@ docker exec fleet-cmdb curl -fsSk -o /dev/null https://localhost:3443/up \
 docker ps --filter name='^fleet-cmdb(-jobs)?$' --format 'table {{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}'
 echo "/health: $(docker exec fleet-cmdb curl -s http://localhost:3000/health)"
 docker images fleet-cmdb --format '{{.Tag}}' | grep -vx -e latest -e "$sha" | sed 's/^/fleet-cmdb:/' | xargs -r docker rmi >/dev/null || true
-docker image prune -f >/dev/null
+# The app is replaced and answers: a clean-up that fails or hangs from here on is a warning, never a failed deploy.
+clean_up() {
+  local what="$1" why
+  shift
+  if ! why="$(timeout -k 10 300 "$@" 2>&1 >/dev/null)"; then
+    echo "::warning::the deploy succeeded, but removing $what failed or took over 5 minutes: ${why//$'\n'/ }. The disk can fill up (docs/operations/install-server.md)"
+  fi
+}
+clean_up "old images" docker image prune -f
+# The build cache no build has used for 3 days (#530): every build adds to it and nothing else removes it. BuildKit goes
+# by the last use, not by age, so what this deploy's build used stays. After the images, whose layers count as in use.
+# Without --all, which would also take the cache of layers that images still hold: it frees nothing and slows the next build.
+clean_up "unused build cache" docker builder prune -f --filter until=72h
