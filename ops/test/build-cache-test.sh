@@ -29,7 +29,7 @@ case "$1 ${2:-}" in "builder prune" | "image prune" | rmi* | "run -d")
   echo "$1: $(flock -n "$HOME/.local/state/fleet-cmdb/backup.lock" true && echo free || echo held)" >> "$s/lock" ;;
 esac
 [ "$1" != images ] || echo old
-case "$*" in exec*SolidQueue::Process*) echo 3 ;; esac # the job workers
+case "$*" in exec*SolidQueue::Process*) echo "job workers: 3" ;; esac # the job workers
 case "$mode" in
   fail) printf 'Error response from daemon:\nno space left on device\n' >&2; exit 1 ;;
   unknown) echo "docker: 'builder' is not a docker command." >&2; exit 1 ;;

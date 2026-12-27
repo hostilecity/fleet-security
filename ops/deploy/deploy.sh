@@ -155,15 +155,18 @@ fi
 # queue database. The app answers /up without them, so nothing else here would notice (#535).
 echo "==> wait for the job workers in $jobs_in"
 jobs_host="$(docker inspect -f '{{.Config.Hostname}}' "$jobs_in")"
+# The count is a line of its own, found by its label: the app logs to the same output, before it and after it, with
+# RAILS_LOG_LEVEL=debug.
+workers=''
 count_error="$(mktemp)"
 for _ in $(seq 1 12); do
-  answer="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>"$count_error" || true)"
-  workers="$(tail -n 1 <<< "$answer")" # with RAILS_LOG_LEVEL=debug the app's log lines come first
-  [[ "$workers" =~ ^[0-9]+$ ]] || workers=unknown
-  if [ "$workers" != unknown ] && [ "$workers" -ge 3 ]; then break; fi
+  answer="$(docker exec fleet-cmdb ./bin/rails runner 'print "\njob workers: #{SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count}\n"' "$jobs_host" 2>"$count_error" || true)"
+  counted="$(sed -n 's/^job workers: \([0-9][0-9]*\)$/\1/p' <<< "$answer" | tail -n 1)"
+  workers="${counted:-$workers}" # the last count that could be read
+  if [ "${workers:-0}" -ge 3 ]; then break; fi
   sleep 5
 done
-error="$(tail -n 20 "$count_error")"
+error="$(head -n 5 "$count_error")" # Ruby writes the cause first, then where it happened
 rm -f "$count_error"
 # A container's log from where Puma starts (or its first line), where the cause is, and its end: on a busy server the app
 # has logged many requests since.
@@ -182,17 +185,19 @@ show_log() {
   fi
   rm -f "$log"
 }
-if [ "$workers" = unknown ]; then
-  tail -n 5 <<< "$answer"
-  printf '%s\n' "$error" >&2
-  echo "the app is up, but its job workers could not be counted (error above), so it is not known whether background jobs run: fix that and run the workflow again" >&2
-  exit 1
+if [ -z "$workers" ]; then
+  # Never counted: that is no sign that jobs do not run, so it does not fail a deploy that may be healthy. One whose app
+  # does not answer fails at the check below.
+  show_log fleet-cmdb
+  head -n 5 <<< "$answer"
+  printf '%s\n' "$error"
+  echo "::warning::the new version was started, but its job workers could not be counted (error above), so it is not known whether background jobs run: job_liveness in /health says so within about 5 minutes"
 elif [ "$workers" -lt 3 ]; then
   show_log "$jobs_in"
   if [ "$jobs_container" = true ]; then
     echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
   else
-    echo "the app is up, but its job workers did not start, so no background job runs: fix the cause (log above) and run the workflow again, or roll back (docs/operations/install-server.md)" >&2
+    echo "the new version was started, but its job workers did not start, so no background job runs: fix the cause (log above) and run the workflow again, or roll back (docs/operations/install-server.md)" >&2
   fi
   exit 1
 fi
