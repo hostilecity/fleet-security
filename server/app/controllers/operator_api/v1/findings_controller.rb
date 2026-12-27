@@ -106,6 +106,7 @@ module OperatorApi
         {
           findings: findings.map { |finding| finding_json(finding) },
           deleted: page.deleted.map { |key| { id: key.id, host_id: key.host_id } },
+          changes_waiting: page.waiting,
           next_cursor: @next_cursor,
           updated_since: (Cursor.encode("changes", @request_key, @start) if @next_cursor.nil? && @followable)
         }

@@ -15,6 +15,12 @@
     "open_findings": 2,
     "resolved_findings": 5
   },
+  "not_affected_besides": [
+    {
+      "code": "vendor_packages_untracked",
+      "hosts": 4
+    }
+  ],
   "severity": "high",
   "known_exploited": true,
   "kev": {

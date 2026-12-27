@@ -266,7 +266,7 @@ If the agent was restarted while the upgrade ran, the upgrade went on in its own
 
 ## The operator API reports no changes
 
-A tool that follows findings (`updated_since`) gets no changes although hosts are being evaluated. A transaction that has written something and is still open holds them back, in any database of the same PostgreSQL server ([ADR 0041](../decisions/0041-operator-api-reads.md)). They come, all of them, once it ends. As the PostgreSQL superuser:
+A tool that follows findings (`updated_since`) gets no changes although hosts are being evaluated, and its answers say `changes_waiting: true`. A transaction that has written something and is still open holds them back, in any database of the same PostgreSQL server ([ADR 0041](../decisions/0041-operator-api-reads.md)). They come, all of them, once it ends. An advisory import is such a transaction: wait for it first (Debian's takes minutes, Ubuntu's up to 30). If they still do not come, as the PostgreSQL superuser:
 
 ```sql
 SELECT pid, datname, state, now() - xact_start AS open_for, left(query, 60) AS query

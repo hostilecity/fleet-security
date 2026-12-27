@@ -55,6 +55,7 @@
       "host_id": 1202
     }
   ],
+  "changes_waiting": true,
   "next_cursor": null,
   "updated_since": "eyJleGFtcGxlIjoidXBkYXRlZF9zaW5jZSJ9"
 }

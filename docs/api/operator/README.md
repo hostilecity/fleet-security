@@ -199,12 +199,13 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 3. Take `updated_since` from the last page of that answer for the next time.
 
 - **Nothing is missed,** whatever order the server's transactions finish in. A finding that changed several times comes once, as it is now.
-- **What can repeat:** a finding that changed while you were listing, or shortly before, can be in the listing and again in the first follow-up. Two follow-ups never give the same change. After the server's database was restored, an unchanged finding can come again once.
+- **What can repeat:** a finding that changed while you were listing, or shortly before, can be in the listing and again, once, in a later follow-up. Two follow-ups never give the same change. After the server's database was restored, an unchanged finding can come again once.
 - **It is not a time,** and it is never one you make up. It can be followed for 30 days. After that, or after the database was restored, the answer is `409 resync_required`.
 - **Only `package` can be used with it.** With any other filter a finding that leaves the filter would silently stop appearing, so a listing with one gives `updated_since: null`, and sending both is `422 invalid_request`. Follow everything and filter what you receive.
 - **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
-- **Not a change of the finding:** a new installed version that is still affected, or a new severity or CVE id of its advisory. Those three fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated: read the hosts for that.
-- A long-running transaction in the server's database can delay changes. They then come later, in order.
+- **Not a change of the finding:** a new installed version that is still affected, or a new severity or CVE id of its advisory. Those three fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
+- **So list everything again on a schedule,** for example once a day, and replace what you kept. Otherwise a copy that only follows changes can keep `unknown` for an advisory that has since become `critical`.
+- **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's).
 
 **The fields** are described in the [schema](schemas/v1/findings.response.schema.json). `rule` is the triage rule that chose the bucket ([ADR 0032](../../decisions/0032-vulnerability-triage-buckets.md)). A `null` `bucket` on an open finding means it is not triaged yet, never that it is low risk.
 
@@ -216,7 +217,7 @@ Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of
 |---|---|---|
 | `affected` | Has an open finding of it. One kept from an earlier evaluation counts | At least one active host is |
 | `not_known` | Has none, and that proves nothing: see the reasons | No host is affected, and at least one is not known, or there is no active host |
-| `not_affected` | Its packages were compared with an advisory naming the CVE for its distribution, and none is affected | Every active host is |
+| `not_affected` | Every package it reported was compared with current advisories that name the CVE for its distribution, and none is affected | Every active host is |
 
 `not_known_because` counts the hosts by the first reason that holds:
 
@@ -224,15 +225,19 @@ Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of
 |---|---|
 | `not_evaluated` | The host is not evaluated now |
 | `cve_not_in_data` | No advisory in force names the CVE for the host's distribution. **This is not proof of safety** |
-| `matching_failed` | A re-matching run failed, so hosts may not have been compared with the newest advisories |
-| `matching_pending` | Such a run waits or is running, normally for minutes after an import |
+| `advisory_data_stale` | The advisory data for the host's distribution is old, or was never imported in full |
+| `advisory_data_unreadable` | The last full import could not read some of that data's records, and one of them may name this CVE |
+| `matching_failed` | A re-matching run failed, or the host's own matching gave up, so its packages may not have been compared with the newest advisories |
+| `matching_pending` | Such a run or job waits or is running, normally for minutes after an import or a report |
+| `package_report_old` | The host's last package report is older than the dashboard's badge setting (3 days by default), or there is none |
 | `package_report_pending` | The host's newest package list has not been matched yet |
-| `packages_not_checked` | A package could not be compared with an advisory naming the CVE, or the host's list of such pairs was too long to tell |
+| `packages_not_checked` | A package could not be compared with an advisory naming the CVE, or the host's report left a package out: an interrupted installation, or a line the agent could not read |
+| `backport_not_compared` | The host has a backport of an affected source package, and there is no data for that source in the release the backport is built from |
 
 - `answer=affected|not_affected|not_known` chooses the hosts listed (affected by default). For what is installed on one of them, use `/hosts/:id/findings?cve=`.
-- `data` says how old each distribution's advisory data is, and how many records could not be read. `caveats` lists the fleet-wide codes. Old data does not change the answer: check both before you rely on `not_affected`.
+- `data` says how old each distribution's advisory data is, and how many records could not be read. `caveats` lists the fleet-wide codes.
 - `known_exploited` is `null` when the server never imported CISA's catalog.
-- **Not covered:** software that is not a package of the distribution (snaps, vendor repositories, anything installed without apt), and the other states the compliance read does not detect. The hosts' caveats say which hosts have snaps or vendor packages.
+- **Not covered:** software that is not a package of the distribution. A vendor's `nginx` can have the flaw while the answer is `not_affected`. `not_affected_besides` counts the `not_affected` hosts with snaps, with packages from other apt sources or a vendor's repository, and those of which the server does not know (`baseline_unknown`); `answer=not_affected` lists them with their caveats. Software installed without apt is never seen.
 
 ### Packages (`GET /hosts/:id/packages`)
 

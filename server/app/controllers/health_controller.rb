@@ -19,6 +19,9 @@
 #   missing ahead, for 3 days (Partitions.health).
 # - audit_guard: a warning until the PostgreSQL superuser has installed the audit log's event triggers and taken the
 #   guard function (ops/postgres/audit-guard.sql); the app works without them.
+# - finding_changes: a warning while the index that the operator API follows changes by is missing: an upgrade leaves it
+#   out on a large findings table, and each follow-up reads the whole table until bin/rails vulnerabilities:index_changes
+#   has built it (FindingChanges, #553).
 class HealthController < ActionController::API
   CHECKS = {
     "database" => -> { ActiveRecord::Base.connection.select_value("SELECT 1") == 1 },
@@ -28,7 +31,8 @@ class HealthController < ActionController::API
     "job_liveness" => -> { JobHealth.liveness_recent? },
     "live_updates" => -> { CableHealth.listening? },
     "partitions" => -> { { ok: true, warning: :warning, failing: false }.fetch(Partitions.health) },
-    "audit_guard" => -> { Partitions.audit_guard_installed? || :warning }
+    "audit_guard" => -> { Partitions.audit_guard_installed? || :warning },
+    "finding_changes" => -> { FindingChanges.index_ready? || :warning }
   }.freeze
   STATES = { true => "ok", warning: "warning", false => "failing" }.freeze
 

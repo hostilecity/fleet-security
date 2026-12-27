@@ -30,6 +30,7 @@ None.
 
 - The change cursor is a transaction id with `pg_snapshot_xmin` as its end, not a sequence.
 - Deletions are recorded by a trigger and told for 30 days; then, or after a restore, `409 resync_required`.
+- Old or unreadable advisory data makes a CVE "not known", by FR-6.4 (review of #596).
 - `updated_since` works with `package` and a host only. A listing with another filter gives none.
 - A page looks at 20,000 findings at most, so it can be short with a next one.
 - `GET /hosts?all=true` lists the fleet. Without `hostname` and `all` it is still `422`.
@@ -45,8 +46,8 @@ None.
 | Evaluation times and caveats | `HostComplianceRead.for_hosts`, the compliance read's own code for many hosts at once |
 | Cursors and parameters | `OperatorApi::Cursor`, `OperatorApi::V1::ListParameters` |
 
-- **Statements** (specs compare few rows with many): 13 for a page of findings, 14 with `cve=`, 20 for a CVE, 13 for packages and for CIS results, 4 for the list of hosts. A page with no host needs up to 4 fewer.
-- **Measured** at 3,000,000 findings on 10,000 hosts, 500 rows a page, through the whole Rack stack on two shared CPUs, median of 7: a listing 116 ms, deep in it 168 ms, by severity 213 ms, a filter that keeps nothing 62 ms, changes 108 to 132 ms, one host 38 ms, a CVE on every host 136 ms. The write cost is in ADR 0041.
+- **Statements** (specs compare few rows with many): 13 for a page of findings, 14 with `cve=`, 22 for a CVE, 13 for packages and for CIS results, 4 for the list of hosts. A page with no host needs up to 4 fewer.
+- **Measured** at 3,000,000 findings on 10,000 hosts, 500 rows a page, through the whole Rack stack on two shared CPUs, median of 7: a listing 212 ms, by severity 280 ms, a filter that keeps nothing 32 ms, changes 240 ms, one host 41 ms, a CVE on every host 243 ms, and one on none of them 699 ms. The write cost is in ADR 0041.
 - **For the owner to confirm:** the wording of the two scopes on the form for a new service credential.
 
 ## Left out

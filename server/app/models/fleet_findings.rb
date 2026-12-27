@@ -20,8 +20,8 @@ class FleetFindings
   # A finding's key: its place in the order of changes, its id and host, and whether it was deleted.
   Key = Data.define(:tx, :id, :host_id, :deleted)
   # keys: the page's. last: the key to go on after, nil on the last page. position and epoch: FindingChanges', of the
-  # snapshot the keys were read in.
-  Page = Data.define(:keys, :last, :position, :epoch) do
+  # snapshot the keys were read in. waiting: changes that have committed are held back from it (FindingChanges).
+  Page = Data.define(:keys, :last, :position, :epoch, :waiting) do
     def host_ids = keys.reject(&:deleted).map(&:host_id).uniq
     def deleted = keys.select(&:deleted)
   end
@@ -62,8 +62,7 @@ class FleetFindings
       rows = after ? rows.where("(changed_tx, id) > (?, ?)", *after) : rows.where("changed_tx >= ?", since)
       upto ? rows.where("changed_tx < ?", upto) : rows.where("changed_tx < #{FindingChanges::POSITION_SQL}")
     end
-    deleted = @host_id ? FindingDeletion.where(host_id: @host_id) : FindingDeletion.all
-    parts = [ range.(findings).select(*span_columns("false")), range.(deleted).select(*deleted_columns) ]
+    parts = [ range.(findings).select(*span_columns("false")), range.(deletions).select(*deleted_columns) ]
     parts.map! { |part| part.order(:changed_tx, :id).limit(SPAN) } unless whole?
     keys(parts.map { |part| "(#{part.to_sql})" }.join(" UNION ALL "), "tx, id", limit, upto:)
   end
@@ -92,6 +91,8 @@ class FleetFindings
     @advisory_ids ? rows.where(advisory_id: @advisory_ids) : rows
   end
 
+  def deletions = @host_id ? FindingDeletion.where(host_id: @host_id) : FindingDeletion.all
+
   def matching(rows)
     rows = rows.where(@conditions) if @conditions.any?
     @severity ? rows.where(Advisory.where("advisories.id = vulnerability_findings.advisory_id").where(severity: @severity).arel.exists) : rows
@@ -99,6 +100,8 @@ class FleetFindings
 
   def span_columns(deleted) = [ "changed_tx AS tx", *COLUMNS, "#{deleted} AS deleted" ]
   def deleted_columns = [ "changed_tx AS tx", "id", "host_id", "package", "NULL::bigint", "NULL::varchar", "NULL::smallint", "NULL::boolean", "true" ]
+
+  def waiting_sql = "(#{[ findings, deletions ].map { |rows| "EXISTS (#{rows.where(FindingChanges::WAITING_SQL).select('1').to_sql})" }.join(' OR ')})"
 
   # The page's keys and the position, in one statement and so one snapshot. span is MATERIALIZED, so a host's or a CVE's
   # rows are found by their index and then sorted, never by walking the primary key until enough of them turn up.
@@ -111,15 +114,15 @@ class FleetFindings
     row = VulnerabilityFinding.connection.select_all(<<~SQL.squish).cast_values.first
       WITH span AS MATERIALIZED (#{from}), picked AS MATERIALIZED (#{picked.to_sql})
       SELECT #{FindingChanges::POSITION_SQL}, #{FindingChanges::EPOCH_SQL}, (SELECT count(*) FROM span),
-             (SELECT ARRAY[tx, id] FROM span ORDER BY #{order.gsub(/\w+/, '\0 DESC')} LIMIT 1),
+             #{waiting_sql}, (SELECT ARRAY[tx, id] FROM span ORDER BY #{order.gsub(/\w+/, '\0 DESC')} LIMIT 1),
              ARRAY(SELECT tx FROM picked ORDER BY #{order}), ARRAY(SELECT id FROM picked ORDER BY #{order}),
              ARRAY(SELECT host_id FROM picked ORDER BY #{order}), ARRAY(SELECT deleted FROM picked ORDER BY #{order})
     SQL
-    position, epoch, seen, end_of_span, *columns = row
+    position, epoch, seen, waiting, end_of_span, *columns = row
     keys = columns.transpose.map { |values| Key.new(*values) }
     page = keys.first(limit)
     last = page.last && [ page.last.tx, page.last.id ] if keys.size > limit
     last ||= end_of_span if span && seen >= span
-    Page.new(keys: page, last:, position: upto || position, epoch: FindingChanges.epoch_digest(epoch))
+    Page.new(keys: page, last:, position: upto || position, epoch: FindingChanges.epoch_digest(epoch), waiting:)
   end
 end

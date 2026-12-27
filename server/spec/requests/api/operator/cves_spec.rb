@@ -96,6 +96,109 @@ RSpec.describe "Operator API CVEs", type: :request do
     check.("not_evaluated")
   end
 
+  # The independent review of #596, B1: each of these read as not affected.
+  describe "never says not affected for a package that nothing compared (review of #596)" do
+    def expect_not_known(code, id = cve)
+      answer = cve!(id)
+      expect(answer).to include("answer" => "not_known", "not_known_because" => [ { "code" => code, "hosts" => 1 } ])
+      expect(cve!(id, answer: "not_known")["hosts"]).to contain_exactly(include("answer" => "not_known", "not_known_because" => code))
+    end
+
+    let(:backport) { [ [ "openssl", "3.6.0-1~bpo13+1", "openssl" ] ] }
+    let(:forky) { osv_record(id: "DEBIAN-CVE-2099-0099", package: "other", ecosystem: "Debian:14") }
+
+    it "a backport whose own release's data does not name its source, or has never been imported, or is old" do
+      debian_host(packages: backport)
+      import!(record)
+      expect(ChunkMatch.count).to eq(0)
+      expect_not_known("backport_not_compared") # no data of the release it is built from
+
+      import!(record, forky)
+      expect(ChunkMatch.pluck(:keep_only)).to eq([ true ]) # the matcher's own "no evidence"
+      expect_not_known("backport_not_compared")
+
+      import!(record, forky, osv_record(id: "DEBIAN-CVE-2099-0098", ecosystem: "Debian:14", fixed: "3.5.9-1"))
+      expect(cve!["answer"]).to eq("not_affected") # that release tracks openssl, and does not name this CVE for it
+      AdvisoryImport.where("'Debian:14' = ANY (ecosystems)").update_all(ecosystems: [ "Debian:14" ], finished_at: 60.days.ago)
+      AdvisoryImport.create!(origin: "feed", source: "example.org", full: true, state: "succeeded", ecosystems: [ "Debian:13" ], started_at: 2.hours.ago, finished_at: 2.hours.ago)
+      expect_not_known("backport_not_compared")
+    end
+
+    it "and only a backport of a source the CVE is about" do
+      debian_host(packages: [ [ "openssl", "3.5.1-1+deb13u1", "openssl" ], [ "curl", "9.0-1~bpo13+1", "curl" ] ])
+      import!(record)
+      expect(cve!["answer"]).to eq("not_affected")
+    end
+
+    it "a package the agent left out of its report, also when that is an interrupted upgrade of an affected one" do
+      host = affected
+      import!(record)
+      expect(cve!["answer"]).to eq("affected")
+      report_packages(host, [ [ "bash", "5.2", "bash" ] ], skipped: [ { "name" => "openssl", "reason" => "half-configured" } ])
+      VulnerabilityMatcher.match!([ host.id ])
+      expect(VulnerabilityFinding.pluck(:state, :resolution)).to eq([ %w[resolved removed] ])
+      expect_not_known("packages_not_checked")
+      HostPackageSet.update_all(skipped: [], warnings: [ { "field" => "packages", "message" => "a line is not five fields" } ])
+      expect_not_known("packages_not_checked") # a line with no readable name is a warning only
+    end
+
+    it "a host whose last package report is older than the badge setting, or that has none" do
+      fixed
+      import!(record)
+      HostPackageSet.update_all(received_at: 4.days.ago)
+      expect_not_known("package_report_old")
+      Setting.update_vulnerability_badges!(actor: Audit::SYSTEM, report_max_age: 7)
+      SettingsCache.clear
+      expect(cve!["answer"]).to eq("not_affected")
+    end
+
+    it "a host whose own matching waits, or has given up" do
+      fixed
+      import!(record)
+      report_packages(fixed, [], manager: "unreadable", unsupported_reason: "the dpkg database is locked")
+      expect_not_known("matching_pending") # its package set is still the one last matched
+      HostJobRequest.where(host_id: fixed.id).update_all(check_at: nil, attempts: HostJobRequest::ATTEMPTS)
+      expect_not_known("matching_failed")
+    end
+
+    it "advisory data that is old, or that the last full import could not read all of (S6)" do
+      fixed
+      import!(osv_record(id: "DSA-9001-1", fixed: "3.5.1-1+deb13u1", aliases: [ cve ]), %({"id": "DEBIAN-#{cve}", "affected": [{"package": {"ecosystem": "Debian:13", "name"))
+      expect_not_known("advisory_data_unreadable")
+      expect(json["data"]).to include(include("ecosystem" => "Debian:13", "unreadable_records" => 1))
+      import!(record, osv_record(id: "DSA-9001-1", fixed: "3.5.1-1+deb13u1", aliases: [ cve ]))
+      expect(cve!["answer"]).to eq("not_affected")
+      AdvisoryImport.update_all(finished_at: 60.days.ago)
+      expect_not_known("advisory_data_stale")
+      expect(json["caveats"]).to include({ "code" => "advisory_data_stale", "scope" => "fleet" })
+    end
+  end
+
+  it "is not left waiting by an import that kept nothing and so starts no run (review of #596, S1)" do
+    fixed
+    import!(record)
+    travel 1.minute do
+      import_advisories(osv_record(id: "DSA-7000-1", ecosystem: "Debian:12"))
+      expect(AdvisoryImport.order(:id).last).to have_attributes(state: "succeeded", ecosystems: [])
+      expect(cve!["answer"]).to eq("not_affected")
+    end
+  end
+
+  it "counts the not affected hosts that have software the answer says nothing about (review of #596, S5)" do
+    plain, vendor, outside, unknown = Array.new(4) { |i| debian_host(hostname: "vm-1#{i}.example.lan", packages: [ [ "openssl", "3.5.1-1+deb13u1", "openssl" ] ]) }
+    record_config(plain, baseline_facts, Time.current)
+    record_config(vendor, baseline_facts("apt.vendor_packages" => [ "docker-ce amd64 1 download.docker.com" ]), Time.current)
+    record_config(outside, baseline_facts("apt.sources" => [ *baseline_facts.dig("apt.sources", "value"), "nginx.example.lan trixie nginx" ]), Time.current)
+    import!(record)
+    answer = cve!
+    expect(answer).to include("answer" => "not_affected", "counts" => include("not_affected" => 4))
+    besides = { "apt_sources_outside_baseline" => 1, "vendor_packages_untracked" => 1, "baseline_unknown" => 1 }
+    expect(answer["not_affected_besides"].to_h { |row| row.values_at("code", "hosts") }).to eq(besides)
+    # As the hosts' own caveats say it.
+    listed = cve!(cve, answer: "not_affected")["hosts"].to_h { |host| [ host["id"], host["caveats"].map { |caveat| caveat["code"] } & FleetCve::BESIDES ] }
+    expect(listed).to eq(plain.id => [], vendor.id => %w[vendor_packages_untracked], outside.id => %w[apt_sources_outside_baseline], unknown.id => %w[baseline_unknown])
+  end
+
   it "keeps a host with a kept finding affected while it is not evaluated" do
     affected
     import!(record)

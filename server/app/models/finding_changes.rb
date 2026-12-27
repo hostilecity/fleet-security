@@ -16,7 +16,7 @@
 # read in its place among the changes. Those rows are kept FindingDeletion::KEPT; a position older than FOLLOWED_FOR is refused.
 #
 # What it costs: a long transaction anywhere in the PostgreSQL server that has written something holds xmin back, so later
-# changes wait for it. They are late, never lost. A backup (pg_dump) writes nothing and holds nothing back.
+# changes wait for it. They are late, never lost, and the answer says that some wait (WAITING_SQL). A backup (pg_dump) writes nothing and holds nothing back.
 #
 # epoch. Transaction ids belong to one history of one database. A dump restored elsewhere, a database dropped and restored,
 # and a point-in-time recovery each start another, in which a position from before means nothing. The epoch names the
@@ -30,6 +30,9 @@ module FindingChanges
   POSITION_SQL = "pg_snapshot_xmin(pg_current_snapshot())::text::bigint".freeze
   EPOCH_SQL = "(SELECT concat_ws('.', s.system_identifier, c.timeline_id, d.oid) FROM pg_control_system() s, pg_control_checkpoint() c, pg_database d " \
               "WHERE d.datname = current_database())".freeze
+  # Whether changes that have committed are held back from a read at this position, by an older transaction still running.
+  # Below the snapshot's xmax: rows restored from another cluster can carry ids this one has not reached.
+  WAITING_SQL = "changed_tx >= #{POSITION_SQL} AND changed_tx < pg_snapshot_xmax(pg_current_snapshot())::text::bigint".freeze
   # How long a position can be followed from: a day less than the deletions are kept, for a deletion that a long
   # transaction held back, and for the clocks of the server's processes.
   FOLLOWED_FOR = FindingDeletion::KEPT - 1.day

@@ -9,6 +9,7 @@
     "answer",
     "not_known_because",
     "counts",
+    "not_affected_besides",
     "severity",
     "known_exploited",
     "kev",
@@ -31,7 +32,7 @@
         "not_affected",
         "not_known"
       ],
-      "description": "affected: an active host has an open finding of it. not_known: none has, and for at least one active host that proves nothing, or there is no active host. not_affected: every active host was compared with an advisory naming the CVE for its distribution, and none is affected."
+      "description": "affected: an active host has an open finding of it. not_known: none has, and for at least one active host that proves nothing, or there is no active host. not_affected: for every active host, every package it reported was compared with current advisories that name the CVE for its distribution, and none is affected. See not_affected_besides for what is never compared."
     },
     "not_known_because": {
       "type": "array",
@@ -48,10 +49,14 @@
             "enum": [
               "not_evaluated",
               "cve_not_in_data",
+              "advisory_data_stale",
+              "advisory_data_unreadable",
               "matching_failed",
               "matching_pending",
+              "package_report_old",
               "package_report_pending",
-              "packages_not_checked"
+              "packages_not_checked",
+              "backport_not_compared"
             ]
           },
           "hosts": {
@@ -102,6 +107,33 @@
           "description": "On active hosts, those still kept."
         }
       }
+    },
+    "not_affected_besides": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "hosts"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "snaps_installed",
+              "apt_sources_outside_baseline",
+              "vendor_packages_untracked",
+              "baseline_unknown"
+            ]
+          },
+          "hosts": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "description": "How many of the not affected hosts have software this answer says nothing about: snaps, packages from other apt sources, or a vendor repository's. A host can be in several. baseline_unknown: the server does not know whether it has any."
     },
     "severity": {
       "enum": [
@@ -309,7 +341,7 @@
           "unreadable_records": {
             "type": "integer",
             "minimum": 0,
-            "description": "Records of the last full import the server could not read. One of them could name this CVE."
+            "description": "Records of the last full import the server could not read. One of them could name this CVE, so with any the distribution's hosts are not known."
           }
         }
       },
@@ -473,10 +505,14 @@
             "enum": [
               "not_evaluated",
               "cve_not_in_data",
+              "advisory_data_stale",
+              "advisory_data_unreadable",
               "matching_failed",
               "matching_pending",
+              "package_report_old",
               "package_report_pending",
               "packages_not_checked",
+              "backport_not_compared",
               null
             ]
           },

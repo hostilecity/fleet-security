@@ -19,6 +19,7 @@
     "open_findings": 0,
     "resolved_findings": 0
   },
+  "not_affected_besides": [],
   "severity": null,
   "known_exploited": false,
   "kev": null,

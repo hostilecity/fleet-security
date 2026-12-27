@@ -4,23 +4,33 @@
 # - affected: the host has an open or reopened finding of an advisory naming the CVE. A finding kept from an earlier
 #   evaluation counts: it was true when last looked at, and nothing has said otherwise.
 # - not_known: it has none, and that proves nothing, for the first of these reasons (UNKNOWN):
-#   not_evaluated            the host is not evaluated now;
-#   cve_not_in_data          no advisory in force names the CVE for the host's distribution;
-#   matching_failed          a re-matching run failed, so the hosts may not have been matched with the newest advisories;
-#   matching_pending         such a run is queued or running, or the newest import has not started one yet;
-#   package_report_pending   the host's newest package list has not been matched;
-#   packages_not_checked     the last matching run could not compare a package with an advisory naming the CVE, or its list
-#                            of such pairs was cut, so this CVE may be on it.
-# - not_affected: none of these. The host's packages were compared with an advisory that names the CVE for its distribution.
+#   not_evaluated             the host is not evaluated now;
+#   cve_not_in_data           no advisory in force names the CVE for the host's distribution;
+#   advisory_data_stale       the advisory data for its distribution is old or was never imported in full;
+#   advisory_data_unreadable  the last full import could not read some of its records, and one may name this CVE;
+#   matching_failed           a re-matching run failed, or the host's own matching gave up;
+#   matching_pending          such a run or job is waiting or running, or the newest import has not started its run yet;
+#   package_report_old        its last package report is older than the dashboard's badge setting (3 days), or there is none;
+#   package_report_pending    its newest package list has not been matched;
+#   packages_not_checked      a package could not be compared with an advisory naming the CVE, the list of such pairs was
+#                             cut, or the report left a package out (an interrupted installation, a line it could not read);
+#   backport_not_compared     it has a backport of an affected source, and the release that is built from has no data for it
+#                             (the matcher's keep_only verdict: the host release's fix is no evidence for a backport).
+# - not_affected: none of these. Every package of the host was compared with current advisories that name the CVE for its
+#   distribution, and none is affected.
 #
 # The fleet is affected when a host is, else not_known when a host is (or no host is active), else not_affected. It is about
-# the packages of the distribution: snaps, vendor repositories and software installed without apt are never compared.
+# the packages of the distribution: snaps, vendor repositories and software installed without apt are never compared, so
+# besides counts the not affected hosts that have such software (FR-6.4: unknown is never shown as safe).
 #
 # The CVE is found through AdvisoryCves, so a CVE record, a DSA and a USN all count. Read order: the advisories, then
 # everything about hosts and runs in one statement, so an import that commits in between shows as matching_pending.
 class FleetCve
   ANSWERS = %w[affected not_affected not_known].freeze
-  UNKNOWN = %w[not_evaluated cve_not_in_data matching_failed matching_pending package_report_pending packages_not_checked].freeze
+  UNKNOWN = %w[not_evaluated cve_not_in_data advisory_data_stale advisory_data_unreadable matching_failed matching_pending package_report_old package_report_pending
+               packages_not_checked backport_not_compared].freeze
+  # What a not affected host can have besides the distribution's packages, by the compliance read's caveat codes.
+  BESIDES = %w[snaps_installed apt_sources_outside_baseline vendor_packages_untracked baseline_unknown].freeze
   # The most advisory entries (one per advisory, ecosystem and source package) an answer lists.
   PACKAGES_MAX = 1_000
 
@@ -33,9 +43,13 @@ class FleetCve
   end
   HostAnswer = Data.define(:host_id, :answer, :reason, :open_findings, :resolved_findings)
 
-  # Each active host's answer. named: the profiles the CVE is named for; advisory_ids and names: the advisories naming it.
-  # newest import: a stamping one starts a run right after it commits, so one newer than the newest run has not yet (within
-  # the time finished runs are kept).
+  # The data behind one profile's hosts: when its advisories were last imported in full, whether that is too old, and how
+  # many records that import could not read, those of its Ubuntu Pro data included.
+  Source = Data.define(:ecosystem, :updated_at, :stale, :unreadable)
+
+  # Each active host's answer. named, stale and unreadable: the profiles that are; advisory_ids and names: the advisories
+  # naming the CVE; UNCOMPARED: see uncompared_backports. An import that kept data or changed some starts a run right after
+  # it commits, so one newer than the newest run has not yet (within the time finished runs are kept).
   ANSWERS_SQL = <<~SQL.squish.freeze
     WITH counts AS (
       SELECT host_id, count(*) FILTER (WHERE state <> 'resolved') AS open, count(*) FILTER (WHERE state = 'resolved') AS resolved
@@ -44,27 +58,48 @@ class FleetCve
       SELECT EXISTS (SELECT 1 FROM evaluation_runs WHERE kind = 'advisories' AND state = 'failed') AS failed,
              EXISTS (SELECT 1 FROM evaluation_runs WHERE kind = 'advisories' AND state IN ('queued', 'running'))
                OR EXISTS (SELECT 1 FROM advisory_imports i WHERE i.state = 'succeeded' AND NOT jsonb_exists(i.counts, 'not_modified') AND i.finished_at > :runs_kept
+                             AND (cardinality(i.ecosystems) > 0 OR COALESCE(i.changed_packages, '{}') <> '{}')
                              AND i.finished_at > COALESCE((SELECT max(created_at) FROM evaluation_runs WHERE kind = 'advisories'), '-infinity')) AS pending
     ), answers AS (
-      SELECT s.host_id, COALESCE(c.open, 0) AS open, COALESCE(c.resolved, 0) AS resolved,
+      SELECT s.host_id, COALESCE(c.open, 0) AS open, COALESCE(c.resolved, 0) AS resolved, e.ecosystem,
              CASE WHEN c.open > 0 THEN NULL
                   WHEN NOT s.vuln_evaluated OR e.host_id IS NULL THEN 'not_evaluated'
                   WHEN e.ecosystem = ANY (ARRAY[:named]::varchar[]) IS NOT TRUE THEN 'cve_not_in_data'
-                  WHEN runs.failed THEN 'matching_failed'
-                  WHEN runs.pending THEN 'matching_pending'
+                  WHEN e.ecosystem = ANY (ARRAY[:stale]::varchar[]) THEN 'advisory_data_stale'
+                  WHEN e.ecosystem = ANY (ARRAY[:unreadable]::varchar[]) THEN 'advisory_data_unreadable'
+                  WHEN runs.failed OR (q.host_id IS NOT NULL AND q.check_at IS NULL) THEN 'matching_failed'
+                  WHEN runs.pending OR q.host_id IS NOT NULL THEN 'matching_pending'
+                  WHEN p.received_at IS NULL OR p.received_at < :report_since THEN 'package_report_old'
                   WHEN p.package_set_id IS DISTINCT FROM e.package_set_id THEN 'package_report_pending'
-                  WHEN e.not_evaluated_count > jsonb_array_length(e.not_evaluated)
+                  WHEN jsonb_array_length(p.skipped) > 0 OR jsonb_array_length(p.warnings) > 0
+                    OR e.not_evaluated_count > jsonb_array_length(e.not_evaluated)
                     OR EXISTS (SELECT 1 FROM jsonb_array_elements(e.not_evaluated) pair WHERE pair ->> 'advisory' = ANY (ARRAY[:names]::varchar[]))
-                    THEN 'packages_not_checked' END AS reason
+                    THEN 'packages_not_checked'
+                  WHEN UNCOMPARED THEN 'backport_not_compared' END AS reason
         FROM host_compliance_summaries s CROSS JOIN runs
         LEFT JOIN host_vulnerability_evaluations e ON e.host_id = s.host_id
         LEFT JOIN host_package_sets p ON p.host_id = s.host_id
+        LEFT JOIN host_job_requests q ON q.host_id = s.host_id AND q.kind = 'matching'
         LEFT JOIN counts c ON c.host_id = s.host_id
        WHERE s.enrollment_state = 'active'
     )
   SQL
   SUMMARY_SQL = <<~SQL.squish.freeze
     SELECT reason, open > 0, count(*), sum(open)::bigint, sum(resolved)::bigint FROM answers GROUP BY 1, 2
+  SQL
+  # The not affected hosts by their apt sources and whether they have vendor packages and snaps, from the facts of their last
+  # config report, each host's unpacked once (they are large): few rows, since a fleet's hosts share their sources. read: it is the current machine's, fresh, and has
+  # both facts about sources.
+  BESIDES_SQL = <<~SQL.squish.freeze
+    SELECT a.ecosystem, h.sources, h.vendor, h.snaps, h.read, count(*) FROM answers a LEFT JOIN LATERAL (
+      SELECT f.sources, CASE WHEN f.vendor ->> 'state' = 'ok' THEN jsonb_array_length(f.vendor -> 'value') > 0 END AS vendor,
+             f.snaps ->> 'state' = 'ok' AND f.snaps ->> 'value' <> '0' AS snaps,
+             f.sources ->> 'state' = 'ok' AND f.vendor ->> 'state' = 'ok' AND LEAST(c.collected_at, c.received_at) > :facts_since
+               AND NOT EXISTS (SELECT 1 FROM agent_credentials k WHERE k.host_id = c.host_id AND k.created_at > c.received_at) AS read
+        FROM host_configs c, jsonb_to_record(c.facts) AS r("apt.sources" jsonb, "apt.vendor_packages" jsonb, "snaps.count" jsonb),
+             LATERAL (SELECT r."apt.sources" AS sources, r."apt.vendor_packages" AS vendor, r."snaps.count" AS snaps) f
+       WHERE c.host_id = a.host_id) h ON true
+     WHERE a.open = 0 AND a.reason IS NULL GROUP BY 1, 2, 3, 4, 5
   SQL
   CONDITIONS = { "affected" => "open > 0", "not_affected" => "open = 0 AND reason IS NULL", "not_known" => "reason IS NOT NULL" }.freeze
 
@@ -85,9 +120,11 @@ class FleetCve
 
   attr_reader :cve_id
 
-  def initialize(cve_id, now: Time.current)
+  # report_max_age: the badge setting, when the caller has read it already.
+  def initialize(cve_id, now: Time.current, report_max_age: Setting.vulnerability_badges[:report_max_age])
     @cve_id = cve_id
     @now = now
+    @report_max_age = report_max_age
   end
 
   # Those in force first, the CVE's own records before the DSAs and USNs, then by id.
@@ -123,10 +160,36 @@ class FleetCve
     end
   end
 
+  # One Source for each distribution's standard profile, in two queries.
+  def data
+    @data ||= begin
+      refused = Advisories::Freshness.refused_counts.values.reduce({}, :merge)
+      Advisories::Freshness.statuses(now: @now, refused: false).map do |status|
+        read = Ecosystems.reads(status.ecosystem).reject { |_, role| role == "backports" }.keys
+        Source.new(ecosystem: status.ecosystem, updated_at: status.updated_at, stale: status.stale, unreadable: refused.values_at(*read).compact.sum)
+      end
+    end
+  end
+
+  # { a BESIDES code => how many not affected hosts it holds for }, only the codes with any, in one statement. The answer
+  # says nothing about that software.
+  def besides
+    @besides ||= begin
+      counts = Hash.new(0)
+      select("#{answers_sql} #{BESIDES_SQL}").each do |ecosystem, sources, vendor, snaps, read, hosts|
+        id, version = Ecosystems::TABLE.key(Ecosystems.primary(ecosystem))
+        os = { "id" => id, "version_id" => version }
+        outside = sources && BaselineEvaluation.new(os:, facts: { "apt.sources" => sources.is_a?(String) ? JSON.parse(sources) : sources }, dated_at: @now, now: @now).find("apt_sources_outside_baseline")
+        { "snaps_installed" => snaps, "apt_sources_outside_baseline" => outside, "vendor_packages_untracked" => vendor, "baseline_unknown" => !read }.each { |code, holds| counts[code] += hosts if holds }
+      end
+      BESIDES.filter_map { |code| [ code, counts[code] ] if counts[code].positive? }.to_h
+    end
+  end
+
   # The fleet's counts, in one statement.
   def summary
     @summary ||= begin
-      rows = select("#{ANSWERS_SQL} #{SUMMARY_SQL}")
+      rows = select("#{answers_sql} #{SUMMARY_SQL}")
       by = rows.group_by { |reason, open, *| open ? "affected" : (reason ? "not_known" : "not_affected") }.transform_values { |list| list.sum { |row| row[2] } }
       unknown = rows.filter_map { |reason, _, hosts| [ reason, hosts ] if reason }.to_h
       Summary.new(hosts: rows.sum { |row| row[2] }, affected: by.fetch("affected", 0), not_affected: by.fetch("not_affected", 0), not_known: by.fetch("not_known", 0),
@@ -137,14 +200,36 @@ class FleetCve
 
   # The active hosts with this answer, by id, after a host id: at most limit HostAnswers.
   def hosts(answer:, limit:, after: 0)
-    select("#{ANSWERS_SQL} SELECT host_id, reason, open, resolved FROM answers WHERE host_id > :after AND #{CONDITIONS.fetch(answer)} ORDER BY host_id LIMIT :limit",
+    select("#{answers_sql} SELECT host_id, reason, open, resolved FROM answers WHERE host_id > :after AND #{CONDITIONS.fetch(answer)} ORDER BY host_id LIMIT :limit",
            after:, limit:).map { |host_id, reason, open, resolved| HostAnswer.new(host_id:, answer:, reason:, open_findings: open, resolved_findings: resolved) }
   end
 
   private
 
+  def answers_sql = ANSWERS_SQL.sub("UNCOMPARED") { uncompared_backports }
+
+  # SQL for "the host's set (e) has a backport that no data compared": one the matcher has a keep_only verdict of an advisory
+  # naming the CVE for, or, while the release backports are built from has no full import or a stale one, any backport of a
+  # source the CVE is named for.
+  def uncompared_backports
+    @uncompared_backports ||= Ecosystems::BACKPORTS.keys.map do |ecosystem|
+      chunks = [ ChunkMatch.where(ecosystem:, advisory_id: advisories.map(&:id), keep_only: true) ]
+      at = Backports.full_imports(Ecosystems.backports_from(ecosystem)).maximum(:finished_at)
+      if at.nil? || at < @now - Advisories.config.max_age
+        sources = AdvisoryPackage.where(advisory_id: advisories.reject(&:withdrawn?).map(&:id), ecosystem:).distinct.pluck(:package)
+        chunks << VulnerabilityMatcher::Chunks.entries_of(sources, ecosystem, true)
+      end
+      sets = chunks.map { |rows| "e.package_set_id IN (#{PackageSet.holding_chunks(rows.select(:package_chunk_id)).to_sql})" }
+      "(e.ecosystem = #{ApplicationRecord.connection.quote(ecosystem)} AND (#{sets.join(' OR ')}))"
+    end.join(" OR ")
+  end
+
+  # The profiles (each with its Ubuntu Pro ones) whose data is as the block says; one with no data at all is stale.
+  def profiles_with(&) = Ecosystems::PROFILES.keys.select { |profile| yield(data.find { |each| each.ecosystem == Ecosystems.primary(profile) }) }
+
   def select(sql, **binds)
-    binds = { advisory_ids: advisories.map(&:id), names: advisories.map(&:advisory_id), named:, runs_kept: @now - EvaluationRun::KEPT, **binds }
+    binds = { advisory_ids: advisories.map(&:id), names: advisories.map(&:advisory_id), named:, runs_kept: @now - EvaluationRun::KEPT, report_since: @now - @report_max_age,
+              stale: profiles_with { |each| each.nil? || each.stale }, unreadable: profiles_with { |each| each&.unreadable.to_i.positive? }, facts_since: @now - ProEvidence::FRESH, **binds }
     ApplicationRecord.connection.select_all(ApplicationRecord.sanitize_sql_array([ sql, binds ])).cast_values
   end
 end

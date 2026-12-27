@@ -18,8 +18,25 @@ RSpec.describe "Operator API finding changes", type: :request do
     ActiveRecord::Base.connection.execute("SET session_replication_role = DEFAULT")
   end
 
-  # In a transaction of its own connection, which commits when the block ends.
-  def elsewhere(&) = Thread.new { ActiveRecord::Base.connection_pool.with_connection { ActiveRecord::Base.transaction(&) } }
+  # Runs work in a transaction of another connection and keeps it open while the block runs; it has committed on return,
+  # whatever the block raised, so a failure never leaves it open for the cleanup to wait on.
+  def while_open(work)
+    written, commit = Array.new(2) { Concurrent::CountDownLatch.new(1) }
+    thread = Thread.new do
+      ActiveRecord::Base.connection_pool.with_connection do
+        ActiveRecord::Base.transaction do
+          work.call
+          written.count_down
+          commit.wait
+        end
+      end
+    end
+    written.wait
+    yield
+  ensure
+    commit.count_down
+    thread.join
+  end
 
   # Waits until every transaction that ran when it was called has ended. One of another database counts too (transaction ids
   # are the whole server's), and the suite's other processes use the same server.
@@ -44,23 +61,20 @@ RSpec.describe "Operator API finding changes", type: :request do
   it "gives a change that commits after a later one, once, in the next follow-up" do
     slow, quick = findings!(host, "high", "high", rule: "L5")
     token = start
-    written, commit = Array.new(2) { Concurrent::CountDownLatch.new(1) }
-    late = elsewhere do
-      move!(VulnerabilityFinding.find(slow.id), "N1") # updated_at is now, and it commits last
-      written.count_down
-      commit.wait
+    during = nil
+    # slow's updated_at is now, and it commits last.
+    while_open(-> { move!(VulnerabilityFinding.find(slow.id), "N1") }) do
+      move!(quick, "F1")
+      during = follow(token)
+      expect(changed(during)).to eq([]) # quick's waits too: its transaction is newer than the one still open
+      expect(during.last["changes_waiting"]).to be(true) # and the answer says so (review of #596, S3)
+      expect(read!("/hosts/#{create(:host, :active).id}/findings", "host-findings.response")["changes_waiting"]).to be(false) # none of that host's
     end
-    written.wait
-    move!(quick, "F1")
-
-    during = follow(token)
-    expect(changed(during)).to eq([]) # quick's waits too: its transaction is newer than the one still open
-    commit.count_down
-    late.join
     settle
     after = follow(during.last["updated_since"])
     expect(changed(after)).to eq([ [ slow.id, "attention" ], [ quick.id, "fix" ] ])
     expect(changed(follow(after.last["updated_since"]))).to eq([])
+    expect(json["changes_waiting"]).to be(false)
   end
 
   it "misses nothing, and repeats nothing in later follow-ups, while findings open, change and resolve between pages and follow-ups" do
@@ -161,18 +175,14 @@ RSpec.describe "Operator API finding changes", type: :request do
     refuse.({ cursor:, limit: 1 })
   end
 
-  it "repeats in the first follow-up a finding made just before the listing while an older transaction was open, and only there" do
-    opened, commit = Array.new(2) { Concurrent::CountDownLatch.new(1) }
-    older = elsewhere do
-      ActiveRecord::Base.connection.select_value("SELECT pg_current_xact_id()")
-      opened.count_down
-      commit.wait
+  it "repeats once, in a later follow-up, a finding made just before the listing while an older transaction was open" do
+    finding = listing = nil
+    while_open(-> { ActiveRecord::Base.connection.select_value("SELECT pg_current_xact_id()::text") }) do
+      finding = findings!(host, "low", rule: "L5").first
+      listing = read!("/findings", "findings.response")
+      2.times { listing["updated_since"] = follow(listing["updated_since"]).last["updated_since"] } # held back, so not yet (N1)
+      expect(json["findings"]).to eq([])
     end
-    opened.wait
-    finding = findings!(host, "low", rule: "L5").first
-    listing = read!("/findings", "findings.response")
-    commit.count_down
-    older.join
     settle
     first = follow(listing["updated_since"])
     expect([ changed([ listing ]), changed(first) ]).to eq([ [ [ finding.id, "low_risk" ] ] ] * 2)

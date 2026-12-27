@@ -482,6 +482,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_553003) do
     t.datetime "deleted_at", default: -> { "timezone('UTC'::text, now())" }, null: false
     t.index ["changed_tx", "id"], name: "index_finding_deletions_on_changed_tx_and_id"
     t.index ["deleted_at"], name: "index_finding_deletions_on_deleted_at"
+    t.index ["host_id", "changed_tx", "id"], name: "index_finding_deletions_on_host_id_and_changed_tx_and_id"
   end
 
   create_table "host_applicability", primary_key: "host_id", id: :bigint, default: nil, force: :cascade do |t|

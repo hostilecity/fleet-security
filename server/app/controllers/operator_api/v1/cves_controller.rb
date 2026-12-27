@@ -10,22 +10,23 @@ module OperatorApi
 
       def show
         query = list_query("answer", "limit", "cursor")
-        cve = FleetCve.new(cve_parameter(params[:id]))
+        cve_id = cve_parameter(params[:id])
         answer = choice(query, "answer", FleetCve::ANSWERS) || "affected"
         limit = limit_parameter(query)
-        request_key = [ "cve", cve.cve_id, answer ]
+        request_key = [ "cve", cve_id, answer ]
         after = query.key?("cursor") ? Cursor.decode(query["cursor"], "page", request_key, { "i" => :integer }, parameter: "cursor")["i"] : 0
 
         fleet = HostComplianceRead::Fleet.load
-        data = Advisories::Freshness.statuses
+        cve = FleetCve.new(cve_id, report_max_age: fleet.report_max_age)
         summary = cve.summary
         hosts = cve.hosts(answer:, limit: limit + 1, after:)
         evidence = host_evidence(hosts.first(limit).map(&:host_id), fleet)
         render json: {
-          cve_id: cve.cve_id, answer: summary.answer, not_known_because: summary.unknown.map { |code, count| { code:, hosts: count } },
+          cve_id:, answer: summary.answer, not_known_because: summary.unknown.map { |code, count| { code:, hosts: count } },
           counts: summary.to_h.slice(:hosts, :affected, :not_affected, :not_known, :open_findings, :resolved_findings),
+          not_affected_besides: cve.besides.map { |code, count| { code:, hosts: count } },
           **facts(cve, fleet),
-          data: data.map { |status| { ecosystem: status.ecosystem, updated_at: iso(status.updated_at), stale: status.stale, unreadable_records: status.refused } },
+          data: cve.data.map { |source| { ecosystem: source.ecosystem, updated_at: iso(source.updated_at), stale: source.stale, unreadable_records: source.unreadable } },
           caveats: fleet_evidence(fleet)[:caveats],
           hosts: hosts.first(limit).filter_map { |host| host_json(host, evidence[host.host_id]) },
           next_cursor: (Cursor.encode("page", request_key, { "i" => hosts[limit - 1].host_id }) if hosts.size > limit)
