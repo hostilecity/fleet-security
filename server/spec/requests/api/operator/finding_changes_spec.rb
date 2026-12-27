@@ -31,7 +31,14 @@ RSpec.describe "Operator API finding changes", type: :request do
 
   def follow(token, **params) = pages("/findings", "findings.response", params.merge(updated_since: token))
   def changed(answers) = answers.flat_map { |answer| answer["findings"].map { |finding| [ finding["id"], finding["bucket"] || finding["state"] ] } }
-  def start(**params) = pages("/findings", "findings.response", params).last["updated_since"]
+
+  # A listing's place to follow from. Settled first: with an older transaction open, it would lie before the findings just
+  # made, and the first follow-up would repeat them (the last example).
+  def start(path = "/findings", schema = "findings.response", **params)
+    settle
+    pages(path, schema, params).last["updated_since"]
+  end
+
   def move!(finding, rule) = finding.update!(bucket: VulnerabilityTriage::BUCKETS.fetch(VulnerabilityTriage::RULES.fetch(rule)), bucket_rule: VulnerabilityTriage::RULE_IDS.fetch(rule), kev: false)
 
   it "gives a change that commits after a later one, once, in the next follow-up" do
@@ -63,6 +70,7 @@ RSpec.describe "Operator API finding changes", type: :request do
       answer["findings"].each { |finding| seen[finding["id"]] = finding.slice("state", "bucket") }
       answer["deleted"].each { |finding| seen.delete(finding["id"]) }
     end
+    settle
     answer = read!("/findings", "findings.response", limit: 5)
     apply.(answer)
     move!(findings[0], "N1") # on a page already read
@@ -95,7 +103,7 @@ RSpec.describe "Operator API finding changes", type: :request do
     gone, kept = findings!(host, "low", "low", state: "resolved")
     elsewhere_host = create(:host, :active)
     fleet = start
-    mine, theirs = [ host, elsewhere_host ].map { |each| read!("/hosts/#{each.id}/findings", "host-findings.response")["updated_since"] }
+    mine, theirs = [ host, elsewhere_host ].map { |each| start("/hosts/#{each.id}/findings", "host-findings.response") }
     by_package = start(package: kept.package)
     gone.update_columns(resolved_at: 100.days.ago)
     expect(Retention.prune!["vulnerability_findings"]).to eq(1)
@@ -114,7 +122,7 @@ RSpec.describe "Operator API finding changes", type: :request do
     finding = findings!(host, "low", rule: "L5").first
     another = findings!(create(:host, :active), "low", rule: "L5").first
     path = "/hosts/#{host.id}/findings"
-    token = read!(path, "host-findings.response")["updated_since"]
+    token = start(path, "host-findings.response")
     move!(another, "F1")
     finding.update_columns(updated_at: 1.minute.from_now)
     settle
@@ -151,6 +159,24 @@ RSpec.describe "Operator API finding changes", type: :request do
     stub_const("FindingChanges::EPOCH_SQL", "'another history'")
     refuse.({ updated_since: token })
     refuse.({ cursor:, limit: 1 })
+  end
+
+  it "repeats in the first follow-up a finding made just before the listing while an older transaction was open, and only there" do
+    opened, commit = Array.new(2) { Concurrent::CountDownLatch.new(1) }
+    older = elsewhere do
+      ActiveRecord::Base.connection.select_value("SELECT pg_current_xact_id()")
+      opened.count_down
+      commit.wait
+    end
+    opened.wait
+    finding = findings!(host, "low", rule: "L5").first
+    listing = read!("/findings", "findings.response")
+    commit.count_down
+    older.join
+    settle
+    first = follow(listing["updated_since"])
+    expect([ changed([ listing ]), changed(first) ]).to eq([ [ [ finding.id, "low_risk" ] ] ] * 2)
+    expect(changed(follow(first.last["updated_since"]))).to eq([])
   end
 
   it "keeps a deletion a day longer than a position can be followed from, then drops it" do

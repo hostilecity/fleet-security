@@ -67,7 +67,8 @@ module OperatorApi
       end
 
       # A page by id. The place to follow changes from is the first page's: what changes while the client reads on is above
-      # it, so it is read again with updated_since rather than missed.
+      # it, so it is read again with updated_since rather than missed. So is what changed just before, while an older
+      # transaction was open: a repeat the contract allows.
       def list(source, query, limit)
         cursor = query.key?("cursor") ? Cursor.decode(query["cursor"], "page", @request_key, { "m" => :integer, "t" => :integer, "e" => :text, "i" => :integer }, parameter: "cursor") : nil
         page = source.list(limit:, after: cursor ? cursor["i"] : 0)

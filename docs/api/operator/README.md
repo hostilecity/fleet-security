@@ -198,7 +198,7 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 3. Take `updated_since` from the last page of that answer for the next time.
 
 - **Nothing is missed,** whatever order the server's transactions finish in. A finding that changed several times comes once, as it is now.
-- **What can repeat:** a finding that changed while you were listing can be in the listing and again in the first follow-up. Two follow-ups never give the same change. After the server's database was restored, an unchanged finding can come again once.
+- **What can repeat:** a finding that changed while you were listing, or shortly before, can be in the listing and again in the first follow-up. Two follow-ups never give the same change. After the server's database was restored, an unchanged finding can come again once.
 - **It is not a time,** and it is never one you make up. It can be followed for 30 days. After that, or after the database was restored, the answer is `409 resync_required`.
 - **Only `package` can be used with it.** With any other filter a finding that leaves the filter would silently stop appearing, so a listing with one gives `updated_since: null`, and sending both is `422 invalid_request`. Follow everything and filter what you receive.
 - **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
