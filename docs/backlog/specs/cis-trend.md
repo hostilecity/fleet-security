@@ -15,6 +15,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Tests
 
+- The summaries split only failures by severity, so only failures are split here.
 - Equal to the sum of the day's summaries; running twice changes nothing.
 
 ## Open questions

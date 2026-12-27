@@ -1,4 +1,4 @@
-# DECISION-SCOPE: record a vulnerability decision for a tag or many hosts at once
+# DECISION-SCOPE: decide on a CVE for a tag or the whole fleet, later hosts included
 
 Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
 
@@ -13,7 +13,8 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Rules and edge cases
 
 - The limits of ADR 0032 stay: 90 days, 30 for a known exploited CVE.
-- Applying to hosts affected later is new: the ADR says so.
+- A host with a fix available is still refused, as today, and leaves the scope when a fix appears.
+- Two rules cannot carry over unchanged, so the ADR decides them: a known exploited CVE needs a new code on every save, which a decision applied later cannot have (proposed: such a CVE never covers later hosts), and more than 10 decisions in 15 minutes needs the second factor (proposed: a scope always needs it).
 
 ## Tests
 

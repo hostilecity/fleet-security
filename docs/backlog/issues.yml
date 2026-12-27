@@ -1387,13 +1387,13 @@
   questions: []
 
 - key: DECISION-SCOPE
-  title: "FR-6.8: record a vulnerability decision for a tag or many hosts at once"
+  title: "FR-6.8: decide on a CVE for a tag or the whole fleet, later hosts included"
   milestone: 8
   labels: ["area:server", "area:dashboard", "security"]
   covers: [FR-6.8]
-  goal: "One accepted risk or control can cover every host it is true for, without hundreds of separate decisions."
+  goal: "One accepted risk or control can cover a whole CVE on every host it is true for, where today one action covers one advisory on at most 50 hosts."
   done:
-    - "From a CVE's page an operator can accept a risk for all affected hosts, or those with a tag, including hosts affected later, until it expires."
+    - "From a CVE's page an operator can accept a risk for the hosts with no fix, all of them or those with a tag, including hosts affected later, until it expires."
     - "Each host still shows the decision with its own evidence, and a host whose evidence is worse than what was accepted is left out and shown as due."
     - "A compensating control is still confirmed host by host, or for a tag only with a statement that every host with it has the control."
   blocked_by: [CVE-SEARCH]
@@ -1407,7 +1407,7 @@
   covers: [FR-6.7]
   goal: "Fleet starts keeping daily compliance totals now, because history cannot be made up later."
   done:
-    - "A row a day holds hosts evaluated, and passing, failing, not readable and not evaluated results by severity and distribution, written once from the summaries."
+    - "A row a day and distribution holds hosts evaluated and not evaluated, passing, failing and not readable results, and failures by severity, written once from the summaries."
     - "A day that was missed is a gap, never filled with a guess."
     - "The operator API returns the series for a date range."
   blocked_by: []
@@ -1422,7 +1422,7 @@
   goal: "An administrator can put the agent on hundreds of servers with the tools they already use."
   done:
     - "An Ansible role pre-registers hosts through the operator API, installs the agent with its signature checked, and enrolls it, and running it twice changes nothing."
-    - "A cloud-init example does the same at first boot."
+    - "A cloud-init example installs and enrolls a VM at first boot with only that VM's own one-time token."
     - "A signed apt repository is offered, or the ADR says why the agent's own update channel rules it out."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]

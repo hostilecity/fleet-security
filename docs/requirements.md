@@ -418,7 +418,7 @@ Findings, packages, compliance results and audit entries can be read through the
 
 ### FR-6.8 Context, deadlines and work
 
-Hosts have an owner, environment, criticality and internet exposure. These order risk by a published rule. Findings have deadlines from a policy, and work can be assigned and is closed by evidence.
+Hosts have an owner, environment, criticality and internet exposure. These order risk by a published rule. A vulnerability decision can cover a tag or the fleet. Findings have deadlines from a policy, and work can be assigned and is closed by evidence.
 
 ### FR-6.9 Benchmark depth
 
@@ -446,7 +446,7 @@ Audit and security events stream to a SIEM, work syncs with ticket systems, and 
 
 ### FR-6.15 Self-hosting
 
-The server installs from published, signed images with Docker Compose, runs without internet access from signed bundles, and publishes tested sizes and security documentation.
+The server installs from published, signed images with Docker Compose, runs without internet access from signed bundles, and publishes tested sizes and security documentation. Agents can be deployed in bulk with common tools.
 
 ### FR-6.16 Platform breadth
 

@@ -11,6 +11,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Rules and edge cases
 
 - Signed with a key separate from the release key.
+- Installing an agent offline is covered: the bundle carries the release public key, and the guide says how to check it by another route than the server.
 
 ## Tests
 

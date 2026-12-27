@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - Tables `alert_events` (kind, subject, dedup key, payload, occurred at), `alert_rules`, `alert_destinations` (secret encrypted), `alert_deliveries` (attempts, response code, next attempt).
 - Events for findings, CIS results, liveness and rollouts are written in the transaction of the change. Failed jobs live in the queue database and stale data is no change at all, so a periodic check raises those with the same dedup key.
 - Until ALERT-UI, destinations and rules are made with rake tasks on the server, audited as system actions.
-- `AlertDispatchJob` matches rules and queues deliveries; `AlertDeliveryJob` sends.
+-  `AlertDispatchJob` matches rules and queues deliveries; `AlertDeliveryJob` sends.
 - Payload: versioned JSON with a schema and examples in `docs/api/alerts/`; it carries links, never secrets or agent-supplied free text beyond names.
 
 ## Rules and edge cases

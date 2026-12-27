@@ -7,9 +7,11 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - `ops/ansible/` and `ops/cloud-init/`. Tokens are passed without appearing in process lists or logs.
+- The role works in batches and honours `Retry-After`: a credential may have 25 hosts waiting and write 10 times a minute by default.
 
 ## Rules and edge cases
 
+- The operator API credential stays on the controller. A VM never receives it.
 - One owner of the agent's version: ADR 0018's channel. apt must never downgrade or fight it.
 
 ## Tests
