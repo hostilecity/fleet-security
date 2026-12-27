@@ -384,6 +384,82 @@ Phase 3 starts only after Phase 2 is accepted, and the task catalog starts small
 - [ ] **AC-3.8** A task left queued past its expiry is never delivered to a returning agent
 - [ ] **AC-3.9** The agent refuses to restart a service that is on the server allowlist but absent from its own local allowlist
 
+## 7A. Self-hosted enterprise (ADR 0040)
+
+Asked for by the owner on 2026-12-27: make this a best-in-class self-hosted enterprise product. Direction, priority and limits are in [ADR 0040](decisions/0040-self-hosted-enterprise.md); each requirement's details are in the specs of its issues. Section 1's out-of-scope list still holds.
+
+### FR-6.1 Consistent, accessible interface
+
+One design system, light and dark, used by every page. Grouped navigation, short text with detail on demand, usable from 390 pixels wide, WCAG 2.1 AA. Views are built from mockups the owner approved.
+
+### FR-6.2 Posture at a glance
+
+An overview that shows posture, change and next actions; a fleet list and host page that lead with state and work; global search. All from precomputed summaries, in a fixed number of statements.
+
+### FR-6.3 First run and demonstration
+
+A new administrator is guided to a first evaluated host. A demo server with example data shows the product.
+
+### FR-6.4 Fleet-wide vulnerability answers
+
+For any CVE: affected, not affected, or not known, with hosts, fixes, exploitation facts and the data's date. Unknown is never shown as safe.
+
+### FR-6.5 Alerts
+
+Important changes raise an event once and are delivered to webhooks, chat and email by rules operators set. Deliveries are signed where the channel allows, retried and recorded. Alert messages carry no secrets.
+
+### FR-6.6 Compliance exceptions
+
+A CIS rule can be excepted for a host or tag with a reason and an expiry, audited. An exception never changes a result or hides a failure.
+
+### FR-6.7 Data out
+
+Findings, packages, compliance results and audit entries can be read through the operator API, exported, and reported. The operator API stays on the private hostname (ADR 0033).
+
+### FR-6.8 Context, deadlines and work
+
+Hosts have an owner, environment, criticality and internet exposure. These order risk by a published rule. A vulnerability decision can cover a tag or the fleet. Findings have deadlines from a policy, and work can be assigned and is closed by evidence.
+
+### FR-6.9 Benchmark depth
+
+CIS-aligned checks cover every recommendation that can be read without new privilege in the main agent unit, and the docs publish what is and is not covered.
+
+### FR-6.10 Framework mapping
+
+Checks name the controls they support in other frameworks. The product never claims compliance.
+
+### FR-6.11 Software beyond the distribution
+
+Language packages, binaries, container images, vendor packages and certificates are inventoried and assessed. Anything not assessed is named.
+
+### FR-6.12 File integrity
+
+Changes to sensitive files are detected periodically, explained by package changes where possible, and otherwise alerted.
+
+### FR-6.13 Operator identity and access
+
+Sign-in through the organisation's identity provider, roles with a published permission table, access limited to groups of hosts, and automatic removal of leavers.
+
+### FR-6.14 Integration
+
+Audit and security events stream to a SIEM, work syncs with ticket systems, and the server exposes metrics.
+
+### FR-6.15 Self-hosting
+
+The server installs from published, signed images with Docker Compose, runs without internet access from signed bundles, and publishes tested sizes and security documentation. Agents can be deployed in bulk with common tools.
+
+### FR-6.16 Platform breadth
+
+More Debian and Ubuntu releases, RPM distributions and ARM64, each added by an ADR that amends the fleet profile (DEC-01).
+
+### FR-6.17 Coverage and combined exposure
+
+Machines without an agent are shown from lists that outside tools push in. Combinations of exposures are shown with the evidence for each link.
+
+### FR-6.18 Patch orchestration
+
+Targeted updates, maintenance windows, rings and reboots, inside the trust model of ADR 0014. Each new task type is an owner decision.
+
 ## 8. Non-functional requirements
 
 ### NFR-1 Security

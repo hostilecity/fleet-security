@@ -43,6 +43,7 @@ Nothing else is copied into GitHub, so there is nothing to keep in sync: change 
 | Operator API | 3: service credentials, hosts, compliance, built in that order (ADR 0033); accepted by the owner 2026-12-04; not gated (built right after #343), not gating Phase 3 |
 | Vulnerability triage | 9: an epic and 8 slices (VT-EPIC), approved by the owner 2026-11-19; gated by `P2-ACCEPT`, not gating Phase 3 |
 | Ubuntu 26.04 LTS | 24: `UB-SPIKE` to `UB-ACCEPT` (ADR 0036, DEC-36, FR-S.7), decided by the owner 2026-12-07, design accepted; not gated, not gating Phase 3. `UB-PRO` builds the Pro profiles for hosts that report Pro (allowed, ESM only, since the owner's Amendment 1 of 2026-12-08, which replaced decision 1) and does not block acceptance. The plan once-over (2026-12-07) added `UB-CVE-IDS`, `UB-SEED`, `UB-NEUTRAL` and `UB-HANDOFF`, the owner's decision 9 on it added `UB-API`, its review split out `UB-MOCKUP`, `UB-FACTS` and `UB-TRACKERS`, and the review of #395 added `UB-CIS-SKIP`; these issues also list their decisions and open questions (`stub_extras`) |
+| Enterprise 1 to 5 | 54: the self-hosted enterprise backlog ([ADR 0040](../decisions/0040-self-hosted-enterprise.md), FR-6.1 to FR-6.18), asked for by the owner 2026-12-27. No gate. The ADR holds the order and what waits for the owner. Specs of later steps are outlines, completed by whoever starts the issue |
 
 The Phase 2 and Phase 3 counts were corrected to what `import.rb check` prints (13 and 12) in the vulnerability triage PR (#265).
 
@@ -50,7 +51,7 @@ Run `ruby docs/backlog/import.rb plan` for the full list in creation order with 
 
 **Phase gates.** Every Phase 2 issue with no blocker inside Phase 2 is blocked by `P1-ACCEPT`, and likewise Phase 3 by `P2-ACCEPT`, so a phase's code cannot start before the previous phase is accepted. Blockers are shown only when direct (a blocker already implied through another blocker is omitted).
 
-**Traceability.** `check` fails if any `FR-*`, `NFR-*`, or `AC-*` ID in `docs/requirements.md` is not covered by some issue, and if any `DEC-*` lacks an ADR. Currently 59 of 59 covered.
+**Traceability.** `check` fails if any `FR-*`, `NFR-*`, or `AC-*` ID in `docs/requirements.md` is not covered by some issue, and if any `DEC-*` lacks an ADR. Currently 77 of 77 covered.
 
 ## Commands
 
