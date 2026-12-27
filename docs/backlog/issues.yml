@@ -1850,7 +1850,7 @@
   blocked_by: []
   decisions: [docs/decisions/0039-load-test.md]
   questions:
-    - "Are the default limits right for the server: all cores but half of one, 3 GiB of memory, and 10 GB or a tenth of the disk kept free?"
+    - "Are the default limits right: all cores but half of one, half of the memory (3 to 8 GB), and 10 GB or a tenth of the disk kept free?"
 
 - key: LT-FILL
   title: "FR-S.8: Start sets up a simulated fleet and Stop removes it"
@@ -1860,7 +1860,7 @@
   goal: "An operator starts a test of up to 1,000 hosts from the tab, watches it being set up, and stops it, and nothing of it is left."
   done:
     - "After Stop, the time limit, a killed supervisor, a restart or a deploy, no test database is left, and the real databases hold one summary and the audit entries (specs, Deploy CI)."
-    - "A test that does not fit the disk is refused before the start, with what it needs and what is free."
+    - "The page warns when the server has too few cores or too little memory for the chosen test, naming what it has and needs, and still offers Start; too little disk, or under 4 GB of free memory, refuses it (specs)."
     - "A clean-up that fails is shown with Try again and blocks a new test; the fill refuses to run on any database but the test's own (specs)."
   blocked_by: [LT-CONTAINERS]
   decisions: [docs/decisions/0039-load-test.md]
@@ -1948,5 +1948,4 @@
     - "The simulated fleet list, Compliance and Risk pages answer within 5 seconds at a million hosts, or an issue names what is in the way."
   blocked_by: [LT-LARGE]
   decisions: [docs/decisions/0039-load-test.md]
-  questions:
-    - "Does the owner's server have about 33 GB of disk to spare, plus the reserve?"
+  questions: []

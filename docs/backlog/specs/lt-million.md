@@ -7,7 +7,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 **What you get:** a million hosts in the simulated dashboard, as many of them online as the server can serve.
 
 - **Light data only.** Estimated at 32 GB and about 25 minutes from the 100,000 measured. Realistic data would need about 1.5 TB; the page refuses it for the disk, as any other.
-- **Demand:** about 21,200 requests a second at today's default intervals. One web process answered about 84 in the prototype, so nearly all hosts stay offline, and the page says "7,000 of 1,000,000 kept online", not that the test failed.
+- **Demand:** about 21,200 requests a second at today's default intervals. One web process answered about 84 in the prototype, so nearly all hosts stay offline, and the page says "7,000 of 1,000,000 kept online", not that the test failed. Before the start it already says that no single server is expected to keep them all active.
 - **What to expect to break first,** to measure and then fix or write down:
   - the fleet page's totals, about 1.1 s of database time at a million (ADR 0026: 110 ms at 100,000), against the 5 seconds a simulated page may take, on a busy copy;
   - the minute's liveness evaluation, which reads every host's row;
@@ -20,4 +20,4 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 ## Open questions
 
-Whether the owner's server has the disk (about 33 GB, plus the reserve).
+None. The owner can make the server as large as needed (2026-12-27). 8 cores, 16 GB of memory and a 100 GB disk are suggested: the disk holds the 33 GB and the reserve, and a test then gets 8 GB of memory.

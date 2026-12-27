@@ -20,7 +20,9 @@
 <p class="note"><span class="review-q">Status.</span> Proposed 2026-12-27, waiting for the owner's approval. Built by LT-CONTAINERS to LT-LIMIT.</p>
 <div class="table-wrap"><table><thead><tr><th scope="col">Screen</th><th scope="col">What it shows</th></tr></thead><tbody>
 <tr><td><a href="ready.html">Ready</a></td><td>The three settings with their defaults, what the test needs, Start, and previous tests.</td></tr>
-<tr><td><a href="not-enough-disk.html">Not enough disk</a></td><td>What it needs, what is free, and two ways to make it fit.</td></tr>
+<tr><td><a href="small-server.html">Small server</a></td><td>10,000 hosts on a server with 2 cores and 6 GB of memory: what is short, and Start still offered. Also every other line the box can show.</td></tr>
+<tr><td><a href="million.html">A million hosts</a></td><td>On a server with 8 cores, 16 GB of memory and a 100 GB disk, set up to use its cores.</td></tr>
+<tr><td><a href="not-enough-disk.html">Not enough disk</a></td><td>What it needs, what is free, and two ways to make it fit. Any warning goes in the same box.</td></tr>
 <tr><td><a href="setting-up.html">Setting up</a></td><td>Progress, and how the real server is doing.</td></tr>
 <tr><td><a href="running-small.html">Running, 300 hosts</a></td><td>A small test the server handles with ease.</td></tr>
 <tr><td><a href="running.html">Running, still growing</a></td><td>Live numbers while the number of active hosts grows.</td></tr>
@@ -34,7 +36,8 @@
 <tr><td><a href="simulated-fleet.html">The simulated fleet</a></td><td>The second dashboard with its banner, and its three special answers.</td></tr>
 </tbody></table></div>
 <h2>Good to know</h2>
-<ul><li>The figures follow the prototype's measurements on 2 CPUs with two web processes (ADR 0039).</li>
+<ul><li>The warning before Start is the owner's decision of 2026-12-27. What a test needs is an estimate; ADR 0039 says how it is worked out.</li>
+<li>The figures follow the prototype's measurements on 2 CPUs with two web processes (ADR 0039).</li>
 <li>"Asked for" is how many hosts the test has active at that moment.</li>
 <li>Tests of up to 1,000 hosts come first; the larger choices appear as they are built.</li></ul>
 </main>

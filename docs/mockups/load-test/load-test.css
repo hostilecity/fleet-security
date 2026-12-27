@@ -82,3 +82,7 @@
 
 .mt { margin-top: 1rem; }
 .actions.mt { margin-top: 0.75rem; }
+
+/* The warning before Start: one box, a line for each thing that is short */
+.notice.size p { margin: 0.25rem 0 0; }
+.need.short p { margin: 0; flex-basis: 100%; }

@@ -25,6 +25,28 @@ This issue offers up to 1,000 hosts; [LT-LIMIT](lt-limit.md), [LT-LARGE](lt-larg
 
 **The estimate** beside Start: disk = 1 GB for the write-ahead log and the empty databases, plus 32 KB a host (light) or 1.6 MB (realistic); the time from the rates in ADR 0039. The free space is the supervisor's last reading. When what is left would be under the reserve (10 GB, or a tenth of the disk if that is more), Start is refused with the need and the room, and the page offers light data if that fits, or the most hosts that do.
 
+## Is the server large enough?
+
+One box above Start (mockups [`small-server.html`](../../mockups/load-test/small-server.html) and [`million.html`](../../mockups/load-test/million.html)), nothing when nothing is short. The rules and their reasons are in [ADR 0039](../../decisions/0039-load-test.md#is-the-server-large-enough).
+
+- **`LoadTest::Sizing`,** plain Ruby: from the hosts, the data, the server's size, the test's limits, the web processes and the last limit found, it gives what is short, as codes with figures. All the constants are there, each with the measurement it comes from.
+
+| Short | When | The page says |
+|---|---|---|
+| Cores | hosts / 3,500 is more than the test's core limit, up to 50,000 hosts | what it has, and hosts / 3,500 + 0.5, rounded up |
+| Memory | the test needs more than its limit | what the server has, and twice the need, rounded up to a multiple of 4 GB |
+| Settings | the cores suffice, but hosts / 4,000 is more than the web processes | the web processes, as cores used for requests, and hosts / 4,000 rounded up |
+| Any one server | over 50,000 hosts | no core count; about how many this one should keep |
+
+- **The memory a test needs:** 2.5 GB + 0.3 GB for each web process (hosts / 4,000, rounded up, at most the server's cores) + 0.15 GB for each 100,000 hosts, and never more than 8 GB, the most a test gets by default. So a very large server is not told to grow.
+- **"About how many":** the smaller of 3,500 for each core of the limit and 4,000 for each web process, rounded down to a thousand, or to five thousand above 10,000.
+- **With limits set by hand,** the box names the limit ("Tests may use 3 GB of memory") and not the server's size, so it never asks for a larger server when the setting is what is short.
+- **Refused, not warned:** too little disk, under 4 GB of memory available, or a server smaller than at the last deploy. A refusal is the box's first line and any warning follows it, so there is never more than one box.
+- **It follows the choices:** the estimate, the box and Start are one Turbo frame, `GET /load-test/estimate`, asked for again when a choice changes, and announced politely to screen readers. Start checks everything again on the server.
+- **An unknown size is said to be unknown,** never fine. That is the case only while the supervisor is not answering, when Start is off anyway.
+- With at most 1,000 hosts offered, this issue shows the memory lines and the refusals. The others are built and tested here, and appear as [LT-LIMIT](lt-limit.md), [LT-LARGE](lt-large.md) and [LT-MILLION](lt-million.md) offer more.
+- The run's row keeps the cores, memory, limits and web processes it ran with.
+
 ## The fill
 
 - **The copying code of `script/benchmark/seed.rb` moves to `lib/load_test/fill.rb`,** used by both, so the two cannot drift. `bin/benchmark` keeps its options, its refusal in production, and its results.
@@ -45,7 +67,9 @@ This issue offers up to 1,000 hosts; [LT-LIMIT](lt-limit.md), [LT-LARGE](lt-larg
 ## Test notes
 
 - A spec for each step at which the supervisor can be killed: after each, a restart leaves no `load_test` database and the run ends as "interrupted".
-- Specs for the refusal: the fill aborts on any other host, name or environment.
+- Specs for `LoadTest::Sizing` on both sides of each line, with the ADR's examples: 10,000 hosts on 2 cores and 6 GB, a million on 8 cores and 16 GB, 8 cores with one web process.
+- Request specs: a warning leaves Start on, and each refusal turns it off and refuses a forged POST.
+- Specs for the fill's refusal: it aborts on any other host, name or environment.
 - Deploy CI: start 300 hosts, count them in the copy, stop, and check that no database is left and that the real databases gained one run and two audit entries. Again with a deploy in the middle.
 
 ## Open questions

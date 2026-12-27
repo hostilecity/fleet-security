@@ -17,6 +17,10 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 **Why not just "online".** A host stays online for 3 minutes after a heartbeat. In the prototype all 8,000 hosts were online while the server answered 92% of their requests.
 
+## The next test's warning
+
+A limit that was found replaces the estimate in the box before Start ([LT-FILL](lt-fill.md#is-the-server-large-enough)): the newest one from a test with the same cores, memory, limits and web processes. With at most that many hosts there is no line about cores or settings. With more, the box says "At this size it kept 6,550 hosts online on 2026-12-28." A test that kept all its hosts online counts as at least that number. After a resize the estimate is back until the next test.
+
 ## The chart
 
 Hosts asked for and hosts kept online over the test, on one axis, both named at the line. Drawn by the server as inline SVG, no script, with the same figures in a table for screen readers.
