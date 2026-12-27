@@ -230,6 +230,6 @@ The list shows when and from which address each credential was last used. It is 
 
 ## Read the audit log
 
-**Audit log** in the top bar lists every entry, newest first: who (an operator, a host, a service credential, or the system), what, on which host or object, and when (UTC), with the before and after values of edits. Filter by actor, action, host, and date range, or hide sign-ins; the filters are in the URL, so a filtered view can be bookmarked. A host's page shows its own entries, with **All entries for this host**.
+**Audit log** in the navigation lists every entry, newest first: who (an operator, a host, a service credential, or the system), what, on which host or object, and when (UTC), with the before and after values of edits. Filter by actor, action, host, and date range, or hide sign-ins; the filters are in the URL, so a filtered view can be bookmarked. A host's page shows its own entries, with **All entries for this host**.
 
 Entries are never edited or deleted, by the dashboard or in the database (a trigger refuses it), and are kept regardless of the retention setting.

@@ -15,7 +15,7 @@
 <% if @releases.empty? %>
   <div class="sheet empty" id="no_releases"><p><strong>No release imported yet.</strong></p><p>Import one from GitHub below, or upload its three files. The install page needs a release.</p></div>
 <% else %>
-  <div class="table-wrap"><table id="releases"><thead><tr><th>Version</th><th>Signature</th><th>Imported (UTC)</th><th>Hosts running it</th><th></th></tr></thead><tbody>
+  <div class="table-wrap"><table id="releases"><thead><tr><th>Version</th><th>Signature</th><th>Imported (UTC)</th><th>Hosts running it</th><th><span class="visually-hidden">Install</span></th></tr></thead><tbody>
   <% @releases.each do |release| %>
     <tr id="<%= dom_id(release) %>">
       <td class="mono"><%= release.version %><% if release.prerelease? %> <span class="muted">pre-release</span><% end %></td>
@@ -57,7 +57,7 @@
 <% if @imports.empty? %>
   <p class="muted" id="no_imports">No imports from GitHub yet.</p>
 <% else %>
-  <div class="table-wrap"><table id="imports"><thead><tr><th>Version</th><th>Status</th><th>Requested (UTC)</th><th>Details</th></tr></thead><tbody>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Release imports"><table id="imports"><thead><tr><th>Version</th><th>Status</th><th>Requested (UTC)</th><th>Details</th></tr></thead><tbody>
   <% @imports.each do |import| %>
     <tr id="<%= dom_id(import) %>">
       <td class="mono"><%= import.version %></td>

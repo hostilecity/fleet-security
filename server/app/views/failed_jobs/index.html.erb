@@ -9,7 +9,7 @@
   <% if @total > @failures.size %>
     <p class="muted" id="failed_jobs_truncated">Showing the newest <%= @failures.size %> of <%= @total %> failed jobs.</p>
   <% end %>
-  <div class="table-wrap"><table class="failed-jobs">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Failed jobs"><table class="failed-jobs">
     <caption class="visually-hidden">Failed jobs, newest first</caption>
     <thead><tr><th>Failed (UTC)</th><th>Job</th><th>Queue</th><th>Error</th></tr></thead>
     <tbody>

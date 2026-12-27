@@ -1,0 +1,64 @@
+# The side navigation (UX-SHELL, FR-6.1): grouped as an operator works, with one entry for each area that exists.
+# An entry lists the controllers whose pages it covers ("controller#action" for one page of a controller with several
+# areas), so every page marks where it is; spec/requests/navigation_spec.rb checks that every dashboard page has one.
+module NavigationHelper
+  Entry = Data.define(:label, :icon, :path, :covers)
+  Group = Data.define(:label, :entries)
+
+  NAVIGATION = [
+    Group.new(label: nil, entries: [
+      Entry.new(label: "Hosts", icon: :hosts, path: :root_path,
+                covers: %w[hosts host_actions host_configs host_packages host_tasks host_vulnerabilities finding_decisions likely_terminated_retirements approvals])
+    ]),
+    Group.new(label: "Risk", entries: [
+      Entry.new(label: "Findings", icon: :findings, path: :risk_path, covers: %w[risk#show]),
+      Entry.new(label: "Decisions", icon: :decisions, path: :risk_decisions_path, covers: %w[risk#decisions])
+    ]),
+    Group.new(label: "Compliance", entries: [
+      Entry.new(label: "Results", icon: :results, path: :compliance_path, covers: %w[compliance]),
+      Entry.new(label: "Rules", icon: :rules, path: :rules_path, covers: %w[rules rule_versions rule_imports])
+    ]),
+    Group.new(label: "Operations", entries: [
+      Entry.new(label: "Tasks", icon: :tasks, path: :tasks_path, covers: %w[tasks task_creations task_batches task_cancellations]),
+      Entry.new(label: "Agents", icon: :agents, path: :agents_path, covers: %w[agent_releases agent_installs rollouts])
+    ]),
+    Group.new(label: "Administration", entries: [
+      Entry.new(label: "Data sources", icon: :data, path: :data_sources_path, covers: %w[data_sources evaluation_runs]),
+      Entry.new(label: "Audit log", icon: :audit, path: :audit_path, covers: %w[audit_entries]),
+      Entry.new(label: "Settings", icon: :settings, path: :settings_path, covers: %w[settings second_factors task_settings service_credentials failed_jobs])
+    ])
+  ].freeze
+
+  # Drawn on a 20 by 20 grid (docs/mockups/enterprise/components.html). Constant markup, never data.
+  ICONS = {
+    agents: '<rect x="5.5" y="5.5" width="9" height="9"/><path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/>',
+    audit: '<rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/>',
+    data: '<ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/>',
+    decisions: '<path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/>',
+    down: '<path d="m5 7.5 5 5 5-5"/>',
+    findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
+    hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
+    menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
+    results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
+    rules: '<rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/>',
+    settings: '<path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/>',
+    tasks: '<rect x="3" y="3.5" width="14" height="13"/><path class="solid" d="M8.25 6.9v6.2l4.75-3.1z"/>'
+  }.transform_values(&:html_safe).freeze
+
+  # An icon always stands beside its word, so it is hidden from assistive technology.
+  def icon(name) = tag.svg(ICONS.fetch(name), class: "icon", viewBox: "0 0 20 20", "aria-hidden": "true")
+
+  def current_navigation_entry
+    NAVIGATION.flat_map(&:entries).find { |entry| entry.covers.intersect?([ controller_name, "#{controller_name}##{action_name}" ]) }
+  end
+
+  # The entry of the area a page belongs to is marked, on the pages under it too.
+  def navigation_link(entry, current: current_navigation_entry)
+    link_to safe_join([ icon(entry.icon), entry.label ]), public_send(entry.path), "aria-current": ("page" if entry == current)
+  end
+
+  # Where a page is, above its heading: links to the pages it is under, outermost first.
+  def crumbs(*links)
+    tag.nav(class: "crumbs", "aria-label": "Breadcrumb") { tag.ol(safe_join(links.map { |label, path| tag.li(link_to(label, path)) })) }
+  end
+end

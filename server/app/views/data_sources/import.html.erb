@@ -1,6 +1,6 @@
 <% content_for :title, "Import result" %>
 <% counts = @import.counts %>
-<p><%= link_to "← Data sources", data_sources_path %></p>
+<%= crumbs([ "Data sources", data_sources_path ]) %>
 <div class="page-head"><div><h1>Import result</h1>
   <p><%= import_how(@import) %> by <%= import_by(@import) %>, <%= utc(import_time(@import)) %>.</p></div></div>
 
@@ -28,7 +28,7 @@
   <div class="notice error" role="alert" id="import_outcome"><strong>Nothing was imported: this full import would withdraw too many advisories.</strong>
     <p><%= feed ? "The feed's archive" : "The file" %> is treated as the complete list for each ecosystem it has records for, so every advisory it lacks would be marked withdrawn and the findings it produced would resolve. That is more than <%= number_to_percentage(Advisories.config.withdraw_share * 100, precision: 0) %> of an ecosystem's advisories, or the import has fewer than <%= number_with_delimiter(Advisories.config.withdraw_min_records) %> records for it.
       <%= feed ? "The advisory data stays as it was, so it may be going stale until a refresh is imported." : "A partial import adds the file's advisories without withdrawing any." %></p></div>
-  <div class="table-wrap"><table id="withdrawals"><caption class="visually-hidden">What the full import would withdraw</caption>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="What the full import would withdraw"><table id="withdrawals"><caption class="visually-hidden">What the full import would withdraw</caption>
     <thead><tr><th scope="col">Ecosystem</th><th scope="col">Would be withdrawn</th><th scope="col">Current advisories</th><th scope="col">Records in the import</th></tr></thead>
     <tbody>
     <% @withdrawals.each do |ecosystem, w| %>
@@ -100,7 +100,7 @@
 
   <% if malformed.positive? %>
     <h2 id="skipped">Skipped records</h2>
-    <div class="table-wrap"><table id="skipped_records"><caption class="visually-hidden">Skipped records</caption>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Skipped records"><table id="skipped_records"><caption class="visually-hidden">Skipped records</caption>
       <thead><tr><th scope="col">Where</th><th scope="col">Advisory</th><th scope="col">Why it was skipped</th></tr></thead>
       <tbody>
       <% @import.problems.each do |problem| %>

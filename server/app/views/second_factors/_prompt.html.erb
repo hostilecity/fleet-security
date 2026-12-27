@@ -1,32 +1,32 @@
 <%# The step-up box (P3-S09, mockup totp-stepup.html), placed inside the form of the action it protects, so one submit
     checks the code and does the action (Q11). The code goes in second_factor_code. ask: true always asks for a code
     (an action with fresh: true); otherwise an open window is shown as passed. id names the code box, for a page with
-    more than one form that asks for a code. %>
+    more than one form that asks for a code. heading: :h2 where it follows the page's own heading. %>
 <%# required: false for a form that needs the code only in some cases (a finding decision, once the operator's count passes 10). %>
-<%# locals: (result:, intro: "This needs a code from your authenticator app.", ask: false, label: "6-digit code", id: "second_factor_code", required: true) %>
+<%# locals: (result:, intro: "This needs a code from your authenticator app.", ask: false, label: "6-digit code", id: "second_factor_code", required: true, heading: :h3) %>
 <% status = ask && result.status == :passed ? :code_required : result.status %>
 <% base = id.delete_suffix("_code") %>
 <% case status %>
 <% when :not_enrolled %>
   <div class="stepup locked" role="alert">
-    <h3>You have no second factor</h3>
+    <%= content_tag heading, "You have no second factor" %>
     <p>This needs one. <%= link_to "Set up an authenticator app", second_factor_path %>; it takes about two minutes.</p>
   </div>
 <% when :locked %>
   <div class="stepup locked" role="alert">
-    <h3>Second factor locked until <%= utc(result.locked_until) %></h3>
+    <%= content_tag heading, "Second factor locked until #{utc(result.locked_until)}" %>
     <p><%= SecondFactors::MAX_FAILURES %> wrong codes in <%= SecondFactors::FAILURE_PERIOD.in_minutes.to_i %> minutes. Until then no code is accepted for your account in any browser, so you cannot do anything that needs it (tasks, task settings, service credentials, re-enrolling hosts). You can still read everything. Each attempt is in the audit log.</p>
     <p>If these were not your attempts, someone may be using your dashboard session or your Google account: sign out, check your Google account's recent activity, and tell the owner.</p>
   </div>
 <% when :passed %>
   <div class="stepup passed" role="status">
-    <h3>Second factor</h3>
+    <%= content_tag heading, "Second factor" %>
     <p>Checked. Not asked again until <%= utc(result.valid_until) %> in this browser session.</p>
   </div>
 <% else %>
   <% refused = status.in?(%i[wrong reused]) %>
   <div class="stepup">
-    <h3>Second factor</h3>
+    <%= content_tag heading, "Second factor" %>
     <% if status == :expired && request.post? %>
       <div class="notice error" role="alert"><strong>Nothing was done: your second factor check ran out.</strong><p>Type a new code. Everything else on this page is kept.</p></div>
     <% end %>

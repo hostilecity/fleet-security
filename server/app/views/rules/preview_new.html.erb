@@ -4,7 +4,7 @@
 <% failing = @preview.changes.select { |change| change.to.in?(%w[fail not_readable]) } %>
 <% passing = Array(by_result["pass"]) %>
 <% counts = @preview.counts %>
-<p><%= link_to "← Add rule", new_rule_path %></p>
+<%= crumbs([ "Rules", rules_path ], [ "Add rule", new_rule_path ]) %>
 <div class="page-head"><div><h1>Preview: <span class="mono title-key"><%= @preview.key %></span></h1><p>A new rule; version 1 would be created. Nothing has been saved yet.</p></div></div>
 <% if @unconfirmed %>
   <div class="notice" role="alert" id="unconfirmed"><strong>Nothing was saved: this rule is not the one that was previewed, or its preview expired.</strong>

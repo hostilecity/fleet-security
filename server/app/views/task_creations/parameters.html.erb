@@ -3,7 +3,7 @@
     comes from the server's allowlist, with the tags it is allowed for named; hosts outside them are left out at the
     targets step. Errors are announced at the top and shown beside the field. %>
 <% target = task_request["target"] if task_request["target"].is_a?(Hash) %>
-<p><%= link_to "← Task type", new_task_path(task_request_query(type: @entry.type, target:)) %></p>
+<%= crumbs([ "Tasks", tasks_path ], [ "Task type", new_task_path(task_request_query(type: @entry.type, target:)) ]) %>
 <div class="page-head"><div><h1>New task: <%= @entry.name %></h1>
   <p><%= @entry.parameters.empty? ? "This task has no parameters." : "The only parameter is which service. You choose it from the server's allowlist; you cannot type a name here." %></p></div></div>
 <%= task_flow(2, 1 => new_task_path(task_request_query(type: @entry.type, target:))) %>

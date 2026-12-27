@@ -8,7 +8,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Scope
 
-- Navigation groups: Overview, Fleet, Risk (findings, CVEs, decisions), Compliance (results, rules, exceptions), Operations (tasks, agents), Administration (data sources, alerts, audit log, settings).
+- Navigation groups: Overview, Fleet (hosts), Risk (findings, CVEs, decisions), Compliance (results, rules, exceptions), Operations (tasks, agents), Administration (data sources, alerts, audit log, settings).
 - Tokens and components from UX-DESIGN replace the values in `application.css`.
 
 ## Rules and edge cases
@@ -17,9 +17,37 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - Turbo morphing, live refresh and `keep-edits` behave as before. An open menu, popover or disclosure stays open and ticked rows stay ticked through a live refresh.
 - No build step: importmap, Propshaft and plain CSS stay.
 
+## Decided
+
+- **Entries only for pages that exist.** Overview, CVEs, exceptions and alerts get their entries with their own issues; no entry leads nowhere. "Fleet" is not a heading of its own: "Hosts" stands alone at the top, as drawn, and Overview joins it there.
+- **A page is named as its entry leads to it, where the mockups name it:** Fleet is "Hosts", Risk is "Findings", Compliance is "Compliance results". Other headings and texts wait for UX-WORDS and the pages' own issues.
+- **Where pages belong.** `NavigationHelper::NAVIGATION` lists the controllers each entry covers. The failed-jobs page is under Settings, reached from its notice on every page; approving a VM and finding decisions are under Hosts, where they start.
+- **Content adapts to its own width** (container queries on `.main`), because the navigation takes 228 pixels first. Only the navigation itself watches the window, at 900 pixels.
+- **The narrow menu is a native disclosure.** The stylesheet reads its `open`, so it works from the keyboard and without a script; `keep-open` holds it through live refreshes, and it closes before Turbo keeps a copy of the page.
+- **Status shapes are masks** in the stylesheet, filled with the mark's own colour, so existing class names (`.sev`, `.tier`, `.bk`) take the new shapes and no view changes.
+- **Dark is written and not offered.** Every colour is a token, the dark values are in `application.css`, and `<html data-theme>` is the only switch. The layout sets `light` until UX-DARK.
+
+## As built
+
+- `app/assets/stylesheets/application.css` is rewritten on the tokens and components of `enterprise.css`. Class names that views use are kept; rules nothing uses are gone. Boxes became rules one pixel wide, and the dark count strips became readouts.
+- `layouts/_navigation`, `_notices` and `_head` partials; `layouts/door` for sign-in. The five static error pages carry copies of the tokens they need, since they are served without the app's assets.
+- `crumbs` replaces the "←" links above headings. Three pages inside a host's tabs keep theirs, because the host header above them already has the trail.
+- Fixed on the way, all found by the checks below: inline styles on Settings: Tasks that the Content Security Policy always refused, a table heading with no text on Agents, a skipped heading level before new recovery codes, tables a keyboard could not scroll, and tag links smaller than 24 pixels.
+- Not here: data freshness at the foot of the navigation. It is several statements on every page, so it comes with UX-OVERVIEW.
+
+## Checked (2026-12-27)
+
+Against a development server with 14 simulated hosts (Debian and Ubuntu, one hostile), findings in every bucket but Ignorable, tasks in most states, a rollout, credentials and failed jobs:
+
+- axe-core (WCAG 2.0 to 2.2 A and AA, and best practice) on all 79 pages at 1440, 768 and 390 pixels: no violation. The same pages at 1024 and 320 pixels under the app's own Content Security Policy: no console error. Ten pages in the dark theme at 1440: no violation.
+- No page scrolls sideways at 1440, 1024, 768, 390 or 320 pixels. The host list fits at 1280.
+- In a browser: the skip link comes first and leads into the page; the menu opens from the keyboard, stays open through a live refresh, and is closed on the next page and after going back; a half-typed search survives a refresh; a lost connection shows its notice and "Reconnecting"; pages behind a form (one-time token, secret, recovery codes and their print view, rule previews, imports and their errors).
+
 ## Tests
 
-- Existing request, accessibility and live-stream specs, plus a spec that every dashboard GET route appears in or under a navigation group.
+- `spec/requests/navigation_spec.rb`: every dashboard GET route is under exactly one entry (exceptions listed with their reason), and every entry opens a page marked as its own.
+- `spec/requests/accessibility_spec.rb`: skip link, landmarks, heading order, disclosures. `spec/lint/stylesheet_spec.rb`: colours only in tokens, no token undefined or unused, a dark value for every role, no inline styles.
+- The existing request, hostile-input and live-stream specs.
 
 ## Open questions
 

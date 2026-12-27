@@ -12,6 +12,7 @@
 <% end %>
 <div class="host-head">
   <div>
+    <%= crumbs([ "Hosts", root_path ]) %>
     <h1><%= host.name %></h1>
     <%= render "hosts/status", host: host, terminated_cutoff: %>
   </div>

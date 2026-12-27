@@ -43,7 +43,7 @@
   <% if value_changes.empty? %>
     <p class="muted">None.</p>
   <% else %>
-    <div class="table-wrap"><table id="value_changes"><caption class="visually-hidden">Facts whose value changed</caption>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Facts whose value changed"><table id="value_changes"><caption class="visually-hidden">Facts whose value changed</caption>
       <thead><tr><th scope="col">Fact</th><th scope="col">Change</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Effect on checks</th></tr></thead><tbody>
       <% value_changes.each do |change| %>
         <tr id="change_<%= change.key.parameterize %>"><td><span class="mono"><%= change.key %></span></td><td><span class="kind">Changed</span></td>
@@ -56,7 +56,7 @@
   <% if state_changes.empty? %>
     <p class="muted">None.</p>
   <% else %>
-    <div class="table-wrap"><table id="state_changes"><caption class="visually-hidden">Facts whose state or reason changed</caption>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Facts whose state or reason changed"><table id="state_changes"><caption class="visually-hidden">Facts whose state or reason changed</caption>
       <thead><tr><th scope="col">Fact</th><th scope="col">Change</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Effect on checks</th></tr></thead><tbody>
       <% state_changes.each do |change| %>
         <tr id="change_<%= change.key.parameterize %>"><td><span class="mono"><%= change.key %></span></td><td><span class="kind"><%= change.state_changed? ? "State changed" : "Reason changed" %></span></td>
@@ -70,7 +70,7 @@
     <% if facts.empty? %>
       <p class="muted">None. <%= why %></p>
     <% else %>
-      <div class="table-wrap"><table><caption class="visually-hidden"><%= title %></caption>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="<%= title %>"><table><caption class="visually-hidden"><%= title %></caption>
         <thead><tr><th scope="col">Fact</th><th scope="col">State and value</th><th scope="col">Effect on checks</th></tr></thead><tbody>
         <% facts.each do |key, fact| %><tr id="change_<%= key.parameterize %>"><td><span class="mono"><%= key %></span></td><td><%= fact_cell.call(key, fact) %></td><td><%= effects.call(key) %></td></tr><% end %>
       </tbody></table></div>

@@ -19,7 +19,7 @@
 <% if evaluated && @evaluation.not_evaluated_count.positive? %>
   <div class="notice" role="status" id="unchecked_packages"><strong><%= pluralize(@evaluation.not_evaluated_count, "package and advisory pair") %> could not be checked.</strong>
     <p>Their versions, or the advisories' ranges, cannot be compared by the package manager's rules, so those advisories were not compared. Findings for them are unchanged.</p></div>
-  <div class="table-wrap"><table id="unchecked_list"><caption class="visually-hidden">Packages that could not be evaluated</caption>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Packages that could not be evaluated"><table id="unchecked_list"><caption class="visually-hidden">Packages that could not be evaluated</caption>
     <thead><tr><th scope="col">Package</th><th scope="col">Installed version</th><th scope="col">Advisory</th><th scope="col">Why</th></tr></thead><tbody>
     <% @evaluation.not_evaluated.each do |entry| %>
       <tr><td><span class="mono"><%= entry["package"] %>:<%= entry["architecture"] %></span></td><td><span class="mono"><%= entry["version"] %></span></td>

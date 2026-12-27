@@ -6,7 +6,7 @@
 <% list = @due %>
 <% totals = list.totals %>
 <% counts = list.counts %>
-<p><%= link_to "← Risk", risk_path(anchor: "decisions") %></p>
+<%= crumbs([ "Findings", risk_path(anchor: "decisions") ]) %>
 <div class="page-head"><div><h1>Decisions due</h1>
   <p>Every recorded decision due on the <%= pluralize(number_with_delimiter(totals.hosts), "active host") %>: suspended because the evidence got worse, past its last day, or ending within <%= pluralize(FindingDecisions::EXPIRING_WITHIN, "day") %>.
     <%= number_with_delimiter(totals.evaluated) %> of <%= number_with_delimiter(totals.hosts) %> evaluated now<% if totals.not_evaluated.positive? %>; <%= link_to "#{number_with_delimiter(totals.not_evaluated)} not evaluated", root_path(vulns: "not_evaluated"), id: "not_evaluated_link" %><% end %>.</p></div></div>
@@ -15,7 +15,7 @@
   <div class="notice info" role="status" id="invalid_cursor"><p>That page link no longer points to a place in this list, so it starts from the first page.</p></div>
 <% end %>
 
-<p id="decisions_total"><strong><%= pluralize(number_with_delimiter(counts.total), "decision") %> due</strong> on the active hosts, as on the Risk page: <%= number_with_delimiter(counts.undecided) %> without a decision, <%= number_with_delimiter(counts.suspended) %> suspended, <%= number_with_delimiter(counts.lapsed) %> past <%= counts.lapsed == 1 ? "its" : "their" %> last day, <%= number_with_delimiter(counts.ending) %> ending within <%= pluralize(FindingDecisions::EXPIRING_WITHIN, "day") %>.</p>
+<p id="decisions_total"><strong><%= pluralize(number_with_delimiter(counts.total), "decision") %> due</strong> on the active hosts, as on the Findings page: <%= number_with_delimiter(counts.undecided) %> without a decision, <%= number_with_delimiter(counts.suspended) %> suspended, <%= number_with_delimiter(counts.lapsed) %> past <%= counts.lapsed == 1 ? "its" : "their" %> last day, <%= number_with_delimiter(counts.ending) %> ending within <%= pluralize(FindingDecisions::EXPIRING_WITHIN, "day") %>.</p>
 <p id="decisions_undecided"><%= pluralize(number_with_delimiter(counts.undecided), "Needs attention advisory", plural: "Needs attention advisories") %>, counted once per host, <%= counts.undecided == 1 ? "has" : "have" %> no decision yet (accepted risks are not due). They are not listed here: each host's Vulnerabilities tab lists its own.<% if counts.undecided.positive? %> <%= link_to "Show the hosts", root_path(vulns: "attention", sort: "exposure") %><% end %></p>
 <% if totals.not_evaluated.positive? %>
   <p class="state-note" id="not_evaluated_note"><%= pluralize(number_with_delimiter(totals.not_evaluated), "host") %> not evaluated now <%= totals.not_evaluated == 1 ? "counts" : "count" %> only the findings kept from <%= totals.not_evaluated == 1 ? "its" : "their" %> last evaluation, so more decisions may be due than shown.</p>

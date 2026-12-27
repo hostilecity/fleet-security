@@ -1,7 +1,7 @@
-<% content_for :title, "Fleet" %>
+<% content_for :title, "Hosts" %>
 <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
-<div class="page-head"><div><h1>Fleet</h1><p>Retired hosts are not listed or counted.</p></div><div class="actions"><%= link_to "Pre-register host", new_host_path, class: "btn quiet" %></div></div>
+<div class="page-head"><div><h1>Hosts</h1><p>Retired hosts are not listed or counted.</p></div><div class="actions"><%= link_to "Pre-register host", new_host_path, class: "btn quiet" %></div></div>
 <% if @awaiting_approval.positive? %>
   <div class="notice info" role="status" id="awaiting_approval">
     <strong><%= pluralize(@awaiting_approval, "VM is", plural: "VMs are") %> waiting for approval.</strong>

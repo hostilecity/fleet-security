@@ -3,6 +3,8 @@
 class SessionsController < ApplicationController
   allow_unauthenticated_access
 
+  layout "door"
+
   REFUSED = "That Google account is not allowed to sign in.".freeze
 
   def new

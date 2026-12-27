@@ -43,12 +43,11 @@ RSpec.describe "Risk page", :signed_in, type: :request do
     import_triage(tracker_document("nothing-installed" => { "CVE-2026-99001" => { "trixie" => tracker_release } }))
   end
 
-  it "is in the top bar after Compliance and says when there is no active host" do
+  it "is the Risk group's first entry and says when there is no active host" do
     get "/risk"
     expect(response).to have_http_status(:ok)
-    nav = page.css("nav[aria-label=Main] a").map(&:text)
-    expect(nav.index("Risk")).to eq(nav.index("Compliance") + 1)
-    expect(page.at_css("nav a[aria-current=page]").text).to eq("Risk")
+    expect(page.at_css("nav[aria-label=Main] ul[aria-labelledby=navigation_risk] a").text).to eq("Findings")
+    expect(page.at_css("nav a[aria-current=page]").text).to eq("Findings")
     expect(page.at_css("#no_active_hosts")).not_to be_nil
   end
 

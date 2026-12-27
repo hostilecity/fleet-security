@@ -42,7 +42,7 @@
   <% if hosts.empty? %>
     <p class="muted" id="rollout_no_hosts">No host is in this rollout yet.</p>
   <% else %>
-    <div class="table-wrap"><table id="rollout_hosts"><thead><tr><th>Host</th><th>Stage</th><th>From</th><th>Status</th><th>Last change (UTC)</th></tr></thead><tbody>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Hosts in this rollout"><table id="rollout_hosts"><thead><tr><th>Host</th><th>Stage</th><th>From</th><th>Status</th><th>Last change (UTC)</th></tr></thead><tbody>
       <% hosts.each do |member| %>
         <tr id="<%= dom_id(member) %>">
           <td><%= link_to member.host.name, host_path(member.host) %></td>

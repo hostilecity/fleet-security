@@ -7,7 +7,7 @@
 <% already = @tasks.select { |task| task.state == "running" && task.cancel_requested? } %>
 <% finished = @tasks.select(&:terminal?) %>
 <% names = ->(tasks) { tasks.map { |task| task.host.name }.join(", ") } %>
-<p><%= link_to "← Batch #{@batch.id}", task_batch_path(@batch) %></p>
+<%= crumbs([ "Tasks", tasks_path ], [ "Batch #{@batch.id}", task_batch_path(@batch) ]) %>
 <div class="dialog" role="dialog" aria-labelledby="dialog_title">
   <% if waiting.empty? && running.empty? %>
     <h2 id="dialog_title">Nothing left to cancel in batch <%= @batch.id %></h2>

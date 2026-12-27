@@ -4,10 +4,10 @@
 <div class="page-head"><div><h1>Settings</h1><p>Server-wide rules for tasks. Every change needs the second factor and is recorded in the audit log with the value before and after.</p></div></div>
 <%= render "settings/tabs" %>
 
-<h2 id="allowlist" style="margin-top:0">Services that can be restarted</h2>
+<h2 id="allowlist" class="mt0">Services that can be restarted</h2>
 <p>The "Restart a service" task offers only these. Each VM must also list the service in its own configuration (<span class="mono">[tasks] allowed_services</span> in <span class="mono">/etc/fleet-agent/config.toml</span>); a restart runs only where both lists have it.</p>
 <% if @allowlist.empty? %>
-  <div class="sheet"><p style="margin:0"><strong>No service can be restarted yet.</strong> The list starts empty (ADR 0015), so the "Restart a service" task refuses everything until a service is added here and on each VM.</p></div>
+  <div class="sheet"><p class="flush"><strong>No service can be restarted yet.</strong> The list starts empty (ADR 0015), so the "Restart a service" task refuses everything until a service is added here and on each VM.</p></div>
 <% else %>
   <div class="table-wrap"><table class="stack">
     <caption class="visually-hidden">Restartable services</caption>
@@ -27,7 +27,7 @@
 
 <%= form_with url: task_setting_services_path, method: :post, class: "sheet svc-add", id: "add_service" do %>
   <% if @service_errors %>
-    <div class="notice error" role="alert" style="flex-basis:100%"><strong>Not added: <%= @service_errors.values.first %></strong></div>
+    <div class="notice error" role="alert"><strong>Not added: <%= @service_errors.values.first %></strong></div>
   <% end %>
   <% invalid = @service_errors&.key?("service") %>
   <div class="field<%= " invalid" if invalid %>">
@@ -44,7 +44,7 @@
     <% if tag_invalid %><p class="error-text" id="tag_error"><%= @service_errors["tag"] %></p><% end %>
   </div>
   <button class="btn quiet" type="submit">Add</button>
-  <p class="hint" id="service_hint" style="margin:0">A systemd service unit name as <span class="mono">systemctl</span> shows it, ending in <span class="mono">.service</span>: lower-case letters, digits, and <span class="mono">- _ .</span>, up to <%= TaskAllowedService::MAX_LENGTH %> characters. Instances such as <span class="mono">getty@tty1.service</span> are not accepted.</p>
+  <p class="hint" id="service_hint">A systemd service unit name as <span class="mono">systemctl</span> shows it, ending in <span class="mono">.service</span>: lower-case letters, digits, and <span class="mono">- _ .</span>, up to <%= TaskAllowedService::MAX_LENGTH %> characters. Instances such as <span class="mono">getty@tty1.service</span> are not accepted.</p>
   <%= render "second_factors/prompt", result: (@refused_form == "add_service" ? second_factor_result : status_result), id: "add_service_second_factor_code",
         intro: "Adding a service needs a code from your authenticator app." %>
 <% end %>
@@ -59,7 +59,7 @@
     <% end %>
   </tbody>
 </table></div>
-<p class="muted" style="font-size:.875rem">Fixed in the server and the agent (ADR 0015), template instances included. Adding one of these to the list above is refused, and the agent refuses it even if a VM lists it. Restarting them is a job for the console.</p>
+<p class="muted small">Fixed in the server and the agent (ADR 0015), template instances included. Adding one of these to the list above is refused, and the agent refuses it even if a VM lists it. Restarting them is a job for the console.</p>
 
 <h2 id="limits">Limits</h2>
 <% values = @limit_values || {} %>
@@ -82,7 +82,7 @@
       </div>
     <% end %>
   </div>
-  <p class="muted" style="margin-top:0">Batches of more than <%= TaskBatches::CONFIRM_ABOVE %> hosts always ask for the host count to be typed (ADR 0014); that is not a setting.</p>
+  <p class="muted mt0">Batches of more than <%= TaskBatches::CONFIRM_ABOVE %> hosts always ask for the host count to be typed (ADR 0014); that is not a setting.</p>
   <% expiry_values = values["expiry_hours"] || {} %>
   <fieldset><legend>Expiry: a task not started within this time expires and is never delivered</legend>
     <div class="row">
@@ -98,7 +98,7 @@
         </div>
       <% end %>
     </div>
-    <p class="hint" id="expiry_hint" style="margin-top:-.5rem"><%= TaskSettings.expiry_range.min %> to <%= TaskSettings.expiry_range.max %> hours (7 days). Default 24. Applies to tasks created after the change.</p>
+    <p class="hint" id="expiry_hint"><%= TaskSettings.expiry_range.min %> to <%= TaskSettings.expiry_range.max %> hours (7 days). Default 24. Applies to tasks created after the change.</p>
   </fieldset>
   <p class="muted">Time limits per task type (<%= TaskCatalog.current.entries.map { |entry| (entry.timeout / 1.minute).round }.to_sentence %> minutes) are part of the catalog, not settings.</p>
   <%= render "second_factors/prompt", result: (@refused_form == "update_limits" ? second_factor_result : status_result), id: "limits_second_factor_code",

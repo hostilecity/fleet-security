@@ -6,7 +6,7 @@
 <% name = task_type_name(task.task_type) %>
 <% batch = task.task_batch_id %>
 <% waiting = @unstarted.size %>
-<p><%= link_to "← Task ##{task.id}", task_path(task) %></p>
+<%= crumbs([ "Tasks", tasks_path ], [ "Task ##{task.id}", task_path(task) ]) %>
 <div class="dialog" role="dialog" aria-labelledby="dialog_title">
   <% if task.terminal? %>
     <h2 id="dialog_title">Task #<%= task.id %> on <%= host %> has finished</h2>

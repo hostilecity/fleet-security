@@ -50,7 +50,7 @@
     <% if panel.imports.empty? %>
       <p class="muted" id="<%= id %>_no_imports">Nothing imported yet.</p>
     <% else %>
-      <div class="table-wrap"><table id="<%= id %>_import_list"><caption class="visually-hidden">Latest <%= kev ? "KEV" : "EPSS" %> imports</caption>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Latest <%= kev ? "KEV" : "EPSS" %> imports"><table id="<%= id %>_import_list"><caption class="visually-hidden">Latest <%= kev ? "KEV" : "EPSS" %> imports</caption>
         <thead><tr><th scope="col">When (UTC)</th><th scope="col">How</th><th scope="col">Outcome</th><th scope="col">Changes</th><th scope="col">By</th></tr></thead>
         <tbody>
         <% panel.imports.each do |import| %>
