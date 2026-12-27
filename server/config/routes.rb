@@ -65,7 +65,15 @@ Rails.application.routes.draw do
         post "hosts/:id/retire", to: "hosts#retire", format: false
         # OP-COMPLIANCE (#348): the host's CIS-aligned summary and vulnerability bucket counts.
         get "hosts/:id/compliance", to: "compliance#show", format: false
+        # API-FINDINGS (ADR 0041): a host's findings, installed packages and CIS-aligned results.
+        get "hosts/:id/findings", to: "findings#host", format: false
+        get "hosts/:id/packages", to: "packages#index", format: false
+        get "hosts/:id/cis-results", to: "cis_results#index", format: false
       end
+      # API-FINDINGS: the fleet's findings and what changed since, and the answer for one CVE. Any text up to 64 characters
+      # reaches the CVE action, which says what an id looks like.
+      get "findings", to: "findings#index", format: false
+      get "cves/:id", to: "cves#show", format: false, constraints: { id: %r{[^/]{1,64}} }
       match "", to: "base#not_found", via: :all
       match "*path", to: "base#not_found", via: :all, format: false
     end

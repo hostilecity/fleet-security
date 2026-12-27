@@ -1,0 +1,137 @@
+require "rails_helper"
+
+# GET /cves/:id (API-FINDINGS #553, ADR 0041, FR-6.4): three answers, and never "not affected" where something is not known.
+RSpec.describe "Operator API CVEs", type: :request do
+  include OperatorReads
+
+  let(:cve) { "CVE-2099-0001" }
+  let(:affected) { debian_host(hostname: "vm-01.example.lan") }
+  let(:fixed) { debian_host(hostname: "vm-02.example.lan", packages: [ [ "openssl", "3.5.1-1+deb13u1", "openssl" ] ]) }
+
+  # Imports records and runs what the import started, as the workers would, for every host.
+  def import!(*records)
+    import_advisories(*records, full: true)
+    perform_evaluation_jobs
+    VulnerabilityMatcher.match!(Host.in_fleet.ids)
+  end
+
+  def cve!(id = cve, **params) = read!("/cves/#{id}", "cve.response", params)
+  def record(id = "DEBIAN-#{cve}", **options) = osv_record(id:, fixed: "3.5.1-1+deb13u1", **options)
+  def because(answer) = answer["not_known_because"].to_h { |row| row.values_at("code", "hosts") }
+
+  it "says affected with the hosts, their counts, what fixes it, and what is known of its exploitation" do
+    [ affected, fixed ]
+    KevEntry.create!(cve_id: cve, date_added: "2026-12-21", due_date: "2027-01-11", known_ransomware: true)
+    EpssScore.create!(cve_id: cve, score: 0.42, percentile: 0.97, band: "high", score_date: "2026-12-26")
+    import!(record, osv_record(id: "DSA-9001-1", fixed: "3.5.1-1+deb13u1", aliases: [ cve ]))
+    answer = cve!("cve-2099-0001")
+    expect(answer).to include("cve_id" => cve, "answer" => "affected", "not_known_because" => [], "known_exploited" => true,
+                              "kev" => { "date_added" => "2026-12-21", "due_date" => "2027-01-11", "known_ransomware" => true },
+                              "epss" => { "score" => 0.42, "percentile" => 0.97, "score_date" => "2026-12-26" })
+    expect(answer["counts"]).to eq("hosts" => 2, "affected" => 1, "not_affected" => 1, "not_known" => 0, "open_findings" => 2, "resolved_findings" => 0)
+    expect(answer["advisories"].map { |advisory| advisory["id"] }).to eq([ "DEBIAN-#{cve}", "DSA-9001-1" ]) # its own record first
+    expect(answer["advisories"].first["packages"]).to eq([ { "ecosystem" => "Debian:13", "source_package" => "openssl", "fixed_version" => "3.5.1-1+deb13u1", "ubuntu_pro_pocket" => nil } ])
+    expect(answer["hosts"]).to contain_exactly(include("id" => affected.id, "answer" => "affected", "open_findings" => 2, "evaluated" => true))
+    expect(answer["data"]).to include(include("ecosystem" => "Debian:13", "stale" => false, "unreadable_records" => 0), include("ecosystem" => "Ubuntu:26.04:LTS", "updated_at" => nil, "stale" => true))
+    expect(cve!(cve, answer: "not_affected")["hosts"].map { |host| host["id"] }).to eq([ fixed.id ])
+  end
+
+  it "says not affected only when every active host was compared with an advisory naming it, and counts what was resolved" do
+    affected
+    import!(record)
+    report_packages(affected, [ [ "openssl", "3.5.1-1+deb13u1", "openssl" ] ])
+    VulnerabilityMatcher.match!([ affected.id ])
+    create(:host, :retired)
+    answer = cve!
+    expect(answer).to include("answer" => "not_affected", "not_known_because" => [], "hosts" => [], "severity" => "unknown", "known_exploited" => nil, "kev" => nil, "epss" => nil)
+    expect(answer["counts"]).to include("hosts" => 1, "not_affected" => 1, "resolved_findings" => 1)
+    SignalImport.create!(signal: "kev", origin: "feed", source: "example.org/kev", state: "succeeded", version: "2026.12.05", started_at: Time.current, finished_at: Time.current)
+    expect(cve!["known_exploited"]).to be(false) # the catalog was imported and does not list it
+  end
+
+  it "says not known for a CVE no advisory names, one named only by a withdrawn advisory or for backports, and a fleet with no host" do
+    expect(cve!).to include("answer" => "not_known", "not_known_because" => [], "severity" => nil)
+    fixed
+    import!(record, record("DEBIAN-CVE-2099-0002", withdrawn: "2026-12-01T00:00:00Z"), osv_record(id: "DEBIAN-CVE-2099-0003", ecosystem: "Debian:14"))
+    %w[CVE-2099-0404 CVE-2099-0002 CVE-2099-0003].each do |id|
+      expect(cve!(id)).to include("answer" => "not_known", "not_known_because" => [ { "code" => "cve_not_in_data", "hosts" => 1 } ]), id
+    end
+    expect(cve!("CVE-2099-0002")["advisories"]).to contain_exactly(include("withdrawn_at" => "2026-12-01T00:00:00Z"))
+    expect(cve!["answer"]).to eq("not_affected")
+  end
+
+  it "never says not affected while a host is not known: not evaluated, a run waiting or failed, a newer report, a pair not compared" do
+    fixed
+    import!(record)
+    expect(cve!["answer"]).to eq("not_affected")
+    evaluation = HostVulnerabilityEvaluation.find_by!(host: fixed)
+    check = lambda do |code|
+      answer = cve!
+      expect(answer["answer"]).to eq("not_known"), code
+      expect(because(answer)).to eq(code => 1)
+      expect(cve!(cve, answer: "not_known")["hosts"]).to contain_exactly(include("id" => fixed.id, "not_known_because" => code))
+    end
+
+    run = EvaluationRun.create!(kind: "advisories", scope: {}, state: "running")
+    check.("matching_pending")
+    run.update!(state: "failed")
+    check.("matching_failed")
+    run.destroy!
+    # An import that has committed and not started its run yet.
+    import = AdvisoryImport.create!(origin: "feed", source: "example.org", state: "succeeded", ecosystems: [ "Debian:13" ], started_at: Time.current, finished_at: 1.second.from_now)
+    check.("matching_pending")
+    import.update!(counts: { "not_modified" => true })
+    expect(cve!["answer"]).to eq("not_affected")
+
+    set = evaluation.package_set_id
+    evaluation.update!(package_set_id: nil)
+    check.("package_report_pending")
+    evaluation.update!(package_set_id: set, not_evaluated: [ { "advisory" => "DEBIAN-#{cve}" } ], not_evaluated_count: 1)
+    check.("packages_not_checked")
+    evaluation.update!(not_evaluated: [ { "advisory" => "DEBIAN-CVE-2099-0009" } ])
+    expect(cve!["answer"]).to eq("not_affected") # a pair of another CVE
+    evaluation.update!(not_evaluated_count: 2) # the list was cut, so this CVE may be on it
+    check.("packages_not_checked")
+    evaluation.update!(state: "not_evaluated", reason: "unsupported_release", not_evaluated: [], not_evaluated_count: 0)
+    check.("not_evaluated")
+  end
+
+  it "keeps a host with a kept finding affected while it is not evaluated" do
+    affected
+    import!(record)
+    HostVulnerabilityEvaluation.where(host: affected).update_all(state: "not_evaluated", reason: "unsupported_release")
+    expect(cve!).to include("answer" => "affected", "hosts" => [ include("evaluated" => false, "answer" => "affected") ])
+  end
+
+  it "reads a USN and a Pro-only fix for a Ubuntu host" do
+    host = debian_host(os: { "id" => "ubuntu", "version_id" => "26.04", "pretty_name" => "Ubuntu 26.04 LTS" }, packages: [ [ "openssl", "3.5.0-1", "openssl" ] ])
+    import!(osv_record(id: "USN-9001-1", ecosystem: "Ubuntu:26.04:LTS", fixed: "3.5.0-2ubuntu1", upstream: [ "UBUNTU-#{cve}" ]))
+    answer = cve!
+    expect(answer).to include("answer" => "affected", "hosts" => [ include("id" => host.id) ])
+    expect(answer["advisories"]).to contain_exactly(include("id" => "USN-9001-1"))
+    AdvisoryPackage.update_all(ecosystem: "Ubuntu:Pro:26.04:LTS", pocket: "esm-apps")
+    expect(cve!["advisories"].first["packages"]).to contain_exactly(include("ubuntu_pro_pocket" => "esm-apps"))
+  end
+
+  it "pages its hosts, cuts a long list of advisory packages, and takes the same statements however many there are" do
+    affected
+    import!(record)
+    one = statements { cve! }
+    2.times { |i| debian_host(hostname: "vm-1#{i}.example.lan") }
+    VulnerabilityMatcher.match!(Host.ids)
+    answers = pages("/cves/#{cve}", "cve.response", limit: 2)
+    expect(answers.map { |answer| answer["hosts"].size }).to eq([ 2, 1 ])
+    expect(answers.flat_map { |answer| answer["hosts"].map { |host| host["id"] } }).to eq(Host.order(:id).ids)
+    expect(statements { cve! }.size).to eq(one.size)
+    read("/cves/#{cve}", { cursor: answers.first["next_cursor"], answer: "not_known" })
+    expect_refusal(:bad_request, "validation_failed")
+    stub_const("FleetCve::PACKAGES_MAX", 0)
+    expect(cve!).to include("advisories_truncated" => true, "advisories" => [ include("packages" => []) ])
+  end
+
+  it "refuses what is no CVE id, and an unknown answer" do
+    %w[CVE-1 DSA-9001-1 CVE-2099-0001x openssl].each { |id| read("/cves/#{id}") && expect_refusal(:bad_request, "validation_failed") }
+    read("/cves/#{cve}", { answer: "safe" })
+    expect_refusal(:bad_request, "validation_failed")
+  end
+end
