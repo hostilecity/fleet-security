@@ -418,6 +418,8 @@ Findings, packages, compliance results and audit entries can be read through the
 
 Built so far (#553, ADR 0041): findings, packages, CIS results and a CVE's answer can be read for any host, each with its host's evaluation time and the compliance read's caveats. A client can follow changes to findings, deletions included, without missing one. When it cannot, it is told to start again.
 
+The server keeps the fleet's compliance totals for each UTC day and distribution, 400 days by default, and marks the days on which a rule change can have moved them. A day it missed stays missing. A service credential with `compliance:read` reads the totals for a range of days (CIS-TREND).
+
 ### FR-6.8 Context, deadlines and work
 
 Hosts have an owner, environment, criticality and internet exposure. These order risk by a published rule. A vulnerability decision can cover a tag or the fleet. Findings have deadlines from a policy, and work can be assigned and is closed by evidence.

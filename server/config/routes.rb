@@ -74,6 +74,8 @@ Rails.application.routes.draw do
       # reaches the CVE action, which says what an id looks like.
       get "findings", to: "findings#index", format: false
       get "cves/:id", to: "cves#show", format: false, constraints: { id: %r{[^/]{1,64}} }
+      # CIS-TREND (#552): the fleet's daily compliance totals for a range of days.
+      get "compliance/daily-totals", to: "compliance_daily_totals#index", format: false
       match "", to: "base#not_found", via: :all
       match "*path", to: "base#not_found", via: :all, format: false
     end

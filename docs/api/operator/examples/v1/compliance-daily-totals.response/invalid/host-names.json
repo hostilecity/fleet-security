@@ -1,0 +1,125 @@
+{
+  "from": "2026-12-01",
+  "to": "2026-12-04",
+  "days": [
+    {
+      "day": "2026-12-01",
+      "taken_at": "2026-12-02T00:10:03Z",
+      "distributions": [
+        {
+          "distribution": "debian-13",
+          "rules_changed": false,
+          "hosts_evaluated": 12,
+          "hosts_not_evaluated": 1,
+          "passed": 690,
+          "failed": 96,
+          "not_readable": 18,
+          "failed_by_severity": {
+            "critical": 0,
+            "high": 14,
+            "medium": 52,
+            "low": 30
+          },
+          "hosts": [
+            "vm-01.example.lan"
+          ]
+        },
+        {
+          "distribution": "not_in_profile",
+          "rules_changed": false,
+          "hosts_evaluated": 0,
+          "hosts_not_evaluated": 1,
+          "passed": null,
+          "failed": null,
+          "not_readable": null,
+          "failed_by_severity": null
+        },
+        {
+          "distribution": "not_reported",
+          "rules_changed": false,
+          "hosts_evaluated": 0,
+          "hosts_not_evaluated": 2,
+          "passed": null,
+          "failed": null,
+          "not_readable": null,
+          "failed_by_severity": null
+        },
+        {
+          "distribution": "ubuntu-26.04",
+          "rules_changed": false,
+          "hosts_evaluated": 3,
+          "hosts_not_evaluated": 0,
+          "passed": 171,
+          "failed": 24,
+          "not_readable": 3,
+          "failed_by_severity": {
+            "critical": 0,
+            "high": 4,
+            "medium": 12,
+            "low": 8
+          }
+        }
+      ]
+    },
+    {
+      "day": "2026-12-03",
+      "taken_at": "2026-12-04T00:10:02Z",
+      "distributions": [
+        {
+          "distribution": "debian-13",
+          "rules_changed": true,
+          "hosts_evaluated": 13,
+          "hosts_not_evaluated": 0,
+          "passed": 741,
+          "failed": 117,
+          "not_readable": 19,
+          "failed_by_severity": {
+            "critical": 0,
+            "high": 20,
+            "medium": 61,
+            "low": 36
+          }
+        },
+        {
+          "distribution": "not_in_profile",
+          "rules_changed": true,
+          "hosts_evaluated": 0,
+          "hosts_not_evaluated": 1,
+          "passed": null,
+          "failed": null,
+          "not_readable": null,
+          "failed_by_severity": null
+        },
+        {
+          "distribution": "not_reported",
+          "rules_changed": true,
+          "hosts_evaluated": 0,
+          "hosts_not_evaluated": 0,
+          "passed": null,
+          "failed": null,
+          "not_readable": null,
+          "failed_by_severity": null
+        },
+        {
+          "distribution": "ubuntu-26.04",
+          "rules_changed": false,
+          "hosts_evaluated": 3,
+          "hosts_not_evaluated": 0,
+          "passed": 175,
+          "failed": 20,
+          "not_readable": 3,
+          "failed_by_severity": {
+            "critical": 0,
+            "high": 3,
+            "medium": 10,
+            "low": 7
+          }
+        }
+      ]
+    }
+  ],
+  "missing_days": [
+    "2026-12-02",
+    "2026-12-04"
+  ]
+}

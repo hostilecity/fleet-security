@@ -27,7 +27,7 @@ Fixed at creation; none implies another.
 |---|---|
 | `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
 | `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
-| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, and its result for each rule |
+| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, and the fleet's daily compliance totals |
 | `findings:read` | Read the vulnerability findings of any host, with its hostname, follow their changes, and look up a CVE across the fleet |
 | `packages:read` | Read the installed packages of any host |
 | `hosts:reenroll` | **High risk.** Issue a new enrollment token for its own **active** host, starting its re-enrollment |
@@ -56,6 +56,7 @@ Every request: the failed-authentication lockout for the client address, then au
 | `GET /cves/:id` | `findings:read` | `200` | `answer`, `limit`, `cursor` ([CVEs](#cves-get-cvesid)) | [`cve.response`](schemas/v1/cve.response.schema.json) |
 | `GET /hosts/:id/packages` | `packages:read` | `200` | `name`, `source`, `architecture`, `limit`, `cursor` ([Packages](#packages-get-hostsidpackages)) | [`host-packages.response`](schemas/v1/host-packages.response.schema.json) |
 | `GET /hosts/:id/cis-results` | `compliance:read` | `200` | `result`, `severity`, `limit`, `cursor` ([CIS results](#cis-results-get-hostsidcis-results)) | [`cis-results.response`](schemas/v1/cis-results.response.schema.json) |
+| `GET /compliance/daily-totals?from=&to=` | `compliance:read` | `200` | `from`, `to` (required, UTC days) | [`compliance-daily-totals.response`](schemas/v1/compliance-daily-totals.response.schema.json) |
 
 `:id` is the host's numeric id. Each write is in the audit log with the service credential as actor; reads are not.
 
@@ -246,6 +247,18 @@ The packages dpkg lists on the host, from its latest package report, by name and
 
 The host's result for each CIS-aligned rule, by rule key: the rows the compliance read counts, with the same `evaluated`, times, `score` and `caveats`. A host that is not evaluated has `results: null`. As there, never a rule's text or what the fact was. `reason` says in words why a rule has no pass or fail.
 
+### Daily compliance totals (`GET /compliance/daily-totals`)
+
+The fleet's CIS-aligned totals for each UTC day of a range, by distribution, for a trend in a report ([CIS-TREND](../../backlog/specs/cis-trend.md)). Counts only: no host and no rule. Not audited.
+
+- **The range:** `from` and `to` are both included and both required (`422 invalid_request`), written `2026-12-01`, at most 366 days a request. Another form, a day that does not exist, `from` after `to`, or a longer range is `400 validation_failed`; any other parameter is `422 invalid_request`.
+- **`days`** has the days with totals, oldest first. A day's totals are counted once, normally in the first hour after it ends (UTC), and never change. `taken_at` says when: after an outage it can be many hours later, and the totals are the fleet's state at that moment.
+- **`missing_days`** names every other day of the range: missed (all through the next day the server was down, its job failed, or it was still copying the hosts' distributions after an upgrade), not over or not counted yet, from before the server kept totals, or past their retention (`FLEET_DAILY_TOTALS_DAYS`, 400 days). **Draw them as gaps.** The server never fills one in.
+- **`distributions`** has one entry for each release of the fleet profile (`debian-13`, `ubuntu-26.04`), one for the hosts on another release (`not_in_profile`) and one for those that have not reported an operating system (`not_reported`), also when there is no such host. Together they are the fleet's active hosts. An entry for a new release appears from the day the server supports it, so accept names you do not know.
+- **The counts** are the Compliance page's: `hosts_evaluated` have at least one result that passed, failed or could not be read, and `passed`, `failed` and `not_readable` add up those hosts' results. The pass rate is `passed / (passed + failed + not_readable)`. Only failures are split by severity. **With no host evaluated the counts are `null`, never zeros.** `hosts_not_evaluated` are in none of the counts: show them beside a pass rate.
+- **`rules_changed: true`** says that a change to the rules for these hosts can have reached them since the previous day with totals, so the line can move with no host having changed. It does not say that it moved: a new title marks the day too. `false` says that no rule change reached them. A change marks every day until it has been evaluated on the whole fleet, normally one, or two around midnight UTC; when its evaluation failed, until it is retried. A rule that stops applying to a release marks that release as well. For `not_in_profile` and `not_reported` any rule change counts, since which rules apply to those hosts is not known.
+- **What the counts do not say:** a host that stopped reporting keeps its last results until it is retired, and a report not yet evaluated is counted by the results before it. The host's own compliance read has a caveat for each.
+
 ### State checks
 
 Every write checks the host's state after locking its row, in the transaction that makes the change. If the host changed while the request waited (its token redeemed, or an operator revoking, re-enrolling, or retiring it), the request gets the `409` for the new state and nothing is done.
@@ -278,7 +291,7 @@ The agent API's shape ([`schemas/v1/error.response.schema.json`](schemas/v1/erro
 | 409 | `resync_required` | A `cursor` or `updated_since` that cannot be followed any more: start again without both |
 | 409 | `host_retired` | A new token for, or retiring, a retired host |
 | 413 | `payload_too_large` | Body over the limit |
-| 422 | `invalid_request` | An unknown field on a write (`details` names each); a list of hosts with neither `hostname` nor `all=true`; an unknown query parameter; `updated_since` with a filter it cannot follow |
+| 422 | `invalid_request` | An unknown field on a write (`details` names each); a list of hosts with neither `hostname` nor `all=true`; a range without `from` or `to`; an unknown query parameter; `updated_since` with a filter it cannot follow |
 | 422 | `hostname_mismatch` | Retire, when the body's hostname is not the host's |
 | 429 | `rate_limited` | Over a limit below; `Retry-After` says when to try again |
 | 503 | `overloaded` | A pre-registration waited too long for its lock; `Retry-After` says when to try again |
