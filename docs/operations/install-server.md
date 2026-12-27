@@ -320,6 +320,7 @@ Release files and the backup status file are in the Docker volume `fleet-cmdb_st
   - **Other apps built on the same server share this cache,** so their cache unused for 3 days goes too. Their next build is slower, and nothing else changes.
   - **A build whose steps are all cached,** as after a change to the docs only, does not count as a use of the early steps. The next deploy that changes the server may then install packages and gems again.
   - **By hand,** while nothing builds: `docker builder prune -f --filter until=72h`. To remove all of it, `docker builder prune -af`; the next build then starts from scratch. `docker system df` shows what is used.
+  - **If a deploy fails because the disk is full** ("no space left on device"), it never reaches the clean-up, and neither does the next one. Run `docker builder prune -af` while nothing builds, then deploy again.
 
 ## 8. First steps in the dashboard
 
