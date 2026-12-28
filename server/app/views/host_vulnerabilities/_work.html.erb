@@ -45,7 +45,7 @@
     <% if work.upgrades.any? && host.enrollment_state == "active" %>
       <% if local_assigns[:task] || local_assigns[:blocked] %>
         <p id="apply_updates_blocked"><%= local_assigns[:task] ? safe_join([ link_to("An update", task_path(local_assigns[:task])), " is already waiting or running." ]) : HostNextHelper::BLOCKED.fetch(blocked) %></p>
-        <% if local_assigns[:blocked] == "not_enabled" %><%= render "overview/enable_updates", id: "enable_updates" %><% end %>
+        <% if local_assigns[:blocked] == "not_enabled" %><%= render "overview/enable_updates" %><% end %>
       <% elsif summary.vulnerabilities_evaluated? %>
         <p class="actions"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn quiet", id: "apply_updates" %></p>
       <% end %>

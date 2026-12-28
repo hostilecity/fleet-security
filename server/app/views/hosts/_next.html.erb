@@ -7,8 +7,7 @@
       <% actions.to_a.each_with_index do |action, i| %>
         <li id="next_<%= action.kind %>"><span class="place" aria-hidden="true"><%= i + 1 %></span>
           <div><p class="what"><%= host_action_title(action) %></p>
-            <p class="why"><% if action.known_exploited? %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(host_action_reasons(action, actions), " ") %></p>
-            <% if action.blocked == "not_enabled" %><%= render "overview/enable_updates", id: "enable_updates" %><% end %></div>
+            <p class="why"><% if action.known_exploited? %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(host_action_reasons(action, actions), " ") %></p></div>
           <% case action.kind %>
           <% when :update %>
             <% unless action.blocked || action.task %><%= link_to "Update packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn#{' quiet' unless action.known_exploited?}", id: "update_packages" %><% end %>
@@ -20,6 +19,7 @@
           <% end %></li>
       <% end %>
     </ol>
+    <% if actions.to_a.any? { |action| action.blocked == "not_enabled" } %><%= render "overview/enable_updates" %><% end %>
     <% if (caveats = host_next_caveats(summary, actions, signals)).any? %><p class="small muted" id="next_caveats"><%= safe_join(caveats, " ") %></p><% end %>
   <% elsif (open = host_still_open(host, summary, actions)).any? || (caveats = host_next_caveats(summary, actions, signals)).any? %>
     <p id="next_none"><%= actions.known? ? "No update, reboot or decision to suggest." : "Not known what to do." %><% if open.any? %> Still open: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.<% end %></p>
