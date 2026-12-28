@@ -29,7 +29,8 @@ REPOSITORY = "https://github.com/hostilecity/fleet-security"
 
 
 def cargo_tree(target, edges):
-    command = ["cargo", "tree", "--locked", "--target", target, "--edges", edges, "--prefix", "depth", "--format", " {p} | {l}"]
+    # No colour, whatever CARGO_TERM_COLOR says (the workflows set it to always): its codes would be read as text.
+    command = ["cargo", "--color", "never", "tree", "--locked", "--target", target, "--edges", edges, "--prefix", "depth", "--format", " {p} | {l}"]
     return subprocess.run(command, check=True, stdout=subprocess.PIPE, text=True).stdout
 
 
