@@ -179,6 +179,22 @@ RSpec.describe BaselineEvaluation do
       expect(HostComplianceSummary.drift).to eq([])
     end
 
+    # #614: what the answers about a CVE read instead of the facts.
+    it "stores the codes about software that nothing compares, again when the operating system changes, and nil where there is no baseline" do
+      codes = -> { HostConfig.find_by!(host:).uncompared }
+      report(ubuntu_baseline_facts("snaps.count" => 1, "livepatch.state" => "applied"))
+      expect(codes.call).to be_nil # no inventory yet
+      on(ubuntu)
+      expect(codes.call).to eq(%w[snaps_installed])
+      on(debian)
+      expect(codes.call).to eq(%w[apt_sources_outside_baseline]) # snaps are asked of Ubuntu only, and its archive is not Debian's
+      on("id" => "ubuntu", "version_id" => "26.10")
+      expect(codes.call).to be_nil
+      on(ubuntu)
+      report(ubuntu_baseline_facts)
+      expect(codes.call).to eq([])
+    end
+
     it "stores no match from an old report when the operating system changes" do
       report(baseline_facts)
       travel 5.days

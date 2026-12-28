@@ -31,7 +31,7 @@ class FleetCve
   UNKNOWN = %w[not_evaluated cve_not_in_data advisory_data_stale advisory_data_unreadable matching_failed matching_pending package_report_old package_report_pending
                packages_not_checked backport_not_compared].freeze
   # What a not affected host can have besides the distribution's packages, by the compliance read's caveat codes.
-  BESIDES = %w[snaps_installed apt_sources_outside_baseline vendor_packages_untracked baseline_unknown].freeze
+  BESIDES = BaselineEvaluation::UNCOMPARED
   # The most advisory entries (one per advisory, ecosystem and source package) an answer lists.
   PACKAGES_MAX = 1_000
 
@@ -88,19 +88,15 @@ class FleetCve
   SUMMARY_SQL = <<~SQL.squish.freeze
     SELECT reason, open > 0, count(*), sum(open)::bigint, sum(resolved)::bigint FROM answers GROUP BY 1, 2
   SQL
-  # The not affected hosts by their apt sources and whether they have vendor packages and snaps, from the facts of their last
-  # config report, each host's unpacked once (they are large): few rows, since a fleet's hosts share their sources. read: it is the current machine's, fresh, and has
-  # both facts about sources.
+  # The not affected hosts that each of BESIDES holds for, from what their config reports stored (BaselineEvaluation.stored),
+  # never the facts, which are large (#614). A report that is another machine's says nothing of this one, and one from before
+  # the codes were stored, or none, leaves the host baseline_unknown; an old one still says what it saw, and that it is old.
   BESIDES_SQL = <<~SQL.squish.freeze
-    SELECT a.ecosystem, h.sources, h.vendor, h.snaps, h.read, count(*) FROM answers a LEFT JOIN LATERAL (
-      SELECT f.sources, CASE WHEN f.vendor ->> 'state' = 'ok' THEN jsonb_array_length(f.vendor -> 'value') > 0 END AS vendor,
-             f.snaps ->> 'state' = 'ok' AND f.snaps ->> 'value' <> '0' AS snaps,
-             f.sources ->> 'state' = 'ok' AND f.vendor ->> 'state' = 'ok' AND LEAST(c.collected_at, c.received_at) > :facts_since
-               AND NOT EXISTS (SELECT 1 FROM agent_credentials k WHERE k.host_id = c.host_id AND k.created_at > c.received_at) AS read
-        FROM host_configs c, jsonb_to_record(c.facts) AS r("apt.sources" jsonb, "apt.vendor_packages" jsonb, "snaps.count" jsonb),
-             LATERAL (SELECT r."apt.sources" AS sources, r."apt.vendor_packages" AS vendor, r."snaps.count" AS snaps) f
-       WHERE c.host_id = a.host_id) h ON true
-     WHERE a.open = 0 AND a.reason IS NULL GROUP BY 1, 2, 3, 4, 5
+    SELECT #{BESIDES.map { |code| "count(*) FILTER (WHERE '#{code}' = ANY (h.codes)#{" OR h.codes IS NULL OR h.old" if code == 'baseline_unknown'})" }.join(', ')}
+      FROM answers a LEFT JOIN LATERAL (
+        SELECT c.uncompared AS codes, #{BaselineEvaluation.dated_sql('c')} <= :facts_since AS old FROM host_configs c
+         WHERE c.host_id = a.host_id AND #{BaselineEvaluation.current_sql('c')}) h ON true
+     WHERE a.open = 0 AND a.reason IS NULL
   SQL
   CONDITIONS = { "affected" => "open > 0", "not_affected" => "open = 0 AND reason IS NULL", "not_known" => "reason IS NOT NULL" }.freeze
 
@@ -177,18 +173,7 @@ class FleetCve
 
   # { a BESIDES code => how many not affected hosts it holds for }, only the codes with any, in one statement. The answer
   # says nothing about that software.
-  def besides
-    @besides ||= begin
-      counts = Hash.new(0)
-      select("#{answers_sql} #{BESIDES_SQL}").each do |ecosystem, sources, vendor, snaps, read, hosts|
-        id, version = Ecosystems::TABLE.key(Ecosystems.primary(ecosystem))
-        os = { "id" => id, "version_id" => version }
-        outside = sources && BaselineEvaluation.new(os:, facts: { "apt.sources" => sources.is_a?(String) ? JSON.parse(sources) : sources }, dated_at: @now, now: @now).find("apt_sources_outside_baseline")
-        { "snaps_installed" => snaps, "apt_sources_outside_baseline" => outside, "vendor_packages_untracked" => vendor, "baseline_unknown" => !read }.each { |code, holds| counts[code] += hosts if holds }
-      end
-      BESIDES.filter_map { |code| [ code, counts[code] ] if counts[code].positive? }.to_h
-    end
-  end
+  def besides = @besides ||= BESIDES.zip(select("#{answers_sql} #{BESIDES_SQL}").first).to_h.select { |_, hosts| hosts.positive? }
 
   # The fleet's counts, in one statement.
   def summary

@@ -740,6 +740,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_550001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "baseline_state", limit: 2, default: 2, null: false
+    t.string "uncompared", limit: 32, array: true
     t.index ["host_id"], name: "index_host_configs_on_host_id", unique: true
     t.index "LEAST(collected_at, received_at)", name: "index_host_configs_matching_by_age", where: "(baseline_state = 0)"
   end

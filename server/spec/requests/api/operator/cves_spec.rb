@@ -221,6 +221,59 @@ RSpec.describe "Operator API CVEs", type: :request do
     expect(listed).to eq(plain.id => [], vendor.id => %w[vendor_packages_untracked], outside.id => %w[apt_sources_outside_baseline], unknown.id => %w[baseline_unknown])
   end
 
+  # #614: the commonest answer. The codes come from what each config report stored as it arrived.
+  describe "what the not affected hosts have besides, without their config reports" do
+    let(:ubuntu) { { "id" => "ubuntu", "version_id" => "26.04", "pretty_name" => "Ubuntu 26.04 LTS" } }
+    let(:vendor) { baseline_facts("apt.vendor_packages" => [ "docker-ce amd64 1 download.docker.com" ]) }
+    let(:records) { [ record, osv_record(id: "UBUNTU-#{cve}", ecosystem: "Ubuntu:26.04:LTS", fixed: "3.5.1-1+deb13u1") ] }
+
+    def current_openssl(name, os: { "id" => "debian", "version_id" => "13", "pretty_name" => "Debian GNU/Linux 13 (trixie)" })
+      debian_host(hostname: "#{name}.example.lan", os:, packages: [ [ "openssl", "3.5.1-1+deb13u1", "openssl" ] ])
+    end
+
+    # { hostname => codes }, as each host's own caveats say them, which the counts must agree with.
+    def agreed
+      answer = cve!(cve, answer: "not_affected")
+      hosts = answer["hosts"].to_h { |host| [ host["hostname"].delete_suffix(".example.lan"), host["caveats"].pluck("code") & FleetCve::BESIDES ] }
+      expect(answer["not_affected_besides"].to_h { |row| row.values_at("code", "hosts") }).to eq(hosts.values.flatten.tally)
+      hosts
+    end
+
+    it "reads no config report's facts" do
+      record_config(current_openssl("vm-10"), vendor, Time.current)
+      import!(record)
+      read = statements { expect(cve!["not_affected_besides"]).to eq([ { "code" => "vendor_packages_untracked", "hosts" => 1 } ]) }
+      expect(read.grep(/host_configs/)).to be_one
+      expect(read.grep(/facts(?!_since)|apt\.|snaps\.count/)).to eq([])
+    end
+
+    it "agrees with the hosts' own caveats: an old report, a new machine, a fact not read, snaps, and another release" do
+      old, rebuilt, unread, moved = %w[old rebuilt unread moved].map { |name| current_openssl(name) }
+      snaps, snaps_unread = %w[snaps snaps-unread].map { |name| current_openssl(name, os: ubuntu) }
+      record_config(old, vendor, 4.days.ago)
+      [ rebuilt, moved ].each { |host| record_config(host, vendor, Time.current) }
+      record_config(unread, baseline_facts.merge("apt.sources" => { "state" => "unreadable", "reason" => "permission denied" }), Time.current)
+      record_config(snaps, ubuntu_baseline_facts("snaps.count" => 2), Time.current)
+      record_config(snaps_unread, ubuntu_baseline_facts.merge("snaps.count" => { "state" => "unreadable", "reason" => "permission denied" }), Time.current)
+      HostConfig.where(host: rebuilt).update_all(received_at: 1.hour.ago)
+      rebuilt.agent_credentials.update_all(created_at: 1.minute.ago) # its machine's credential is newer than its config report
+      import!(*records)
+      [ snaps, snaps_unread ].each { |host| kernel_checked!(host, false) }
+      expect(agreed).to eq("old" => %w[vendor_packages_untracked baseline_unknown], "rebuilt" => %w[baseline_unknown], "unread" => %w[baseline_unknown],
+                           "moved" => %w[vendor_packages_untracked], "snaps" => %w[snaps_installed], "snaps-unread" => %w[baseline_unknown])
+    end
+
+    it "counts a report from before the upgrade as not known until the next one, though its content is the same" do
+      host = current_openssl("vm-10")
+      record_config(host, vendor, Time.current)
+      import!(record)
+      HostConfig.update_all(uncompared: nil)
+      expect(cve!["not_affected_besides"]).to eq([ { "code" => "baseline_unknown", "hosts" => 1 } ])
+      record_config(host, vendor, Time.current)
+      expect(cve!["not_affected_besides"]).to eq([ { "code" => "vendor_packages_untracked", "hosts" => 1 } ])
+    end
+  end
+
   it "keeps a host with a kept finding affected while it is not evaluated" do
     affected
     import!(record)
