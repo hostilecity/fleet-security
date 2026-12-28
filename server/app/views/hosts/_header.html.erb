@@ -1,28 +1,39 @@
-<%# The host header, notices, summary tiles, and tab bar: the same on every host tab (P2-D02, approved mockups). %>
+<%# The host's header, notices, readout and tab bar: the same on every tab (UX-HOST #543; approved mockups enterprise/host.html and
+    host-silent.html). %>
 <% content_for :title, local_assigns[:title] || (tab == :overview ? host.name : "#{host.name}: #{HostTabsHelper::TABS.fetch(tab).downcase}") %>
 <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
 <%# #343: the setting is read only for an offline host, the only kind the flag can be on. %>
 <% terminated_cutoff = LikelyTerminated.cutoff if host.enrollment_state == "active" && host.liveness_status == "offline" %>
 <%= render "hosts/live_streams", host: %>
 <% if host.machine_id_mismatch? %>
-  <div class="notice" role="status">
+  <div class="notice" role="status" id="<%= dom_id(host, :machine_id_mismatch) %>">
     <strong>This credential was used from another machine.</strong>
     <p>Enrolled on machine <code><%= credential&.machine_id || "unknown" %></code>, last report from <code><%= host.reported_machine_id || "an unreadable machine ID" %></code> (<%= utc(host.machine_id_mismatch_at) %>). If its agent config was copied to another VM, enroll that copy as a new host first. Then, or if you gave this VM a new machine ID, re-enroll this host to clear the warning.</p>
   </div>
 <% end %>
-<div class="host-head">
+<% terminated = LikelyTerminated.host?(host, cutoff: terminated_cutoff) %>
+<div class="page-head host-head">
   <div>
     <%= crumbs([ "Hosts", hosts_path ]) %>
     <h1><%= host.name %></h1>
-    <%= render "hosts/status", host: host, terminated_cutoff: %>
+    <%= render "hosts/status", host:, summary: %>
   </div>
   <% unless host.retired? %>
+    <%# One action, and the rest in a menu, those that end something apart. For a host that is likely gone, the one is to retire it. %>
     <div class="actions">
-      <% if host.enrollment_state == "active" %><%= link_to "Run a task on this host", new_task_path(target: { host_ids: [ host.id ] }), class: "btn", id: "run_task" %><% end %>
-      <%= link_to "Edit", edit_host_path(host), class: "btn quiet" %>
-      <%= link_to "Re-enroll", reenroll_host_path(host), class: "btn quiet" %>
-      <% if host.can_transition?(:revoke) %><%= link_to "Revoke credential", revoke_host_path(host), class: "btn danger quiet" %><% end %>
-      <%= link_to "Retire", retire_host_path(host), class: "btn danger quiet" %>
+      <% if terminated %><%= link_to "Retire host", retire_host_path(host), class: "btn danger", id: "retire_host" %>
+      <% elsif host.enrollment_state == "active" %><%= link_to "Run a task", new_task_path(target: { host_ids: [ host.id ] }), class: "btn quiet", id: "run_task" %><% end %>
+      <details class="pop" id="host_actions" data-controller="keep-open menu floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary class="btn quiet">More<%= icon(:down) %></summary>
+        <div class="pop-menu">
+          <% if terminated %><%= link_to "Run a task", new_task_path(target: { host_ids: [ host.id ] }), id: "run_task" %><% end %>
+          <%= link_to "Edit details", edit_host_path(host) %>
+          <%= link_to "Re-enroll", reenroll_host_path(host) %>
+          <%= link_to "Audit entries", audit_path(host_id: host.id) %>
+          <div class="apart">
+            <% if host.can_transition?(:revoke) %><%= link_to "Revoke credential", revoke_host_path(host) %><% end %>
+            <% unless terminated %><%= link_to "Retire host", retire_host_path(host) %><% end %>
+          </div>
+        </div></details>
     </div>
   <% end %>
 </div>
@@ -48,12 +59,11 @@
     <p><strong>Next step:</strong> roll out a release newer than <code><%= host.agent_version %></code> that fixes this to the host from <%= link_to "Agents", agents_path %>; it installs through the usual signed update and the agent returns to normal once the new version confirms. If the cause is on the VM, fix it there and run <code>sudo systemctl reset-failed fleet-agent</code> and <code>sudo systemctl start fleet-agent</code>. The agent also tries normal mode again by itself about once an hour<% if host.agent_recovery_retry_at %> (next around <%= utc(host.agent_recovery_retry_at) %> by the VM's clock)<% end %>.</p>
   </div>
 <% end %>
-<% if LikelyTerminated.host?(host, cutoff: terminated_cutoff) %>
+<% if terminated %>
   <%# #343 (owner decision 2026-12-04): a note on an offline host, plain that it is a guess. Nothing is retired without the operator. %>
   <div class="notice" role="status" id="<%= dom_id(host, :likely_terminated) %>">
-    <strong>This host is likely terminated.</strong>
-    <p>It has sent no heartbeat since <%= utc(host.last_seen_at) %>, more than <%= pluralize(LikelyTerminated.after.in_days.to_i, "day") %>. This is a guess from silence: a VM that is powered off, paused, or cut off from the network looks the same.</p>
-    <p><strong>Next step:</strong> if the VM is gone for good, <%= link_to "retire this host", retire_host_path(host) %>, or retire several from the <%= link_to "Likely terminated list", hosts_path(terminated: "likely") %>. If it still exists, start it or check its network: the flag clears with its next heartbeat.</p>
+    <strong>Likely terminated.</strong>
+    <p>Silent since <%= utc(host.last_seen_at) %>, more than <%= pluralize(LikelyTerminated.after.in_days.to_i, "day") %>. This is a guess from silence: a VM that is powered off, paused, or cut off from the network looks the same. If it is gone for good, <%= link_to "retire it", retire_host_path(host) %>, or retire several from the <%= link_to "Likely terminated list", hosts_path(terminated: "likely") %>.</p>
   </div>
 <% end %>
 <%= render "hosts/summary", host:, summary: %>

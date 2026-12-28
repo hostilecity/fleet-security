@@ -72,8 +72,8 @@
   <% end %>
 </section>
 
-<section aria-labelledby="facts" id="facts_section">
-  <h2 id="facts">Configuration facts</h2>
+<details class="more" id="facts_section" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"<%= " open" if params[:facts].present? || params[:other_facts].present? %>><summary><h2 id="facts">Configuration facts</h2><span class="muted"><%= @config ? pluralize(@fact_total, "fact") : "No report yet" %></span></summary>
+<div class="inner">
   <% if @config.nil? %>
     <div class="sheet empty"><p><strong>No config report yet.</strong></p><p class="muted">Facts appear after the agent sends its first config report, every 6 hours or when you ask with the button above.</p></div>
   <% else %>
@@ -91,10 +91,10 @@
       <% end %>
     </p>
   <% end %>
-</section>
+</div></details>
 
-<section aria-labelledby="snapshots" id="snapshots_section">
-  <h2 id="snapshots">Config snapshots</h2>
+<details class="more" id="snapshots_section" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h2 id="snapshots">Config snapshots</h2><span class="muted"><%= @snapshots.empty? ? "None yet" : "Latest #{utc(@snapshots.first[:snapshot].received_at)}" %></span></summary>
+<div class="inner">
   <p class="muted">A snapshot is kept only when a fact changes. <%= link_to "Compare any two", compare_config_host_path(@host) %>, or use the links in the table.</p>
   <% if @snapshots.empty? %>
     <p class="muted">No snapshots yet.</p>
@@ -131,10 +131,10 @@
     </tbody></table></div>
     <% if @more_snapshots %><p class="pager"><span>Showing the latest <%= HostConfigsController::SNAPSHOT_LIMIT %> snapshots. Older ones can be picked on the comparison page.</span></p><% end %>
   <% end %>
-</section>
+</div></details>
 
-<section aria-labelledby="history" id="history_section">
-  <h2 id="history">Check result changes</h2>
+<details class="more" id="history_section" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"<%= " open" if params[:history].present? %>><summary><h2 id="history">Check result changes</h2><span class="muted"><%= @history.empty? ? "None yet" : "Latest #{utc(@history.first.occurred_at)}" %></span></summary>
+<div class="inner">
   <p class="muted">When a check started or stopped failing, newest first. A rule edit re-evaluates every host with no agent contact, so a result can change without a new snapshot.</p>
   <% shown = params[:history] == "all" ? @history : @history.first(HostConfigsController::HISTORY_LIMIT) %>
   <% if shown.empty? %>
@@ -156,4 +156,4 @@
       <% end %>
     </p>
   <% end %>
-</section>
+</div></details>

@@ -85,12 +85,12 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
   it "words the results as past ones on the host's tab" do
     get config_host_path(host)
     expect(text("#results_section")).to include("This host passes 2 of 2 checks (100%). Not applicable")
-    expect(text("#glance_cis")).to eq("CIS-aligned checks100% pass2 of 2 pass · 0 fail · 0 not readable")
+    expect(text("#glance_cis")).to eq("CIS checks100%0 of 2 failing")
     config(host, "yes")
     get config_host_path(host)
     expect(text("#config_report_pending")).to eq("The latest config report is not evaluated yet.Some or all results below are from an earlier report.")
     expect(text("#results_section")).to include("This host passed 2 of 2 checks (100%) when last evaluated. Not applicable")
-    expect(text("#glance_cis")).to eq("CIS-aligned checks100% passed#{line} · 2 of 2 passed · 0 failed · 0 not readable")
+    expect(text("#glance_cis")).to eq("CIS checks100%0 of 2 failed. #{line}")
     rows = page.css("#snapshot_list tbody tr").map { |row| row.css("td")[2].text.squish }
     expect(rows).to eq([ "Not evaluated yet", "No earlier results kept" ])
     config(host, "without-password") # a second one, before the first was evaluated

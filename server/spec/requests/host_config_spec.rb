@@ -49,10 +49,10 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
         get path
         expect(response).to have_http_status(:ok)
         expect(page.at_css(".host-head h1").text).to eq("Media server")
-        expect(page.css("nav.tabs a").map { |a| [ a.text, a["href"], a["aria-current"] ] }.first(2))
-          .to eq([ [ "Overview", "/hosts/#{host.id}", ("page" if i.zero?) ], [ "Configuration", "/hosts/#{host.id}/config", ("page" if i == 1) ] ])
+        expect(page.css("nav.tabs a").map { |a| [ a.text, a["href"], a["aria-current"] ] }.values_at(0, 2))
+          .to eq([ [ "Overview", "/hosts/#{host.id}", ("page" if i.zero?) ], [ "Configuration 1 failing", "/hosts/#{host.id}/config", ("page" if i == 1) ] ])
         expect(page.css("#host_summary > *").map { |tile| tile.at_css(".label").text })
-          .to eq([ "CIS-aligned checks", "Vulnerability exposure", "Work remaining", "Last reports received" ]) # VT-SCORES #262, epic decision 18
+          .to eq([ "Exposure", "Work", "CIS checks", "Last reports" ]) # VT-SCORES #262, epic decision 18
       end
       expect(page.at_css("title").text).to eq("Media server: configuration · Fleet Security")
     end
@@ -61,8 +61,8 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       get "/hosts/#{host.id}/config"
       tile = page.at_css("#glance_cis")
       expect(tile["href"]).to eq("/hosts/#{host.id}/config#results")
-      expect(tile.at_css(".big").text.squish).to eq("33.3% pass")
-      expect(tile.at_css(".detail").text).to eq("1 of 3 pass · 1 fail · 1 not readable")
+      expect(tile.at_css(".big").text.squish).to eq("33.3%")
+      expect(tile.at_css(".detail").text).to eq("1 of 3 failing, 1 not readable")
       expect(page.at_css("#results_section > p").text.squish).to start_with("This host passes 1 of 3 checks (33.3%).")
       expect(response.body).not_to match(/CIS[- ]compliant/i)
     end
@@ -70,19 +70,19 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
     it "says not evaluated, not 0 or 100%, for vulnerabilities it knows nothing about, and when reports arrived" do
       travel_to(start + 3.minutes)
       get "/hosts/#{host.id}"
-      expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Not evaluated Packages have not been matched against advisories yet")
-      expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Packages have not been matched against advisories yet")
+      expect(words(page.at_css("#glance_exposure"))).to eq("Exposure Not evaluated Packages have not been matched against advisories yet")
+      expect(words(page.at_css("#glance_work"))).to eq("Work Not known Packages have not been matched against advisories yet")
       expect(page.at_css("#glance_packages")).to be_nil # the Packages tab shows the count (epic decision 18)
-      expect(words(page.at_css("#glance_reports"))).to eq("Last reports received Waiting for packages Config 2 minutes ago No package report yet Inventory 3 minutes ago")
+      expect(words(page.at_css("#glance_reports"))).to eq("Last reports Waiting for packages No packages yet, configuration 2 minutes ago, inventory 3 minutes ago")
       expect(page.at_css("#glance_reports")["href"]).to eq("/hosts/#{host.id}#report_requests")
     end
 
     it "says so when no check counts towards the pass rate" do
       other = enrolled_host.first
       get "/hosts/#{other.id}/config"
-      expect(words(page.at_css("#glance_cis"))).to eq("CIS-aligned checks Not evaluated No check has a pass or fail result yet")
+      expect(words(page.at_css("#glance_cis"))).to eq("CIS checks Not evaluated No check has a pass or fail result yet")
       expect(page.at_css("#results_section > p").text.squish).to start_with("Not evaluated. No check on this host has passed, failed, or been unreadable yet, because the host has not sent a config report.")
-      expect(words(page.at_css("#glance_reports"))).to eq("Last reports received None yet The agent has sent no report")
+      expect(words(page.at_css("#glance_reports"))).to eq("Last reports None yet The agent has sent no report")
     end
   end
 
@@ -97,36 +97,36 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       travel_to(at)
       get "/hosts/#{host.id}"
       tile = page.at_css("#glance_reports")
-      [ tile.at_css(".big").text.squish, tile.at_css(".detail").children.select(&:text?).map(&:text) ]
+      [ tile.at_css(".big").text.squish, tile.at_css(".detail").text.split(", ") ]
     end
 
     def report_packages_at(at) = travel_to(at) { report_packages(host, [ [ "openssl", "3.5.0-1", "openssl" ] ]) }
 
     def inventory_at(at) = travel_to(at) { record_inventory(host) }
 
-    it "says on schedule when every type is within twice its interval, with each type's own age on its own line" do
+    it "leads with the oldest report when every type is within twice its interval, and gives each its own age" do
       report_packages_at(start + 2.minutes)
       inventory_at(start + 3.hours)
       expect(tile_lines(start + 3.hours + 30.seconds))
-        .to eq([ "On schedule", [ "Config about 3 hours ago", "Packages about 3 hours ago", "Inventory half a minute ago" ] ])
-      expect(page.at_css("#glance_reports .big .none-open")).to be_present
+        .to eq([ "About 3 hours ago", [ "Packages about 3 hours ago", "configuration about 3 hours ago", "inventory half a minute ago" ] ])
+      expect(page.at_css("#glance_reports .big .overdue")).to be_nil
     end
 
-    it "names the types older than twice their interval, and says how old is too old on each one's line" do
+    it "names the types older than twice their interval, and says how old is too old beside each" do
       report_packages_at(start + 2.minutes)
       inventory_at(start + 13.hours)
       expect(tile_lines(start + 13.hours))
-        .to eq([ "Config and packages overdue", [ "Config about 13 hours ago, older than 12 hours", "Packages about 13 hours ago, older than 12 hours",
-                                                 "Inventory less than 5 seconds ago" ] ])
+        .to eq([ "Packages and configuration overdue", [ "Packages about 13 hours ago (over 12 hours)", "configuration about 13 hours ago (over 12 hours)",
+                                                         "inventory less than 5 seconds ago" ] ])
       expect(page.at_css("#glance_reports .big .overdue")).to be_present
     end
 
     it "judges inventory against the operator's interval when one is set, and the agent's default otherwise" do
       report_packages_at(start + 2.minutes)
       expect(tile_lines(start + 31.minutes))
-        .to eq([ "Inventory overdue", [ "Config 30 minutes ago", "Packages 29 minutes ago", "Inventory 31 minutes ago, older than 30 minutes" ] ])
+        .to eq([ "Inventory overdue", [ "Packages 29 minutes ago", "configuration 30 minutes ago", "inventory 31 minutes ago (over 30 minutes)" ] ])
       Setting.update_agent_intervals!(actor: Audit::SYSTEM, inventory_seconds: 3600)
-      expect(tile_lines(start + 31.minutes).first).to eq("On schedule")
+      expect(tile_lines(start + 31.minutes).first).to eq("31 minutes ago")
     end
 
     it "waits for a type that has not arrived within its interval of the host being first seen, then says it is missing" do
@@ -134,19 +134,19 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       expect(tile_lines(start + 6.hours).first).to eq("Waiting for packages")
       inventory_at(start + 6.hours + 1.minute)
       expect(tile_lines(start + 6.hours + 1.minute))
-        .to eq([ "Missing packages", [ "Config about 6 hours ago", "No package report yet", "Inventory less than 5 seconds ago" ] ])
+        .to eq([ "Missing packages", [ "No packages yet", "configuration about 6 hours ago", "inventory less than 5 seconds ago" ] ])
       expect(page.at_css("#glance_reports .big .overdue")).to be_present
     end
 
     it "says both when one type is missing and another is overdue" do
       inventory_at(start + 13.hours)
-      expect(tile_lines(start + 13.hours).first).to eq("Missing packages, config overdue")
+      expect(tile_lines(start + 13.hours).first).to eq("Missing packages, configuration overdue")
     end
 
     it "shows a new report's age when the page is next rendered" do
-      expect(tile_lines(start + 10.minutes).last).to eq([ "Config 9 minutes ago", "No package report yet", "Inventory 10 minutes ago" ])
+      expect(tile_lines(start + 10.minutes).last).to eq([ "No packages yet", "configuration 9 minutes ago", "inventory 10 minutes ago" ])
       report_packages(host, [ [ "openssl", "3.5.0-1", "openssl" ] ])
-      expect(tile_lines(start + 10.minutes)).to eq([ "On schedule", [ "Config 9 minutes ago", "Packages less than 5 seconds ago", "Inventory 10 minutes ago" ] ])
+      expect(tile_lines(start + 10.minutes)).to eq([ "10 minutes ago", [ "Packages less than 5 seconds ago", "configuration 9 minutes ago", "inventory 10 minutes ago" ] ])
     end
   end
 
@@ -162,12 +162,12 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       travel_to(start + 1.minute)
       get "/hosts/#{fresh.id}"
       expect(words(page.at_css("#glance_reports")))
-        .to eq("Last reports received Waiting for config and packages No config report yet No package report yet Inventory 1 minute ago")
+        .to eq("Last reports Waiting for packages and configuration No packages yet, no configuration yet, inventory 1 minute ago")
       travel_to(start + 6.hours + 1.minute) { record_inventory(fresh) }
       travel_to(start + 6.hours + 2.minutes)
       get "/hosts/#{fresh.id}"
       expect(words(page.at_css("#glance_reports")))
-        .to eq("Last reports received Missing config and packages No config report yet No package report yet Inventory 1 minute ago")
+        .to eq("Last reports Missing packages and configuration No packages yet, no configuration yet, inventory 1 minute ago")
     end
 
     it "says the inventory is missing too when the agent was seen but sent nothing" do
@@ -175,7 +175,7 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       travel_to(start + 16.minutes)
       get "/hosts/#{fresh.id}"
       expect(words(page.at_css("#glance_reports")))
-        .to eq("Last reports received Missing inventory No config report yet No package report yet No inventory report yet")
+        .to eq("Last reports Missing inventory No packages yet, no configuration yet, no inventory yet")
     end
   end
 
@@ -264,7 +264,7 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       expect(fact_row("pwquality.retry").css("td")[1..].map { |td| words(td) }).to eq([ "Unsupported", "No value", "libpwquality is not installed." ])
       total = ConfigManifest.current.facts.count { |fact| fact.for_distribution?("debian") } # the others: host_evidence_facts_spec
       expect(words(page.at_css("#facts_pager"))).to eq("Showing #{keys.size} of #{total} facts: the ones a rule checks or that are not OK. Show all #{total}")
-      expect(page.at_css("#facts_section > p.muted").text).to start_with("#{total} facts in the latest snapshot: ")
+      expect(page.at_css("#facts_section > .inner > p.muted").text).to start_with("#{total} facts in the latest snapshot: ")
 
       get page.at_css("#facts_pager a")["href"]
       expect(page.css("#facts_section td .mono").size).to eq(total)
@@ -339,7 +339,7 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
       expect(page.at_css("#change_pwquality-minlen").css("td").map { |td| words(td) })
         .to eq([ "pwquality.minlen", "State changed", "OK 14", "Unreadable /etc/security/pwquality.conf: permission denied", "password-min-length Pass → Not readable" ])
       expect(page.at_css("title").text).to eq("Media server: compare config snapshots · Fleet Security")
-      expect(page.css("nav.tabs a[aria-current]").map(&:text)).to eq([ "Configuration" ])
+      expect(page.css("nav.tabs a[aria-current]").map(&:text)).to eq([ "Configuration 1 failing" ])
     end
 
     it "compares any two snapshots by a bookmarkable address, reversed with Swap, and lists result changes with no new snapshot" do

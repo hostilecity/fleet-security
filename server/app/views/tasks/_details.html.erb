@@ -4,7 +4,7 @@
 <% if details.key?("reboot_required") %><dt>Reboot required</dt><dd><%= { true => "Yes. The task never reboots.", false => "No" }.fetch(details["reboot_required"], "Not known") %></dd><% end %>
 <% if details.key?("services_needing_restart") %>
   <dt>Services using old libraries</dt>
-  <dd><% services = Array(details["services_needing_restart"]) %><% if services.any? %><%= safe_join(services.map { |name| tag.span(name, class: "mono") }, ", ") %>. Not restarted; the task never restarts services.<% else %>None<% end %></dd>
+  <dd><% services = Array(details["services_needing_restart"]) %><% if services.any? %><%= safe_join(services.map { |name| tag.span(name, class: "mono") }, ", ") %>. Not restarted: the agent only lists them.<% else %>None<% end %></dd>
 <% end %>
 <% if details.key?("packages_upgraded") %><dt>Packages upgraded</dt><dd><%= details["packages_upgraded"] %></dd><% end %>
 <% if details.key?("packages_held_back") %>

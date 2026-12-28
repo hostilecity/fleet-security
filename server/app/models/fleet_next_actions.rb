@@ -91,7 +91,7 @@ class FleetNextActions
       urgent, later = kernels.partition(&:known_exploited)
       first = [ known_exploited, *urgent ].compact
       first = first.empty? ? [ flaw_without_fix ].compact : [ first.first.with(unfixed:), *first.drop(1) ]
-      [ *first, *later.select { |action| action.kind == :reboot }, quick_win(later), silent, data ].compact.first(MAX)
+      NextActionOrder.sort([ *first, *later.select { |action| action.kind == :reboot }, quick_win(later), silent, data ].compact, &:known_exploited).first(MAX)
     end
   end
 

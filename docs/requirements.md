@@ -425,6 +425,8 @@ An overview that shows posture, change and next actions; a fleet list and host p
 - Next actions, at most five, in this order: a known exploited flaw, those with a fix first, reboots that finish an update, the update that clears the most findings, hosts silent for over a day, data out of date. The order is shown on the page. An action names its real effect: a package update covers every package of a host (ADR 0014, ADR 0016), and above the batch limit the action lists the hosts instead.
 - Data that is old or was never imported is never shown as current, on the overview or at the foot of the navigation.
 - An update is offered only for hosts that can take the update task; the others are counted beside it. The overview says that there is nothing to do only when nothing it knows of is open, unknown or not ranked yet.
+- A host's page has one header on every tab: whether it is heard from, its distribution and whether it deviates from its baseline, its exposure and why, its work, its CIS checks with exceptions beside the failures, and the age of its reports. Figures from an old report carry its day; what is not evaluated says so and why.
+- It then lists what to do about that host, in the overview's order, by the same rules: an update only where the host can take it now, else why not. An action says which fixes it has, not what it clears, since an update can be held back. With no action, it says what is open or not known.
 
 ### FR-6.3 First run and demonstration
 
