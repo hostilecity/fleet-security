@@ -25,6 +25,7 @@ module FleetDemo
 
       @now = Time.current.floor
       Partitions.ensure!(from: @now - (@days + 3).days)
+      ApplicationRecord.connection.execute("SET synchronous_commit TO off") # thousands of small commits, none worth a wait for the disk
       Clock.run do |clock|
         Jobs.run do |jobs|
           @jobs = jobs
@@ -164,7 +165,7 @@ module FleetDemo
     # What runs every night: the day's totals, and decisions past their last day. And each afternoon's re-triage, and the reports in which
     # nothing changed: a report with the same content only moves these times (InventoryRecorder, ConfigRecorder, PackageRecorder).
     def nights
-      @days.downto(0) do |day|
+      (@days - 1).downto(0) do |day| # from the first night with hosts
         on(day, "00:01") do
           VulnerabilityDailyTotalsJob.perform_now
           ComplianceDailyTotalsJob.perform_now

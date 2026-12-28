@@ -390,6 +390,52 @@
         89
       ],
       "note": "bin/benchmark explain (development and test only, refuses production): EXPLAIN of statements the application itself just sent, captured from sql.active_record with binds quoted by the connection. No request input reaches it."
+    },
+    {
+      "warning_type": "Weak Cryptography",
+      "warning_code": 126,
+      "fingerprint": "162e4732ddcd91f28c1b5a8446eae6430653a9b4bb549df4962c598cb4e1f87b",
+      "check_name": "WeakRSAKey",
+      "message": "Use of padding mode PKCS1 (default if not specified), which is known to be insecure. Use OAEP instead",
+      "file": "script/demo/release.rb",
+      "line": 37,
+      "link": "https://brakemanscanner.org/docs/warning_types/weak_cryptography/",
+      "code": "OpenSSL::PKey.generate_key(\"ED25519\").sign(nil, OpenSSL::Digest.digest(\"BLAKE2b512\", manifest))",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "FleetDemo::Release",
+        "method": "sign"
+      },
+      "user_input": null,
+      "confidence": "High",
+      "cwe_id": [
+        780
+      ],
+      "note": "Not RSA and not encryption: an Ed25519 signature in minisign's format, by a key made for one demo (bin/demo) and forgotten. Ed25519 has no padding mode."
+    },
+    {
+      "warning_type": "Weak Cryptography",
+      "warning_code": 126,
+      "fingerprint": "e91d5c1c91ae7c8aae3658a33d7d4a0935a930ed3068ce28085c765b1ca8176c",
+      "check_name": "WeakRSAKey",
+      "message": "Use of padding mode PKCS1 (default if not specified), which is known to be insecure. Use OAEP instead",
+      "file": "script/demo/release.rb",
+      "line": 39,
+      "link": "https://brakemanscanner.org/docs/warning_types/weak_cryptography/",
+      "code": "OpenSSL::PKey.generate_key(\"ED25519\").sign(nil, (OpenSSL::PKey.generate_key(\"ED25519\").sign(nil, OpenSSL::Digest.digest(\"BLAKE2b512\", manifest)) + \"fleet-agent demo release manifest\".b))",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "FleetDemo::Release",
+        "method": "sign"
+      },
+      "user_input": null,
+      "confidence": "High",
+      "cwe_id": [
+        780
+      ],
+      "note": "Not RSA and not encryption: an Ed25519 signature in minisign's format, by a key made for one demo (bin/demo) and forgotten. Ed25519 has no padding mode."
     }
   ],
   "brakeman_version": "8.1.0"

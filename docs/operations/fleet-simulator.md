@@ -6,6 +6,8 @@
 - **The NFR-3 load check:** 50 hosts for one simulated hour, with accumulated snapshots, checked against the targets.
 - **A scaled-down AC-1.2:** one host goes silent and the real liveness job must move it to stale, then offline, then back online when it resumes.
 
+To look at the product with a believable fleet and history, use the [demo server](demo.md) instead.
+
 It is development and test tooling only. It refuses to run in production, and the application never loads it (`lib/fleet_simulator` is outside autoloading). To time the dashboard it allowlists `simulator@example.com` (audited) and gives that operator a session without Google, which only this tool does.
 
 ## Running it
