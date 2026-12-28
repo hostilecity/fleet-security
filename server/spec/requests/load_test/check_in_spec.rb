@@ -52,7 +52,7 @@ RSpec.describe "Load test check-in", type: :request do
     [ "", "{", "[]", "{}", report.except(:cores).to_json, report.merge(state: "<b>").to_json, report.merge(cores: "4").to_json,
       report.merge(disk_bytes: -1).to_json, report.merge(note: "x").to_json, report.merge(instance: "<b>").to_json, "\xff".b,
       report.merge(run: 1).to_json, report.merge(state: "running").to_json, report.merge(state: "running", run: 1).to_json, report.merge(run: 1, hosts_done: 1, disk_used_bytes: 1).to_json,
-      report.merge(ended: { run: 1, reason: "<b>", at: 1 }).to_json, report.merge(ended: { run: 1, reason: "disk" }).to_json ].each do |body|
+      report.merge(ended: { run: 1, reason: "<b>", at: 1 }).to_json, report.merge(ended: { run: 1, reason: "disk", at: 1 }).to_json, report.merge(ended: { run: 1, reason: "disk" }).to_json ].each do |body|
       check_in(body)
       expect(response).to have_http_status(:unprocessable_content), body.inspect
     end

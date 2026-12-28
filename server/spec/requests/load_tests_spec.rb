@@ -92,9 +92,12 @@ RSpec.describe "Load test tab", type: :request do
       end
 
       it "refuses what the memory cannot take, a resized server, and a number out of range" do
-        checked_in(memory_free_bytes: 4.gigabytes)
+        checked_in(memory_free_bytes: 2.gigabytes)
         get "/load-test"
-        expect(page.at_css(".need").text.squish).to eq("Not enough free memory. A test needs 9 GB free. This server has 4 GB free now.")
+        expect(page.at_css(".need").text.squish).to eq("Not enough free memory. A test needs 2.5 GB free. This server has 2 GB free now.")
+        checked_in(memory_bytes: 2.gigabytes, deploy_memory_bytes: 2.gigabytes)
+        get "/load-test"
+        expect(page.at_css(".need").text.squish).to eq("This server has too little memory for a test. It has 2 GB. Give it at least 4 GB, then run the Deploy workflow.")
         checked_in(cores: 8)
         get "/load-test"
         expect(page.at_css(".need").text.squish).to eq("This server's size has changed. Run the Deploy workflow, so that load testing knows its new size.")

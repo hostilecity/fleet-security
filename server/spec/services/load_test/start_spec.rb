@@ -30,15 +30,29 @@ RSpec.describe LoadTest::Start do
     expect(start({ disk_free_bytes: 0 }, data: "light").fits_with_light_data?).to be(false)
   end
 
-  it "refuses when less memory is free than the test may use and a gigabyte" do
-    expect(start({ memory_free_bytes: 9.gigabytes }).refused).to be_nil
-    expect(start({ memory_free_bytes: 9.gigabytes - 1 })).to have_attributes(refused: :memory, memory_needed: 9.gigabytes)
+  it "refuses when less memory is free than a test was measured to need, a margin, and a gigabyte for the server" do
+    expect(start({ memory_free_bytes: 2.5.gigabytes.to_i }).refused).to be_nil
+    expect(start({ memory_free_bytes: 2.5.gigabytes.to_i - 1 })).to have_attributes(refused: :memory, memory_needed: 2.5.gigabytes)
+    # Even then the automatic stop at 512 MB is far away: the test may take all it needs.
+    expect(LoadTest::Limits::MEMORY_MARGIN).to be >= 2 * LoadTest::Limits::MEMORY_LEFT
+  end
+
+  it "says so when the server can never have that much free" do
+    sized = ->(bytes) { { memory_bytes: bytes, deploy_memory_bytes: bytes, memory_free_bytes: 1.gigabyte } }
+    expect(start(sized.(3.8.gigabytes.to_i)).refused).to eq(:memory) # what a server of 4 GB says
+    expect(start(sized.(3.5.gigabytes.to_i - 1)).refused).to eq(:too_small)
   end
 
   it "refuses after a resize, until the next deploy" do
     expect(start({ cores: 8 }).refused).to eq(:resized)
     expect(start({ deploy_memory_bytes: 8.gigabytes }).refused).to eq(:resized)
     expect(start({ deploy_memory_bytes: 16.gigabytes - 100.megabytes }).refused).to be_nil
+  end
+
+  it "does not speak of a resize right after the deploy that has seen it, before the new container is heard from" do
+    allow(Rails.configuration.x.load_test).to receive(:booted_at).and_return(5.seconds.ago)
+    expect(start({ cores: 8 }, received_at: 6.seconds.ago).refused).to eq(:not_ready)
+    expect(start({ cores: 8 }, received_at: 4.seconds.ago).refused).to eq(:resized)
   end
 
   it "offers sizes up to 1,000 only" do

@@ -2,10 +2,13 @@ module LoadTest
   # One check-in (FR-S.8, docs/backlog/specs/lt-fill.md): brings the unfinished test up to date with what the container says,
   # ends it when the real server suffers, and answers what the container has to do.
   #
-  # The container runs a test only while the app names it in its answers. It never learns of one that was requested over
-  # a minute ago, so none starts when nobody expects it any more: after a restored backup, or a long time without answers.
+  # The container runs a test only while the app names it in its answers. A test is given to one start of the supervisor
+  # only, told by its boot id: whatever becomes of that one, no other ever starts the test again. And none learns of a test
+  # that was requested over a minute ago, so none starts when nobody expects it any more: after a restored backup, or a
+  # long time without answers.
   class Exchange
     START_WITHIN = 1.minute
+    DEPLOY_WITHIN = 1.hour # a new container that long after the last word of a test is no sign of a deploy
 
     def self.call(report) = new(report).call
 
@@ -42,21 +45,34 @@ module LoadTest
       run.update!(result.slice("hosts_done", "disk_used_bytes"))
       return unless CheckInReport::REASONS.include?(result["reason"])
 
-      run.stop!(result["reason"], at: [ Time.zone.at(result["at"]), Time.current ].min, figure: result["figure"])
+      run.stop!(result["reason"], at: Time.zone.at(result["at"]).clamp(run.created_at, Time.current), figure: result["figure"])
     end
 
-    # The container runs no test: it has not begun this one yet, or it started afresh since, with nothing left of it.
+    # The container runs no test: it has not begun this one yet, or it started afresh since. The test is finished once
+    # nothing of it is left.
     def absent(run)
-      return go(run) if run.state == "requested" && run.end_reason.nil? && run.created_at > START_WITHIN.ago
+      return give(run) if startable?(run)
 
-      # A deploy makes a new container; anything else starts the same one again.
-      run.stop!(run.instance && run.instance != @report[:instance] ? "deploy" : "interrupted")
-      run.update!(state: "finished")
+      run.stop!(deployed?(run) ? "deploy" : "interrupted")
+      run.update!(state: "finished") unless @report[:left_bytes]
       { command: "wait" }
     end
 
+    # The same start may be told twice: its first answer may have been lost.
+    def startable?(run)
+      run.state == "requested" && run.end_reason.nil? && run.created_at > START_WITHIN.ago && [ nil, @report[:boot] ].include?(run.boot)
+    end
+
+    def give(run)
+      run.update!(boot: @report[:boot], instance: @report[:instance])
+      go(run)
+    end
+
+    # A deploy makes a new container; anything else starts the same one again. So does a restored backup find another one.
+    def deployed?(run) = run.instance && run.instance != @report[:instance] && run.updated_at > DEPLOY_WITHIN.ago
+
     def progress(run)
-      run.assign_attributes(instance: @report[:instance], **@report.slice(:hosts_done, :disk_used_bytes))
+      run.assign_attributes(updated_at: Time.current, **@report.slice(:hosts_done, :disk_used_bytes))
       run.state = @report[:state] unless run.end_reason
       run.running_at ||= Time.current if run.state == "running"
       run.save!

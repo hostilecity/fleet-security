@@ -10,8 +10,7 @@
     <div class="notice error" role="alert"><strong>Load testing has stopped itself.</strong>
       <p>Its container has a network, which it must not have. Run the Deploy workflow again.</p></div>
   <% elsif @check_in.report["state"] == "leftover" %>
-    <div class="notice error" role="alert"><strong>The last test is not fully removed yet.</strong>
-      <p><%= number_to_human_size(@check_in.report["left_bytes"]) %> is left. This is tried again every minute, and a new test can start once it is gone. Your real fleet is not affected.</p></div>
+    <%= render "load_tests/leftover", bytes: @check_in.report["left_bytes"] %>
   <% else %>
     <%= render "load_tests/form", start: @start, check_in: @check_in %>
   <% end %>

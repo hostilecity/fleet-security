@@ -33,7 +33,7 @@ for target in "PostgreSQL|$(address postgres IPAddress)|5432" "the app|$(address
 done
 
 echo "== over the app's socket, the check-in and nothing else"
-report='{"state":"ready","instance":"x","cores":1,"memory_bytes":1,"memory_free_bytes":1,"disk_bytes":1,"disk_free_bytes":1,"deploy_cores":1,"deploy_memory_bytes":1,"limit_bytes":1}'
+report='{"state":"ready","instance":"x","boot":"00000000000000aa","cores":1,"memory_bytes":1,"memory_free_bytes":1,"disk_bytes":1,"disk_free_bytes":1,"deploy_cores":1,"deploy_memory_bytes":1,"limit_bytes":1}'
 over_socket() { in_test curl -s -o /dev/null -w '%{http_code}' --unix-socket "$socket" "$@"; }
 expect "a check-in is answered" 200 "$(over_socket -d "$report" http://localhost/load-test/check-in)"
 for path in / /up /health /sign_in /load-test /cable /api/v1/heartbeat /api/operator/v1/hosts; do

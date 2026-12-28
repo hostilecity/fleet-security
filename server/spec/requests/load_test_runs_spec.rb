@@ -90,6 +90,26 @@ RSpec.describe "Load test page", type: :request do
     expect(AuditEntry.where(action: "load_test.stopped").count).to eq(1)
   end
 
+  it "keeps the reason of an automatic stop that came at the same moment, with one audit entry" do
+    checked_in
+    run = load_test_run(state: "running", running_at: Time.current)
+    allow_any_instance_of(LoadTestRun).to receive(:with_lock).and_wrap_original do |lock, &block|
+      LoadTestRun.find(run.id).stop!("slow") # between reading the run and locking it
+      lock.call(&block)
+    end
+    post "/load-test/runs/#{run.id}/stop"
+    expect(run.reload).to have_attributes(end_reason: "slow", stopped_by: nil)
+    expect(AuditEntry.where(action: "load_test.stopped").count).to eq(1)
+  end
+
+  it "does not say that it is removed while something is left" do
+    checked_in(state: "leftover", left_bytes: 1.gigabyte)
+    run = load_test_run(state: "stopping", end_reason: "disk", ended_at: Time.current)
+    get "/load-test/runs/#{run.id}"
+    expect(text("turbo-frame")).to start_with("The last test is not fully removed yet. 1 GB is left.")
+    expect(text).not_to include("has been removed")
+  end
+
   it "says when the container no longer answers" do
     run = load_test_run(state: "running", running_at: Time.current)
     get "/load-test/runs/#{run.id}"
@@ -122,6 +142,7 @@ RSpec.describe "Load test page", type: :request do
         [ "disk", 9.8.gigabytes.to_i ] => "Stopped automatically: the disk was filling up. Only 9.8 GB was free at 10:49 UTC.",
         [ "memory", 480.megabytes ] => "Stopped automatically: the server was running out of memory. Only 480 MB was free at 10:49 UTC.",
         "process" => "Stopped automatically: the simulated server failed. It stopped by itself at 10:49 UTC. This says nothing about your real server.",
+        "disk_slow" => "Stopped automatically: the disk was too slow. It did not answer for 5 seconds at 10:49 UTC.",
         [ "disk_used", 2.4.gigabytes.to_i ] => "Stopped automatically: the test used too much disk. It used 2.4 GB and should have needed 1.59 GB.",
         [ "setup_time", 10 ] => "Stopped automatically: the set-up took too long. It was not done after 10 minutes.",
         "interrupted" => "Interrupted. The server or the test restarted at 10:49 UTC.",

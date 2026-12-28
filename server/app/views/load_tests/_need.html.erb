@@ -16,6 +16,8 @@
       <% end %></div>
   <% when :memory %>
     <div class="need short" role="alert"><div><strong>Not enough free memory.</strong> A test needs <%= number_to_human_size(start.memory_needed) %> free. This server has <%= number_to_human_size(start.memory_free) %> free now.</div></div>
+  <% when :too_small %>
+    <div class="need short" role="alert"><div><strong>This server has too little memory for a test.</strong> It has <%= number_to_human_size(start.memory) %>. Give it at least <%= number_to_human_size(LoadTest::Limits::SMALLEST_SERVER) %>, then run the Deploy workflow.</div></div>
   <% when :resized %>
     <div class="need short" role="alert"><div><strong>This server's size has changed.</strong> Run the Deploy workflow, so that load testing knows its new size.</div></div>
   <% else %>

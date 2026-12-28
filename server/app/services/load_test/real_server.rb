@@ -27,9 +27,10 @@ module LoadTest
 
     def online_hosts = HostLiveness.joins(:host).where(liveness_status: "online", hosts: { enrollment_state: "active" }).count
 
-    # Hosts that went from online to stale or offline since then and are not back.
+    # Hosts that were online then and are not now: the first change since then was from online, and they are not back.
     def gone_offline_since(time)
-      left = HostStatusEvent.where(from_status: "online", occurred_at: time..).select(:host_id)
+      first = HostStatusEvent.where(occurred_at: time..).select("DISTINCT ON (host_id) host_id, from_status").order(:host_id, :occurred_at, :id)
+      left = HostStatusEvent.from(first, :first_changes).where("first_changes.from_status = 'online'").select("first_changes.host_id")
       HostLiveness.joins(:host).where(host_id: left, hosts: { enrollment_state: "active" }).where.not(liveness_status: "online").count
     end
   end

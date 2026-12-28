@@ -3,6 +3,7 @@ require "fileutils"
 require "json"
 require "net/http"
 require "open3"
+require "securerandom"
 require "socket"
 require "timeout"
 require_relative "../../app/services/load_test/limits"
@@ -19,7 +20,8 @@ module LoadTest
   #
   # Every test ends the same way: it says how the test ended, writes that down too, and exits, whether or not either
   # worked. The kernel then ends every process in the container, Docker starts it again, and it deletes what the test
-  # left before it does anything else. So a crash ends the same way as well.
+  # left before it does anything else. So a crash ends the same way as well, and so does a supervisor that hangs: it has
+  # to show LoadTest::Watchdog that it goes on, after the clean-up and after every turn.
   class Supervisor
     PATH = "/load-test/check-in".freeze
     EVERY = 5
@@ -27,12 +29,16 @@ module LoadTest
     TIMEOUT = 10
     TIMEOUT_IN_TEST = 2 # an answer that takes longer is a slow one, and the disk is looked at again
     CLEAN_AGAIN = 60
+    TOOL_SECONDS = 5 # for df and du
     Refused = Class.new(StandardError)
+    DiskTooSlow = Class.new(StandardError)
     # What a check-in without an answer raises.
-    UNANSWERED = [ SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse, JSON::ParserError, Refused ].freeze
+    UNANSWERED = [ SystemCallError, IOError, Timeout::Error, Net::HTTPBadResponse, JSON::ParserError, Refused, DiskTooSlow ].freeze
 
-    def initialize(socket: ENV.fetch("LOAD_TEST_SOCKET"), output: $stdout, leave: -> { exit!(0) })
+    def initialize(socket: ENV.fetch("LOAD_TEST_SOCKET"), output: $stdout, watchdog: nil, leave: -> { exit!(0) })
       @socket = socket
+      @watchdog = watchdog
+      @boot = SecureRandom.hex(8)
       @output = output
       @leave = leave
     end
@@ -41,6 +47,7 @@ module LoadTest
       clean_up
       @ended = ended_before
       loop do
+        @watchdog&.beat
         turn
         sleep(@run ? EVERY_IN_TEST : EVERY)
       end
@@ -54,6 +61,8 @@ module LoadTest
 
       reason, figure = Limits.broken(**readings)
       end_test(reason, figure) if reason
+    rescue DiskTooSlow
+      end_test("disk_slow")
     end
 
     # The app's answer to one check-in, or nil when there was none. The log says it when that changes, not every time.
@@ -66,6 +75,7 @@ module LoadTest
       say "the app answers"
       answer
     rescue *UNANSWERED => e
+      raise if e.is_a?(DiskTooSlow) && @run && !ended # which ends the test
       # Too slow for the time limit, or still busy with the check-in before: slow. A socket nobody listens on is not.
       @slow = @slow.to_i + 1 if e.is_a?(Timeout::Error) || e.message == "HTTP 503"
       forget_ended if ended && e.message == "HTTP 422" # the app cannot read it, and never will
@@ -74,9 +84,9 @@ module LoadTest
     end
 
     def report(ended = nil)
-      disk, free = Open3.capture2("df", "-B1", "--output=size,avail", "/data").first.lines.last.split.map(&:to_i)
+      disk, free = ask("df", "-B1", "--output=size,avail", "/data").lines.last.split.map(&:to_i)
       {
-        state:, instance: Socket.gethostname, cores: Etc.nprocessors, memory_bytes: memory.fetch("MemTotal"), memory_free_bytes: memory.fetch("MemAvailable"),
+        state:, instance: Socket.gethostname, boot: @boot, cores: Etc.nprocessors, memory_bytes: memory.fetch("MemTotal"), memory_free_bytes: memory.fetch("MemAvailable"),
         disk_bytes: disk, disk_free_bytes: free, deploy_cores: ENV["LOAD_TEST_DEPLOY_CORES"].to_i, deploy_memory_bytes: ENV["LOAD_TEST_DEPLOY_MEMORY_MB"].to_i * Limits::MB,
         limit_bytes: ENV["LOAD_TEST_LIMIT_MB"].to_i * Limits::MB, answer_ms: @answer_ms, left_bytes: (disk_used if @left),
         **(@run ? { run: @run.fetch("id"), hosts_done: @copy.hosts_done, disk_used_bytes: disk_used } : {}), ended:
@@ -161,6 +171,7 @@ module LoadTest
 
     # The result of the test before, if the app has not had it.
     def ended_before
+      FileUtils.rm_f("#{Paths::ENDED}.new") # one that a full disk cut short
       JSON.parse(File.read(Paths::ENDED))
     rescue SystemCallError, JSON::ParserError
       nil
@@ -191,7 +202,15 @@ module LoadTest
     def memory = File.read("/proc/meminfo").scan(/^(MemTotal|MemAvailable): +(\d+) kB$/).to_h.transform_values { |kb| kb.to_i * 1024 }
 
     # Files come and go while it counts, so its exit status says nothing.
-    def disk_used = Open3.capture2("du", "-s", "--block-size=1", Paths::DATA, err: File::NULL).first.to_i
+    def disk_used = ask("du", "-s", "--block-size=1", Paths::DATA).to_i
+
+    # What a tool says about the disk. One that does not answer in time is killed.
+    def ask(*command)
+      answer, status = Open3.capture2("timeout", "--signal=KILL", TOOL_SECONDS.to_s, *command, err: File::NULL)
+      raise DiskTooSlow, command.first if status.signaled? || [ 124, 137 ].include?(status.exitstatus) # as timeout's versions say it
+
+      answer
+    end
 
     def minutes_since(time, now) = (now - time) / 60.0
 

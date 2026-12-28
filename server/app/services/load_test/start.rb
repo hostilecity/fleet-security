@@ -13,11 +13,12 @@ module LoadTest
       @minutes = Integer(minutes.to_s, 10, exception: false)
     end
 
-    # Why it cannot start, or nil: :not_ready, :hosts, :resized, :disk or :memory.
+    # Why it cannot start, or nil: :not_ready, :hosts, :resized, :too_small, :disk or :memory.
     def refused
       return :not_ready unless @check_in&.answering? && report["state"] == "ready" && LoadTestRun.unfinished.none?
       return :hosts unless Limits::HOSTS.cover?(hosts)
-      return :resized if resized?
+      return check_in_from_before? ? :not_ready : :resized if resized?
+      return :too_small if too_small?
       return :disk if disk_needed > disk_room
 
       :memory if report["memory_free_bytes"] < memory_needed
@@ -51,14 +52,23 @@ module LoadTest
 
     def memory_free = report["memory_free_bytes"]
 
-    # As much as it may use, and a margin for the real server.
-    def memory_needed = report["limit_bytes"] + Limits::MEMORY_MARGIN
+    def memory = report["memory_bytes"]
+
+    # What a test needs, and a margin for the real server.
+    def memory_needed = Limits::MEMORY_NEEDED + Limits::MEMORY_MARGIN
 
     def setup_seconds = Limits.setup_seconds(hosts, data)
 
     private
 
     def report = @check_in.report
+
+    # However little else runs, this server never has that much free: the system, the app and its PostgreSQL take 1 GB.
+    def too_small? = memory < memory_needed + Limits::GB
+
+    # Told to the app that ran before this one, by the container before this one. The deploy that brought both has seen the
+    # server's new size.
+    def check_in_from_before? = @check_in.received_at < Rails.configuration.x.load_test.booted_at
 
     # The container keeps the limits of the last deploy. Memory reads a little differently after some reboots.
     def resized?

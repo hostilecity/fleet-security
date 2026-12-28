@@ -1,7 +1,7 @@
 # Load tests in specs (FR-S.8): what the load test's container says, and a server on which a test can start.
 module LoadTestHelpers
   def load_test_report(**overrides)
-    { state: "ready", instance: "0123456789ab", cores: 4, memory_bytes: 16.gigabytes, memory_free_bytes: 9.gigabytes, disk_bytes: 100.gigabytes, disk_free_bytes: 64.gigabytes,
+    { state: "ready", instance: "0123456789ab", boot: "00000000000000aa", cores: 4, memory_bytes: 16.gigabytes, memory_free_bytes: 9.gigabytes, disk_bytes: 100.gigabytes, disk_free_bytes: 64.gigabytes,
       deploy_cores: 4, deploy_memory_bytes: 16.gigabytes, limit_bytes: 8.gigabytes }.merge(overrides)
   end
 

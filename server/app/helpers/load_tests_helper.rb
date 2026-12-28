@@ -15,6 +15,7 @@ module LoadTestsHelper
     "disk" => [ "the disk was filling up", "Only %<size>s was free at %<at>s." ],
     "memory" => [ "the server was running out of memory", "Only %<size>s was free at %<at>s." ],
     "process" => [ "the simulated server failed", "It stopped by itself at %<at>s. This says nothing about your real server." ],
+    "disk_slow" => [ "the disk was too slow", "It did not answer for 5 seconds at %<at>s." ],
     "disk_used" => [ "the test used too much disk", "It used %<size>s and should have needed %<needed>s." ],
     "setup_time" => [ "the set-up took too long", "It was not done after %<figure>s minutes." ]
   }.freeze

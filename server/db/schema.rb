@@ -806,6 +806,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_605001) do
     t.bigint "started_by_id", null: false
     t.bigint "stopped_by_id"
     t.string "instance"
+    t.string "boot"
     t.jsonb "sizing", default: {}, null: false
     t.integer "online_at_start", default: 0, null: false
     t.string "failing_at_start", default: [], null: false, array: true

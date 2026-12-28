@@ -22,6 +22,7 @@ module LoadTest
     CONF
     # No feed may be asked for: there is no network, and the jobs would only fail.
     FEEDS = %w[FLEET_ADVISORY_FEED_URL FLEET_UBUNTU_ADVISORY_FEED_URL FLEET_UBUNTU_TRIAGE_URL FLEET_DEBIAN_TRACKER_URL FLEET_KEV_URL FLEET_EPSS_URL].freeze
+    INITDB_SECONDS = "20" # it takes about one
     LOG = "#{Paths::DATA}/log".freeze
     TEMPORARY = "#{Paths::DATA}/tmp".freeze
     ROOT = File.expand_path("../..", __dir__).freeze
@@ -39,7 +40,7 @@ module LoadTest
       [ Paths::SOCKETS, TEMPORARY ].each { |folder| FileUtils.mkdir_p(folder, mode: 0o700) }
       answered(0)
       bin = Dir["/usr/lib/postgresql/*/bin"].max
-      system(settings, "#{bin}/initdb", "--pgdata=#{Paths::POSTGRES}", "--username=cmdb", "--auth=trust", "--encoding=UTF8", "--locale=C.UTF-8", "--no-sync",
+      system(settings, "timeout", "--signal=KILL", INITDB_SECONDS, "#{bin}/initdb", "--pgdata=#{Paths::POSTGRES}", "--username=cmdb", "--auth=trust", "--encoding=UTF8", "--locale=C.UTF-8", "--no-sync",
              in: File::NULL, %i[out err] => [ LOG, "a" ], exception: true)
       File.write("#{Paths::POSTGRES}/postgresql.conf", POSTGRES_SETTINGS, mode: "a")
       run(:postgres, "#{bin}/postgres", "-D", Paths::POSTGRES)

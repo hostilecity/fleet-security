@@ -23,8 +23,8 @@ Only the sizes built so far are shown: up to 1,000 here.
 ## Refused before the start
 
 - **Disk:** 1 GB, plus 32 KB a host (light) or 2 MB (realistic), would leave less than 10 GB, or a tenth of the disk if that is more. The page offers light data if that fits, or the most hosts that do.
-- **Memory:** the memory available is less than what the test needs (at most its limit) plus 1 GB. [LT-WARNING](lt-warning.md) has what it needs; until that is built, its limit counts.
-- **A resize since the last deploy.**
+- **Memory:** less than 2.5 GB is available: 1.5 GB for the test and 1 GB for the real server. Tests of 300 and of 1,000 realistic hosts took about 1 GB at the most (2 cores, PostgreSQL 16; 976 and 826 MB less available). So at least 1.5 GB stays available, well clear of the automatic stop at 512 MB. Each later issue adds what it runs, and [LT-WARNING](lt-warning.md) what larger sizes need. A server with under 3.5 GB in all is told that it can never be enough, and to have at least 4 GB.
+- **A resize since the last deploy.** Not said of a check-in from before the app started: the deploy that brought both has seen the new size.
 
 ## The fill
 
@@ -41,12 +41,16 @@ Only the sizes built so far are shown: up to 1,000 here.
 
 ## The clean-up
 
+**A test is started once.** The app gives it to one start of the supervisor, told by an id that is new at each start. Whatever becomes of that one, no other gets the test: it is closed as interrupted.
+
+**A supervisor that hangs is ended.** All rules run in its one loop, so a check that never returns would stop them all, and Stop too. A watchdog, a process of its own that never touches the disk, kills the supervisor and what it started when the loop has not come round for 30 seconds, in every phase, the clean-up included. Besides, `df` and `du` get 5 seconds, `initdb` 20. A disk that does not answer in that time ends the test.
+
 **Every test ends the same way, a crash included:** the supervisor sends the result in a last check-in, writes it to `/data/ended.json` too, and exits, **whether or not either worked** (the disk may be full). The kernel then ends every process in the container and empties its `/dev/shm`. Docker starts the container again, and the supervisor deletes the folder before it does anything else. Its first check-in brings the file's result, if there is one, and only then is the file deleted. Without any result the run is closed as interrupted.
 
 - Deleting the folder while something still runs does not work: PostgreSQL waits for its clients, and a large insert goes on writing after the main process is killed.
 - Temporary files go into the folder too (`TMPDIR`).
 - **On the tab:** "Stopping" until that first check-in, a few seconds, then the result. After 30 seconds without one, "not answering".
-- If the folder is not gone, the tab says so, no test can start, and the supervisor tries again every minute.
+- The run is finished, and the page says "removed", only when nothing is left. If the folder is not gone, the tab and the test's page say so, no test can start, and the supervisor tries again every minute.
 
 ## The automatic stop
 

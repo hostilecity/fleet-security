@@ -6,6 +6,8 @@
     <div data-controller="evaluation-progress" data-evaluation-progress-url-value="<%= progress_load_test_run_path(run, was: run.state) %>" data-evaluation-progress-seconds-value="3">
       <% if !check_in&.answering? %>
         <%= render "load_tests/not_answering", check_in: %>
+      <% elsif run.stopping? && check_in.report["left_bytes"] %>
+        <%= render "load_tests/leftover", bytes: check_in.report["left_bytes"] %>
       <% elsif run.stopping? %>
         <section class="sheet progress-card" aria-labelledby="stopping"><h2 id="stopping">Removing the simulated fleet</h2>
           <progress aria-labelledby="stopping">Working</progress><p class="count"><span class="muted">This takes a few seconds.</span></p></section>

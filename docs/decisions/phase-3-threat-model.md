@@ -345,9 +345,11 @@ Off unless the owner turns it on (`FLEET_LOAD_TEST`). Then one more container ru
 | T6 | The container learns a production secret (I) | Its settings are named one by one: two hostnames, the revision, the server's size, the socket's path | LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "what it knows" |
 | T7 | Load testing keeps the real server from starting or being deployed (D) | Puma adds the socket only after a trial; the app is started without the volumes if they fail; the image is built and the container started after the app is up, each with a time limit; failures are warnings | LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "the app starts whatever the socket's folder is like", "a deploy whose load testing fails"; `ops/test/load-test-test.sh`; `puma_spec.rb` "with load testing on" |
 | T8 | A test makes the real server suffer: slow answers, agents offline, a full disk or no memory (D) | The test ends by itself on each of these, watched every 2 seconds, in the container and in the app. It ends too when it hears nothing from the app for 30 seconds. It is refused when the disk or the free memory could not take it | ADR 0039, [LT-FILL](../backlog/specs/lt-fill.md) | Built (#605) | `limits_spec.rb` (each rule on both sides of its threshold), `exchange_spec.rb` "the real server"; `ops/test/load-test-run.sh` "the automatic stop", "the app restarts during a test", "the disk fills up" |
-| T9 | What a test leaves behind stays: processes, data, shared memory (D) | A test ends only by the supervisor's exit, with which the kernel ends every process in the container; its one folder, whose path cannot be set, is deleted before anything else | LT-FILL | Built (#605) | `ops/test/load-test-run.sh` (after each of nine ways to end) |
+| T9 | What a test leaves behind stays: processes, data, shared memory (D) | A test ends only by the supervisor's exit, with which the kernel ends every process in the container; its one folder, whose path cannot be set, is deleted before anything else | LT-FILL | Built (#605) | `ops/test/load-test-run.sh` (after each of twelve ways to end) |
 | T10 | The fill writes simulated hosts into the real database (T) | It cannot reach it (T1). It also asks each server for its data folder, and refuses any but the test's own | LT-FILL | Built (#605) | `fill_spec.rb` "refuses every database but the load test's own" |
 | T11 | A signed-in operator, or a stolen session, starts tests again and again (D) | One at a time (an index), at most 1,000 hosts, within T5's limits; audited. No second factor, since it reaches no real host | LT-FILL | Built (#605) | `start_spec.rb` "starts one only when two are asked for at the same moment" |
+| T12 | The test's own supervisor hangs, on a stuck disk for example, so that no rule and no Stop works any more (D) | A watchdog in a process of its own, which never touches the disk, kills it and what it started after 30 seconds without a sign. The tools that ask the disk have time limits of their own. A process the kernel cannot end, because it waits for the disk, ends when the disk answers | LT-FILL | Built (#605) | `watchdog_spec.rb`; `ops/test/load-test-run.sh` "a check that never returns" |
+| T13 | A test that harms the server is started again and again after each crash (D) | A test is given to one start of the supervisor only | LT-FILL | Built (#605) | `exchange_spec.rb` "gives a test to one start of the supervisor only" |
 
 ## 7. STRIDE by component
 
@@ -361,7 +363,7 @@ An index of the rows above, so each component's owner can check coverage.
 | Server: agent API (poll, start, result) | V1, V9, V11 | R1–R4, V2 | V2 | V1 | V4, V11 | V5 |
 | Server: operator API (ADR 0033) | K1, K2, K3, K8, K10 | K2, K10, K11 | K9, K10 | K3, K7, K11 | K2, K5, K6, K8 | K4, K6 |
 | Server: jobs and state machine | — | L1–L6 | A1 | — | — | — |
-| Server: load testing (ADR 0039) | T2, T3 | T1, T4, T10 | — | T1, T6 | T4, T5, T7, T8, T9, T11 | T1, T2 |
+| Server: load testing (ADR 0039) | T2, T3 | T1, T4, T10 | — | T1, T6 | T4, T5, T7, T8, T9, T11, T12, T13 | T1, T2 |
 | PostgreSQL | C13 | C14, A3 | A3 | C13 | — | — |
 | Agent: poller and ledger | — | C7, R2, L2, L3, L7, L8 | A3 | — | D5 | — |
 | Agent: executor and tasks | — | C2 | — | C11 | C6, D3, D4, D6, D7 | C1–C5, S7 |

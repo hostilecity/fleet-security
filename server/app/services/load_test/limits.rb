@@ -11,7 +11,11 @@ module LoadTest
     DISK_RESERVE = 10 * GB
     DISK_OVERRUN = 1.5
     MEMORY_LEFT = 512 * MB     # under this, a test ends
+    # What a test may need: 300 and 1,000 realistic hosts both took about 1 GB at the most (2 cores, PostgreSQL 16). It is
+    # half as much again. LT-AGENTS and later issues add what they run.
+    MEMORY_NEEDED = 3 * GB / 2
     MEMORY_MARGIN = 1 * GB     # kept for the real server when one starts
+    SMALLEST_SERVER = 4 * GB
     SLOW_SECONDS = 1
     SLOW_ANSWERS = 3
     UNANSWERED_SECONDS = 30

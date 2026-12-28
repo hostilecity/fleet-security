@@ -25,7 +25,7 @@ RSpec.describe LoadTest::Copy do
     allow(Process).to receive(:spawn) { |environment, *command, **options| spawned << [ environment, command, options ]; 1 }
     copy.start
 
-    expect(copy).to have_received(:system).with(copy.settings, "/usr/lib/postgresql/17/bin/initdb", "--pgdata=#{dir}/postgresql", "--username=cmdb", "--auth=trust", "--encoding=UTF8",
+    expect(copy).to have_received(:system).with(copy.settings, "timeout", "--signal=KILL", "20", "/usr/lib/postgresql/17/bin/initdb", "--pgdata=#{dir}/postgresql", "--username=cmdb", "--auth=trust", "--encoding=UTF8",
                                                 "--locale=C.UTF-8", "--no-sync", in: File::NULL, %i[out err] => [ "#{dir}/log", "a" ], exception: true)
     expect(File.read("#{dir}/postgresql/postgresql.conf")).to start_with("port = 5432\n").and include("listen_addresses = ''").and include("fsync = off")
     expect(spawned.map { |_, command, _| command }).to eq([ [ "/usr/lib/postgresql/17/bin/postgres", "-D", "#{dir}/postgresql" ], [ Rails.root.join("bin/load-test-fill").to_s, "300", "light" ] ])

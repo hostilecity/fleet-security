@@ -160,7 +160,11 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 | Real hosts are gone | at least 2, and at least 5% of those online at the start |
 | The disk fills up | under 10 GB is free, or under a tenth of the disk if that is more; or the test uses 1.5 times what it should |
 | Memory runs out | the server has under 512 MB available |
-| Something of the test fails | one of its processes ended, or the set-up took twice as long as expected (at least 10 minutes) |
+| Something of the test fails | one of its processes ended, the disk did not answer for 5 seconds, or the set-up took twice as long as expected (at least 10 minutes) |
+
+**What the server needs for a test:** 2.5 GB of memory available when it starts, of which the test takes about 1 GB. A server with 4 GB has that only if the rest uses little, so 6 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
+
+**A test never starts by itself,** also not after a crash. If the test's own supervisor hangs, a watchdog ends it within 30 seconds, and the test with it.
 
 **Then everything of it is deleted,** within seconds: the container restarts, which ends every process of the test, and deletes the test's folder before anything else. A crash, a reboot and a full disk end the same way. If the folder cannot be deleted, the tab says so, and no test starts until it is gone.
 

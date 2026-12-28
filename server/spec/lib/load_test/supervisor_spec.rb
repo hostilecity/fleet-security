@@ -1,5 +1,6 @@
 require "rails_helper"
 require Rails.root.join("lib/load_test/supervisor").to_s
+require Rails.root.join("lib/load_test/watchdog").to_s
 
 # What the load test's container runs (FR-S.8, ADR 0039). Its container, a real PostgreSQL and every way to end a test are
 # Deploy CI's to check (ops/test/load-test-deploy.sh).
@@ -14,14 +15,17 @@ RSpec.describe LoadTest::Supervisor do
   let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, answered: nil, last_lines: [ "PANIC: no space" ]) }
   let(:run) { { "id" => 7, "hosts" => 300, "data" => "realistic", "minutes" => 60 } }
   let(:now) { [ 1_000.0 ] }
+  let(:in_time) { instance_double(Process::Status, signaled?: false, exitstatus: 1) } # du says 1 when files went meanwhile
+  let(:too_late) { instance_double(Process::Status, signaled?: false, exitstatus: 137) }
   let(:disk) { { free: 64 * LoadTest::Limits::GB } }
 
   before do
     stub_const("LoadTest::Paths::DATA", File.join(dir, "load-test"))
     stub_const("LoadTest::Paths::ENDED", File.join(dir, "ended.json"))
     stub_const("ENV", ENV.to_h.merge("LOAD_TEST_DEPLOY_CORES" => "4", "LOAD_TEST_DEPLOY_MEMORY_MB" => "16000", "LOAD_TEST_LIMIT_MB" => "8000"))
-    allow(Open3).to receive(:capture2).with("df", "-B1", "--output=size,avail", "/data") { [ "1B-blocks Avail\n #{100 * LoadTest::Limits::GB} #{disk[:free]}\n", nil ] }
-    allow(Open3).to receive(:capture2).with("du", "-s", "--block-size=1", LoadTest::Paths::DATA, err: File::NULL).and_return([ "5000\t/x\n", nil ])
+    limited = [ "timeout", "--signal=KILL", "5" ]
+    allow(Open3).to receive(:capture2).with(*limited, "df", "-B1", "--output=size,avail", "/data", err: File::NULL) { [ "1B-blocks Avail\n #{100 * LoadTest::Limits::GB} #{disk[:free]}\n", in_time ] }
+    allow(Open3).to receive(:capture2).with(*limited, "du", "-s", "--block-size=1", LoadTest::Paths::DATA, err: File::NULL) { [ "5000\t/x\n", disk[:du] || in_time ] }
     allow(LoadTest::Copy).to receive(:new).with(hosts: 300, data: "realistic").and_return(copy)
     allow(supervisor).to receive(:networks).and_return([])
     allow(supervisor).to receive(:clock) { now.first }
@@ -72,6 +76,34 @@ RSpec.describe LoadTest::Supervisor do
       allow(supervisor).to receive(:sleep) { |seconds| did << seconds; throw :enough if did.size == 4 }
       catch(:enough) { supervisor.run }
       expect(did).to eq([ false, 5, false, 5 ])
+    end
+
+    it "shows the watchdog that it goes on, before every turn" do
+      watchdog = instance_double(LoadTest::Watchdog, beat: nil)
+      did = []
+      allow(watchdog).to receive(:beat) { did << :beat }
+      watched = described_class.new(socket:, output:, watchdog:)
+      allow(watched).to receive(:turn) { did << :turn }
+      allow(watched).to receive(:sleep) { throw :enough if did.size == 4 }
+      catch(:enough) { watched.run }
+      expect(did).to eq(%i[beat turn beat turn])
+    end
+
+    it "kills a tool that hangs" do
+      allow(Open3).to receive(:capture2).and_call_original
+      stub_const("LoadTest::Supervisor::TOOL_SECONDS", 1)
+      expect { supervisor.send(:ask, "sleep", "30") }.to raise_error(LoadTest::Supervisor::DiskTooSlow)
+      expect(supervisor.send(:ask, "echo", "5")).to eq("5\n")
+    end
+
+    it "does not answer for the disk when that is stuck, and goes on" do
+      FileUtils.mkdir_p(data)
+      allow(FileUtils).to receive(:rm_rf).with(data)
+      supervisor.send(:clean_up)
+      disk[:du] = too_late
+      expect(supervisor.turn).to be_nil
+      expect(output.string).to include("no answer from the app: LoadTest::Supervisor::DiskTooSlow du")
+      allow(FileUtils).to receive(:rm_rf).and_call_original
     end
 
     it "sends the server's size, which the app accepts" do
@@ -207,6 +239,17 @@ RSpec.describe LoadTest::Supervisor do
       expect(written).to include("reason" => "disk", "figure" => 9 * LoadTest::Limits::GB)
     end
 
+    it "ends when the disk does not answer, however timeout says that, also while it asks for the last time" do
+      in_test
+      disk[:du] = too_late
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("run" => 7, "reason" => "disk_slow")
+      [ [ true, nil ], [ false, 124 ], [ false, 137 ] ].each do |signaled, exitstatus|
+        disk[:du] = instance_double(Process::Status, signaled?: signaled, exitstatus:)
+        expect { supervisor.send(:disk_used) }.to raise_error(LoadTest::Supervisor::DiskTooSlow)
+      end
+    end
+
     it "counts its time from the end of the set-up, and the set-up's own from the start" do
       in_test
       now[0] += 599
@@ -294,10 +337,12 @@ RSpec.describe LoadTest::Supervisor do
 
     it "ignores a file cut short by a full disk" do
       File.write(ended_file, '{"run":')
+      File.write("#{ended_file}.new", "")
       allow(supervisor).to receive(:sleep) { throw :enough }
       app_answering({ command: "wait" }) do |received|
         catch(:enough) { supervisor.run }
         expect(JSON.parse(received.sole.last)).not_to have_key("ended")
+        expect(File.exist?("#{ended_file}.new")).to be(false)
       end
     end
   end

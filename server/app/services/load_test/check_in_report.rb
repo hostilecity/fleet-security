@@ -3,7 +3,8 @@ module LoadTest
   # container is trusted with nothing, so it can choose no text that the dashboard shows.
   module CheckInReport
     # Why the container itself ends a test. The app has reasons of its own (Exchange, LoadTestsController).
-    REASONS = %w[unanswered slow disk disk_used memory process setup_time time interrupted].freeze
+    REASONS = %w[unanswered slow disk disk_used disk_slow memory process setup_time time interrupted].freeze
+    FIGURES = %w[disk disk_used memory setup_time time].freeze # the page shows one
     WHOLE = { "type" => "integer", "minimum" => 0, "maximum" => 2**53 }.freeze
     SMALL = { "type" => "integer", "minimum" => 0, "maximum" => 2**31 - 1 }.freeze
     CORES = { "type" => "integer", "minimum" => 1, "maximum" => 4096 }.freeze
@@ -11,11 +12,12 @@ module LoadTest
     SCHEMA = JSONSchemer.schema({
       "type" => "object",
       "additionalProperties" => false,
-      "required" => %w[state instance cores deploy_cores] + BYTES,
+      "required" => %w[state instance boot cores deploy_cores] + BYTES,
       "properties" => {
         # network: it found one, so it runs nothing. leftover: a test's folder could not be deleted yet.
         "state" => { "enum" => %w[ready network leftover setting_up running] },
         "instance" => { "type" => "string", "pattern" => "\\A[0-9A-Za-z_.-]{1,64}\\z" },
+        "boot" => { "type" => "string", "pattern" => "\\A[0-9a-f]{16}\\z" }, # new whenever the supervisor starts
         "cores" => CORES, "deploy_cores" => CORES,
         **BYTES.index_with(WHOLE),
         "answer_ms" => SMALL, "left_bytes" => WHOLE,
@@ -25,7 +27,9 @@ module LoadTest
           "additionalProperties" => false,
           "required" => %w[run reason at],
           "properties" => { "run" => WHOLE, "reason" => { "enum" => REASONS + %w[operator hosts_offline] + RealServer::CHECKS.keys }, "at" => SMALL,
-                            "figure" => WHOLE, "hosts_done" => SMALL, "disk_used_bytes" => WHOLE }
+                            "figure" => WHOLE, "hosts_done" => SMALL, "disk_used_bytes" => WHOLE },
+          "if" => { "properties" => { "reason" => { "enum" => FIGURES } } },
+          "then" => { "required" => [ "figure" ] }
         }
       },
       # A test's own figures come together.

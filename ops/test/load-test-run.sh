@@ -30,7 +30,18 @@ start() { # start HOSTS DATA: as the operator does
   contains "a test of $1 $2 hosts starts" "Setting up" "$(operator "start $1 $2 60")"
 }
 # The supervisor's process on the runner: Docker's own init is beside it.
-supervisor() { docker top "$test" -o pid,args | awk '/load-test-supervisor/ && !/docker-init/ { print $1 }' | head -n 1; }
+# The first of the two started the other, its watchdog.
+supervisor() { docker top "$test" -o pid,args | awk '/load-test-supervisor/ && !/docker-init/ { print $1 }' | sort -n | head -n 1; }
+# The deploy's container, made again with further options.
+again() {
+  docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$test" | grep -E '^(APP_REVISION|FLEET_(DASHBOARD|AGENT)_HOST|LOAD_TEST_)' > "$RUNNER_TEMP/load-test.env"
+  docker rm -f "$test" > /dev/null
+  docker run -d --init --name "$test" --network none --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --memory 4096m --shm-size 512m \
+    -v fleet-cmdb_loadtest_app:/run/load-test/app:ro -v fleet-cmdb_loadtest_copy:/run/load-test/copy --env-file "$RUNNER_TEMP/load-test.env" "$@" \
+    "fleet-cmdb-loadtest:$first" > /dev/null
+  wait_for_check_in
+  sleep 6
+}
 # shellcheck disable=SC2016 # expanded in the container
 processes() { in_test sh -c 'for p in /proc/[0-9]*; do [ "${p#/proc/}" = "$$" ] || cat "$p/comm"; done' 2> /dev/null | sort | uniq -c | xargs; }
 hosts_before="$(real "SELECT count(*) FROM hosts")"
@@ -44,7 +55,7 @@ ended() {
   expect "$2: because" "$1" "$(last end_reason)"
   expect "$2: its folder is gone, with everything in it" "" "$(in_test ls -A /data)"
   expect "$2: no shared memory is left" "" "$(in_test ls -A /dev/shm)"
-  expect "$2: only the supervisor runs" "1 docker-init 1 ruby" "$(processes | sed 's/ 1 sh$//')"
+  expect "$2: only the supervisor and its watchdog run" "1 docker-init 2 ruby" "$(processes | sed 's/ 1 sh$//')"
   expect "$2: the real database has its row, two audit entries, and none of its hosts" "$runs $entries $hosts_before 0" \
     "$(real "SELECT count(*) FROM load_test_runs") $(audited) $(real "SELECT count(*) FROM hosts") $(real "SELECT count(*) FROM hosts WHERE name LIKE 'sim-%'")"
 }
@@ -162,23 +173,51 @@ docker unpause fleet-cmdb > /dev/null
 ended slow "the real server slow"
 contains "the page says so" "Stopped automatically: your real server was slowing down. At " "$(docker exec -i -e "LOAD_TEST_DO=page" fleet-cmdb bin/rails runner - < <(sed "s#open.call(\"/load-test\")#open.call(\"/load-test/runs/$(last id)\")#" ops/test/load-test-operator.rb) 2> /dev/null | sed 's/down\.At/down. At/')"
 
+echo "== a check that never returns"
+# Stand-ins for du, which measures the disk, and for timeout, which would end it: each hangs while its file in /tmp is there.
+docker cp "$test:/usr/bin/timeout" "$RUNNER_TEMP/real-timeout"
+for tool in du timeout; do printf '#!/bin/sh\nif [ -e /tmp/hang-%s ]; then exec sleep 100000; fi\nexec %s "$@"\n' "$tool" "$([ "$tool" = du ] && echo /real/du || echo /real/timeout)" > "$RUNNER_TEMP/$tool"; done
+docker cp "$test:/usr/bin/du" "$RUNNER_TEMP/real-du"
+chmod 755 "$RUNNER_TEMP/du" "$RUNNER_TEMP/timeout" "$RUNNER_TEMP/real-du" "$RUNNER_TEMP/real-timeout"
+again -v "$RUNNER_TEMP/du:/usr/bin/du:ro" -v "$RUNNER_TEMP/timeout:/usr/bin/timeout:ro" -v "$RUNNER_TEMP/real-du:/real/du:ro" -v "$RUNNER_TEMP/real-timeout:/real/timeout:ro"
+gone() { in_test sh -c '! [ -e /data/load-test ]'; }
+echo "-- du hangs: its own time limit ends it, and the test"
+start 300 realistic
+until_true 120 "it has made some hosts" has_hosts 20
+in_test touch /tmp/hang-du
+until_true 40 "the test ends" gone
+in_test rm /tmp/hang-du
+ended disk_slow "du hung"
+echo "-- nothing ends the check, during the set-up: the watchdog ends the supervisor"
+start 300 realistic
+until_true 120 "it has made some hosts" has_hosts 20
+in_test touch /tmp/hang-timeout
+until_true 45 "the test ends" gone
+in_test rm /tmp/hang-timeout
+ended interrupted "a check hung during the set-up"
+echo "-- the same in a running test, when the operator presses Stop"
+start 50 light
+until_true 120 "it runs" is running
+in_test touch /tmp/hang-timeout
+operator stop > /dev/null
+until_true 45 "the test ends" gone
+in_test rm /tmp/hang-timeout
+ended operator "a check hung before Stop"
+
 echo "== the disk fills up until the test's PostgreSQL stops for good"
 # A disk of its own as /data, 15 GB on paper, so that filling it does not fill the runner's. The container is otherwise the
 # deploy's: its options are read back from it.
 truncate -s 15G "$RUNNER_TEMP/disk.img" && mkfs.ext4 -q -m 0 "$RUNNER_TEMP/disk.img"
 mkdir -p "$RUNNER_TEMP/disk" && sudo mount -o loop "$RUNNER_TEMP/disk.img" "$RUNNER_TEMP/disk" && sudo rmdir "$RUNNER_TEMP/disk/lost+found" && sudo chown 1000:1000 "$RUNNER_TEMP/disk"
-docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$test" | grep -E '^(APP_REVISION|FLEET_(DASHBOARD|AGENT)_HOST|LOAD_TEST_)' > "$RUNNER_TEMP/load-test.env"
-docker rm -f "$test" > /dev/null
-docker run -d --init --name "$test" --network none --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --memory 4096m --shm-size 512m \
-  -v fleet-cmdb_loadtest_app:/run/load-test/app:ro -v fleet-cmdb_loadtest_copy:/run/load-test/copy -v "$RUNNER_TEMP/disk:/data" --env-file "$RUNNER_TEMP/load-test.env" \
-  "fleet-cmdb-loadtest:$first" > /dev/null
-wait_for_check_in
-sleep 6
+again -v "$RUNNER_TEMP/disk:/data"
 start 300 realistic
 until_true 120 "it has made some hosts" has_hosts 20
 held="$(supervisor)"
-sudo kill -STOP "$held" # so that it cannot step in first
-sudo sh -c "fallocate -l \$(df -B1 --output=avail '$RUNNER_TEMP/disk' | tail -n 1) '$RUNNER_TEMP/disk/filler' || dd if=/dev/zero of='$RUNNER_TEMP/disk/filler' bs=1M status=none || true"
+sudo kill -STOP "$held" # so that it cannot step in first, and for less than the 30 seconds after which its watchdog would
+# Nearly all of the disk is taken at once, without writing to it, and only the rest is written.
+room="$(df -B1 --output=avail "$RUNNER_TEMP/disk" | tail -n 1)"
+sudo fallocate -l "$((room - 200000000))" "$RUNNER_TEMP/disk/filler"
+sudo dd if=/dev/zero of="$RUNNER_TEMP/disk/filler" bs=1M oflag=append conv=notrunc status=none || true
 postgres_stopped() { in_test grep -q 'No space left on device' /data/load-test/log && ! in_test sh -c 'cat /proc/[0-9]*/stat 2> /dev/null' | grep -qE '^[0-9]+ \(postgres\) [^Z]'; }
 until_true 60 "its PostgreSQL has stopped" postgres_stopped
 # For the log only: its own last words may not have fitted on the disk.
@@ -199,5 +238,5 @@ expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
 expect "no container, volume or image of it is left" "" \
   "$(docker ps -a --format '{{.Names}}' | grep loadtest || true)$(docker volume ls -q | grep loadtest || true)$(docker images --format '{{.Repository}}' | grep loadtest || true)"
 
-rm -rf "$deploy_dir" "$RUNNER_TEMP/load-test-app.env" "$RUNNER_TEMP/load-test-deploy.log" "$RUNNER_TEMP"/probe-* "$RUNNER_TEMP/load-test.env"
+rm -rf "$deploy_dir" "$RUNNER_TEMP/load-test-app.env" "$RUNNER_TEMP/load-test-deploy.log" "$RUNNER_TEMP"/probe-* "$RUNNER_TEMP/load-test.env" "$RUNNER_TEMP"/{real-,}{du,timeout}
 if [ "$failed" -ne 0 ]; then docker logs --tail 60 fleet-cmdb; exit 1; fi
