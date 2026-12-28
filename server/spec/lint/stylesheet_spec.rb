@@ -6,7 +6,9 @@ RSpec.describe "Stylesheet" do
   let(:css) { Rails.root.join("app/assets/stylesheets/application.css").read.gsub(%r{/\*.*?\*/}m, "") }
   let(:light) { css[/^:root \{.*?^\}/m] }
   let(:dark) { css[/:root\[data-theme="dark"\] \{.*?\}/m] }
-  let(:rules) { css.sub(light, "").sub(dark, "") }
+  let(:follows_system) { css[/:root\[data-theme="system"\] \{.*?\}/m] }
+  let(:rules) { [ light, dark, follows_system ].inject(css) { |rest, block| rest.sub(block, "") } }
+  let(:themes) { { light: tokens(light), dark: tokens(light).merge(tokens(dark)) } }
 
   def tokens(block) = block.scan(/(--[\w-]+):\s*([^;]+);/).to_h
 
@@ -35,7 +37,76 @@ RSpec.describe "Stylesheet" do
     expect(sources.select { |path| path.read.match?(/\sstyle=["']|\bstyle: ["']/) }.map { |path| path.relative_path_from(Rails.root).to_s }).to eq([])
   end
 
-  it "prints in the light theme" do
-    expect(css).to match(/@media not print \{\s*:root\[data-theme="dark"\]/)
+  it "gives a dark system the dark theme's own values" do
+    expect(tokens(follows_system)).to eq(tokens(dark))
+    expect([ dark, follows_system ]).to all(include("color-scheme: dark;"))
+    expect(css).to match(/@media \(prefers-color-scheme: dark\) \{\s*:root\[data-theme="system"\]/)
+  end
+
+  it "prints in the light theme: both dark blocks are for other media than print, and nothing else is dark" do
+    screens = css[/^@media not print \{.*?^\}/m]
+    expect(screens).to include(dark, follows_system)
+    expect(css.sub(screens, "")).not_to match(/data-theme|prefers-color-scheme|color-scheme: dark/)
+  end
+
+  it "has the same colours on the static error pages, dark for a dark system, and light in print" do
+    %w[400 404 406-unsupported-browser 422 500].each do |code|
+      html = Rails.public_path.join("#{code}.html").read
+      page_light = tokens(html[/^\s*:root \{.*?\}/m])
+      page_dark = tokens(html[/@media screen and \(prefers-color-scheme: dark\) \{ :root \{ color-scheme: dark;.*?\}/])
+      expect(page_light).to eq(themes[:light].slice(*page_light.keys)), code
+      expect(page_light.merge(page_dark)).to eq(themes[:dark].slice(*page_light.keys)), code
+      expect(html).to include('<meta name="color-scheme" content="light dark">'), code
+    end
+  end
+
+  # WCAG 2.1 AA: 4.5 to 1 for text (1.4.3), 3 to 1 for the edges of controls and for shapes that mean something (1.4.11). The
+  # lines between things (--line, --panel-line) mean nothing by themselves, so they have no minimum.
+  describe "contrast" do
+    def luminance(hex)
+      red, green, blue = hex.delete("#").scan(/../).map { |part| (value = part.hex / 255.0) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4 }
+      (0.2126 * red) + (0.7152 * green) + (0.0722 * blue)
+    end
+
+    def contrast(one, other)
+      darker, lighter = [ luminance(one), luminance(other) ].sort
+      (lighter + 0.05) / (darker + 0.05)
+    end
+
+    def too_low(theme, fronts, grounds, minimum)
+      colours = themes.fetch(theme)
+      fronts.product(grounds).filter_map { |front, ground| (ratio = contrast(colours.fetch(front), colours.fetch(ground))) < minimum and "#{front} on #{ground}: #{ratio.round(2)}" }
+    end
+
+    let(:names) { themes[:light].keys }
+    let(:grounds) { names.grep(/\A--(surface|tint)/) }
+    let(:texts) { %w[--text --text-muted --accent --accent-hover] + names.grep(/\A--status-/) }
+
+    it "is computed as WCAG defines it" do
+      expect(contrast("#000000", "#ffffff")).to eq(21)
+      expect(contrast("#767676", "#ffffff").round(2)).to eq(4.54)
+    end
+
+    %i[light dark].each do |theme|
+      it "is enough for every text and status colour on every ground, #{theme}" do
+        expect(texts.size).to eq(10)
+        expect(grounds.size).to eq(8)
+        expect(too_low(theme, texts, grounds, 4.5)).to eq([])
+        expect(too_low(theme, %w[--on-accent], %w[--accent --accent-hover], 4.5)).to eq([])
+        expect(too_low(theme, %w[--panel-text --panel-muted --panel-ok --panel-warn], %w[--panel], 4.5)).to eq([])
+      end
+
+      it "is enough for the edges of controls, the lamps, and the brand's mark, #{theme}" do
+        expect(too_low(theme, %w[--line-strong], grounds, 3)).to eq([])
+        expect(too_low(theme, names.grep(/\A--lamp-/) + %w[--door-lamp], %w[--panel], 3)).to eq([])
+        expect(too_low(theme, %w[--brand-lamp], %w[--surface-rail --surface], 3)).to eq([])
+      end
+    end
+
+    it "is checked for every colour, so a new one is given its minimum here" do
+      colours = names.select { |name| themes[:light][name].match?(/\A#\h+\z/) }
+      checked = texts + grounds + names.grep(/\A--(panel(?!-line)|lamp-)/) + %w[--on-accent --line-strong --door-lamp --brand-lamp]
+      expect(colours - checked).to match_array(%w[--line --panel-line --qr-ground])
+    end
   end
 end

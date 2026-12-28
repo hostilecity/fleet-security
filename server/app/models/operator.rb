@@ -4,9 +4,13 @@ class Operator < ApplicationRecord
   has_many :operator_sessions, dependent: :delete_all
   has_one :second_factor, dependent: :destroy
 
+  # What the account menu offers, in its order (UX-DARK #540). A new operator follows their system.
+  THEMES = %w[system light dark].freeze
+
   # Uniqueness is the database's unique index, so OperatorSignIn's create_or_find_by can resolve races.
   validates :google_uid, presence: true
   validates :email, presence: true, length: { maximum: 254 }
+  validates :theme, inclusion: { in: THEMES }
 
   def allowlisted? = OperatorAllowlistEntry.allowed?(email)
 

@@ -1,6 +1,6 @@
 <!DOCTYPE html>
-<%# data-theme is the theme's only switch. Light until the operator can choose (UX-DARK #540). %>
-<html lang="en" data-theme="light">
+<%# data-theme is the theme's only switch (ThemeHelper). %>
+<html lang="en" data-theme="<%= theme %>">
   <head>
     <%= render "layouts/head" %>
   </head>
@@ -16,7 +16,7 @@
         </main>
       </div>
     <% else %>
-      <header class="plain-head"><%= link_to root_path, class: "brand" do %><%= render "layouts/brand" %><% end %></header>
+      <header class="plain-head" data-controller="theme" <%= tag.attributes(data: theme_data) %>><%= link_to root_path, class: "brand" do %><%= render "layouts/brand" %><% end %></header>
       <main class="main" id="main" tabindex="-1">
         <%= render "layouts/notices" %>
         <%= yield %>

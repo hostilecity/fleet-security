@@ -1017,9 +1017,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.datetime "last_signed_in_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "theme", limit: 8, default: "system", null: false
     t.index ["email"], name: "index_operators_on_email"
     t.index ["email"], name: "index_operators_on_email_trigram", opclass: :gin_trgm_ops, using: :gin
     t.index ["google_uid"], name: "index_operators_on_google_uid", unique: true
+    t.check_constraint "theme::text = ANY (ARRAY['system'::character varying, 'light'::character varying, 'dark'::character varying]::text[])", name: "operators_theme_valid"
   end
 
   create_table "package_chunk_entries", primary_key: ["package_chunk_id", "name", "architecture"], force: :cascade do |t|
