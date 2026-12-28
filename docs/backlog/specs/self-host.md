@@ -35,6 +35,8 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 - **The certificate check is `bin/tls-check`** in the server's image, in a container without a network. It adds two checks that the boot does not make: valid today, and the dashboard's name. The boot itself is unchanged.
 - **`compose.yaml` cannot be started without `fleet`:** the values it needs have no default. A label with the time the newest secret changed makes `up` restart the containers for a renewed certificate.
 - **`fleet.env`** takes plain values only, and refuses secrets, `PG*`, `RAILS_ENV` and connection URLs. So a feed token (`FLEET_ADVISORY_FEED_TOKEN`), Sentry's address and the scaling guide's connection URLs cannot be used on such a server yet.
+- **Measured** on a GitHub runner (4 cores, 16 GB), without hosts: 23 seconds from `init` to a running server. With Ubuntu's real advisories and triage being imported, the containers used at most 711 MiB together, without file cache and PostgreSQL's 128 MB of shared memory: `jobs` 550, `app` 238, `postgres` 47, not all at the same moment. Images take about 800 MB of disk and the imported data 260 MB. So 2 cores and 4 GB stay the starting point. A machine that small was not tried.
+- Run for real with Docker 28.0 and Compose 2.38. `fleet` accepts Compose from 2.24 on, the features' own minimum, which was not tried.
 - The first administrator is let in once. The answer is kept in a file until `up` has used it.
 
 **Not built here:** the backup location question (slice 5), the agent on a VM of the tests below, and load testing.

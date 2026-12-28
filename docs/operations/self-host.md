@@ -12,7 +12,7 @@ For an organisation that installs Fleet Security on its own machine, without Git
 
 ## What you need
 
-- **A Linux machine** on x86-64 with Docker and its Compose plugin, 2.24 or later. 2 cores and 4 GB of memory are a starting point. Rootless Docker, remapped users and Podman are not supported: they can hide the agents' addresses, which the limits on failed sign-ins need.
+- **A Linux machine** on x86-64 with Docker and its Compose plugin, 2.24 or later (tested with 2.38). 2 cores and 4 GB of memory are a starting point. Rootless Docker, remapped users and Podman are not supported: they can hide the agents' addresses, which the limits on failed sign-ins need.
 - **Two hostnames** that lead to one private address of that machine, on your network and VPN only.
 - **One certificate for both names**, with its chain and its key, as PEM files. From your own authority, or a publicly trusted one. If a proxy or tunnel with its own certificate serves the dashboard, the agents' name is enough: set `FLEET_DASHBOARD_BEHIND_PROXY=true` in `fleet.env`.
 - **A Google OAuth client** of type web application, with the redirect address `https://fleet.example.com/auth/google_oauth2/callback`. Sign-in means Google for now, and Google accepts only names under a public domain: `fleet.example.com` works, `fleet.example.lan` does not. The name need not be reachable from the internet.
