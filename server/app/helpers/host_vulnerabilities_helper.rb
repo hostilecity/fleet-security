@@ -264,6 +264,21 @@ module HostVulnerabilitiesHelper
   # fix line above it (pro_fix_note). companion_note: false leaves out that a modules package takes the image's fix and
   # reboot, on a row that shows it does not (kernel_verdicts).
   def triage_reason(finding, sections, signals, pro_counted: false, companion_note: true)
+    safe_join([ bucket_reason(finding, sections, signals, pro_counted:, companion_note:), kev_note(finding, sections) ].compact)
+  end
+
+  # What CISA's catalog says of a finding's CVEs beside that they are listed (KEV-DETAILS #557), read now, whatever the
+  # bucket; nil when none is listed. With several listed: their earliest date, and ransomware use when it is known for one.
+  def kev_note(finding, sections)
+    listed = sections.kev_entries.values_at(*AdvisoryCves.of(finding.advisory.advisory_id, finding.advisory.aliases)).compact
+    return if listed.empty?
+
+    dates = listed.filter_map(&:due_date)
+    tag.span(safe_join([ "CISA\u2019s #{'earliest ' if listed.many? && dates.any?}due date for US federal agencies: #{kev_due(dates.min)}. ",
+                         "Use in ransomware: #{kev_ransomware(listed.any?(&:ransomware))}." ]), class: "state-note kev-note")
+  end
+
+  def bucket_reason(finding, sections, signals, pro_counted:, companion_note:)
     rule = VulnerabilityTriage.rule_for(finding.bucket_rule)
     return tag.span("Not triaged yet.", class: "reason") unless rule
 

@@ -456,7 +456,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       import_kev(kev_file("CVE-2026-93000"))
       import(bash: 1)
       get package_page, params: { package: "bash" }
-      expect(reasons.sole).to start_with("Needs attention").and include("On CISA's Known Exploited Vulnerabilities list since 2026-11-02 (CVE-2026-93000).").and end_with("N1")
+      expect(reasons.sole).to start_with("Needs attention").and include("On CISA's Known Exploited Vulnerabilities list since 2026-11-02 (CVE-2026-93000). N1").and end_with("CISA’s due date for US federal agencies: 23 November 2026. Use in ransomware: not known.")
     end
   end
 end

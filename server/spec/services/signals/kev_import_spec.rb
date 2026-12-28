@@ -24,6 +24,15 @@ RSpec.describe Signals::KevImport do
     expect(advisory.reload.severity).to eq("high")
   end
 
+  # KEV-DETAILS #557: the pages read these as they are now, and nothing sorts by them, so no triage run is needed.
+  it "stores a changed due date and ransomware use of an entry it has, and hands nothing to triage" do
+    import_kev(kev_file(kev_vulnerability("CVE-2026-0001", due_date: nil)))
+    TriageSignalChange.delete_all
+    import_kev(kev_file(kev_vulnerability("CVE-2026-0001", due_date: "2026-12-24", ransomware: "Known")))
+    expect(KevEntry.sole).to have_attributes(due_date: Date.new(2026, 12, 24), known_ransomware: true)
+    expect(TriageSignalChange.count).to eq(0)
+  end
+
   it "adds and removes entries in one transaction and hands only those CVEs to triage (AC)" do
     import_kev(kev_file(*(1..20).map { |i| format("CVE-2026-%04d", i) }))
     TriageSignalChange.delete_all

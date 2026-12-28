@@ -436,6 +436,8 @@ A new administrator is guided to a first evaluated host. A demo server with exam
 
 For any CVE: affected, not affected, or not known, with hosts, fixes, exploitation facts and the data's date. Unknown is never shown as safe.
 
+- The exploitation facts include the due date in CISA's catalog and whether ransomware is known to use the flaw, on a host's findings, the CVE's page and the operator API. One that the catalog does not give is not known, never no. The date is CISA's for US federal agencies, never called the operator's deadline (KEV-DETAILS, #557).
+
 ### FR-6.5 Alerts
 
 Important changes raise an event once and are delivered to webhooks, chat and email by rules operators set. An event is raised again only after it was over. Many events of one kind within 5 minutes are one message. Deliveries are signed where the channel allows, retried and recorded, and can arrive more than once. Rules, destinations and deliveries are managed in the dashboard, where changing a destination needs the second factor. Messages never go to the server's own, link-local or cloud metadata addresses. Alert messages carry no secrets and no text an agent wrote beyond host names ([ADR 0042](decisions/0042-alerts.md)).

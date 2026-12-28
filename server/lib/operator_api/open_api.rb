@@ -140,6 +140,7 @@ module OperatorApi
         "bucket" => choice.("Findings in this triage bucket.", FleetFindings::BUCKETS.keys),
         "severity" => choice.("Findings of this severity.", Advisory::SEVERITIES),
         "known_exploited" => [ "Whether the CVE is known to be exploited.", flag ],
+        "cisa_due_before" => day.("Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out."),
         "package" => text.("Findings of this binary package."),
         "cve" => text.("Findings of the advisories that name this CVE."),
         **paging,

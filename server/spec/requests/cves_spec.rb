@@ -217,6 +217,22 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(page_streams(page)).to eq([ FleetBroadcast::STREAM ])
     end
 
+    # KEV-DETAILS #557
+    it "gives CISA's due date as CISA's, past or not, and ransomware use, each as not known when the catalog does not give it" do
+      vm!("Web 1")
+      import!(record)
+      about = lambda do
+        open_page
+        page.css("#about dt").zip(page.css("#about dd")).to_h { |dt, dd| [ dt.text, words(dd) ] }
+      end
+      expect(about.call.keys).not_to include("CISA\u2019s due date", "Use in ransomware") # not listed
+      entry = KevEntry.create!(cve_id: cve, date_added: 60.days.ago.to_date)
+      expect(about.call).to include("CISA\u2019s due date" => "Not known (for US federal agencies)", "Use in ransomware" => "Not known")
+      entry.update!(due_date: "2026-01-11", known_ransomware: true)
+      expect(about.call).to include("CISA\u2019s due date" => "11 January 2026 (for US federal agencies)", "Use in ransomware" => "Known")
+      expect(page.at_css("main").text).not_to match(/overdue|deadline/i)
+    end
+
     it "says what is left where that is no update: a reboot, a new kernel, or nothing for a kernel that is not running" do
       %w[A B C].each { |name| vm!(name) }
       import!(record)
@@ -454,7 +470,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(words(page.at_css("#not_known"))).to eq("Not known. The advisory data does not name this CVE, so no host can be called affected or not affected. This does not mean the fleet is safe.")
       expect(page.at_css("#answer")).to be_nil
       searched = page.css("#searched dt").zip(page.css("#searched dd")).to_h { |dt, dd| [ dt.text, words(dd) ] }
-      expect(searched).to include("Ubuntu 26.04 LTS advisories" => "Never imported", "Known exploited (CISA KEV)" => "Listed on 21 December 2026", "Exploit prediction (FIRST EPSS)" => "Not imported yet")
+      expect(searched).to include("Ubuntu 26.04 LTS advisories" => "Never imported", "Known exploited (CISA KEV)" => "Listed on 21 December 2026", "CISA\u2019s due date" => "Not known (for US federal agencies)", "Use in ransomware" => "Not known", "Exploit prediction (FIRST EPSS)" => "Not imported yet")
       expect(page.css(".next a").map { |a| a["href"] }).to eq([ "/data-sources", "https://security-tracker.debian.org/tracker/CVE-2099-0404", "https://ubuntu.com/security/CVE-2099-0404" ])
     end
 

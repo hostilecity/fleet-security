@@ -51,6 +51,7 @@
         <dt>Severity</dt><dd><%= severity_tag(cve.severity || "unknown") %><% if (score = worst && Advisories::Cvss3.base_score(worst.severity_raw)) %> <span class="muted">CVSS <%= score %></span><% end %></dd>
         <% if (how = cve_vector(worst)) %><dt>How</dt><dd><%= how %></dd><% end %>
         <dt>CISA KEV</dt><dd><%= cve_signal_fact(@signals.fetch(Signals::KEV), cve.kev && "Listed #{cve_date(cve.kev.date_added.to_time(:utc))}", "Not listed") %></dd>
+        <% kev_facts(cve.kev).each do |name, value| %><dt><%= name %></dt><dd><%= value %></dd><% end %>
         <dt>Exploit score</dt><dd><%= cve_signal_fact(@signals.fetch(Signals::EPSS), cve.epss && safe_join([ cve_percent(cve.epss.score), " ", tag.span("(FIRST EPSS)", class: "muted") ]), "Not scored") %></dd>
         <% if (published = cve.in_force.filter_map(&:published_at).min) %><dt>Published</dt><dd><%= cve_date(published) %></dd><% end %>
       </dl></section>

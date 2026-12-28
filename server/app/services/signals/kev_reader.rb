@@ -6,7 +6,7 @@ module Signals
   # The file is at most max_bytes (FLEET_KEV_MAX_DOWNLOAD_MB, 16 MiB; the catalog is 1 to 2 MB), so it is parsed whole.
   # Only the CVE id, date added, due date, known ransomware use, vendor, and product are kept; vendor and product are
   # cleaned text capped at TEXT_LIMIT. An entry that is not in that shape is skipped and counted as malformed (the first
-  # PROBLEM_LIMIT with why); a CVE listed twice keeps its first entry. A file that is not the catalog at all (not JSON,
+  # PROBLEM_LIMIT with why); a CVE listed twice keeps its first entry. An empty due date is one the catalog does not give (#557). A file that is not the catalog at all (not JSON,
   # no vulnerabilities list, no entry, too large) raises Advisories::Unreadable, and nothing is imported.
   #
   # Bounded before parsing (review of #269): 16 MiB of "{}" would otherwise parse into 5.6 million Hashes (1.1 GB). A
@@ -126,7 +126,7 @@ module Signals
       cve_id = item["cveID"]
       raise ArgumentError, "has no valid cveID" unless cve_id.is_a?(String) && cve_id.match?(CVE)
 
-      Entry.new(cve_id:, date_added: date(item["dateAdded"], "dateAdded", required: true), due_date: date(item["dueDate"], "dueDate"),
+      Entry.new(cve_id:, date_added: date(item["dateAdded"], "dateAdded", required: true), due_date: date(item["dueDate"].presence, "dueDate"),
                 known_ransomware: item["knownRansomwareCampaignUse"].to_s.strip.casecmp?("known"),
                 vendor: Advisories::Record.clean_text(item["vendorProject"], TEXT_LIMIT), product: Advisories::Record.clean_text(item["product"], TEXT_LIMIT))
     rescue ArgumentError => e

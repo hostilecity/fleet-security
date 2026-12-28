@@ -14,7 +14,7 @@ module OperatorApi
       include ListParameters
       include Evidence
 
-      FILTERS = %w[state bucket severity known_exploited package cve].freeze
+      FILTERS = %w[state bucket severity known_exploited cisa_due_before package cve].freeze
       FOLLOWED = %w[package].freeze
       PARAMETERS = [ *FILTERS, "limit", "cursor", "updated_since" ].freeze
       LISTENING = { 1 => "loopback", 2 => "network" }.freeze
@@ -51,6 +51,7 @@ module OperatorApi
         end
 
         filters["advisory_ids"] = FleetCve.advisory_ids(filters.delete("cve")) if filters.key?("cve")
+        filters["due_advisory_ids"] = KevEntry.advisory_ids_due_before(filters.delete("cisa_due_before")) if filters.key?("cisa_due_before")
         source = FleetFindings.new(host_id:, **filters.symbolize_keys)
         fleet = HostComplianceRead::Fleet.load
         page = query.key?("updated_since") ? changes(source, query, limit) : list(source, query, limit)
@@ -62,6 +63,7 @@ module OperatorApi
         {
           "state" => choice(query, "state", FleetFindings::STATES.keys), "bucket" => choice(query, "bucket", FleetFindings::BUCKETS.keys),
           "severity" => choice(query, "severity", Advisory::SEVERITIES), "known_exploited" => flag(query, "known_exploited"),
+          "cisa_due_before" => day_parameter(query, "cisa_due_before"),
           "package" => package_parameter(query), "cve" => (cve_parameter(query["cve"]) if query.key?("cve"))
         }.compact
       end
@@ -103,8 +105,10 @@ module OperatorApi
       end
 
       def listed(page, findings)
+        cves = findings.to_h { |finding| [ finding.id, AdvisoryCves.of(finding.advisory_id, finding.aliases) ] }
+        kev = KevEntry.where(cve_id: cves.values.flatten.uniq).index_by(&:cve_id)
         {
-          findings: findings.map { |finding| finding_json(finding) },
+          findings: findings.map { |finding| finding_json(finding, cves.fetch(finding.id), kev) },
           deleted: page.deleted.map { |key| { id: key.id, host_id: key.host_id } },
           changes_waiting: page.waiting,
           next_cursor: @next_cursor,
@@ -112,13 +116,14 @@ module OperatorApi
         }
       end
 
-      def finding_json(f)
+      def finding_json(f, cve_ids, kev)
         {
-          id: f.id, host_id: f.host_id, advisory_id: f.advisory_id, cve_ids: AdvisoryCves.of(f.advisory_id, f.aliases), severity: f.severity,
+          id: f.id, host_id: f.host_id, advisory_id: f.advisory_id, cve_ids:, severity: f.severity,
           package: f.package, architecture: f.architecture, source_package: f.source, installed_version: f.installed_version, fixed_version: f.fixed_version,
           state: f.state, resolution: f.resolution, first_seen_at: iso(f.first_seen_at), resolved_at: iso(f.resolved_at), reopened_at: iso(f.reopened_at),
           updated_at: iso(f.updated_at), bucket: VulnerabilityTriage.bucket_for(f.bucket), rule: VulnerabilityTriage.rule_for(f.bucket_rule),
-          known_exploited: f.kev, listening: LISTENING[f.listener], needs_ubuntu_pro: f.pro_fix
+          known_exploited: f.kev, kev: kev.values_at(*cve_ids).compact.map { |entry| { cve_id: entry.cve_id, **kev_json(entry) } },
+          listening: LISTENING[f.listener], needs_ubuntu_pro: f.pro_fix
         }
       end
     end

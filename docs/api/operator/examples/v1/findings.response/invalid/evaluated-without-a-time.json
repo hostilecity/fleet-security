@@ -45,6 +45,7 @@
       "bucket": "fix",
       "rule": "F1",
       "known_exploited": false,
+      "kev": [],
       "listening": "network",
       "needs_ubuntu_pro": false
     },
@@ -70,6 +71,7 @@
       "bucket": null,
       "rule": null,
       "known_exploited": null,
+      "kev": [],
       "listening": null,
       "needs_ubuntu_pro": false
     }

@@ -34,8 +34,9 @@ class FleetFindings
 
   # host_id: one host's findings. The rest are the filters: state (a key of STATES), bucket (a key of BUCKETS, open findings
   # only), severity, known_exploited (true or false; a finding not triaged yet is neither), package (a binary package), and
-  # advisory_ids (rows of advisories: a CVE's, FleetCve.advisory_ids).
-  def initialize(host_id: nil, state: nil, bucket: nil, severity: nil, known_exploited: nil, package: nil, advisory_ids: nil)
+  # advisory_ids (rows of advisories: a CVE's, FleetCve.advisory_ids). due_advisory_ids: only findings of these too, as a
+  # condition and not an index to read by, since they can be most of the fleet's (KevEntry.advisory_ids_due_before, #557).
+  def initialize(host_id: nil, state: nil, bucket: nil, severity: nil, known_exploited: nil, package: nil, advisory_ids: nil, due_advisory_ids: nil)
     @host_id = host_id
     @severity = severity
     @advisory_ids = advisory_ids
@@ -47,6 +48,7 @@ class FleetFindings
     end
     @conditions[:kev] = known_exploited unless known_exploited.nil?
     @conditions[:package] = package if package
+    @conditions[:advisory_id] = due_advisory_ids if due_advisory_ids
   end
 
   # The findings with an id above after.

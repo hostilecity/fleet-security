@@ -29,7 +29,7 @@ class HostTriageSections
   # 1,650 of them, so a resolved row draws 20, and its "N more" link opens the package page on the rest.
   RESOLVED_NESTED_MAX = 20
 
-  attr_reader :decisions, :bucket, :rule, :kernel, :packages, :attention, :rules, :rule_groups, :untriaged, :inputs, :kev_dates, :epss_scores
+  attr_reader :decisions, :bucket, :rule, :kernel, :packages, :attention, :rules, :rule_groups, :untriaged, :inputs, :kev_entries, :epss_scores
 
   # The rule of a ?rule= parameter when it is one of Low risk's or Ignorable's, else nil.
   def self.rule_param(value) = VulnerabilityTriage::RULES.key?(value) && RULE_BUCKETS.include?(VulnerabilityTriage::RULES[value]) ? value : nil
@@ -81,6 +81,9 @@ class HostTriageSections
       Array(attention&.groups).flat_map(&:findings)
   end
 
+  # { cve => date added } of those, for the reasons.
+  def kev_dates = @kev_dates ||= kev_entries.transform_values(&:date_added)
+
   private
 
   def ids(rules) = rules.map { |rule| VulnerabilityTriage::RULE_IDS.fetch(rule) }
@@ -104,9 +107,10 @@ class HostTriageSections
   end
 
   def load_details(now)
-    @inputs = VulnerabilityTriage::Explain.load(findings, now:)
-    cves = @inputs.values.flat_map(&:cve_ids).uniq
-    @kev_dates = KevEntry.where(cve_id: cves).pluck(:cve_id, :date_added).to_h
+    shown = findings
+    @inputs = VulnerabilityTriage::Explain.load(shown, now:)
+    cves = shown.flat_map { |f| AdvisoryCves.of(f.advisory.advisory_id, f.advisory.aliases) }.uniq # those with no inputs too: a host not evaluated now
+    @kev_entries = KevEntry.where(cve_id: cves).index_by(&:cve_id)
     @epss_scores = EpssScore.where(cve_id: cves).pluck(:cve_id, :score).to_h
   end
 end

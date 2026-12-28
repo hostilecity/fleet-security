@@ -14,7 +14,7 @@
 #   KEV dates and EPSS scores a fixed number, so the page costs the same statements whatever the package's size.
 #
 # scope: the findings shown, a relation of findings joined to advisories (the controller's filters applied): the plain
-# table, or with details when a filter reads one (VulnerabilityFinding.with_host_details). host_id: the host they are of. The reasons' helper (triage_reason) reads inputs, kev_dates, epss_scores, and decisions, as on
+# table, or with details when a filter reads one (VulnerabilityFinding.with_host_details). host_id: the host they are of. The reasons' helper (triage_reason) reads inputs, kev_dates, kev_entries, epss_scores, and decisions, as on
 # HostTriageSections. decisions: the host's HostDecisions (VT-OVERRIDES #261), so a finding here shows the decision tags
 # it has on the tab: O1's control and its link, a Low risk finding's decision, and a Needs attention finding's, which
 # the tab shows in its Decision column.
@@ -29,7 +29,7 @@ class HostPackageFindings
   # KEY over a finding joined to its advisory, to sort the page's rows read with their details.
   ROW_KEY = [ RANK_SQL, "vulnerability_findings.first_seen_at", 'advisories.advisory_id COLLATE "C"', "vulnerability_findings.id" ].freeze
 
-  attr_reader :findings, :previous, :next, :count, :notice, :inputs, :kev_dates, :epss_scores, :decisions
+  attr_reader :findings, :previous, :next, :count, :notice, :inputs, :kev_entries, :epss_scores, :decisions
 
   # The cursor a parameter names: nil when none, :invalid when it does not parse, else [severity rank, first seen,
   # advisory id, finding id].
@@ -66,6 +66,9 @@ class HostPackageFindings
 
   def paged? = previous || self.next
 
+  # { cve => date added } of those, for the reasons.
+  def kev_dates = @kev_dates ||= kev_entries.transform_values(&:date_added)
+
   private
 
   def load(cursor, backwards)
@@ -99,8 +102,8 @@ class HostPackageFindings
 
   def load_details(now)
     @inputs = VulnerabilityTriage::Explain.load(findings, now:)
-    cves = @inputs.values.flat_map(&:cve_ids).uniq
-    @kev_dates = cves.empty? ? {} : KevEntry.where(cve_id: cves).pluck(:cve_id, :date_added).to_h
+    cves = findings.flat_map { |f| AdvisoryCves.of(f.advisory.advisory_id, f.advisory.aliases) }.uniq # those with no inputs too: a host not evaluated now
+    @kev_entries = cves.empty? ? {} : KevEntry.where(cve_id: cves).index_by(&:cve_id)
     @epss_scores = cves.empty? ? {} : EpssScore.where(cve_id: cves).pluck(:cve_id, :score).to_h
   end
 end
