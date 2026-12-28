@@ -123,10 +123,14 @@ jobs:
       - name: Run the image (as cd.yml does) and wait for /up
         run: |
           # Kept for the jobs-container check (cd.yml's settings without SOLID_QUEUE_IN_PUMA), deleted there.
+          # Every scheduled download is off (set, but empty): a refresh writes an audit entry, and one that ran between two
+          # of the backup checks below failed them (three times on 2026-12-28). Later containers copy these settings.
           (umask 077 && printf '%s\n' PGHOST=postgres "DATABASE_PASSWORD=$DB_PASSWORD" \
             "SECRET_KEY_BASE=$(openssl rand -hex 64)" "FLEET_ENCRYPTION_KEY=$(openssl rand -hex 32)" GOOGLE_CLIENT_ID=ci.apps.googleusercontent.com \
             GOOGLE_CLIENT_SECRET=ci "FLEET_DASHBOARD_HOST=$DASHBOARD" "FLEET_AGENT_HOST=$AGENT" \
             "FLEET_TLS_CERT_BASE64=$(base64 -w0 "$TLS_DIR/server.pem")" "FLEET_TLS_KEY_BASE64=$(base64 -w0 "$TLS_DIR/server.key")" \
+            FLEET_ADVISORY_FEED_URL= FLEET_UBUNTU_ADVISORY_FEED_URL= FLEET_DEBIAN_TRACKER_URL= FLEET_UBUNTU_TRIAGE_URL= \
+            FLEET_KEV_URL= FLEET_EPSS_URL= \
             > "$RUNNER_TEMP/fleet-cmdb-nojobs.env"
            { echo SOLID_QUEUE_IN_PUMA=1; cat "$RUNNER_TEMP/fleet-cmdb-nojobs.env"; } > "$RUNNER_TEMP/fleet-cmdb.env")
           docker volume create fleet-cmdb_storage
@@ -593,6 +597,10 @@ jobs:
           expect "its env file is deleted" no "$([ -e "$deploy_dir/fleet-cmdb.env" ] && echo yes || echo no)"
           contains "the deploy takes no first backup: the good set is there" "already holds sets" "$("$tool" first-backup 2>&1)"
           expect "the new app is empty" 0 "$(docker exec fleet-cmdb bin/rails runner 'print Host.count')"
+          expect "and has no feed to refresh, so no refresh writes an audit entry between these checks" none "$(docker exec fleet-cmdb bin/rails runner '
+            x = Rails.configuration.x
+            print [x.advisories.feed_url, x.advisories.ubuntu_feed_url, x.debian_triage.tracker_url, x.ubuntu_triage.url,
+                   x.signals.kev_url, x.signals.epss_url].compact.join(" ").presence || "none"')"
           expect "and /health says it has no backup" failing "$(backup_check)"
           echo "-- the nightly backup before the restore refuses the empty databases, so the good set stays the newest"
           systemctl --user start fleet-cmdb-backup.service && rc=0 || rc=1
