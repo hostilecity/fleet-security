@@ -945,6 +945,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_550001) do
     t.check_constraint "id = 1", name: "liveness_clock_one_row"
   end
 
+  create_table "load_test_check_ins", force: :cascade do |t|
+    t.jsonb "report", null: false
+    t.datetime "received_at", null: false
+    t.check_constraint "id = 1", name: "load_test_check_ins_one_row"
+  end
+
   create_table "onboarding_requests", force: :cascade do |t|
     t.string "device_code_digest", limit: 64, null: false
     t.string "user_code", limit: 9, null: false

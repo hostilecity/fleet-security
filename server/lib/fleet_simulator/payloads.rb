@@ -4,7 +4,7 @@ module FleetSimulator
   # Request bodies for simulated hosts, built from the shared examples in docs/api/examples (P0-CONTRACT), so the
   # simulator sends what the contract documents rather than its own idea of it.
   class Payloads
-    EXAMPLES = Rails.root.join("../docs/api/examples/v1").expand_path
+    EXAMPLES = Pathname(ENV.fetch("FLEET_API_EXAMPLES_DIR") { Rails.root.join("../docs/api/examples/v1").to_s }).expand_path
 
     # Markup that must be rendered escaped, a right-to-left override, and a zero-width space. Within the schema's
     # limits, so the server stores it and the dashboard has to cope with it.
