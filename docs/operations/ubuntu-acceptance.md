@@ -150,6 +150,7 @@ First ask for both reports and wait a few minutes.
 | A Debian host's Configuration | "119 rules for other systems", and the results of step 1 |
 
 `compliance ID` for A: `ubuntu`, `26.04`, `true`, and no [baseline code](ubuntu-image.md#the-baseline). **Evidence:** the panel's text, both package counts, the pass line, the `compliance` output.
+**Otherwise:** the panel names what differs. Fix the image by [ubuntu-image.md](ubuntu-image.md), not the VM.
 
 **The kernel, on the op-works image.** Only Ubuntu's own cloud image was measured (#562). On A:
 
@@ -161,7 +162,6 @@ lsmod | grep -E '^(overlay|squashfs|udf|usb_storage|sctp) '; grep -rhE '^(instal
 
 **See:** the same values under **Other** on **Configuration**: each `sysctl.` fact, and `loaded` for a module that `lsmod` lists. **Evidence:** the output, and the Configuration tab's `kernel_module.` and `sysctl_files.differences` facts. They become the record of what the hardened image sets.
 **Otherwise:** a different value is a bug: open an issue with both.
-**Otherwise:** the panel names what differs. Fix the image by [ubuntu-image.md](ubuntu-image.md), not the VM.
 
 ### 11. A finding opens, and an upgrade closes it
 

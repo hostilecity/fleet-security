@@ -96,9 +96,25 @@ The import gives these rules a new version under the same keys, so a disabled ru
 
 Do not fight Docker by setting `net.ipv4.ip_forward = 0`: its containers lose their network until Docker sets it again.
 
-**To meet the settings,** put them in one file, `/etc/sysctl.d/99-local.conf`, and run `sudo sysctl --system`. A setting for "all interfaces" is not all there is to it: each interface has its own value, and depending on the setting the kernel takes both, either, or the higher. The rules read `all` and `default` only. So set the interfaces too, with a pattern:
+**A pass is about the setting in the title, not about every interface.** Each interface has a value of its own, which these rules do not read. An interface can forward packets while all three IPv4 forwarding rules pass: systemd-networkd's `IPv4Forwarding=` does just that. What the kernel goes by:
+
+| Setting | The kernel goes by |
+|---|---|
+| IPv4 `forwarding` | The interface's own value. Writing `ip_forward` or `all` sets every interface, and one can be set back alone |
+| IPv4 `rp_filter` | The higher of `all` and the interface's |
+| IPv4 `accept_source_route` | On only if both are |
+| IPv4 `accept_redirects` | On if either is; where the interface forwards, only if both are |
+| IPv4 `secure_redirects`, `send_redirects`, `log_martians` | On if either is |
+| IPv6 `forwarding` | `all`; in Ubuntu 26.04's kernel also the interface's `force_forwarding` |
+| IPv6 `accept_ra`, `accept_redirects` | The interface's own value only |
+| IPv6 `accept_source_route` | The lower of the two |
+
+(From the source of Linux 7.0, which Ubuntu 26.04 has. IPv4 forwarding and `rp_filter` were also measured.) systemd-networkd handles IPv6 router advertisements itself on its interfaces, whatever `accept_ra` says. To see every interface: `sysctl -a -r 'net.ipv[46].conf'`. A fact that lists the interfaces that differ is planned ([CIS-KERNEL-IFACES](../backlog/specs/cis-kernel-ifaces.md)).
+
+**To meet the settings,** put them in one file, `/etc/sysctl.d/99-local.conf`, and run `sudo sysctl --system`. Set the interfaces too, with a pattern, and put `ip_forward` first: when it goes from 1 to 0, the kernel sets `net.ipv4.conf.all.accept_redirects` back to 1.
 
 ```
+net.ipv4.ip_forward = 0
 net.ipv4.conf.all.accept_redirects = 0
 net.ipv4.conf.default.accept_redirects = 0
 net.ipv4.conf.*.accept_redirects = 0
@@ -113,9 +129,20 @@ net.ipv4.conf.*.accept_redirects = 0
 
 **On stock servers** (each system's cloud image, checked in `spec/rules/`), 23 of the 46 pass on Debian 13 and 19 on Ubuntu 26.04 LTS; the rest fail. Expect the pass rate to drop when you import them. Debian's cloud kernel is built without six of the drivers, and those rules pass with nothing done. Debian's other kernels and the op-works image were not measured.
 
-**To apply the new rules,** deploy the server, update the agents, then import both files again. The import adds these rules and changes no other. Until a host's updated agent reports, they are **not readable** on it, never passed.
+**To apply the new rules,** in this order:
 
-**Not seen:** an interface's own values, the kernel's command line (`module_blacklist=`), and a module that somebody loads with `insmod` later.
+1. Deploy the server.
+2. Update **every** agent, and wait until no host shows an older version.
+3. Import both files again. The import adds these rules and changes no other.
+
+Until a host's updated agent reports, the rules are **not readable** on it, never passed. So if you import first, each rule changes twice on each host: to not readable, then to pass or fail. That writes the history twice: in the review of #599, about 460,000 rows more for 10,001 hosts. A host that was offline during the update does the same when it comes back. It raises no alert once #595 is in: a check's first readable result on a host never does.
+
+**Not seen:**
+
+- an interface's own values;
+- a module from elsewhere, such as DKMS or a vendor's package, with the name of one the kernel was built without: the rule passes (`not_in_kernel`) until that module is loaded;
+- the kernel's command line (`module_blacklist=`);
+- a module that somebody loads with `insmod` later.
 
 **References.** 12 Debian rules name a recommendation; the other kernel rules name the section, because its number could not be confirmed.
 

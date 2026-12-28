@@ -89,7 +89,7 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 
 - `/boot/config-<release>` is missing or cut short, and the module is not loaded. It may be built in. Only a file system can then still be judged, from `/proc/filesystems`.
 - An `install` line runs a command of its own, or names modules with a `[`. The agent does not judge it.
-- A file of the `modprobe.d` directories cannot be read. It could change the answer.
+- A file of the `modprobe.d` directories cannot be read, or they hold more than 512 KiB together. It could change the answer. (The same goes for the `sysctl.d` directories and `sysctl_files.differences`.)
 
 **What the sandbox hides.** The unit's `ProtectKernelModules=yes` hides `/usr/lib/modules`, so whether a module's file is on the disk is not known. `not_in_kernel` is about the kernel's build; a module from elsewhere (DKMS) with such a name is seen only once it is loaded. A module that the kernel's configuration names and whose package is not installed reads `not_blocked`. `/proc/sys`, `/proc/modules`, `/boot` and the network settings are the host's own: the VM test compares every one with `sysctl`, `lsmod` and `modprobe` on both systems.
 

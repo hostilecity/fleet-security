@@ -199,8 +199,20 @@ fn no_ipv6(ctx: &Ctx) -> bool {
 /// - `-name` alone takes the name out of every pattern.
 #[derive(Default)]
 struct Configured {
-    /// The path or pattern below `/proc/sys`, its value (`None`: taken out of the patterns), and the file.
-    lines: Vec<(String, Option<String>, String)>,
+    /// By name in full, and by pattern: the path below `/proc/sys`.
+    names: HashMap<String, Setting>,
+    patterns: HashMap<String, Setting>,
+    files: Vec<String>,
+    lines: usize,
+}
+
+struct Setting {
+    /// `None`: taken out of the patterns.
+    value: Option<String>,
+    /// Which of `files`.
+    file: usize,
+    /// Its place among all lines.
+    line: usize,
 }
 
 impl Configured {
@@ -213,6 +225,7 @@ impl Configured {
     }
 
     fn add(&mut self, file: &str, text: &str) {
+        self.files.push(file.to_owned());
         for line in text.lines().map(str::trim) {
             if line.is_empty() || line.starts_with(['#', ';']) {
                 continue;
@@ -228,33 +241,51 @@ impl Configured {
                 },
             };
             let path = path_of(name.trim());
-            if let Some(at) = self.lines.iter().position(|(p, ..)| *p == path) {
-                if self.lines[at].1 == value {
-                    continue;
-                }
-                self.lines.remove(at);
+            let known = if path.contains(['*', '?', '[']) {
+                &mut self.patterns
+            } else {
+                &mut self.names
+            };
+            // The same value again keeps its place.
+            if known.get(&path).is_some_and(|known| known.value == value) {
+                continue;
             }
-            self.lines.push((path, value, file.to_owned()));
+            self.lines += 1;
+            let setting = Setting {
+                value,
+                file: self.files.len() - 1,
+                line: self.lines,
+            };
+            known.insert(path, setting);
         }
     }
 
     /// The value the files give `path`, and the file that does.
     fn value(&self, path: &str) -> Result<Option<(&str, &str)>, String> {
-        let mut last = None;
-        for (pattern, value, file) in &self.lines {
-            if pattern == path {
-                return Ok(value.as_deref().map(|value| (value, file.as_str())));
-            }
-            if !pattern.contains(['*', '?', '[']) {
-                continue;
-            }
-            let fits = pattern_fits(pattern, path)
-                .ok_or_else(|| format!("{file} has a pattern this agent does not read"))?;
-            if let (true, Some(value)) = (fits, value) {
-                last = Some((value.as_str(), file.as_str()));
+        if let Some(setting) = self.names.get(path) {
+            return Ok(self.given(setting));
+        }
+        let mut last: Option<&Setting> = None;
+        // The first in the files, so the reason is the same in every report.
+        let mut unknown: Option<&Setting> = None;
+        for (pattern, setting) in &self.patterns {
+            match pattern_fits(pattern, path) {
+                Some(false) => {}
+                Some(true) if setting.value.is_none() => {}
+                Some(true) => last = last.into_iter().chain([setting]).max_by_key(|s| s.line),
+                None => unknown = unknown.into_iter().chain([setting]).min_by_key(|s| s.line),
             }
         }
-        Ok(last)
+        if let Some(setting) = unknown {
+            let file = &self.files[setting.file];
+            return Err(format!("{file} has a pattern this agent does not read"));
+        }
+        Ok(last.and_then(|setting| self.given(setting)))
+    }
+
+    fn given<'a>(&'a self, setting: &'a Setting) -> Option<(&'a str, &'a str)> {
+        let value = setting.value.as_deref()?;
+        Some((value, &self.files[setting.file]))
     }
 
     fn differences(&self, running: &[(&str, i64)]) -> Result<Vec<String>, String> {
@@ -296,13 +327,11 @@ fn path_of(name: &str) -> String {
 
 /// glob(3): a `*` does not cross a `/`.
 fn pattern_fits(pattern: &str, path: &str) -> Option<bool> {
-    let (patterns, parts): (Vec<&str>, Vec<&str>) =
-        (pattern.split('/').collect(), path.split('/').collect());
-    if patterns.len() != parts.len() {
+    if pattern.split('/').count() != path.split('/').count() {
         return Some(false);
     }
     let mut unknown = false;
-    for (pattern, part) in patterns.into_iter().zip(parts) {
+    for (pattern, part) in pattern.split('/').zip(path.split('/')) {
         match drop_ins::fits(pattern, part) {
             Some(false) => return Some(false),
             Some(true) => {}
@@ -508,6 +537,38 @@ mod tests {
             assert_eq!(martians(&read, "all"), all, "{files:?}");
             assert_eq!(martians(&read, "default"), default, "{files:?}");
             assert_eq!(martians(&read, "lo"), lo, "{files:?}");
+        }
+    }
+
+    /// The most the reader takes, of lines that cost the most: names of their own, and patterns that all fit in part.
+    /// `cargo test --release facts::sysctl -- --ignored --nocapture` prints the times.
+    #[test]
+    #[ignore = "a measurement: run it in a release build"]
+    fn the_largest_files_take_little_time() {
+        let fill = |line: &dyn Fn(usize) -> String| {
+            let mut text = String::new();
+            for n in 0.. {
+                let line = line(n);
+                if text.len() + line.len() > 512 * 1024 {
+                    break;
+                }
+                text.push_str(&line);
+            }
+            text
+        };
+        let running: Vec<(&str, i64)> = KEYS
+            .iter()
+            .filter_map(|(key, _)| Some((key.strip_prefix(PREFIX)?, 0)))
+            .collect();
+        for (what, text) in [
+            ("names", fill(&|n| format!("{n:x}=1\n"))),
+            ("patterns", fill(&|n| format!("*.*.*.*.*{n:x}=1\n"))),
+            ("stars", fill(&|n| format!("*.*.*.*.*s*s*s*{n:x}=1\n"))),
+        ] {
+            let started = std::time::Instant::now();
+            configured(&[("a", &text)]).differences(&running).unwrap();
+            println!("{what}: {:?}", started.elapsed());
+            assert!(started.elapsed().as_secs() < 5, "{what}");
         }
     }
 

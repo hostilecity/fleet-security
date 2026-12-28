@@ -3,7 +3,9 @@
 //! directory's. A link to `/dev/null` is how an administrator switches a file of that name off, so it reads as
 //! empty.
 //!
-//! A file that cannot be read fails the whole set: what it says could change any answer.
+//! A file that cannot be read fails the whole set: what it says could change any answer. So does a set of more
+//! than [`MAX_TOTAL`]: stock systems have a few kilobytes, and the readers work through all of it at once, with
+//! the collection's time and the unit's memory to keep to.
 
 use std::collections::BTreeMap;
 use std::io;
@@ -11,7 +13,8 @@ use std::io;
 use super::{Ctx, io_reason};
 
 const MAX_FILES: usize = 1024;
-const MAX_FILE: u64 = 1024 * 1024;
+/// The most bytes in all files of a set together.
+const MAX_TOTAL: usize = 512 * 1024;
 
 pub struct DropIn {
     pub path: String,
@@ -34,11 +37,21 @@ pub fn read(ctx: &Ctx, dirs: &[&str]) -> Result<Vec<DropIn>, String> {
             }
         }
     }
-    paths.into_values().map(|path| one(ctx, path)).collect()
+    let mut files = Vec::new();
+    let mut left = MAX_TOTAL;
+    for path in paths.into_values() {
+        let file = one(ctx, path)?;
+        left = left.checked_sub(file.text.len()).ok_or_else(|| {
+            let last = dirs.last().copied().unwrap_or_default();
+            format!("the files of {last} and the like hold more than {MAX_TOTAL} bytes together")
+        })?;
+        files.push(file);
+    }
+    Ok(files)
 }
 
 fn one(ctx: &Ctx, path: String) -> Result<DropIn, String> {
-    let text = match ctx.read(&path, MAX_FILE) {
+    let text = match ctx.read(&path, MAX_TOTAL as u64) {
         Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
         Err(_) if ctx.link(&path).is_ok_and(|target| target == "/dev/null") => String::new(),
         Err(e) => return Err(io_reason(&path, &e)),
@@ -47,22 +60,22 @@ fn one(ctx: &Ctx, path: String) -> Result<DropIn, String> {
 }
 
 /// Whether `name` fits a shell pattern of `*` and `?`. `None` for one with a `[`, which nothing here reads.
+/// `name` is one of the agent's own, all ASCII, so a byte is a character.
 pub fn fits(pattern: &str, name: &str) -> Option<bool> {
     if pattern.contains('[') {
         return None;
     }
-    let (pattern, name): (Vec<char>, Vec<char>) =
-        (pattern.chars().collect(), name.chars().collect());
+    let (pattern, name) = (pattern.as_bytes(), name.as_bytes());
     let (mut p, mut n) = (0, 0);
     // Where the last `*` was, and how far it reaches so far.
     let mut star: Option<(usize, usize)> = None;
     while n < name.len() {
         match pattern.get(p) {
-            Some('*') => {
+            Some(b'*') => {
                 star = Some((p, n));
                 p += 1;
             }
-            Some(c) if *c == '?' || *c == name[n] => {
+            Some(c) if *c == b'?' || *c == name[n] => {
                 p += 1;
                 n += 1;
             }
@@ -76,7 +89,7 @@ pub fn fits(pattern: &str, name: &str) -> Option<bool> {
             }
         }
     }
-    Some(pattern[p..].iter().all(|c| *c == '*'))
+    Some(pattern[p..].iter().all(|c| *c == b'*'))
 }
 
 #[cfg(test)]
@@ -170,6 +183,27 @@ mod tests {
                 Err(format!("permission denied reading {denied}"))
             );
         }
+    }
+
+    #[test]
+    fn a_set_that_is_too_large_is_refused_in_one_file_and_in_many() {
+        let half = vec![b'#'; MAX_TOTAL / 2];
+        let host = |names: &[&str]| {
+            names.iter().fold(
+                FakeHost::default().with_dir("/etc/x.d", names),
+                |host, name| host.with_file(&format!("/etc/x.d/{name}"), &half),
+            )
+        };
+        assert_eq!(paths(&host(&["a.conf", "b.conf"])).unwrap().len(), 2);
+        assert_eq!(
+            paths(&host(&["a.conf", "b.conf", "c.conf"])),
+            Err(
+                "the files of /usr/lib/x.d and the like hold more than 524288 bytes together"
+                    .into()
+            )
+        );
+        let one = host(&["a.conf"]).with_file("/etc/x.d/a.conf", &vec![b'#'; MAX_TOTAL + 1]);
+        assert!(paths(&one).is_err());
     }
 
     #[test]

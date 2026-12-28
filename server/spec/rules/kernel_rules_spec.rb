@@ -53,6 +53,13 @@ RSpec.describe "Kernel setting and module rules (CIS-KERNEL)" do
         expect(EvaluationRun.sole.scope["rule_ids"]).to match_array(CisRule.where(key: rules.map(&:key)).ids)
       end
 
+      # The kernel also uses each interface's own value: with one of them looser, these rules pass (review of #599).
+      it "names the setting it reads in the title of a rule an interface can differ from, and claims nothing of the host" do
+        scoped = rules.select { |rule| rule.fact.match?(/\.conf\.(all|default)\.|\.ip_forward\z/) }
+        expect(scoped.size).to eq(23)
+        scoped.each { |rule| expect(rule.title).to match(/\A#{Regexp.escape(rule.fact.delete_prefix("sysctl."))} is (at most )?[01] \(an interface can (still )?(differ|forward)\)\z/) }
+      end
+
       it "says on the forwarding and overlay rules that a container host needs them" do
         text = rules.index_by(&:fact).transform_values(&:remediation)
         %w[sysctl.net.ipv4.ip_forward sysctl.net.ipv4.conf.all.forwarding sysctl.net.ipv4.conf.default.forwarding kernel_module.overlay].each do |fact|

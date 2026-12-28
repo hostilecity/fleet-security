@@ -789,48 +789,48 @@ rules:
 
   - key: ubuntu-2604-ip-forwarding-off
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 forwarding is off (net.ipv4.ip_forward)"
+    title: "net.ipv4.ip_forward is 0 (an interface can still forward)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.ip_forward"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.ip_forward = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.ip_forward = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
 
   - key: ubuntu-2604-ip-forwarding-off-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 forwarding is off (setting for all interfaces)"
+    title: "net.ipv4.conf.all.forwarding is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.forwarding"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
 
   - key: ubuntu-2604-ip-forwarding-off-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 forwarding is off (setting for new interfaces)"
+    title: "net.ipv4.conf.default.forwarding is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.forwarding"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
 
   - key: ubuntu-2604-send-redirects-off-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 redirects are not sent (setting for all interfaces)"
+    title: "net.ipv4.conf.all.send_redirects is 0 (an interface can still differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.send_redirects"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.all.send_redirects = 0 and net.ipv4.conf.*.send_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A router may need to send them."
+    remediation: "With it on, the host tells others to use another router. Set net.ipv4.conf.all.send_redirects = 0 and net.ipv4.conf.*.send_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A router may need to send them."
 
   - key: ubuntu-2604-send-redirects-off-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 redirects are not sent (setting for new interfaces)"
+    title: "net.ipv4.conf.default.send_redirects is 0 (an interface can still differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.send_redirects"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.default.send_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with. A router may need to send them."
+    remediation: "With it on, the host tells others to use another router. Set net.ipv4.conf.default.send_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. A router may need to send them."
 
   - key: ubuntu-2604-bogus-icmp-errors-ignored
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -852,93 +852,93 @@ rules:
 
   - key: ubuntu-2604-redirects-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 redirects are not accepted (setting for all interfaces)"
+    title: "net.ipv4.conf.all.accept_redirects is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.accept_redirects"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.all.accept_redirects = 0 and net.ipv4.conf.*.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv4.conf.all.accept_redirects = 0 and net.ipv4.conf.*.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
 
   - key: ubuntu-2604-redirects-refused-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 redirects are not accepted (setting for new interfaces)"
+    title: "net.ipv4.conf.default.accept_redirects is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.accept_redirects"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.default.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with."
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv4.conf.default.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own."
 
   - key: ubuntu-2604-gateway-redirects-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 redirects from known gateways are not accepted (setting for all interfaces)"
+    title: "net.ipv4.conf.all.secure_redirects is 0 (an interface can still differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.secure_redirects"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.all.secure_redirects = 0 and net.ipv4.conf.*.secure_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+    remediation: "With it on, a router can change this host's routes. Set net.ipv4.conf.all.secure_redirects = 0 and net.ipv4.conf.*.secure_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
 
   - key: ubuntu-2604-gateway-redirects-refused-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 redirects from known gateways are not accepted (setting for new interfaces)"
+    title: "net.ipv4.conf.default.secure_redirects is 0 (an interface can still differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.secure_redirects"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.default.secure_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with."
+    remediation: "With it on, a router can change this host's routes. Set net.ipv4.conf.default.secure_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own."
 
   - key: ubuntu-2604-source-check-strict-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 source addresses are checked strictly (setting for all interfaces)"
+    title: "net.ipv4.conf.all.rp_filter is 1 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.rp_filter"
     condition: { eq: 1 }
-    remediation: "Set net.ipv4.conf.all.rp_filter = 1 and net.ipv4.conf.*.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
+    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.all.rp_filter = 1 and net.ipv4.conf.*.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
 
   - key: ubuntu-2604-source-check-strict-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 source addresses are checked strictly (setting for new interfaces)"
+    title: "net.ipv4.conf.default.rp_filter is 1 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.rp_filter"
     condition: { eq: 1 }
-    remediation: "Set net.ipv4.conf.default.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
+    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.default.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
 
   - key: ubuntu-2604-source-routes-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 source-routed packets are refused (setting for all interfaces)"
+    title: "net.ipv4.conf.all.accept_source_route is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.accept_source_route"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.all.accept_source_route = 0 and net.ipv4.conf.*.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv4.conf.all.accept_source_route = 0 and net.ipv4.conf.*.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
 
   - key: ubuntu-2604-source-routes-refused-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 source-routed packets are refused (setting for new interfaces)"
+    title: "net.ipv4.conf.default.accept_source_route is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.accept_source_route"
     condition: { eq: 0 }
-    remediation: "Set net.ipv4.conf.default.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with."
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv4.conf.default.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own."
 
   - key: ubuntu-2604-martians-logged-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 packets with impossible addresses are logged (setting for all interfaces)"
+    title: "net.ipv4.conf.all.log_martians is 1 (an interface can still differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.log_martians"
     condition: { eq: 1 }
-    remediation: "Set net.ipv4.conf.all.log_martians = 1 and net.ipv4.conf.*.log_martians = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. ufw sets it to 0 when it starts: with ufw on, change it in /etc/ufw/sysctl.conf too."
+    remediation: "This logs packets with impossible addresses. Set net.ipv4.conf.all.log_martians = 1 and net.ipv4.conf.*.log_martians = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. ufw sets it to 0 when it starts: with ufw on, change it in /etc/ufw/sysctl.conf too."
 
   - key: ubuntu-2604-martians-logged-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv4 packets with impossible addresses are logged (setting for new interfaces)"
+    title: "net.ipv4.conf.default.log_martians is 1 (an interface can still differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.log_martians"
     condition: { eq: 1 }
-    remediation: "Set net.ipv4.conf.default.log_martians = 1 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with. ufw sets it to 0 when it starts: with ufw on, change it in /etc/ufw/sysctl.conf too."
+    remediation: "This logs packets with impossible addresses. Set net.ipv4.conf.default.log_martians = 1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. ufw sets it to 0 when it starts: with ufw on, change it in /etc/ufw/sysctl.conf too."
 
   - key: ubuntu-2604-syn-cookies-on
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -951,75 +951,75 @@ rules:
 
   - key: ubuntu-2604-ipv6-forwarding-off-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 forwarding is off (setting for all interfaces)"
+    title: "net.ipv6.conf.all.forwarding is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.all.forwarding"
     condition: { in: ["0", "not_present"] }
-    remediation: "Set net.ipv6.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
 
   - key: ubuntu-2604-ipv6-forwarding-off-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 forwarding is off (setting for new interfaces)"
+    title: "net.ipv6.conf.default.forwarding is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.default.forwarding"
     condition: { in: ["0", "not_present"] }
-    remediation: "Set net.ipv6.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
 
   - key: ubuntu-2604-ipv6-redirects-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 redirects are not accepted (setting for all interfaces)"
+    title: "net.ipv6.conf.all.accept_redirects is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.all.accept_redirects"
     condition: { in: ["0", "not_present"] }
-    remediation: "Set net.ipv6.conf.all.accept_redirects = 0 and net.ipv6.conf.*.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv6.conf.all.accept_redirects = 0 and net.ipv6.conf.*.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
 
   - key: ubuntu-2604-ipv6-redirects-refused-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 redirects are not accepted (setting for new interfaces)"
+    title: "net.ipv6.conf.default.accept_redirects is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.default.accept_redirects"
     condition: { in: ["0", "not_present"] }
-    remediation: "Set net.ipv6.conf.default.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with."
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv6.conf.default.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it."
 
   - key: ubuntu-2604-ipv6-source-routes-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 source-routed packets are refused (setting for all interfaces)"
+    title: "net.ipv6.conf.all.accept_source_route is at most 0 (an interface can differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.all.accept_source_route"
     condition: { in: ["0", "-1", "not_present"] }
-    remediation: "Set net.ipv6.conf.all.accept_source_route = 0 and net.ipv6.conf.*.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv6.conf.all.accept_source_route = -1 and net.ipv6.conf.*.accept_source_route = -1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. 0 passes too, though it still accepts one kind of these packets (type 2)."
 
   - key: ubuntu-2604-ipv6-source-routes-refused-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 source-routed packets are refused (setting for new interfaces)"
+    title: "net.ipv6.conf.default.accept_source_route is at most 0 (an interface can differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.default.accept_source_route"
     condition: { in: ["0", "-1", "not_present"] }
-    remediation: "Set net.ipv6.conf.default.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with."
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv6.conf.default.accept_source_route = -1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. 0 passes too, though it still accepts one kind of these packets (type 2)."
 
   - key: ubuntu-2604-ipv6-router-advertisements-ignored-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 router advertisements are ignored (setting for all interfaces)"
+    title: "net.ipv6.conf.all.accept_ra is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.all.accept_ra"
     condition: { in: ["0", "not_present"] }
-    remediation: "Set net.ipv6.conf.all.accept_ra = 0 and net.ipv6.conf.*.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it."
+    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.all.accept_ra = 0 and net.ipv6.conf.*.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
 
   - key: ubuntu-2604-ipv6-router-advertisements-ignored-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
-    title: "IPv6 router advertisements are ignored (setting for new interfaces)"
+    title: "net.ipv6.conf.default.accept_ra is 0 (an interface can still differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.default.accept_ra"
     condition: { in: ["0", "not_present"] }
-    remediation: "Set net.ipv6.conf.default.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. It is what an interface added later starts with. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it."
+    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.default.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
 
   # Kernel modules (FR-6.9). A driver the running kernel was built without passes; one that is built in fails, since no setting stops it.
 
