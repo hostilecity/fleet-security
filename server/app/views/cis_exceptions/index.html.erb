@@ -4,7 +4,7 @@
 <% list = @list %>
 <% path = ->(**changes) { cis_exceptions_path(list.filter_params.merge(changes).compact) } %>
 <div class="page-head"><div><h1>Exceptions</h1></div>
-  <div class="actions"><%= link_to safe_join([ icon(:plus), "Add exception" ]), new_cis_exception_path({ rule: list.rule&.id }.compact), class: "btn" %></div></div>
+  <div class="actions"><%= render "exports/button", kind: "exceptions", filters: list.filter_params if list.counts.fetch(list.view).positive? %><%= link_to safe_join([ icon(:plus), "Add exception" ]), new_cis_exception_path({ rule: list.rule&.id }.compact), class: "btn" %></div></div>
 <nav class="tabs" aria-label="Exceptions" id="exception_views">
   <% CisExceptionList::VIEWS.each do |view| %>
     <%= link_to path.(view: (view if view == "ended")), "aria-current": ("page" if view == list.view) do %><%= view.capitalize %><span class="count"><%= number_with_delimiter(list.counts.fetch(view)) %></span><% end %>

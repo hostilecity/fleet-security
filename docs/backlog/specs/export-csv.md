@@ -4,20 +4,51 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** The job and format may merge first; buttons follow the approved mockups.
+**Approval.** The mockups were approved by the owner on 2026-12-27 (#594). What they do not draw is listed under "For the owner".
 
 ## Scope
 
-- `exports` (kind, filters, state, rows, operator, expires at), written by a job to storage in batches by keyset, downloaded by the operator who asked, deleted after 24 hours.
+- `exports` (kind, filters, state, rows, operator, expires at), written by a job in batches by keyset, downloaded by the operator who asked, deleted after 24 hours.
+- Kinds: hosts; the fleet's open findings, a host's findings, a CVE's hosts; CIS results; exceptions; the audit log.
+- CSV and JSON Lines, with the filters of the page they are asked from.
 
 ## Rules and edge cases
 
-- At most 3 running an operator.
-- The file name says when it was made, and each row carries its host's evaluation time, so the CSV header stays the first line.
+- At most 3 unfinished an operator, the newest 10 that ended are kept, and 256 MB compressed a file. A larger one fails and says so: a file is whole or there is none.
+- The file name says when its reading began, and `filtered` when filters narrowed it. Each row carries its host's evaluation time, so the CSV header stays the first line.
+- A filter the page would ignore is dropped, so the exports page never claims it.
+- Not known is never 0 or none: empty cells for what was not evaluated, `not_evaluated` for a check without a result, and a count beside the file of the hosts that leave no row because nothing is known of them.
+- An export with no progress for an hour fails, and so does one whose job failed every retry.
+
+## As built (#556)
+
+Storage, slices and limits, and why: [ADR 0047](../../decisions/0047-exports-in-the-database.md). For operators: [exports.md](../../operations/exports.md).
+
+| Part | Where |
+|---|---|
+| Asking, limits, writing, pruning | `Exports` (`request!`, `write`, `prune!`), `Exports::Writer`, `ExportJob`, `ExportPruneJob` (every 10 minutes) |
+| The file | `Export`, `ExportChunk`, `Exports::Gzip`, `Exports::Download` |
+| CSV and JSON Lines, formula safety | `Exports::Format` |
+| Rows | `Exports::Source` and one class a kind, over the pages' own queries: `FleetList`, `FleetFindings`, `HostFindingFilter`, `FleetCveHosts`, `FleetCompliance`, `CisExceptionList`, `AuditLog` |
+| Pages | `ExportsController`; `app/views/exports/_button.html.erb` on each page; `/exports` |
+| Audit | `export.requested` with what is in it and its filters, `export.downloaded` |
+
+- **The host tab's filters moved** from its controller to `HostFindingFilter`, so the tab and its export cannot drift apart.
+- **The button** is one partial: `render "exports/button", kind:, filters:, label:`. A page gives its own filter parameters, and what the kind does not take is dropped.
+- **Backups** leave `export_chunks` out.
+
+## For the owner
+
+Not drawn in the mockups: the menu under Export (CSV, JSON Lines, Your exports), the Exports page (under Settings), and the button on Exceptions, the Audit log, Compliance by host, Findings and a host's Vulnerabilities tab.
+
+## Left
+
+- The button on the host list, which #542 is rebuilding: `<%= render "exports/button", kind: "hosts", filters: @fleet.list_params %>` in its page head. The export itself is built and tested.
 
 ## Tests
 
-- Formula-injection, filter parity, expiry and other-operator access specs; a memory check in `bin/benchmark`.
+- `spec/services/exports/format_spec.rb` (formulas, whatever separator splits the file), `sources_spec.rb` (each kind against its page's filters), `spec/services/exports_spec.rb` (slices, resuming, limits, expiry, audit), `spec/requests/exports_spec.rb` (buttons, download, other operators).
+- `bin/benchmark exports`: 1,080,450 findings with at most 121 MB beyond the loaded app ([benchmark.md](../../operations/benchmark.md)).
 
 ## Open questions
 

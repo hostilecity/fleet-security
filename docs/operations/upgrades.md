@@ -4,6 +4,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Exports (#556)
+
+**No step.** Migration `20261228556001` adds two empty tables, `exports` and `export_chunks`. Backups leave out what is in the second ([exports.md](exports.md)). **Rolling back:** the older code ignores both, but deletes nothing: files made before stay in the database until you roll forward.
+
 ## The CVEs page (#554)
 
 **No step.** Migrations `20261227554002` and `20261227554003` add the small table `exposed_cves`. "In this fleet" on the CVEs page is empty until the job has counted, within 10 minutes; the search works at once. **Rolling back:** the older code ignores the table.

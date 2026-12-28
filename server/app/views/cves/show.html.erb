@@ -13,8 +13,9 @@
 <div class="page-head"><div><h1><span class="mono"><%= cve.cve_id %></span></h1>
   <div class="sub"><%= severity_tag(cve.severity || "unknown") %><% cve_signals(cve.kev, cve.epss, dated: true).each do |signal| %> <%= signal %><% end %>
     <% if (about = worst&.summary.presence || cve_packages(sources)) %><span><%= truncate(about, length: 160) %></span><% end %></div></div>
-  <% if @updatable.to_i.positive? %>
-    <div class="actions"><%= link_to "Update all packages on #{pluralize(@updatable, 'host')}", new_task_confirm_path(type: "apply_package_updates", target: { host_ids: @work.update_ids }), class: "btn", id: "update_hosts" %></div>
+  <% if @list || @updatable.to_i.positive? %>
+    <div class="actions"><%= render "exports/button", kind: "cve_hosts", filters: { cve: cve.cve_id, hosts: @list }, label: "Export hosts" if @list %>
+      <%= link_to "Update all packages on #{pluralize(@updatable, 'host')}", new_task_confirm_path(type: "apply_package_updates", target: { host_ids: @work.update_ids }), class: "btn", id: "update_hosts" if @updatable.to_i.positive? %></div>
   <% end %></div>
 
 <dl class="answer" id="answer">

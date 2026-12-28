@@ -28,23 +28,12 @@
 class HostVulnerabilitiesController < ApplicationController
   include HostTab
 
-  STATES = %w[open resolved all].freeze
-  # The signal filter (VT-HOST-TAB #260): known exploited (the finding's stored KEV flag), EPSS in the high band (any
-  # CVE of the advisory), network with no login and no user action (the advisory's CVSS vector), and listening on the
-  # network (#280: the finding's package is one a process holding a socket on the network loads, by the host's current
-  # library scan, the evidence rule N5 and the "Listening: network" signal read; listening_filter).
-  SIGNALS = %w[kev epss network listening].freeze
-  # The advisory's CVE ids, as VulnerabilityTriage::Base reads them (AdvisoryCves, UB-CVE-IDS).
-  EPSS_HIGH_SQL = <<~SQL.squish.freeze
-    EXISTS (SELECT 1 FROM epss_scores e WHERE e.band = 'high'
-            AND e.cve_id = ANY (#{AdvisoryCves::ADVISORIES_SQL}))
-  SQL
-  QUERY_MAX = 100
-  UBUNTU_CHIP = "deferred_or_ignored".freeze
-  PRO_FIX = "only".freeze
-  # The findings the Pro-only fix line counts (host_compliance_counts' pro_fix_count): flagged and in Needs attention, so
-  # the filter lists exactly them whatever other bucket a host rule moved a flagged finding to (review of #467).
-  PRO_FIX_WHERE = { pro_fix: true, bucket: VulnerabilityTriage::BUCKETS.fetch("attention") }.freeze
+  # The filters' values and conditions are HostFindingFilter's, which an export of the tab reads too (#556).
+  STATES = HostFindingFilter::STATES
+  QUERY_MAX = HostFindingFilter::QUERY_MAX
+  UBUNTU_CHIP = HostFindingFilter::UBUNTU_CHIP
+  PRO_FIX = HostFindingFilter::PRO_FIX
+  SIGNALS = HostFindingFilter::SIGNALS
 
   reads_from_replica only: %i[show package] # a caught-up replica when one is configured (#198)
   before_action :load_host_tab
@@ -87,7 +76,7 @@ class HostVulnerabilitiesController < ApplicationController
       end
       scope = FindingTriage.no_dsa(scope, release: @triage_release, status: @triage_status) if @debian
       scope = ubuntu_chip(scope) if @ubuntu_chip
-      scope = scope.where(PRO_FIX_WHERE) if @pro_fix
+      scope = scope.where(HostFindingFilter::PRO_FIX_WHERE) if @pro_fix
       scope = with_signal(scope) if @signal
       cursors = HostTriageSections::CURSORS.to_h { |section| [ section, [ params[:"#{section}_after"], params[:"#{section}_before"] ] ] }
       # With no open finding triaged yet, only the not-triaged section is drawn: no bucket reads 0 for them (#277 item 15).
@@ -223,23 +212,9 @@ class HostVulnerabilitiesController < ApplicationController
     @evaluation&.ecosystem || VulnerabilityFinding.active.where(host_id: @host.id).order(:advisory_id).limit(1).pick(:last_ecosystem) || @context&.ecosystem
   end
 
-  # The host's findings for the tab and the package page (#302): the plain table, so that counts, groups, and sorts
-  # look up no detail and the loaders add the details to the rows they show; with the host's details
-  # (VulnerabilityFinding.with_host_details) only when a filter reads one: the text search (the source), Debian's
-  # no-DSA chip (the source, ecosystem, and installed version), or Ubuntu's chip (the source and installed version).
-  def host_findings
-    base = @query.present? || @debian || @ubuntu_chip ? VulnerabilityFinding.with_host_details(@host.id) : VulnerabilityFinding
-    base.where(host_id: @host.id)
-  end
+  def host_findings = HostFindingFilter.findings(@host.id, details: @query.present? || @debian || @ubuntu_chip)
 
-  def with_signal(scope)
-    case @signal
-    when "kev" then scope.where(kev: true)
-    when "epss" then scope.where(EPSS_HIGH_SQL)
-    when "listening" then listening_filter(scope)
-    else scope.where(advisories: { cvss_av: "N", cvss_pr: "N", cvss_ui: "N" })
-    end
-  end
+  def with_signal(scope) = HostFindingFilter.with_signal(scope, @signal, @listening)
 
   # The host's listener evidence, for ?signal=listening only (#280): one statement, which also gives the Needs
   # attention section's coverage note (load_listening replaces listener_coverage's read), so the filter and the note
@@ -248,28 +223,7 @@ class HostVulnerabilitiesController < ApplicationController
     @listening = VulnerabilityTriage::HostFacts.listener_evidence(@host.id) if @signal == "listening"
   end
 
-  # The findings whose package a process holding a socket on the network loads, as one array parameter whatever the
-  # number of packages (the row's own list: at most 50,000 names, which AgentApi::PackageReport enforces as the agent
-  # does; inlined into the statement's text when prepared statements are off, the pooler's mode). No read of other
-  # findings. When the host's evidence is not known (no in-use report, the scan off, failed, or more than 24 hours
-  # old, a kernel before 5.14), no finding is listed, whatever packages a source names with it, and the page says why
-  # (listening_unknown), never "none match": the filter never makes a host look as if nothing on it listens.
-  def listening_filter(scope)
-    return scope.none unless @listening.coverage == :known
-
-    scope.where("vulnerability_findings.package = ANY (?::varchar[])", PG::TextEncoder::Array.new.encode(@listening.network_packages))
-  end
-
-  def filtered(findings)
-    scope = findings.joins(:advisory).preload(:advisory)
-    scope = scope.where(state: @state == "open" ? %w[open reopened] : "resolved") unless @state == "all"
-    scope = scope.where(advisories: { severity: @severity }) if @severity
-    if @query.present?
-      pattern = "%#{VulnerabilityFinding.sanitize_sql_like(@query)}%"
-      scope = scope.where("vulnerability_findings.package ILIKE :p OR vulnerability_findings.source ILIKE :p OR advisories.advisory_id ILIKE :p", p: pattern)
-    end
-    scope
-  end
+  def filtered(findings) = HostFindingFilter.matching(findings, state: @state, severity: @severity, query: @query).preload(:advisory)
 
   # The package page's filters (#283), each kept only when it is one of the tab's values. Its state defaults to every
   # state, as the page always listed; @filters are the ones kept, for its links; the tab's link says "open", or
@@ -298,7 +252,7 @@ class HostVulnerabilitiesController < ApplicationController
     scope = filtered(findings)
     scope = FindingTriage.no_dsa(scope, release: @triage_release, status: @triage_status) if @debian
     scope = ubuntu_chip(scope) if @ubuntu_chip
-    scope = scope.where(PRO_FIX_WHERE) if @pro_fix
+    scope = scope.where(HostFindingFilter::PRO_FIX_WHERE) if @pro_fix
     scope = with_signal(scope) if @signal
     scope = HostTriageSections.section_scope(scope, @section, @rule) if @section
     @arch ? scope.where(architecture: @arch) : scope

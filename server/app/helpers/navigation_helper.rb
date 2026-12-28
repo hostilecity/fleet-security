@@ -32,7 +32,7 @@ module NavigationHelper
     Group.new(label: "Administration", entries: [
       Entry.new(label: "Data sources", icon: :data, path: :data_sources_path, covers: %w[data_sources evaluation_runs]),
       Entry.new(label: "Audit log", icon: :audit, path: :audit_path, covers: %w[audit_entries]),
-      Entry.new(label: "Settings", icon: :settings, path: :settings_path, covers: %w[settings second_factors task_settings service_credentials failed_jobs])
+      Entry.new(label: "Settings", icon: :settings, path: :settings_path, covers: %w[settings second_factors task_settings service_credentials failed_jobs exports])
     ])
   ].freeze
 

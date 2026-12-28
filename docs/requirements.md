@@ -459,6 +459,8 @@ A host's installed packages can be exported as an SBOM, CycloneDX 1.6 or SPDX 2.
 
 The server keeps the fleet's compliance totals for each UTC day and distribution, 400 days by default, and marks the days on which a rule change can have moved them. A day it missed stays missing. A service credential with `compliance:read` reads the totals for a range of days (CIS-TREND).
 
+Operators can export hosts, findings (the fleet's, a host's, or by a CVE's hosts), CIS results, exceptions and the audit log as CSV or JSON Lines, with the page's filters ([ADR 0047](decisions/0047-exports-in-the-database.md), #556). A job makes the file. It is kept for 24 hours, for the operator who asked alone, and asking and downloading are audited. Each row says when its host was evaluated, and hosts that are not evaluated are counted beside the file. Text that a spreadsheet would run as a formula is made safe in CSV. An export is whole or fails.
+
 ### FR-6.8 Context, deadlines and work
 
 Hosts have an owner, environment, criticality and internet exposure. These order risk by a published rule. A vulnerability decision can cover a tag or the fleet. Findings have deadlines from a policy, and work can be assigned and is closed by evidence.

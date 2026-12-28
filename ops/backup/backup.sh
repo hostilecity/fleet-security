@@ -107,10 +107,11 @@ printf 'hosts=%s\naudit_entries=%s\nagent_releases=%s\nhosts_with_inventory=%s\n
 
 # The primary database, then the queue, cache, and cable databases. Each dump must read back.
 dump() {
-  pg_dump --format=custom --no-owner --no-privileges --file "$work/$2" "$1"
+  pg_dump --format=custom --no-owner --no-privileges "${@:3}" --file "$work/$2" "$1"
   pg_restore --list "$work/$2" > /dev/null
 }
-dump "$db" fleet-cmdb.dump
+# Exported files are deleted after a day (ADR 0047), so no backup keeps one.
+dump "$db" fleet-cmdb.dump --exclude-table-data=public.export_chunks
 for side in queue cache cable; do dump "${db}_$side" "$side.dump"; done
 
 if [ -d "$FLEET_RELEASES_DIR" ]; then

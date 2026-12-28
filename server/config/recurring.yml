@@ -93,6 +93,10 @@ development:
   advisory_upload_pruning:
     class: AdvisoryUploadPruneJob
     schedule: every 10 minutes
+  # FR-6.7, ADR 0047: exports are kept for a day.
+  export_pruning:
+    class: ExportPruneJob
+    schedule: every 10 minutes
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
@@ -257,6 +261,10 @@ production:
   # P2-D06: uploaded advisory files never imported (a job interrupted or never run) are deleted after an hour.
   advisory_upload_pruning:
     class: AdvisoryUploadPruneJob
+    schedule: every 10 minutes
+  # FR-6.7, ADR 0047: exports are kept for a day.
+  export_pruning:
+    class: ExportPruneJob
     schedule: every 10 minutes
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"

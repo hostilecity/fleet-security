@@ -16,6 +16,7 @@ For whoever installs and runs a Fleet Security server. Read them in this order t
 | [health-and-jobs.md](health-and-jobs.md) | `/health`, failed jobs, the server log format, data retention, advisory data, and how Debian triage and Ubuntu triage work |
 | [alerts.md](alerts.md) | Alerts through signed webhooks: setting them up, what raises one, rules, retries, and what to check when nothing arrives |
 | [monitoring.md](monitoring.md) | Prometheus: the credential, the scrape job, every metric, example alerts and a Grafana dashboard |
+| [exports.md](exports.md) | Exports as CSV and JSON Lines: what each holds, how long it is kept, how to read it, and what to do when one fails |
 | [cis-rules.md](cis-rules.md) | The starter CIS-aligned rules, adding and tuning a rule, and the licensing rules for rule text |
 | [config-facts.md](config-facts.md) | The configuration fact manifest and how to add a fact |
 | [agent-config-facts.md](agent-config-facts.md) | What the agent reads for each configuration fact, and how to check a report |

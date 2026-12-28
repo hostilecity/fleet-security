@@ -561,6 +561,42 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.check_constraint "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'finished'::character varying, 'superseded'::character varying, 'failed'::character varying]::text[])", name: "evaluation_runs_state_valid"
   end
 
+  create_table "export_chunks", primary_key: ["export_id", "number"], force: :cascade do |t|
+    t.bigint "export_id", null: false
+    t.integer "number", null: false
+    t.binary "data", null: false
+  end
+
+  create_table "exports", force: :cascade do |t|
+    t.bigint "operator_id", null: false
+    t.string "kind", limit: 32, null: false
+    t.string "file_format", limit: 8, null: false
+    t.jsonb "filters", default: {}, null: false
+    t.text "title", null: false
+    t.jsonb "conditions", default: {}, null: false
+    t.string "file_stem", limit: 160, null: false
+    t.string "state", limit: 16, default: "queued", null: false
+    t.string "failure", limit: 32
+    t.jsonb "position"
+    t.jsonb "gaps", default: {}, null: false
+    t.integer "chunk_count", default: 0, null: false
+    t.bigint "row_count", default: 0, null: false
+    t.bigint "text_size", default: 0, null: false
+    t.bigint "byte_size", default: 0, null: false
+    t.bigint "checksum", default: 0, null: false
+    t.datetime "started_at"
+    t.datetime "finished_at"
+    t.datetime "expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["expires_at"], name: "index_exports_on_expires_at"
+    t.index ["operator_id"], name: "index_exports_on_operator_id"
+    t.index ["updated_at"], name: "index_exports_unfinished", where: "((state)::text = ANY ((ARRAY['queued'::character varying, 'running'::character varying])::text[]))"
+    t.check_constraint "(state::text = 'failed'::text) = (failure IS NOT NULL)", name: "exports_failure_said"
+    t.check_constraint "(state::text = ANY (ARRAY['done'::character varying, 'failed'::character varying]::text[])) = (expires_at IS NOT NULL)", name: "exports_finished_expire"
+    t.check_constraint "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'done'::character varying, 'failed'::character varying]::text[])", name: "exports_state_known"
+  end
+
   create_table "exposed_cves", primary_key: "cve_id", id: { type: :string, limit: 32 }, force: :cascade do |t|
     t.boolean "known_exploited", null: false
     t.integer "hosts", null: false
@@ -1556,6 +1592,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
   add_foreign_key "enrollment_tokens", "hosts"
   add_foreign_key "evaluation_batches", "evaluation_runs", on_delete: :cascade
   add_foreign_key "evaluation_runs", "evaluation_runs", column: "superseded_by_id", on_delete: :nullify
+  add_foreign_key "export_chunks", "exports", on_delete: :cascade
+  add_foreign_key "exports", "operators", on_delete: :cascade
   add_foreign_key "finding_decisions", "advisories"
   add_foreign_key "finding_decisions", "hosts"
   add_foreign_key "finding_decisions", "operators", column: "created_by_id"

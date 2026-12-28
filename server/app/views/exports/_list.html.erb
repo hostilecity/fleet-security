@@ -1,0 +1,32 @@
+<%# The operator's exports, newest first, in a frame that asks for itself again while one is unfinished. locals: exports, tick (how
+    many times it has, for the back-off). %>
+<%= turbo_frame_tag "exports", target: "_top" do %>
+  <% if exports.any?(&:unfinished?) %>
+    <%= tag.div data: { controller: "evaluation-progress", evaluation_progress_url_value: exports_progress_path(tick: [ tick + 1, 10 ].min), evaluation_progress_seconds_value: export_refresh_seconds(tick) } %>
+  <% end %>
+  <% if exports.empty? %>
+    <div class="empty" id="no_exports"><p><strong>No exports.</strong></p><p>Use Export on a page, such as <%= link_to "Compliance results", compliance_path %> or the <%= link_to "Audit log", audit_path %>.</p></div>
+  <% else %>
+    <div class="table-wrap" role="region" aria-label="Exports table" tabindex="0"><table class="middle stack" id="exports_table">
+      <caption class="visually-hidden">Your exports, newest first</caption>
+      <thead><tr><th scope="col">Export</th><th scope="col">Asked for</th><th scope="col">Rows</th><th scope="col">File</th></tr></thead>
+      <tbody>
+        <% exports.each do |export| %>
+          <tr id="<%= dom_id(export) %>">
+            <td><strong><%= export.title %></strong><% if (conditions = export_conditions(export)) %><span class="state-note"><%= conditions %></span><% end %></td>
+            <td data-label="Asked for"><%= utc(export.created_at) %></td>
+            <td data-label="Rows"><%= number_with_delimiter(export.row_count) unless export.failed? || export.state == "queued" %></td>
+            <td data-label="File">
+              <% if export.done? %>
+                <%= link_to "Download #{Export::FORMATS.fetch(export.file_format)}", export_download_path(export), "aria-label": "Download #{Export::FORMATS.fetch(export.file_format)}: #{export.title}", data: { turbo: false } %>
+                <span class="state-note"><%= number_to_human_size(export.text_size) %>, until <%= utc(export.expires_at) %></span>
+                <% export_gaps(export).each do |words| %><span class="state-note"><%= words %></span><% end %>
+              <% elsif export.failed? %><span class="tag warn">Failed</span><span class="state-note"><%= ExportsHelper::FAILURES.fetch(export.failure) %></span>
+              <% else %><span class="muted"><%= export.state == "queued" ? "Waiting to start" : "Being made" %></span><% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table></div>
+  <% end %>
+<% end %>

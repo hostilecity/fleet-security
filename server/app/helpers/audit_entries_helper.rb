@@ -111,11 +111,14 @@ module AuditEntriesHelper
     Audit::Actions::ALERT_RULE_CREATED => "Alert rule created",
     Audit::Actions::ALERT_RULE_PAUSED => "Alert rule paused",
     Audit::Actions::ALERT_RULE_RESUMED => "Alert rule resumed",
-    Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted"
+    Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted",
+    # Exports (#556).
+    Audit::Actions::EXPORT_REQUESTED => "Export requested",
+    Audit::Actions::EXPORT_DOWNLOADED => "Export downloaded"
   }.freeze
 
   # Groups for the action filter, by the part before the dot. Actions added later group themselves.
-  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules" }.freeze
+  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules", "export" => "Exports" }.freeze
 
   SETTING_NAMES = { "liveness.online_threshold_minutes" => "Online threshold", "liveness.stale_threshold_minutes" => "Stale threshold" }.freeze
   INTERVAL_SETTING_NAMES = { "agent.heartbeat_seconds" => "Agent heartbeat interval", "agent.inventory_seconds" => "Agent inventory interval" }.freeze
@@ -195,6 +198,11 @@ module AuditEntriesHelper
     "changed_evidence" => [ "What got worse", false ],
     "confirmed_for" => [ "Confirmed for", false ],
     "ended_why" => [ "Why it ended", false ],
+    # Exports (#556).
+    "export" => [ "Export", false ],
+    "format" => [ "Format", true ],
+    "filters" => [ "Filters", true ],
+    "rows" => [ "Rows", true ],
     # Create-task flow (P3-S08, #32): a refused creation.
     "problems" => [ "Why refused", false ],
     **TASK_LIMIT_NAMES.transform_values { |label| [ label, true ] },
@@ -296,6 +304,7 @@ module AuditEntriesHelper
     when "TaskBatch" then link_to("Batch #{id}", task_batch_path(id))
     when "TaskAllowedService" then safe_join([ "Restartable services", tag.span(entry.changeset.is_a?(Hash) ? entry.changeset["service"].to_s : id.to_s, class: "kind mono") ], " ")
     when "OperatorAllowlistEntry" then records.allowlist[id] || Array(entry.changeset["email"]).compact.first || "Allowlist entry #{id}"
+    when "Export" then "Export #{id}"
     when "Setting"
       # A cleared interval deletes its row, so fall back to the key the entry recorded (it is the changeset's key).
       key = records.settings[id]

@@ -2,7 +2,7 @@ require "optparse"
 
 module FleetBenchmark
   module CLI
-    COMMANDS = %w[seed queries explain jobs load].freeze
+    COMMANDS = %w[seed queries explain jobs exports load].freeze
 
     module_function
 
@@ -13,7 +13,7 @@ module FleetBenchmark
         o.banner = "Usage: bin/benchmark #{COMMANDS.join('|')} [options]  (docs/operations/benchmark.md)"
         o.separator "seed:"
         Seed::DEFAULTS.each { |key, default| o.on("--#{key.to_s.tr('_', '-')} N", Integer, "default #{default}") { |v| options[key] = v } }
-        o.separator "queries, explain, jobs:"
+        o.separator "queries, explain, jobs, exports:"
         o.on("--samples N", Integer, "hosts sampled (queries 50, jobs 200)") { |v| options[:samples] = v }
         o.on("--only TEXT", "only the cases whose name contains TEXT") { |v| options[:only] = v }
         o.on("--verbose", "queries: list one request's statements; explain: the whole statement") { options[:verbose] = true }
@@ -35,6 +35,7 @@ module FleetBenchmark
       when "queries" then Queries.new(**options.slice(:samples, :verbose, :only)).call
       when "explain" then Explain.new(**options.slice(:verbose, :only)).call
       when "jobs" then Jobs.new(**options.slice(:repeat, :samples, :only)).call
+      when "exports" then Exports.new(**options.slice(:only)).call
       when "load"
         Load.new(url: options.fetch(:url) { abort("load needs --url") }, hosts: options.fetch(:load_hosts, 20_000),
                  **options.slice(:kind, :threads, :duration, :first_host, :agent_host, :warm)).call

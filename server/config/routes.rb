@@ -185,6 +185,11 @@ Rails.application.routes.draw do
     get "onboard/:code", to: "approvals#show", as: :onboard_request
     post "onboard/:code/approve", to: "approvals#approve", as: :approve_onboard_request
     post "onboard/:code/reject", to: "approvals#reject", as: :reject_onboard_request
+    # Exports (EXPORT-CSV #556): the operator's own. Asking for one is a CSRF-protected POST; progress is the list alone.
+    get "exports", to: "exports#index", as: :exports
+    post "exports", to: "exports#create", format: false
+    get "exports/progress", to: "exports#progress", as: :exports_progress
+    get "exports/:id/download", to: "exports#download", as: :export_download, constraints: { id: /\d{1,18}/ }, format: false
     # The audit log is read-only (FR-S.3, P1-AUDIT-PAGE): no create, update, or destroy routes.
     get "audit", to: "audit_entries#index", as: :audit
     get "settings", to: "settings#edit", as: :settings

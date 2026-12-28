@@ -112,8 +112,9 @@
     <label>Package or advisory<%= search_field_tag :q, @query, placeholder: @triage_tracker == "ubuntu" ? "openssl or USN-1234-1" : "openssl or DSA-1234-1", maxlength: HostVulnerabilitiesController::QUERY_MAX %></label>
     <button class="btn quiet" type="submit">Apply</button>
   <% end %>
+  <% if @state_counts[@state].positive? %><div class="actions list-actions"><%= render "exports/button", kind: "host_findings", filters: { host_id: @host.id, **link_params } %></div><% end %>
   <%# The "Listening on the network" filter (#280): what it lists and its limit, or why it cannot be applied to this host,
-      in place of an empty list (HostVulnerabilitiesController#listening_filter). %>
+      in place of an empty list (HostFindingFilter.listening). %>
   <% listening_unknown = @listening && @listening.coverage != :known %>
   <% if listening_unknown %>
     <div class="notice" role="status" id="listening_unknown"><strong>The "Listening on the network" filter cannot be applied to this host.</strong>
