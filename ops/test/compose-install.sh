@@ -140,7 +140,7 @@ look() { # into inspected and logged: all that Docker shows about the installati
   for name in $(docker ps -a --format '{{.Names}}'); do docker logs "$name" 2>&1; done > "$work/logged"
 }
 look
-expect "(the search finds what is there)" "2 yes" "$(grep -l -F "$dashboard" "$work/inspected" "$work/logged" | wc -l) $(cp "$dir/secrets/encryption_key" "$work/control" && [ -n "$(leaks "$work/control")" ] && echo yes)"
+expect "(the search finds what is there)" "1 1 yes" "$(grep -c -m 1 -F "$dashboard" "$work/inspected") $(grep -c -m 1 'Puma starting' "$work/logged") $(cp "$dir/secrets/encryption_key" "$work/control" && [ -n "$(leaks "$work/control")" ] && echo yes)"
 expect "no secret in docker inspect" "" "$(leaks "$work/inspected")"
 expect "no secret in a log" "" "$(leaks "$work/logged")"
 
@@ -183,9 +183,11 @@ chmod 0755 "$work"
 external_password="$(openssl rand -hex 16)"
 # On the machine's own network, so it is not one of Compose's: as a server elsewhere, reached by its address.
 docker run -d --name external --network host -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" -v "$work/pg:/tls:ro" "$postgres_image" \
-  -c listen_addresses="$database_address" -c ssl=on -c ssl_cert_file=/tls/database.pem -c ssl_key_file=/tls/database.key > /dev/null
+  -c listen_addresses="$database_address" -c ssl_cert_file=/tls/database.pem -c ssl_key_file=/tls/database.key > /dev/null
 for _ in $(seq 1 60); do docker exec external pg_isready -q -h "$database_address" && break; sleep 1; done
 outside() { docker exec -i external psql -X -q -U postgres -At -v ON_ERROR_STOP=1 "$@"; }
+tls() { outside -c "ALTER SYSTEM SET ssl = $1" && outside -c "SELECT pg_reload_conf()" > /dev/null && sleep 2; }
+tls on
 outside <<SQL
 CREATE ROLE cmdb LOGIN SUPERUSER PASSWORD '$external_password';
 CREATE DATABASE cmdb_production OWNER cmdb;
@@ -202,9 +204,9 @@ expect "and goes on with the right one" 0 "$rc"
 refused "a superuser's role" "the role cmdb is a superuser"
 contains "a missing database" "cmdb_production_cable does not exist" "$out"
 outside -c "ALTER ROLE cmdb NOSUPERUSER" -c "CREATE DATABASE cmdb_production_cable OWNER cmdb"
-outside -c "ALTER SYSTEM SET ssl = off" && outside -c "SELECT pg_reload_conf()" > /dev/null && sleep 2
+tls off
 refused "a database without TLS" "server does not support SSL"
-outside -c "ALTER SYSTEM SET ssl = on" && outside -c "SELECT pg_reload_conf()" > /dev/null && sleep 2
+tls on
 echo FLEET_DB_SSLMODE=require >> "$dir/fleet.env"; refused "TLS without verification" "cannot be set"; sed -i '$d' "$dir/fleet.env"
 run up < /dev/null
 echo "$out"

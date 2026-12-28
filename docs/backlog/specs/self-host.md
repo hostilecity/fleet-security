@@ -22,6 +22,23 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 - Measure memory with an Ubuntu triage import running, and correct the 2 cores and 4 GB if needed.
 - `docs/operations/self-host.md`, linked from the README. `configuration.md` names the settings that differ.
 
+### As built (slice 1)
+
+`ops/compose/` holds `compose.yaml`, `fleet` (`init`, `up`, `admin`), `fleet.env.example`, two SQL files and `package.sh`. Guide: [self-host.md](../../operations/self-host.md). What differs from the text above, or adds to it:
+
+- **`fleet` runs as root,** since it gives each secret to its container's user. `secrets/` is mode 0700 and belongs to root, so a person with uid 1000 cannot read them either.
+- **The release archive's directory is made by `package.sh`** from a checkout, with an image built on the machine. Slice 4 builds it instead. `images.env` holds both images by digest, and `fleet` refuses any other form.
+- **`fleet up` sets up the included database itself,** with `setup-database.sql`, and not the PostgreSQL image's own set-up folder: that runs once only, so an interrupted first start would stay half done. The app's password goes to `psql` on standard input.
+- **The audit guard runs in the PostgreSQL container,** over its socket, and not in a container of its own. So no other container ever gets the superuser's password. It runs at each `up`, after the app and the jobs.
+- **PostgreSQL runs as its own user from the start,** so it needs no capability. Its network leads nowhere.
+- **One database check for both kinds,** `check-database.sql`, as the app's role: superuser or able to become one, missing databases, and whether a server has set it up before.
+- **The certificate check is `bin/tls-check`** in the server's image, in a container without a network. It adds two checks that the boot does not make: valid today, and the dashboard's name. The boot itself is unchanged.
+- **`compose.yaml` cannot be started without `fleet`:** the values it needs have no default. A label with the time the newest secret changed makes `up` restart the containers for a renewed certificate.
+- **`fleet.env`** takes plain values only, and refuses secrets, `PG*`, `RAILS_ENV` and connection URLs. So a feed token (`FLEET_ADVISORY_FEED_TOKEN`), Sentry's address and the scaling guide's connection URLs cannot be used on such a server yet.
+- The first administrator is let in once. The answer is kept in a file until `up` has used it.
+
+**Not built here:** the backup location question (slice 5), the agent on a VM of the tests below, and load testing.
+
 ## Slice 2: internal authority
 
 - `fleet cert init | renew | reload | show`. OpenSSL runs in a one-off container of the app's image, without a network. Only it mounts `ca.key`.

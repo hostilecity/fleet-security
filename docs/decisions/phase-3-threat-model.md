@@ -345,6 +345,17 @@ Off unless the owner turns it on (`FLEET_LOAD_TEST`). Then one more container ru
 | T6 | The container learns a production secret (I) | Its settings are named one by one: two hostnames, the revision, the server's size, the socket's path | LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "what it knows" |
 | T7 | Load testing keeps the real server from starting or being deployed (D) | Puma adds the socket only after a trial; the app is started without the volumes if they fail; the image is built and the container started after the app is up, each with a time limit; failures are warnings | LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "the app starts whatever the socket's folder is like", "a deploy whose load testing fails"; `ops/test/load-test-test.sh`; `puma_spec.rb` "with load testing on" |
 
+### 6.14 Installed with Docker Compose (ADR 0049)
+
+The second way to install the server, for other organisations: `ops/compose`. The owner's deployment does not use it. The rows are ADR 0049's, each added with the slice that builds it. J1, J2, J5, J6, J9 and J10 come with later slices. Spec: [SELF-HOST](../backlog/specs/self-host.md).
+
+| ID | Threat | Mitigation | Source | Status | Proven by |
+|---|---|---|---|---|---|
+| J3 | Someone claims a new server before its owner does (S) | No setup page, no default account and no default secret. The first administrator is named on the machine, by root, and is let in once: whoever is taken off the list does not come back with the next start | ADR 0049 | Built (#581, slice 1) | `ops/test/compose-install.sh` "the first administrator" |
+| J4 | The agent API ends up on the internet (I, D) | `init` and `up` refuse any address that is not private, and "all addresses"; one port is published, on that address; the hostnames stay apart as before (`HostSeparation`), and so do the limits on failed sign-ins. Rootless Docker, which could hide agents' addresses from those limits, is refused. **Left over:** a router or cloud network that forwards a public address, which the server cannot see; the guide says so | ADR 0049 | Built (#581, slice 1) | `ops/test/compose-install.sh` "a public address", "all addresses", "one published port, on the private address", "no agent API there with a forged X-Forwarded-Host"; `ops/test/compose-fleet-test.sh` "listening on …" |
+| J7 | A stolen secrets directory (I) | Each secret is a file for its container's user only, in a directory for root only; `up` refuses wider rights. None is in `docker inspect`, a command line or a log. The jobs get no certificate key, and the superuser's password reaches the database only. **Left over:** root on the machine, and everyone who may use Docker there. Copies in backups come with that slice | ADR 0049 | Built (#581, slice 1), except backups | `ops/test/compose-install.sh` "no secret in docker inspect", "no secret in a log", "a secret others can read", "the superuser's password reaches the database only"; `spec/bin/docker_entrypoint_spec.rb` |
+| J8 | A lost or regenerated key locks operators out (D) | No file in `secrets/` is ever replaced by `fleet`; `up` stops when one is missing, and `init` makes no new key over a database from before. `init` ends with what to copy away. **Left over:** losing the only copy means setting up second factors again | ADR 0049 | Built (#581, slice 1) | `ops/test/compose-install.sh` "refusals over existing data", "init makes no new keys over the external database's data" |
+
 ## 7. STRIDE by component
 
 An index of the rows above, so each component's owner can check coverage.
@@ -358,6 +369,7 @@ An index of the rows above, so each component's owner can check coverage.
 | Server: operator API (ADR 0033) | K1, K2, K3, K8, K10 | K2, K10, K11 | K9, K10 | K3, K7, K11 | K2, K5, K6, K8 | K4, K6 |
 | Server: jobs and state machine | — | L1–L6 | A1 | — | — | — |
 | Server: load testing (ADR 0039) | T2, T3 | T1, T4 | — | T1, T6 | T4, T5, T7 | T1, T2 |
+| Server: Compose install (ADR 0049) | J3 | — | — | J4, J7 | J4, J8 | — |
 | PostgreSQL | C13 | C14, A3 | A3 | C13 | — | — |
 | Agent: poller and ledger | — | C7, R2, L2, L3, L7, L8 | A3 | — | D5 | — |
 | Agent: executor and tasks | — | C2 | — | C11 | C6, D3, D4, D6, D7 | C1–C5, S7 |

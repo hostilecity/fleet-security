@@ -4,6 +4,15 @@ Every setting of the server, with its default. The deploy workflow (`.github/wor
 
 Settings marked *fixed* are set by the workflow or the image and are listed so the reference is complete.
 
+A server installed with Docker Compose ([self-host.md](self-host.md)) takes the same settings from its `fleet.env`, except for the secrets and the database's address, which `./fleet` handles. Some settings exist only there:
+
+| Setting in `fleet.env` | Default | |
+|---|---|---|
+| `FLEET_BIND_ADDRESS` | required | The private address the HTTPS port is published on. A public address and all addresses are refused |
+| `FLEET_DASHBOARD_BEHIND_PROXY` | `false` | `true`: a proxy with a certificate of its own serves the dashboard, so the server's certificate needs the agents' name only |
+| `FLEET_DATABASE` | required | `included` or `external` |
+| `FLEET_DB_HOST`, `FLEET_DB_PORT` | none, `5432` | The external database. TLS is always verified |
+
 ## Hostnames
 
 | Setting | Default | |
@@ -16,6 +25,8 @@ Settings marked *fixed* are set by the workflow or the image and are listed so t
 ## Secrets
 
 Keep a copy of each with your other secrets (GitHub never shows a secret again), never in git.
+
+**As files.** The image also reads `SECRET_KEY_BASE`, `FLEET_ENCRYPTION_KEY`, `DATABASE_PASSWORD` and `GOOGLE_CLIENT_SECRET` from the file that `NAME_FILE` names, and the certificate and its key from the PEM files that `FLEET_TLS_CERT_FILE` and `FLEET_TLS_KEY_FILE` name. A value is then not in the container's configuration, where `docker inspect` shows it. Give each one way only: both stop the container, and so does a file that is missing or empty. `docker exec` does not read the files, so run a command there as `bin/docker-entrypoint bin/rails …`. The Compose install works this way; the deploy workflow passes the variables, as before.
 
 | Setting | Default | |
 |---|---|---|
