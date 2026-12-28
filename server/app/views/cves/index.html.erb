@@ -5,7 +5,7 @@
   <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <% end %>
 <div class="page-head"><div><h1>CVEs</h1></div></div>
-<%= form_with url: cves_path, class: "lookup", role: "search", local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+<%= form_with url: cves_path, class: "lookup", html: { role: "search" }, local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
   <div class="search"><label class="visually-hidden" for="ids">CVE ids</label>
     <%= text_area_tag :ids, @text, id: "ids", rows: 3, placeholder: "CVE-2026-1234", spellcheck: false, autocomplete: "off", autocapitalize: "characters",
                       "aria-describedby": [ ("ids_error" if @not_ids.any?), "ids_hint" ].compact.join(" "), "aria-invalid": (@not_ids.any? ? "true" : nil) %>
