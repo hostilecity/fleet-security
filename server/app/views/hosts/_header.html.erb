@@ -12,7 +12,7 @@
 <% end %>
 <div class="host-head">
   <div>
-    <%= crumbs([ "Hosts", root_path ]) %>
+    <%= crumbs([ "Hosts", hosts_path ]) %>
     <h1><%= host.name %></h1>
     <%= render "hosts/status", host: host, terminated_cutoff: %>
   </div>
@@ -53,7 +53,7 @@
   <div class="notice" role="status" id="<%= dom_id(host, :likely_terminated) %>">
     <strong>This host is likely terminated.</strong>
     <p>It has sent no heartbeat since <%= utc(host.last_seen_at) %>, more than <%= pluralize(LikelyTerminated.after.in_days.to_i, "day") %>. This is a guess from silence: a VM that is powered off, paused, or cut off from the network looks the same.</p>
-    <p><strong>Next step:</strong> if the VM is gone for good, <%= link_to "retire this host", retire_host_path(host) %>, or retire several from the <%= link_to "Likely terminated list", root_path(terminated: "likely") %>. If it still exists, start it or check its network: the flag clears with its next heartbeat.</p>
+    <p><strong>Next step:</strong> if the VM is gone for good, <%= link_to "retire this host", retire_host_path(host) %>, or retire several from the <%= link_to "Likely terminated list", hosts_path(terminated: "likely") %>. If it still exists, start it or check its network: the flag clears with its next heartbeat.</p>
   </div>
 <% end %>
 <%= render "hosts/summary", host:, summary: %>

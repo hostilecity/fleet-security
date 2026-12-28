@@ -1,5 +1,5 @@
 <% content_for :title, "Retire #{@host.name}" %>
-<%= crumbs([ "Hosts", root_path ], [ @host.name, host_path(@host) ]) %>
+<%= crumbs([ "Hosts", hosts_path ], [ @host.name, host_path(@host) ]) %>
 <section class="confirm" aria-labelledby="page_title">
   <h1 id="page_title">Retire <%= @host.name %>?</h1>
   <p>Retiring revokes the credential and removes the host from the host list and counts. Its inventory, history, and audit entries are kept. This cannot be undone.</p>

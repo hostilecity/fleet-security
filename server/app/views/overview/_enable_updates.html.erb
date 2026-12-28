@@ -1,0 +1,7 @@
+<%# Updates are off on every VM until its own configuration turns them on, which only an edit there can do (ADR 0014; docs/operations/fleet-operations.md). %>
+<details class="how-to" id="enable_updates" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary>How to enable updates</summary>
+  <p>As root on the VM, add <code>apply_package_updates</code> to the list in <code>/etc/fleet-agent/config.toml</code>:</p>
+  <pre class="code">[tasks]
+enabled = ["refresh_reports", "apply_package_updates"]</pre>
+  <p>Then run <code>fleet-agent check-config &amp;&amp; systemctl restart fleet-agent</code>. An old agent may need <%= link_to "its own update", agents_path %> first.</p>
+</details>

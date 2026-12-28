@@ -1,5 +1,5 @@
 <% content_for :title, "Revoke #{@host.name}" %>
-<%= crumbs([ "Hosts", root_path ], [ @host.name, host_path(@host) ]) %>
+<%= crumbs([ "Hosts", hosts_path ], [ @host.name, host_path(@host) ]) %>
 <section class="confirm" aria-labelledby="page_title">
   <h1 id="page_title">Revoke the credential for <%= @host.name %>?</h1>
   <p>The agent on <span class="mono"><%= @host.hostname %></span> is refused from its next request and the host stops reporting. To let it back in, re-enroll it.</p>

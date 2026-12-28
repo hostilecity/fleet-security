@@ -29,7 +29,7 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
   # The data caveats this issue moves: the advisory data's and the triage data's.
   def caveats(host) = HostComplianceRead.new(host).as_json.dig("vulnerabilities", "caveats").map { |caveat| caveat["code"] } & %w[advisory_data_stale tracker_data_stale]
 
-  def fleet_cells(host) = (get("/") && page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6])
+  def fleet_cells(host) = (get("/hosts") && page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6])
 
   def ubuntu_triage!(at: 1.hour.ago)
     TriageImport.create!(tracker: "ubuntu", origin: "file", source: "vex-all.tar.xz", state: "succeeded", releases: UbuntuTriage.pockets("resolute"), started_at: at, finished_at: at)

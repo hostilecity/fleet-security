@@ -240,26 +240,26 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       sandbox = reported("ubuntu", "26.10", facts: ubuntu_baseline_facts, name: "Sandbox")
       kernel = ubuntu!({}, kernel: true, name: "Lab kernel")
       pending, = Enrollment::RegisterHost.call(attributes_for(:host).merge(name: "Lab sandbox"), actor: Audit::SYSTEM)
-      get "/"
+      get "/hosts"
       expect([ web, vendor, git, old, sandbox, kernel, pending ].map { |host| line(host) }).to eq(
         [ "Debian 13", "Debian 13", "Debian 13Deviates from the baseline", "Ubuntu 26.04 LTSBaseline not known", "Ubuntu 26.10: not in the fleet profile",
           "Ubuntu 26.04 LTSDeviates from the baseline", "Not reported" ]
       )
       expect(page.css("#baseline_filter option").map(&:text)).to eq([ "Any", "Deviates or not known" ])
 
-      get "/", params: { baseline: "deviates" }
+      get "/hosts", params: { baseline: "deviates" }
       expect(names).to eq([ "Git mirror", "Lab kernel", "Old agent", "Sandbox" ])
       expect(page.at_css("#baseline_filter option[selected]")["value"]).to eq("deviates")
       expect(page.at_css("thead th a")["href"]).to include("baseline=deviates")
-      get "/", params: { baseline: "bogus" }
+      get "/hosts", params: { baseline: "bogus" }
       expect(names.size).to eq(7)
     end
 
     it "says so when no host deviates, and names the filter beside others" do
       debian!
-      get "/", params: { baseline: "deviates" }
+      get "/hosts", params: { baseline: "deviates" }
       expect(words(page.at_css("#no_deviations"))).to eq(words(Nokogiri::HTML5(mockups.join("states.html").read).at_css("#no_deviations")))
-      get "/", params: { baseline: "deviates", tag: "lab" }
+      get "/hosts", params: { baseline: "deviates", tag: "lab" }
       expect(page.at_css(".empty").text).to include('No hosts match tag "lab" with baseline "Deviates or not known".')
     end
 
@@ -267,7 +267,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       3.times { debian!({ "apt.sources" => [] }) }
       debian!
       stub_const("FleetList::PER_PAGE", 2)
-      get "/", params: { baseline: "deviates" }
+      get "/hosts", params: { baseline: "deviates" }
       expect(names.size).to eq(2)
       get page.css("a").find { |link| link.text.include?("Next") }["href"]
       expect(names.size).to eq(1)
@@ -298,7 +298,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       expect(page.at_css("#glance_exposure").text).to include("kernel findings may be incomplete")
       expect(words(page.at_css("#kernel_not_matched"))).to eq(words(Nokogiri::HTML5(mockups.join("states.html").read).at_css("#kernel_not_matched")))
       expect(page.at_css("#kernel_not_matched a")["href"]).to eq("/hosts/#{host.id}#baseline")
-      get "/"
+      get "/hosts"
       expect(page.at_css("#row_host_#{host.id} td:nth-child(6)").text).to include("kernel findings may be incomplete")
       get "/risk"
       expect(page.at_css("#tier_qualifiers").text.squish).to include("kernel findings may be incomplete on 1 Ubuntu 26.04 LTS host (kernel not recognised)")

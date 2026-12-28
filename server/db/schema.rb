@@ -34,6 +34,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.string "cvss_ui", limit: 1
     t.index ["advisory_id"], name: "index_advisories_on_advisory_id", unique: true
     t.index ["aliases"], name: "index_advisories_on_aliases", using: :gin
+    t.index ["created_at"], name: "index_advisories_on_created_at"
     t.check_constraint "(cvss_av::text = ANY (ARRAY['N'::character varying, 'A'::character varying, 'L'::character varying, 'P'::character varying]::text[])) AND (cvss_pr::text = ANY (ARRAY['N'::character varying, 'L'::character varying, 'H'::character varying]::text[])) AND (cvss_ui::text = ANY (ARRAY['N'::character varying, 'R'::character varying]::text[])) OR cvss_av IS NULL AND cvss_pr IS NULL AND cvss_ui IS NULL", name: "advisories_cvss_parts_valid"
     t.check_constraint "(withdrawn_at IS NULL) = (withdrawn_reason IS NULL) AND (withdrawn_reason::text = ANY (ARRAY['withdrawn'::character varying, 'absent'::character varying]::text[]))", name: "advisories_withdrawn_reason_valid"
     t.check_constraint "severity::text = ANY (ARRAY['critical'::character varying, 'high'::character varying, 'medium'::character varying, 'low'::character varying, 'unknown'::character varying]::text[])", name: "advisories_severity_valid"
@@ -1495,6 +1496,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.bigint "critical", default: 0, null: false
     t.bigint "high", default: 0, null: false
     t.datetime "built_at", null: false
+    t.bigint "known_exploited"
     t.index ["kind", "position"], name: "index_vulnerability_quick_wins_on_kind_and_position", unique: true
     t.check_constraint "(kind::text = 'upgrade'::text) = (source IS NOT NULL)", name: "vulnerability_quick_wins_source"
     t.check_constraint "kind::text = ANY (ARRAY['upgrade'::character varying, 'reboot'::character varying, 'kernel_install'::character varying, 'tidy'::character varying]::text[])", name: "vulnerability_quick_wins_kind"

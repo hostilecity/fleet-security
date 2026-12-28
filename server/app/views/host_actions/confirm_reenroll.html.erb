@@ -1,7 +1,7 @@
 <% content_for :title, "Re-enroll #{@host.name}" %>
 <% turbo_exempts_page_from_cache %>
 <% step_up = @host.enrolled_before? %>
-<%= crumbs([ "Hosts", root_path ], [ @host.name, host_path(@host) ]) %>
+<%= crumbs([ "Hosts", hosts_path ], [ @host.name, host_path(@host) ]) %>
 <section class="confirm" aria-labelledby="page_title">
   <h1 id="page_title">Re-enroll <%= @host.name %></h1>
   <p>Use this when the VM lost its credential, was rebuilt, or was revoked. Choose how the VM gets its new credential:</p>

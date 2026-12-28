@@ -7,7 +7,7 @@
   <% if local_assigns[:pick] %>
     <td class="pick"><%= check_box_tag "host_ids[]", host.id, false, id: dom_id(host, :pick), "aria-label": "Select #{host.name}", data: { select_all_target: "item", action: "select-all#sync" } %></td>
   <% end %>
-  <td><%= link_to host.name, host_path(host) %><span class="host-line"><%= host.hostname %></span><% if host.tags.any? %><span class="state-note"><% host.tags.each do |t| %><%= link_to t, root_path(tag: t), class: "tag" %><% end %></span><% end %></td>
+  <td><%= link_to host.name, host_path(host) %><span class="host-line"><%= host.hostname %></span><% if host.tags.any? %><span class="state-note"><% host.tags.each do |t| %><%= link_to t, hosts_path(tag: t), class: "tag" %><% end %></span><% end %></td>
   <td><%= status_lamp(host) %><%= recovery_badge(host) %><%= likely_terminated_badge(host, cutoff: local_assigns[:terminated_cutoff]) %></td>
   <td class="muted"><%= seen_ago(host.last_seen_at) %></td>
   <td><%= distribution_label(host) %><%= baseline_line(host) %></td>

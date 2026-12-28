@@ -96,7 +96,7 @@ RSpec.describe "Host actions", :signed_in, type: :request do
       expect(host.reload.enrollment_state).to eq("active")
 
       post "/hosts/#{host.id}/retire", params: { confirm_hostname: " VM-01.example.lan " }
-      expect(response).to redirect_to("/")
+      expect(response).to redirect_to("/hosts")
       expect(host.reload.enrollment_state).to eq("retired")
       expect(host.agent_credentials.active).to be_empty
       get "/hosts/#{host.id}"

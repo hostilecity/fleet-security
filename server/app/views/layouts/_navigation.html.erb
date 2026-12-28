@@ -1,6 +1,6 @@
 <%# The side navigation: a rail from 900 pixels, and below that a bar with a menu, a native disclosure whose state the stylesheet
     reads. keep-open holds the menu open through live refreshes. At the foot, what is true of every page: whether live updates
-    flow (the live-status controller, on <body>) and who is signed in. %>
+    flow (the live-status controller, on <body>), how old the data is, and who is signed in. %>
 <header class="rail">
   <%= link_to root_path, class: "brand" do %><%= render "layouts/brand" %><% end %>
   <details class="menu-box" id="menu" data-controller="keep-open menu" data-action="turbo:before-morph-attribute->keep-open#protect"><summary class="menu-button"><%= icon(:menu) %>Menu</summary></details>
@@ -14,6 +14,7 @@
   </nav>
   <div class="rail-foot">
     <span class="live" data-live-status-target="indicator" hidden><span class="lamp awaiting" data-live-status-target="lamp"></span><span data-live-status-target="label">Connecting</span></span>
+    <%= navigation_freshness(data_freshness) %>
     <details class="account" id="account" data-controller="keep-open menu" data-action="turbo:before-morph-attribute->keep-open#protect">
       <summary title="Signed in"><%= current_operator.display_name %><%= icon(:down) %></summary>
       <%= button_to "Sign out", sign_out_path, method: :delete, class: "link-btn" %>

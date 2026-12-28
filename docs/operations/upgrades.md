@@ -4,6 +4,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## The overview, and the fleet list at /hosts (#541)
+
+**No step.** The dashboard opens on the overview, and the fleet list moved from `/` to `/hosts`. A bookmark or link to `/` with a filter goes on to the list; one to `/` alone now opens the overview. Migrations `20261227541001` and `2` add a column to `vulnerability_quick_wins` and a small index on `advisories` (about 60,000 rows, under a second). The quick wins are built again within the hour, to count what is known exploited. **Rolling back:** the older code ignores both, but links to `/hosts` answer 404 there.
+
 ## Prometheus metrics (#580)
 
 **No step.** Migration `20261227580001` adds the scope `metrics:read` to the check on service credentials. Its lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, so make one for Prometheus ([monitoring.md](monitoring.md)).

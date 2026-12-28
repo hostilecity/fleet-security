@@ -8,7 +8,7 @@ module CisExceptionsHelper
 
   # Where it applies: the hosts of a tag, or one host's checks.
   def exception_target(exception)
-    return tag.span(link_to(exception.tag, root_path(tag: exception.tag), class: "tag"), class: "tags") if exception.tag
+    return tag.span(link_to(exception.tag, hosts_path(tag: exception.tag), class: "tag"), class: "tags") if exception.tag
 
     exception.host.retired? ? exception.host.name : link_to(exception.host.name, config_host_path(exception.host, anchor: "check_#{exception.cis_rule.key}"))
   end

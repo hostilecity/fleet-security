@@ -1,0 +1,27 @@
+<%# The open findings by what can be done about them, over the last days. Findings kept from a host's last evaluation are counted, as on the Findings page. %>
+<% totals = overview.totals %>
+<section aria-labelledby="findings_h" id="findings">
+  <% if totals.evaluated.zero? && totals.open.zero? %>
+    <div class="group-head"><h2 id="findings_h">Open findings</h2><%= link_to "All findings", risk_path, class: "small" %></div>
+    <p>Not evaluated: no host has been checked for vulnerabilities yet.</p>
+  <% else %>
+    <div class="group-head"><h2 id="findings_h"><%= pluralize(number_with_delimiter(totals.open), "open finding") %></h2><%= link_to "All findings", risk_path, class: "small" %></div>
+    <%= overview_bucket_bar(totals) if totals.open.positive? %>
+    <% marked = marked_days(overview.days) %>
+    <table class="trend"><caption class="visually-hidden">Open findings by what you can do about them</caption>
+      <thead><tr><th scope="col">What you can do</th><th scope="col"><%= overview.days.any? ? "#{FleetOverview::DAYS} days" : "" %></th><th scope="col" class="num">Now</th><th scope="col" class="num">Change</th></tr></thead>
+      <tbody>
+        <% OverviewHelper::BUCKET_MARKS.each do |bucket, css| %>
+          <% name = VulnerabilityTriage::BUCKET_NAMES.fetch(bucket) %>
+          <tr><th scope="row"><%= link_to name, hosts_path(vulns: bucket), class: "bk #{css}" %></th>
+            <td class="line <%= css %>"><%= bucket_spark(name, bucket, overview, marked.map(&:day)) if overview.days.any? %></td>
+            <td class="num"><b><%= number_with_delimiter(totals.public_send(bucket)) %></b></td><td class="num muted"><%= bucket_change(bucket, overview) %></td></tr>
+        <% end %>
+        <% if totals.untriaged.positive? %>
+          <tr id="untriaged"><th scope="row"><span class="bk none">Not triaged yet</span></th><td class="line"></td><td class="num"><b><%= number_with_delimiter(totals.untriaged) %></b></td><td class="num"></td></tr>
+        <% end %>
+      </tbody></table>
+    <% if overview.days.empty? %><p class="small muted">The first day’s totals are added after midnight UTC.</p>
+    <% elsif marked.any? %><p class="small muted event-key"><%= marked_days_words(overview, marked) %></p><% end %>
+  <% end %>
+</section>

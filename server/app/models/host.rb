@@ -182,6 +182,14 @@ class Host < ApplicationRecord
     "not_allowed_locally" if entry.type == "restart_service" && !task_services_allowed.include?(parameters["service"])
   end
 
+  # The same rule as a condition on hosts, for a count over many of them (the overview, #541). Not for a restart, whose service is a
+  # parameter.
+  def self.takes_task_sql(entry)
+    sanitize_sql_array([ "hosts.enrollment_state = 'active' AND hosts.machine_id_mismatch_at IS NULL AND hosts.task_capabilities_reported_at IS NOT NULL " \
+                         "AND COALESCE(hosts.task_catalog_version, 0) >= :since AND :type = ANY (hosts.task_types_supported) AND :type = ANY (hosts.task_types_enabled)",
+                         { since: entry.since, type: entry.type } ])
+  end
+
   # The agent runs in recovery mode (#180, ADR 0030): its last heartbeat said so. It kept failing on a version it had
   # confirmed, so it only heartbeats and installs a signed update; it sends no reports and runs no tasks.
   def recovering? = enrollment_state == "active" && agent_recovery_since.present?

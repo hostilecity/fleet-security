@@ -1,0 +1,10 @@
+<section aria-labelledby="activity_h" id="activity">
+  <div class="group-head"><h2 id="activity_h">Since yesterday</h2><%= link_to "Audit log", audit_path, class: "small" %></div>
+  <% if activity.entries.any? %>
+    <ul class="log">
+      <% activity.entries.each do |entry| %><li><%= activity_time(entry.at, overview.today) %><span><%= activity_words(entry) %></span></li><% end %>
+    </ul>
+  <% else %>
+    <p id="activity_none">Nothing new in the last day.</p>
+  <% end %>
+</section>

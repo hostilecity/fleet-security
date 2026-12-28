@@ -70,16 +70,16 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(page.at_css("#run_badge.withheld")).not_to be_nil
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Not known Last package report 5 days ago")
     expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Last package report 5 days ago")
-    get "/"
+    get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not known last package report 5 days ago", "Not known last package report 5 days ago" ])
-    get "/", params: { vulns: "nothing_to_install" } # the filter claims no more than the cells (review of #305, S6)
+    get "/hosts", params: { vulns: "nothing_to_install" } # the filter claims no more than the cells (review of #305, S6)
     expect(page.at_css("tr#row_host_#{host.id}")).to be_nil
 
     findings!(host, "high", rule: "F1", source: "openssl")
     get tab
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Fixes waiting 10 points · 0 need attention · as of the package report 5 days ago")
     expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item 1 upgrade · clears 1 finding progress withheld: last package report 5 days ago")
-    get "/"
+    get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6])
       .to eq([ "Fixes waiting 10 points · 0 need attention as of the package report 5 days ago", "1 work item 1 upgrade as of the package report 5 days ago" ])
     Setting.update_vulnerability_badges!(actor: Audit::SYSTEM, report_max_age: "7")
@@ -90,10 +90,10 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
   it "says Nothing to install with what needs attention, and the run, on the fleet list; withholds it while the advisory data is stale" do
     findings!(host, "medium", rule: "N4")
     backdate(no_fixable_critical_since: 41.days)
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install 1 finding needs attention, no fix yet No fixable critical for 41 days")
     AdvisoryImport.update_all(finished_at: 10.days.ago)
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install 1 finding needs attention, no fix yet")
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: the advisory data is out of date")
@@ -108,7 +108,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     at = 1.hour.ago
     AdvisoryImport.create!(origin: "file", source: "ubuntu.zip", full: true, state: "succeeded", ecosystems: %w[Ubuntu:26.04:LTS Ubuntu:Pro:26.04:LTS],
                            started_at: at, finished_at: at)
-    cell = -> { get "/"; words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)")) }
+    cell = -> { get "/hosts"; words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)")) }
     longest = -> { get "/risk"; words(page.at_css("#longest_run")) }
     # UB-TRACKERS: with no Ubuntu triage the host's own tracker is not available, so the run is withheld and the work
     # says so; Debian's tracker, current here, is not what decides it.
@@ -140,10 +140,10 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: Debian's triage data is out of date or not imported")
     expect(words(page.at_css("#glance_work"))).to eq("Work remaining 0 work items Nothing to install · not re-checked against Debian's tracker since 2026-11-01")
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install not re-checked against Debian's tracker since 2026-11-01")
     findings!(host, "low", rule: "F1")
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("1 work item 1 upgrade not re-checked against Debian's tracker since 2026-11-01")
   end
 
@@ -314,7 +314,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     run.update!(state: "failed", finished_at: Time.current) # not in progress: it waits for a retry
     expect(statements.()).to eq(quiet)
     expect(note.()).to eq("Tier and points: re-check failed, may read lower until it is retried.")
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id}"))).not_to include("re-check") # nor on the fleet list
 
     run.update!(state: "finished")
@@ -361,7 +361,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(kev_badge.()).to eq("Known exploited badge withheld: this host's findings wait for a re-triage after its kernel or listeners changed")
     expect(page.at_css("#kev_badge.withheld")).not_to be_nil
     expect(words(page.at_css("#host_summary"))).not_to include("re-check") # not on the tiles
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id}"))).not_to include("re-check") # nor on the fleet list
 
     # The job failed, was dropped, or waits behind a long queue: the marker stays, and the note says how long.
@@ -441,7 +441,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     get tab
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Known exploited 20 points · 1 known exploited · 0 need attention · not re-checked against KEV since 2026-11-01")
     expect(page.at_css("#score_tier").text.squish).to include("The tier and points are not re-checked against KEV since 2026-11-01: findings those sources would move to Needs attention or Fix available may be counted lower until they are.")
-    get "/"
+    get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(6)"))).to eq("Known exploited 20 points · 0 need attention not re-checked against KEV since 2026-11-01")
   end
 
@@ -451,7 +451,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Not triaged yet The re-triage after an upgrade has not reached this host yet")
     expect(page.at_css("#score")).to be_nil
     expect(page.at_css("#run_badge")).to be_nil
-    get "/"
+    get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not triaged yet", "Not counted yet" ])
   end
 
@@ -487,7 +487,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(page.at_css("#work").text).not_to include("Nothing to install")
       expect(words(page.at_css("#progress_withheld"))).to eq("Withheld: it is not known whether a reboot is required.")
       expect(page.at_css("#progress_meter")).to be_nil # it would read 1 of 1
-      get "/"
+      get "/hosts"
       expect(work_cell).to eq("Not known Reboot required: Not known")
     end
 
@@ -497,7 +497,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       get tab
       expect(words(page.at_css("#work_none"))).to eq("1 finding still needs attention (below).")
       expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Reboot required: Not known · 1 finding needs attention, no fix yet")
-      get "/"
+      get "/hosts"
       expect(work_cell).to eq("Not known Reboot required: Not known 1 finding needs attention, no fix yet")
     end
 
@@ -509,14 +509,14 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(words(page.at_css("#reboot_unknown"))).to eq("Reboot required: Not known #{reason}")
       expect(words(page.at_css("#progress_text"))).to eq("0 of 1 work item done. 1 is left.")
       expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item 1 upgrade · clears 1 finding · Reboot required: Not known 0 of 1 0 of 1 done in 30 days")
-      get "/"
+      get "/hosts"
       expect(work_cell).to eq("1 work item 1 upgrade Reboot required: Not known")
     end
 
     it "says nothing of it when a reboot is work already: a newer kernel is installed" do
       findings!(host, "high", rule: "K1", source: "linux")
       inventory
-      [ "/hosts/#{host.id}", tab, "/" ].each do |path|
+      [ "/hosts/#{host.id}", tab, "/hosts" ].each do |path|
         get path
         expect(words(page.at_css("main"))).not_to include("Reboot required"), path
       end
@@ -524,7 +524,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     end
 
     it "leaves the host out of the fleet list's Nothing to install filter until its agent can tell" do
-      listed = -> { get("/", params: { vulns: "nothing_to_install" }) && !page.at_css(row).nil? }
+      listed = -> { get("/hosts", params: { vulns: "nothing_to_install" }) && !page.at_css(row).nil? }
       inventory(warnings: [])
       expect(listed.call).to be(true)
       inventory
@@ -541,12 +541,12 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(words(page.at_css("#glance_work"))).to start_with("Work remaining 0 work items Nothing to install")
       get tab
       expect(words(page.at_css("#work"))).to include("Work remaining: 0 work items Nothing to install.").and include("Nothing to install, and nothing done in the last 30 days.")
-      get "/"
+      get "/hosts"
       expect(work_cell).to start_with("Nothing to install")
     end
 
     it "keeps every page's statements" do
-      paths = [ "/hosts/#{host.id}", tab, "/" ]
+      paths = [ "/hosts/#{host.id}", tab, "/hosts" ]
       inventory(warnings: [])
       statements = -> { paths.map { |path| count_queries { get path } } }
       statements.call # warm up
@@ -557,9 +557,9 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
   end
 
   it "reads the fleet list sorted by exposure or work in a fixed number of statements" do
-    sort = ->(name) { count_queries { get "/", params: { sort: name } } }
+    sort = ->(name) { count_queries { get "/hosts", params: { sort: name } } }
     3.times { |i| enrolled_host.first.tap { |h| package_set!(h) && vulns_evaluated!(h) && findings!(h, "high", rule: i.even? ? "N4" : "F1") } }
-    get "/" # warm up
+    get "/hosts" # warm up
     few = %w[exposure work].map(&sort)
     20.times { enrolled_host.first.tap { |h| package_set!(h) && vulns_evaluated!(h) && findings!(h, "low", rule: "F1") } }
     expect(%w[exposure work].map(&sort)).to eq(few)

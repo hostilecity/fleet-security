@@ -328,3 +328,14 @@ SELECT count(*), md5(string_agg(row(f.host_id, f.advisory_id, f.package, f.archi
 ```
 
 The seeded Debian template holds no kernel and no shim, so these checksums do not reach the signed-source paths this change re-keys per family; `spec/services/ubuntu_matching_spec.rb` ("a mixed fleet's Debian findings") covers those with a signed Debian kernel.
+
+**Overview (#541, UX-OVERVIEW).** 2026-12-28, 2 CPUs shared with other work, PostgreSQL 16 defaults, development mode. 10,000 active hosts written straight into the tables: 9,655 evaluated, 1.2 million open findings, 230,000 of them in Fix available on 11 source packages, five of which every evaluated host has (the worst case for "Do next", which reads the largest three again).
+
+| | Result |
+|---|---|
+| `GET /` | 0.25 to 0.41 s, 23 kB |
+| Its own reads | 204 to 217 ms: the packages' hosts and findings 156 ms, the summaries by tier 30 ms, every other statement under 5 ms |
+| `/hosts?fix=glibc`, `?silent=day`, `?vulns=reboot`, `/hosts` | 0.21, 0.16, 0.18, 0.15 s |
+| `VulnerabilityQuickWins.build!` | 0.34 s |
+| At 50 hosts (the spec, test mode) | 23 statements, as at 10 hosts; 0.04 s |
+| Measured again after the review (#622), the machine shared with other work: 7,725 hosts with a known exploited flaw, 30% of hosts that cannot take updates | `GET /` 0.50 to 0.65 s; its own reads about 0.4 s: the packages' hosts and findings, and which hosts can take the update, 225 to 265 ms; which steps fix a known exploited flaw 98 ms. `/hosts?fix=known_exploited` 0.35 to 0.40 s |

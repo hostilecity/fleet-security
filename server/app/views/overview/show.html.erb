@@ -1,0 +1,27 @@
+<% content_for :title, "Overview" %>
+<%# UX-OVERVIEW (#541, FR-6.2): the approved mockups docs/mockups/enterprise/overview.html, overview-stale.html and panel.html, live as the fleet pages. %>
+<%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<div class="page-head"><div><h1>Overview</h1></div></div>
+<%= render "hosts/awaiting_approval", count: @awaiting_approval %>
+<% if @overview.hosts.zero? %>
+  <div class="sheet empty" id="no_active_hosts">
+    <p><strong>No active hosts to show.</strong></p>
+    <p>Install the agent on a VM and approve it to see it here.</p>
+    <%= link_to "Install an agent", agent_install_path, class: "btn" %>
+  </div>
+<% else %>
+  <%= render "overview/panel", overview: @overview, actions: @actions, activity: @activity, freshness: @data_freshness %>
+  <div class="columns">
+    <%= render "overview/next", actions: @actions, overview: @overview, freshness: @data_freshness, awaiting: @awaiting_approval %>
+    <%= render "overview/activity", activity: @activity, overview: @overview %>
+  </div>
+  <div class="columns">
+    <%= render "overview/findings", overview: @overview %>
+    <%= render "overview/checks", totals: @overview.totals %>
+  </div>
+<% end %>
+<div class="columns">
+  <%= render "overview/agents", totals: @overview.totals if @overview.hosts.positive? %>
+  <%= render "overview/data", freshness: @data_freshness, now: @overview.now %>
+</div>

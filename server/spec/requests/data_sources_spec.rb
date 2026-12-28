@@ -585,7 +585,7 @@ RSpec.describe "Advisory data sources", :signed_in, type: :request do
     end
 
     it "warns on the data sources page and wherever freshness is shown, without a failed job" do
-      [ "/data-sources", "/" ].each do |path|
+      [ "/data-sources", "/hosts" ].each do |path|
         get path
         held = page.at_css("#advisory_held")
         expect(held.text.squish).to include("The last Debian advisory refresh was held back.", "It would have marked 4 of 5 Debian:13 advisories withdrawn", "may be going stale")
@@ -613,7 +613,7 @@ RSpec.describe "Advisory data sources", :signed_in, type: :request do
       expect(AuditEntry.where(action: "advisory.withdrawals_confirmed").sole)
         .to have_attributes(actor_id: operator.id, target_id: refused.id, changeset: { "feed" => "debian", "source" => refused.source, "refused_import_id" => refused.id, "withdrawals" => { "Debian:13" => 4 } })
       expect(refused.reload.counts["confirmed_at"]).to be_present
-      get "/"
+      get "/hosts"
       expect(page.at_css("#advisory_held")).to be_nil
 
       post "/data-sources/imports/#{refused.id}/confirm-withdrawals", params: { confirm: "1", withdrawals: { "Debian:13" => "4" } }
@@ -654,7 +654,7 @@ RSpec.describe "Advisory data sources", :signed_in, type: :request do
   end
 
   it "links the fleet list's stale warning to this page" do
-    get "/"
+    get "/hosts"
     expect(page.at_css("#advisory_freshness a")["href"]).to eq("/data-sources")
   end
 end

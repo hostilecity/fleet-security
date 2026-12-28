@@ -8,7 +8,7 @@ module FleetSimulator
   # - with Phase 2 (P2-S12), the pages given as extra: the fleet compliance view, one host's vulnerabilities, and
   #   its package comparison. Each must answer 200 and contain the text expected of it.
   class FleetListProbe
-    PATHS = [ "/", "/?sort=status" ].freeze
+    PATHS = [ "/hosts", "/hosts?sort=status" ].freeze
 
     # One extra page: the kind its samples are recorded as, the path, and text the page must contain.
     Page = Data.define(:kind, :path, :expect)

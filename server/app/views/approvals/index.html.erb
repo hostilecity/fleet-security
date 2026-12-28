@@ -1,7 +1,7 @@
 <% content_for :title, "Approve a VM" %>
 <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
-<%= crumbs([ "Hosts", root_path ]) %>
+<%= crumbs([ "Hosts", hosts_path ]) %>
 <div class="page-head"><div><h1>Approve a VM</h1><p>VMs running the installer wait here until you approve or reject them. Requests expire after <%= OnboardingRequest.config.ttl.in_minutes.to_i %> minutes.</p></div></div>
 <%= form_with url: onboard_path, method: :post, class: "form", id: "code_lookup", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
   <div class="field<%= " invalid" if @code_error %>">

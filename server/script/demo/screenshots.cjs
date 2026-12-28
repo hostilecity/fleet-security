@@ -10,7 +10,8 @@ const base = process.env.DEMO_URL || "http://localhost:3100";
 const [output, ...options] = process.argv.slice(2);
 const themes = options.includes("--dark") ? ["light", "dark"] : ["light"];
 const shots = [
-  { name: "fleet", path: "/" },
+  { name: "overview", path: "/" },
+  { name: "fleet", path: "/hosts" },
   { name: "risk", path: "/risk" },
   { name: "compliance", path: "/compliance" },
   { name: "host", host: "Shop worker 1" },
@@ -48,7 +49,7 @@ const shots = [
 async function open(page, shot) {
   let address = shot.path;
   if (shot.host) {
-    await page.goto(`${base}/?q=${encodeURIComponent(shot.host)}`);
+    await page.goto(`${base}/hosts?q=${encodeURIComponent(shot.host)}`);
     address = (await page.getByRole("link", { name: shot.host, exact: true }).first().getAttribute("href")) + (shot.tab || "");
   }
   const answer = await page.goto(base + address);

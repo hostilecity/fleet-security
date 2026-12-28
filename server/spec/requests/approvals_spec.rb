@@ -303,11 +303,11 @@ RSpec.describe "Onboarding approval", :signed_in, type: :request do
 
   describe "the fleet page" do
     it "says how many VMs are waiting, linking to the list, only while some are" do
-      get "/"
+      get "/hosts"
       expect(page.at_css("#awaiting_approval")).to be_nil
       request_record
       start_onboarding(client_ip: "192.0.2.11")
-      get "/"
+      get "/hosts"
       expect(page.at_css("#awaiting_approval strong").text).to eq("2 VMs are waiting for approval.")
       expect(page.at_css("#awaiting_approval a")["href"]).to eq("/onboard")
     end

@@ -66,7 +66,7 @@ RSpec.describe "Risk page", :signed_in, type: :request do
     day!(Date.current - 1, attention_accepted: 2, low_risk_controlled: 1)
     get "/risk"
     expect(words(page.at_css(".page-head p"))).to eq("Open vulnerability findings on the 3 active hosts (3 not reported), by what can be done about them. 2 of 3 evaluated now; 1 not evaluated .")
-    expect(page.at_css("#not_evaluated_link")["href"]).to eq("/?vulns=not_evaluated") # the fleet list's filter since #335
+    expect(page.at_css("#not_evaluated_link")["href"]).to eq("/hosts?vulns=not_evaluated") # the fleet list's filter since #335
     expect(words(page.at_css("#fleet_buckets_h"))).to eq("9 open findings on 3 active hosts")
     strip = page.css("#fleet_buckets > a").map { |a| words(a) }
     expect(strip).to eq([
@@ -75,16 +75,16 @@ RSpec.describe "Risk page", :signed_in, type: :request do
       "Low risk 1 on 1 host · no fix, and no sign of exploitation or exposure, or a recorded control (1 on #{(Date.current - 1).iso8601}) Watch",
       "Ignorable 1 on 1 host · 1 on kernels not running Reboot, then tidy up"
     ])
-    expect(page.css("#fleet_buckets > a").pluck("href")).to eq([ "#quick", "#decisions", "/?vulns=low_risk", "/?vulns=ignorable" ]) # the fleet list's filters since #335
+    expect(page.css("#fleet_buckets > a").pluck("href")).to eq([ "#quick", "#decisions", "/hosts?vulns=low_risk", "/hosts?vulns=ignorable" ]) # the fleet list's filters since #335
     # #335: the open findings by severity, moved from the Compliance page, each count a link to the fleet list's hosts with one.
     expect(words(page.at_css("#fleet_severities"))).to eq("By severity: 0 critical · 3 high · 1 medium · 5 low · 0 unknown " \
                                                           "(1 host not evaluated now adds only the findings kept from its last evaluation, so the counts may be lower than the truth)")
-    expect(page.css("#fleet_severities a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "3 high", "/?vulns=high" ], [ "1 medium", "/?vulns=medium" ], [ "5 low", "/?vulns=low" ] ])
+    expect(page.css("#fleet_severities a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "3 high", "/hosts?vulns=high" ], [ "1 medium", "/hosts?vulns=medium" ], [ "5 low", "/hosts?vulns=low" ] ])
     expect(words(page.at_css("#fleet_buckets_note"))).to include("add up to the open count, less 1 not triaged yet; the severities add up to the open count.") # review of #336, N6
     expect(page.css("main a[href^='/compliance']")).to be_empty # only the navigation links there
     expect(words(page.at_css("#fleet_tiers"))).to eq("Hosts per tier: Known exploited 1 · Exposed, no fix 0 · Fixes waiting 0 · Low 0 · Minimal 0 (1 of 3 active hosts scored; 2 not evaluated or not triaged yet, with no tier) " \
                                                      "Tiers and points: not checked against Ubuntu's triage (resolute). A tier is never shown lower for that.")
-    expect(page.at_css("#fleet_tiers a")["href"]).to eq("/?vulns=known_exploited")
+    expect(page.at_css("#fleet_tiers a")["href"]).to eq("/hosts?vulns=known_exploited")
     # Every source is current but Ubuntu's triage, which this server has no source for yet (UB-TRACKERS): with Ubuntu's
     # advisory feed listed (UB-OSV), the fleet's tiers say so.
     expect(words(page.at_css("#tier_qualifiers"))).to eq("Tiers and points: not checked against Ubuntu's triage (resolute). A tier is never shown lower for that.")
@@ -119,7 +119,7 @@ RSpec.describe "Risk page", :signed_in, type: :request do
     get "/risk"
     expect(words(page.at_css("#fleet_severities"))).to eq("By severity: 0 critical · 1 high · 0 medium · 0 low · 0 unknown " \
                                                           "(2 hosts not evaluated now add only the findings kept from their last evaluation, so the counts may be lower than the truth)")
-    expect(page.css("#fleet_severities a").map { |a| a["href"] }).to eq([ "/?vulns=high" ])
+    expect(page.css("#fleet_severities a").map { |a| a["href"] }).to eq([ "/hosts?vulns=high" ])
     expect(response.body).not_to include("no finding is counted")
   end
 
@@ -185,8 +185,8 @@ RSpec.describe "Risk page", :signed_in, type: :request do
     expect(page.css("#work_panel ol li").map { |li| words(li) }).to eq([
       "Build runner · 2 work items 2 upgrades", "Media server · 1 work item 1 upgrade", "Print server · 1 work item 1 upgrade as of the package report 5 days ago"
     ])
-    expect(page.at_css("#exposed_panel a.more")["href"]).to eq("/?sort=exposure")
-    expect(page.at_css("#work_panel a.more")["href"]).to eq("/?sort=work")
+    expect(page.at_css("#exposed_panel a.more")["href"]).to eq("/hosts?sort=exposure")
+    expect(page.at_css("#work_panel a.more")["href"]).to eq("/hosts?sort=work")
     expect(page.css("#quick_wins > li").map { |li| words(li) }).to eq([
       "Reboot 4 hosts into the kernel already installed, or as the agent reports is required clears 164 findings on their running kernels",
       "Upgrade openssl to 3.5.1-1+deb13u2 clears 162 findings (2 high) on 8 hosts · Debian 13",
@@ -255,7 +255,7 @@ RSpec.describe "Risk page", :signed_in, type: :request do
     expect(words(items[3])).to include("“Port closed <b>by</b> the firewall” Change or end") # escaped, as typed
     expect(items[3].at_css("b")).to be_nil
     expect(words(page.at_css("#decisions_undecided"))).to eq("2 Needs attention advisories, counted once per host, have no decision yet (accepted risks are not due). Show the hosts")
-    expect(page.at_css("#decisions_undecided a")["href"]).to eq("/?sort=exposure&vulns=attention")
+    expect(page.at_css("#decisions_undecided a")["href"]).to eq("/hosts?sort=exposure&vulns=attention")
     shown = words(page.at_css("main")).sub("it never says the host is safe", "")
     expect(shown).not_to match(/\b(secure|safe|clean|compliant|protected)\b/i) # VT-M5 rule 1
 
@@ -291,7 +291,7 @@ RSpec.describe "Risk page", :signed_in, type: :request do
   it "says how many scored hosts' reboot state is not known, on the Risk page and the fleet list's panel" do
     unknown = ->(host) { HostApplicability.create!(host:, reboot_unknown_reason: "permission denied") }
     read = lambda do
-      get "/"
+      get "/hosts"
       panel = words(page.at_css("#fleet_buckets"))[/\(.*?\)/]
       get "/risk"
       [ panel, words(page.at_css("#fleet_buckets a.fix .what")), words(page.at_css("#no_work")), words(page.at_css("#reboot_unknown")) ]

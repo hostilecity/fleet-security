@@ -297,7 +297,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       expect(page.at_css("#triage_stale")).to be_nil
       expect(line(page.at_css("#package_findings .triage")).last).to eq("The tracker data is older than 48 hours (last imported 2026-11-07 09:00 UTC).")
 
-      [ "/", "/compliance" ].each do |path|
+      [ "/hosts", "/compliance" ].each do |path|
         get path
         expect(response.body).not_to include("Debian's triage", "triage_stale"), path
       end
@@ -503,7 +503,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       snapshot = lambda do
         get "/compliance"
         compliance = page.at_css("main").text.squish
-        get "/"
+        get "/hosts"
         fleet = page.at_css("main").text.squish
         get "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
         tab = [ page.css("#state_filters a").map { |a| a.text.squish }, page.at_css("#untriaged_counts").text.squish, page.at_css("#glance_exposure").text.squish,
@@ -512,7 +512,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
         filtered = page.css("#untriaged_list tr.nested").size
         [ compliance, fleet, tab, filtered ]
       end
-      get "/" # past the sign-in notice
+      get "/hosts" # past the sign-in notice
       without = snapshot.call
       import_triage(document)
       with = snapshot.call

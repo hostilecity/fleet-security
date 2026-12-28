@@ -212,7 +212,7 @@ RSpec.describe "Ubuntu 26.04 LTS in the fleet profile" do
       VulnerabilityMatcher.match!(hosts.map(&:id), now: Time.current)
       get "/" # shows the sign-in flash once
       names = Host.pluck(:id, :name).to_h
-      { pages: [ "/data-sources", "/", "/compliance/hosts", "/risk", "/compliance", *hosts.map { |host| "/hosts/#{host.id}/vulnerabilities" } ].map { |path| body_of(path) },
+      { pages: [ "/data-sources", "/hosts", "/compliance/hosts", "/risk", "/compliance", *hosts.map { |host| "/hosts/#{host.id}/vulnerabilities" } ].map { |path| body_of(path) },
         findings: VulnerabilityFinding.with_details.pluck(:host_id, :ecosystem, :package, :source, :state, :fixed_version).map { |id, *rest| [ names[id], *rest ] }.sort_by { |row| row.map(&:to_s) },
         evaluations: HostVulnerabilityEvaluation.pluck(:host_id, :state, :ecosystem, :reason).map { |id, *rest| [ names[id], *rest ] }.sort_by(&:first),
         freshness: Advisories::Freshness.statuses.map { |s| [ s.ecosystem, s.updated_at.present?, s.stale ] },
@@ -275,7 +275,7 @@ RSpec.describe "Ubuntu 26.04 LTS in the fleet profile" do
       { "https://feeds.example.lan/osv/osv-all.tar.xz" => [ "#advisory_freshness", "Ubuntu 26.04 LTS advisory data has never been updated from the feed or a full import" ],
         nil => [ "#advisory_freshness", "Ubuntu 26.04 LTS has never been updated from a full import" ] }.each do |url, (css, notice)|
         Advisories.config.ubuntu_feed_url = url
-        get "/"
+        get "/hosts"
         expect(page.at_css(css).text.squish).to include(notice)
         get "/data-sources"
         row = page.css("#ecosystems tbody tr").find { |tr| tr.text.include?("Ubuntu:26.04:LTS") }
