@@ -350,7 +350,7 @@ module OverviewHelper
   end
 
   # "18 December", with the year when it is not this one.
-  def day_words(date, now) = date.strftime(date.year == now.utc.year ? "%-d %B" : "%-d %B %Y")
+  def day_words(date, now = Time.current) = date.strftime(date.year == now.utc.year ? "%-d %B" : "%-d %B %Y")
 
   # ---- CIS checks and data ----
 

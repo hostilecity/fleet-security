@@ -3,9 +3,6 @@
 module CisExceptionsHelper
   def long_date(date) = date.strftime("%-d %B %Y")
 
-  # "20 December", with the year when it is not this one.
-  def day_words(date) = date.strftime(date.year == Date.current.year ? "%-d %B" : "%-d %B %Y")
-
   # Where it applies: the hosts of a tag, or one host's checks.
   def exception_target(exception)
     return tag.span(link_to(exception.tag, hosts_path(tag: exception.tag), class: "tag"), class: "tags") if exception.tag
