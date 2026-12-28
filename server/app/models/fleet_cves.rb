@@ -38,9 +38,10 @@ class FleetCves
         JOIN naming n ON n.name = pair ->> 'advisory' WHERE e.not_evaluated_count > 0
       UNCOMPARED
     )
-    SELECT NULL::int, ecosystem, count(*), count(*) FILTER (WHERE clean), count(*) FILTER (WHERE clean AND silent) FROM base GROUP BY ecosystem
+    SELECT NULL::int, ecosystem, count(*), count(*) FILTER (WHERE clean), count(*) FILTER (WHERE clean AND silent), count(*) FILTER (WHERE clean AND #{FleetCve::BESIDE_SQL})
+      FROM base b #{FleetCve.other_software_sql('b', 'b.clean')} GROUP BY ecosystem
     UNION ALL
-    SELECT o.n, b.ecosystem, count(*) FILTER (WHERE o.open), count(*) FILTER (WHERE b.clean), count(*) FILTER (WHERE b.clean AND b.silent)
+    SELECT o.n, b.ecosystem, count(*) FILTER (WHERE o.open), count(*) FILTER (WHERE b.clean), count(*) FILTER (WHERE b.clean AND b.silent), 0
       FROM (SELECT n, host_id, bool_or(open) AS open FROM own GROUP BY n, host_id) o JOIN base b ON b.host_id = o.host_id GROUP BY o.n, b.ecosystem
   SQL
   # The hosts with a backport of an ecosystem that the matcher has no evidence for (FleetCve#uncompared_backports), and, while
@@ -88,6 +89,7 @@ class FleetCves
   def counts
     @counts ||= begin
       totals, own = (cves.any? ? rows : []).partition { |n, *| n.nil? }
+      @beside = totals.sum(&:last)
       fleet = totals.to_h { |_, ecosystem, *figures| [ ecosystem, figures ] }
       own = own.group_by(&:first).transform_values { |list| list.to_h { |_, ecosystem, *figures| [ ecosystem, figures ] } }
       cves.each_with_index.to_h do |cve, n|
@@ -98,6 +100,10 @@ class FleetCves
       end
     end
   end
+
+  # How many of the hosts that could be checked have, or may have, software that is never compared (FleetCve::BESIDES), whatever
+  # the CVE: an answer that a host is not affected says nothing of it.
+  def beside = counts && @beside
 
   private
 

@@ -109,6 +109,9 @@ module CvesHelper
     "Only the distribution’s packages are compared. Of the hosts not affected, #{besides.map { |code, hosts| "#{cve_number(hosts)} #{BESIDES.fetch(code)[hosts == 1 ? 0 : 1]}" }.to_sentence}."
   end
 
+  # The same under a list of answers, in one line for all of them.
+  def cve_beside_words(hosts) = "Only the distribution’s packages are compared. #{pluralize(cve_number(hosts), 'checked host')} #{hosts == 1 ? 'has or may have' : 'have or may have'} other software, such as snaps."
+
   # Why one host is not known, in a few words.
   def cve_unknown_reason(row)
     host = row.host
