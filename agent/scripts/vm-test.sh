@@ -2087,6 +2087,10 @@ sudo_facts_match_host() {
         auth_report "a file for sudo-rs alone" '^sudo[.]'
         auth_words sudo.use_pty | grep -q '^unreadable: sudo-rs reads /etc/sudoers-rs' || fail "sudo.use_pty is '$(auth_words sudo.use_pty)' with /etc/sudoers-rs"
     fi
+    # Nothing of the files is in the agent's journal, after reports that read them and reports that could not (ADR 0046).
+    vm 'journalctl -u fleet-agent --no-pager -o cat | grep -q "config report sent"' || fail "the agent's journal shows no config report, so it proves nothing"
+    ! vm "journalctl -u fleet-agent --no-pager -o cat | grep -nE 'nobody|NOPASSWD|/bin/true|vm-test|nonsense|user1|secure_path|sudoers[.]d'" \
+        || fail "the agent's journal has something of the sudoers files"
     agent_limits "config reports with the sudo facts"
     printf '5 sudo facts match cvtsudoers' > "$tmp/last-result"
 }
