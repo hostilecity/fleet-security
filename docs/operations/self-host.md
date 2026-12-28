@@ -22,7 +22,7 @@ For an organisation that installs Fleet Security on its own machine, without Git
 
 ## 1. Build the image and the directory
 
-On the server. This step goes away when images are published. Until this is merged, use its branch: `git clone -b 581-self-host-slice-1 …`.
+On the server. This step goes away when images are published.
 
 ```sh
 git clone https://github.com/hostilecity/fleet-security.git
