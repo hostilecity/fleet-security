@@ -175,19 +175,60 @@ RSpec.describe Alerts do
       expect(AlertEvent.count).to eq(2)
     end
 
-    it "is raised when a check nobody could read turns out to fail, and not when its rule is enabled" do
+    # A rule imported before the agents that report its fact: "not readable", then the first real result (review of #599).
+    it "is not raised by a rule's first readable result on a host, however late it comes" do
       alert_rule
-      evaluate(unreadable)
+      2.times { evaluate(unreadable) }
       evaluate(root_login)
-      expect(AlertEvent.count).to eq(1)
-
-      AlertEvent.delete_all
-      rule.update!(enabled: false)
-      CisEvaluation.evaluate!([ host.id ])
-      rule.update!(enabled: true)
-      CisEvaluation.evaluate!([ host.id ])
       expect(CisResult.sole.result).to eq("fail")
       expect(AlertEvent.count).to eq(0)
+
+      evaluate(unreadable) # it failed before it became unreadable, so nothing is new
+      evaluate(root_login)
+      expect(AlertEvent.count).to eq(0)
+      evaluate(no_root_login)
+      evaluate(root_login)
+      expect(AlertEvent.count).to eq(1)
+    end
+
+    it "is raised when a check that passed became unreadable and then fails, each host by its own history" do
+      alert_rule
+      other = enrolled_host.first.tap { |host| record_inventory(host) }
+      evaluate(no_root_login)
+      evaluate(unreadable)
+      record_config(other, { "sshd.permitrootlogin" => unreadable })
+      CisEvaluation.evaluate!([ other.id ])
+      expect(AlertEvent.count).to eq(0)
+      [ host, other ].each { |each| record_config(each, { "sshd.permitrootlogin" => root_login }) }
+      CisEvaluation.evaluate!([ host.id, other.id ])
+      expect(CisResult.pluck(:result)).to eq(%w[fail fail])
+      expect(alert_events(Alerts::CIS_FAILED)).to eq([ [ host.id, rule.id.to_s ] ])
+    end
+
+    it "is not raised when its rule is enabled, also when it could not be read at first" do
+      alert_rule
+      enable = lambda do |enabled|
+        rule.update!(enabled:)
+        CisEvaluation.evaluate!([ host.id ])
+      end
+      evaluate(no_root_login)
+      enable.call(false)
+      record_config(host, { "sshd.permitrootlogin" => root_login })
+      enable.call(true)
+      expect(CisResult.sole.result).to eq("fail")
+      evaluate(no_root_login)
+      enable.call(false)
+      record_config(host, { "sshd.permitrootlogin" => unreadable })
+      enable.call(true)
+      evaluate(root_login)
+      expect(CisResult.sole.result).to eq("fail")
+      expect(AlertEvent.count).to eq(0)
+    end
+
+    it "reads no history unless an alert rule takes failures" do
+      evaluate(unreadable)
+      record_config(host, { "sshd.permitrootlogin" => root_login })
+      expect(statements(/SELECT.*FROM "cis_result_changes"/) { CisEvaluation.evaluate!([ host.id ]) }).to be_empty
     end
 
     it "costs nothing without a rule or a failure" do

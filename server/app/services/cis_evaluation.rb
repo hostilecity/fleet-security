@@ -49,9 +49,9 @@ module CisEvaluation
   # rule stops applying; any other row (not_applicable, not_evaluated) goes with no history row.
   REAL_RESULTS = %w[pass fail not_readable].freeze
   # The results a new failure is alerted after (FR-6.5, ADR 0042). A rule's first result on a host, and its first since the
-  # rule was enabled, say nothing about what changed. A failure that was only unreadable meanwhile is not raised again
-  # (Alerts.record!).
-  ALERTED_FROM = %w[pass not_applicable not_readable].freeze
+  # rule was enabled, say nothing about what changed. Neither does "not readable", so a failure after it counts from the
+  # result before it (failed_since_readable).
+  ALERTED_FROM = %w[pass not_applicable].freeze
   NOT_RECORDED = "none".freeze
   RULE_DISABLED = "disabled".freeze
 
@@ -151,6 +151,7 @@ module CisEvaluation
     shown_changed = []
     failed = [] # what to alert on, and what is over (FR-6.5, ADR 0042)
     passed = []
+    unread = [] # failures of rules that could not be read until now
     host_ids.each do |host_id|
       snapshot_id = snapshots[host_id]
       # A host with a snapshot whose facts were not read needs none of them: every rule is decided before a fact is.
@@ -187,7 +188,11 @@ module CisEvaluation
         next if waiting || !change?(recorded, outcome.result)
 
         case outcome.result
-        when "fail" then failed << { host_id:, subject: rule.id, severity: rule.current_version.severity } if ALERTED_FROM.include?(recorded)
+        when "fail"
+          failure = { host_id:, subject: rule.id, severity: rule.current_version.severity }
+          if ALERTED_FROM.include?(recorded) then failed << failure
+          elsif recorded == "not_readable" then unread << failure
+          end
         when "pass", "not_applicable" then passed << [ host_id, rule.id ] if recorded # nothing failed before a first result
         end
         changes << { host_id:, cis_rule_id: rule.id, cis_rule_version_id: version_id, config_snapshot_id: used_snapshot, from_result: recorded,
@@ -197,10 +202,25 @@ module CisEvaluation
     end
     CisResult.where(id: stale).delete_all if stale.any?
     CisResult.upsert_all(rows, unique_by: %i[host_id cis_rule_id], update_only: COLUMNS - %i[host_id cis_rule_id], record_timestamps: false) if rows.any?
+    failed.concat(failed_since_readable(unread)) # reads the history, so before this evaluation's own changes are in it
     CisResultChange.insert_all!(changes, record_timestamps: false) if changes.any?
     Alerts.clear!(Alerts::CIS_FAILED, passed, now:)
     Alerts.record!(Alerts::CIS_FAILED, failed, now:)
     [ rows.size, changes.size, shown_changed ]
+  end
+
+  # Those of the failures whose rule had another result than a failure before it became unreadable: the result the
+  # history's newest change came from. None means that this is the rule's first readable result on the host, as when a
+  # rule is imported before the agents that report its fact, and "not_evaluated" that it is the first since the rule was
+  # enabled. A rule that was unreadable for longer than the history is kept counts as never read. One read of the hosts'
+  # changes, and only when an alert rule takes failures.
+  def failed_since_readable(failures)
+    return [] if failures.empty? || Alerts.threshold(Alerts::CIS_FAILED).nil?
+
+    before = CisResultChange.where(host_id: failures.pluck(:host_id).uniq, cis_rule_id: failures.pluck(:subject).uniq)
+                            .order(:host_id, :cis_rule_id, occurred_at: :desc, id: :desc)
+                            .pluck(Arel.sql("DISTINCT ON (host_id, cis_rule_id) host_id"), :cis_rule_id, :from_result).to_h { |host_id, rule_id, from| [ [ host_id, rule_id ], from ] }
+    failures.select { |failure| ALERTED_FROM.include?(before[failure.values_at(:host_id, :subject)]) }
   end
 
   # Whether any of the rules needs the host's facts: it is enabled and applies to the host's operating system.
@@ -256,5 +276,5 @@ module CisEvaluation
   # Whether going from the stored result (nil when there is none) to this one is a change, which is recorded.
   def change?(before, after) = before != after
 
-  private_class_method :chunk_cap, :rules_per_host, :next_chunk_size, :evaluate_hosts, :needs_facts?, :latest_snapshot_ids, :latest_facts, :kept?, :recorded_result, :keep
+  private_class_method :chunk_cap, :rules_per_host, :next_chunk_size, :evaluate_hosts, :needs_facts?, :latest_snapshot_ids, :latest_facts, :failed_since_readable, :kept?, :recorded_result, :keep
 end
