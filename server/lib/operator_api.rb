@@ -77,4 +77,19 @@ module OperatorApi
       @host_id = host_id
     end
   end
+
+  # 409 sbom_unavailable (SBOM-EXPORT #570): the server does not know what the host's current machine has installed, so there
+  # is no SBOM, and never an empty one. The body says why in error.reason, a key of HostSbom::REASONS.
+  class SbomUnavailable < AgentApi::Error
+    self.status = :conflict
+    self.code = "sbom_unavailable"
+    self.default_message = "There is no SBOM for this host now."
+
+    attr_reader :reason
+
+    def initialize(reason)
+      super("There is no SBOM for this host now. #{HostSbom::REASONS.fetch(reason)}")
+      @reason = reason
+    end
+  end
 end

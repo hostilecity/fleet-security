@@ -62,6 +62,12 @@ RSpec.describe OperatorApi::OpenApi do
     expect(schemas.keys).to all(satisfy { |name| used.include?("\"#/components/schemas/#{name}\"") })
   end
 
+  it "gives an SBOM by its media types, with no schema of this API" do
+    content = operations.dig("GET /hosts/{id}/sbom", "responses", "200", "content")
+    expect(content.keys).to eq([ Sbom::Cyclonedx::MEDIA_TYPE, Sbom::Spdx::MEDIA_TYPE ])
+    expect(content.to_json).not_to include("$ref")
+  end
+
   it "refuses a schema with a reference, which would be read from the wrong place" do
     allow(OperatorApi::Schema).to receive(:unfollowed_keywords).and_return(%w[$ref if])
     expect { described_class.schema("host.response") }.to raise_error(ArgumentError, "host.response.schema.json uses $ref, which the OpenAPI document cannot carry over")

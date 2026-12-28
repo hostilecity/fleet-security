@@ -136,6 +136,7 @@ The API that provisioning tools use with a service credential (`/api/operator/v1
 | Setting | Default | |
 |---|---|---|
 | `FLEET_OPERATOR_API_RATE_LIMIT_PER_MINUTE` | `120` | Reads per service credential per minute; past it, `429 rate_limited` with `Retry-After` |
+| `FLEET_OPERATOR_API_SBOM_LIMIT_PER_MINUTE` | `30` | SBOMs per service credential per minute, which count as reads too. One of 20,000 packages takes about a second of a server process |
 | `FLEET_OPERATOR_API_WRITE_LIMIT_PER_MINUTE` | `10` | Writes (pre-register, new token, re-enroll, retire) per service credential per minute, counted apart from reads, so a leaked `hosts:preregister` credential cannot create hosts at the read rate |
 | `FLEET_OPERATOR_API_MAX_PENDING_HOSTS` | `25` | Never-enrolled pending hosts one service credential may have pre-registered; past it, `409 too_many_pending_hosts` (OP-HOSTS) |
 | `FLEET_OPERATOR_API_SCHEMAS_DIR` | *fixed* by the image: `/rails/api-operator-schemas` (`../docs/api/operator/schemas` outside it) | The operator API JSON Schemas, read at runtime; the boot stops without them |
