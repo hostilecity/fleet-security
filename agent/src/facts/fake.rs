@@ -201,6 +201,7 @@ impl FakeHost {
             Ok(package_fixture("dpkg-query-show")),
         );
         host.with_kernel(|name| fixture(&format!("kernel/{name}")))
+            .with_mounts(&fixture("mountinfo"))
     }
 
     /// A stock Ubuntu 26.04 LTS server, every value captured from Ubuntu's own cloud image (UB-SPIKE; not
@@ -280,6 +281,14 @@ impl FakeHost {
                 &ubuntu_fixture("evidence/apt/sources.list.d/ubuntu.sources.cloud-image"),
             )
             .with_kernel(|name| ubuntu_fixture(&format!("kernel/{name}")))
+            .with_mounts(&ubuntu_fixture("mountinfo"))
+    }
+
+    /// Process 1's mount table, captured from a stock cloud image by the VM test's scenario 315, and an agent that is
+    /// another process.
+    fn with_mounts(self, table: &[u8]) -> Self {
+        self.with_link("/proc/self", "4242")
+            .with_file("/proc/1/mountinfo", table)
     }
 
     /// The running kernel and the files about it, captured from a stock cloud image by the VM test's scenario 314

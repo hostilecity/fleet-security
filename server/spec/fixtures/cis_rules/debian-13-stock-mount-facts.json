@@ -1,0 +1,132 @@
+{
+  "mount.dev_shm.nodev": {
+    "state": "ok",
+    "value": "set",
+    "reason": null
+  },
+  "mount.dev_shm.noexec": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
+  "mount.dev_shm.nosuid": {
+    "state": "ok",
+    "value": "set",
+    "reason": null
+  },
+  "mount.dev_shm.partition": {
+    "state": "ok",
+    "value": "separate",
+    "reason": null
+  },
+  "mount.home.nodev": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.home.nosuid": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.home.partition": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.tmp.nodev": {
+    "state": "ok",
+    "value": "set",
+    "reason": null
+  },
+  "mount.tmp.noexec": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
+  "mount.tmp.nosuid": {
+    "state": "ok",
+    "value": "set",
+    "reason": null
+  },
+  "mount.tmp.partition": {
+    "state": "ok",
+    "value": "separate",
+    "reason": null
+  },
+  "mount.var.nodev": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var.nosuid": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var.partition": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log.nodev": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log.noexec": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log.nosuid": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log.partition": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log_audit.nodev": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log_audit.noexec": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log_audit.nosuid": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_log_audit.partition": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_tmp.nodev": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_tmp.noexec": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_tmp.nosuid": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  },
+  "mount.var_tmp.partition": {
+    "state": "ok",
+    "value": "not_mounted",
+    "reason": null
+  }
+}

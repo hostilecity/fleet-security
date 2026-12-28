@@ -2,7 +2,7 @@ require "rails_helper"
 
 # The Ubuntu 26.04 LTS rules over what a real, stock 26.04 server reports (UB-FACTS, FR-S.7, FR-2.2): the facts the
 # agent's readers give for the fixtures UB-SPIKE captured from Ubuntu's own cloud image (not op-works' hardened image), and the
-# kernel's from the VM test's capture of the same image (CIS-KERNEL).
+# kernel's and the mounts from the VM test's captures of the same image (CIS-KERNEL, CIS-MOUNTS).
 # The agent's facts/ubuntu_tests.rs writes and checks the file, so a reader and a rule cannot drift apart.
 RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   definitions = CisRules::RuleFile.parse(Rails.root.join("config/rules/ubuntu-26.04.yml").read).rules.map(&:definition)
@@ -25,6 +25,9 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
     ipv6-redirects-refused-all-interfaces ipv6-redirects-refused-new-interfaces ipv6-router-advertisements-ignored-all-interfaces
     ipv6-router-advertisements-ignored-new-interfaces
     cramfs-off freevxfs-off hfs-off hfsplus-off jffs2-off overlay-off squashfs-off udf-off usb-storage-off tipc-off rds-off sctp-off
+    tmp-noexec dev-shm-noexec home-partition home-nodev home-nosuid var-partition var-nodev var-nosuid
+    var-tmp-partition var-tmp-nodev var-tmp-nosuid var-tmp-noexec var-log-partition var-log-nodev var-log-nosuid var-log-noexec
+    var-log-audit-partition var-log-audit-nodev var-log-audit-nosuid var-log-audit-noexec
   KEYS
   # The host states nothing: login.defs has no UMASK line, and libpam-pwquality is not installed.
   not_readable = keys(<<~KEYS)
@@ -44,7 +47,7 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   end
 
   it "passes the rest" do
-    expect(results.except(*failing, *not_readable).values.map(&:result).tally).to eq("pass" => 64)
+    expect(results.except(*failing, *not_readable).values.map(&:result).tally).to eq("pass" => 70)
   end
 
   it "passes the ufw service rule with ufw off, and the firewall rule beside it fails (cis-rules.md)" do

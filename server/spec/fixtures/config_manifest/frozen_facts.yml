@@ -6,7 +6,7 @@
 # versions: how many facts each manifest version added. The number for a version that has been deployed never changes: a
 # fact added after it takes the next version, or hosts are not asked at once to report it. Two branches that each add
 # facts merge without a git conflict in the manifest, so this is what fails when both took the same version.
-versions: { 1: 89, 2: 9, 3: 1, 4: 47 }
+versions: { 1: 89, 2: 9, 3: 1, 4: 47, 5: 26 }
 facts:
   - { key: "auto_updates.enabled", type: boolean, since: 1 }
   - { key: "auto_updates.installed", type: boolean, since: 1 }
@@ -154,3 +154,29 @@ facts:
   - { key: "sysctl.net.ipv6.conf.default.accept_source_route", type: string, since: 4, max_length: 16 }
   - { key: "sysctl.net.ipv6.conf.default.forwarding", type: string, since: 4, max_length: 16 }
   - { key: "sysctl_files.differences", type: string_list, since: 4, max_items: 64, item_max_length: 512, ordered: false }
+  - { key: "mount.dev_shm.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.dev_shm.noexec", type: string, since: 5, max_length: 32 }
+  - { key: "mount.dev_shm.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.dev_shm.partition", type: string, since: 5, max_length: 32 }
+  - { key: "mount.home.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.home.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.home.partition", type: string, since: 5, max_length: 32 }
+  - { key: "mount.tmp.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.tmp.noexec", type: string, since: 5, max_length: 32 }
+  - { key: "mount.tmp.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.tmp.partition", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var.partition", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log.noexec", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log.partition", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log_audit.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log_audit.noexec", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log_audit.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_log_audit.partition", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_tmp.nodev", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_tmp.noexec", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_tmp.nosuid", type: string, since: 5, max_length: 32 }
+  - { key: "mount.var_tmp.partition", type: string, since: 5, max_length: 32 }
