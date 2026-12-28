@@ -346,6 +346,23 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(sent).to have_been_requested.once
     end
 
+    # Review of #632: a confirmed change locks the operator and then these, so a test that locked them first could deadlock with it.
+    it "locks the operator before anything else, for a test as for a confirmed change" do
+      destination = alert_destination
+      stub_request(:post, url).to_return(status: 200)
+      locks = lambda do |path, params = {}|
+        seen = []
+        record = lambda do |*, payload|
+          name = payload[:sql][/pg_advisory_xact_lock/] || (payload[:sql][/FROM "(operators|alert_destinations)".*FOR UPDATE/, 1])
+          seen << name if name
+        end
+        ActiveSupport::Notifications.subscribed(record, "sql.active_record") { post path, params: }
+        seen.uniq
+      end
+      expect(locks.call("/alerts/destinations/#{destination.id}/test")).to eq(%w[operators pg_advisory_xact_lock alert_destinations])
+      expect(locks.call("/alerts/destinations/#{destination.id}/pause", code)).to eq(%w[operators alert_destinations])
+    end
+
     it "says so when one was deleted while the request ran" do
       gone = alert_destination
       allow(SecondFactors).to receive(:step_up).and_wrap_original { |original, **options| original.call(**options).tap { AlertDestination.delete_all } }
@@ -618,11 +635,28 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(copy.reload.resent_from_id).to be_nil
     end
 
+    it "says when an exception ended, for all or some of the failures, and nothing when the message does not" do
+      line = lambda do |events:, ended:, checks: 1|
+        subjects = [ { id: "a", title: "No root login", event_count: events, **(ended ? { exception_ended_count: ended } : {}) } ]
+        sent = delivery(kind: "cis.failed", content: { event_count: events, subject_count: checks, subjects: })
+        get "/alerts/deliveries"
+        words(row(sent).at_css("th .state-note"))
+      end
+      expect(line.call(events: 1, ended: 1)).to eq("Web tier, an exception ended")
+      expect(line.call(events: 3, ended: 2)).to eq("Web tier, 2 of 3 because an exception ended")
+      expect(line.call(events: 90, ended: 2, checks: 30)).to eq("Web tier: No root login and 29 more, at least 2 of 90 because an exception ended")
+      expect(line.call(events: 1, ended: nil)).to eq("Web tier")
+    end
+
     it "says that a message held for over 2 days is not sent any more, and sends it again as a new one" do
       old = delivery(state: "pending", created_at: 4.days.ago)
       @destination.update!(paused_at: 4.days.ago)
       get "/alerts/deliveries"
+      rule = alert_rule(destination: @destination)
+      old.update!(alert_rule: rule, attempts: 1, error: "HTTP 503", last_attempt_at: 4.days.ago)
       expect(cells(old)[3..]).to eq([ "Not sentOver 2 days old, so it is not sent any more", "Send again" ])
+      get "/alerts"
+      expect(cells(rule)[2]).to start_with("Not sent").and end_with("Last arrived: Never")
       @destination.update!(paused_at: nil)
       post "/alerts/deliveries/#{old.id}/send"
       expect(AlertDelivery.last).to have_attributes(resent_from: old, state: "pending", expired?: false)

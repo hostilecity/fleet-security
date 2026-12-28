@@ -32,7 +32,7 @@ Mockups: `alerts.html`, `alert-rule.html`, `alert-destinations.html`, `alert-del
 - **Sending again** makes a new delivery with its own id, so the old one keeps its result and a receiver that leaves out ids it knows takes the new one. For one that waits, the next try becomes now. Refused while the destination is paused, while a copy of the same message waits (`alert_deliveries.resent_from_id`), and after 20 by one operator in 15 minutes: one job sends every alert. A message that was held for over 2 days reads "Not sent", and can only be sent again.
 - **Who sent it** is in the new column `alert_deliveries.sent_by_operator_id`, for tests and for messages sent again.
 - **Last sent** in the list of rules shows the newest message that failed or is tried again, before when one last arrived.
-- **A failed check** reads "Check failed on Web 03: SSH does not let root log in", since a check's title says what should be so.
+- **A failed check** reads "Check failed on Web 03: SSH does not let root log in", since a check's title says what should be so. When the message says that an exception ended (`exception_ended_count`), so does the line under it.
 - **Search** covers the rule's name when the message was made, the destination, and the hosts a message names, so at most the first 20. The worst case, nothing found among 20,000 deliveries of 20 hosts, took 0.8 s.
 - **Errors** are recorded as before and put in words by `AlertsHelper`.
 

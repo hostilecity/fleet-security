@@ -164,6 +164,7 @@ module Alerts
     # its server never finished counts until Deliver takes it as lost.
     def test!(destination, actor:)
       delivery = AlertDestination.transaction do
+        operator(actor)&.lock! # first, as a confirmed change does: the delivery names the operator, so the other order can deadlock
         one_at_a_time!
         destination.lock!
         raise Invalid, "another test message is still waiting for its answer: try again in a few seconds" if AlertDelivery.exists?(kind: TEST, state: "sending", next_attempt_at: Time.current..)

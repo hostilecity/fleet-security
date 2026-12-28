@@ -60,7 +60,10 @@ module AlertsHelper
   # for an older rule "never" would be more than is known.
   def alert_last_sent(rule, at, newest)
     if newest && newest.state != "delivered"
-      word, lamp = newest.state == "failed" ? %w[Failed offline] : [ "Trying again", "stale" ]
+      word, lamp = if newest.expired? then [ "Not sent", "offline" ]
+      elsif newest.state == "failed" then %w[Failed offline]
+      else [ "Trying again", "stale" ]
+      end
       return safe_join([ tag.span(word, class: [ "lamp", lamp ]), tag.span(safe_join([ alert_time(newest.last_attempt_at || newest.created_at, zone: true), ". Last arrived: ", alert_arrived(rule, at) ]), class: "state-note") ])
     end
     alert_arrived(rule, at)
@@ -132,7 +135,7 @@ module AlertsHelper
     end
     again = "sent again by #{delivery.sent_by_operator.display_name}" if delivery.sent_by_operator
     rule = message.dig("rule", "name") unless delivery.kind == Alerts::KNOWN_EXPLOITED # the flaw says more
-    [ [ rule, about ].compact_blank.join(": "), again ].compact_blank.join(", ")
+    [ [ rule, about ].compact_blank.join(": "), alert_exception_words(message), again ].compact_blank.join(", ")
   end
 
   # [the lamp's class, its word, the line under it]
@@ -220,6 +223,19 @@ module AlertsHelper
   end
 
   def alert_check(message) = message.dig("subjects", 0, "title") || message.dig("subjects", 0, "id")
+
+  # That failures came because an exception ended, not because a check broke. A message says how many on each check it lists
+  # (exception_ended_count), or nothing when none did, so of more checks than it lists it is "at least".
+  def alert_exception_words(message)
+    subjects = Array(message["subjects"])
+    ended = subjects.sum { |subject| subject["exception_ended_count"].to_i }
+    return if ended.zero?
+
+    total = message["event_count"].to_i
+    return "an exception ended" if ended >= total
+
+    "#{'at least ' if message['subject_count'].to_i > subjects.size}#{number_with_delimiter(ended)} of #{number_with_delimiter(total)} because an exception ended"
+  end
 
   # A stale source as Data sources names it.
   def alert_source_name(id)
