@@ -4,9 +4,10 @@ module LoadTest
   # The dashboard of a test's copy (FR-S.8, ADR 0039, docs/backlog/specs/lt-sim-dash.md), under SimulatedPage::ROOT on the
   # copy's own Unix socket. config.ru puts it in front of the app in the load test's container, and nowhere else.
   #
-  # It answers GET for the pages in PAGES, for a fixed viewer, in a layout of their own. From what they show it takes out
-  # every form that is not a GET one, every link to another page, and all scripts: here, for all pages at once, so the pages
-  # themselves know nothing of it, and a new form or link needs no thought.
+  # It answers GET for the pages in PAGES, for a fixed viewer, and gives only their main part. From that it takes out every
+  # form that is not a GET one, every link to another page, and all scripts: here, for all pages at once, so the pages
+  # themselves know nothing of it, and a new form or link needs no thought. This makes the pages read well. That they can do
+  # nothing is not left to the copy: the real server sees to it (Markup).
   class ReadOnly
     PAGES = %w[
       hosts#index hosts#show host_configs#show host_configs#compare host_packages#show host_packages#compare host_vulnerabilities#show host_vulnerabilities#package host_tasks#show
@@ -22,7 +23,7 @@ module LoadTest
     module Viewer
       private
 
-      def page_layout = request.env[VIEWER] ? "simulated" : super
+      def page_layout = request.env[VIEWER] ? "load_test_copy" : super
 
       def require_operator!
         return super unless request.env[VIEWER]
@@ -48,7 +49,7 @@ module LoadTest
 
     def call(env)
       return HostSeparation::NOT_FOUND.dup unless HostSeparation.load_test_socket?(env) && env["REQUEST_METHOD"] == "GET"
-      return unavailable unless self.class.page?(env["PATH_INFO"])
+      return [ FleetController::NOT_SHOWN.keys.first, {}, [] ] unless self.class.page?(env["PATH_INFO"])
 
       # The app's own middleware refuses pages on a Unix socket, which is the check-in's in the real server.
       status, headers, body = @app.call(env.except("puma.socket", "HTTP_COOKIE").merge(VIEWER => true, "HTTP_HOST" => HostSeparation.dashboard_host))
@@ -62,11 +63,6 @@ module LoadTest
     end
 
     private
-
-    def unavailable
-      html = ApplicationController.render(template: "load_test/fleet/unavailable", layout: "simulated")
-      [ 404, { "content-type" => "text/html; charset=utf-8", "content-length" => html.bytesize.to_s }, [ html ] ]
-    end
 
     def tidy(html)
       page = Nokogiri::HTML5::Document.parse(html, max_tree_depth: -1)

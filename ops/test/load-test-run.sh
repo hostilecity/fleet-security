@@ -131,7 +131,9 @@ echo "-- in a browser"
 # shellcheck disable=SC2016 # expanded in the container
 puma='for p in /proc/[0-9]*; do if grep -qa "^puma" "$p/cmdline"; then kill "-$0" "${p#/proc/}"; fi; done'
 in_browser() { # in_browser usual|hostile
-  URL="$site" COOKIE="$cookie" FREEZE="docker exec $test sh -c '$puma' STOP" THAW="docker exec $test sh -c '$puma' CONT" \
+  AGE="docker exec postgres psql -U postgres -d cmdb_production -qc \"UPDATE operator_sessions SET last_seen_at = now() AT TIME ZONE 'utc' - interval '1 hour'\"" \
+    SEEN="docker exec postgres psql -U postgres -d cmdb_production -Atc \"SELECT round(extract(epoch FROM (now() AT TIME ZONE 'utc') - max(last_seen_at)) / 60) FROM operator_sessions\"" \
+    URL="$site" COOKIE="$cookie" FREEZE="docker exec $test sh -c '$puma' STOP" THAW="docker exec $test sh -c '$puma' CONT" \
     END="docker exec -i -e LOAD_TEST_DO=stop fleet-cmdb bin/rails runner - < ops/test/load-test-operator.rb > /dev/null 2>&1" timeout 400 node ops/test/load-test-browser.mjs "$1" || failed=1
 }
 in_browser usual # which stops the test at its end
@@ -144,13 +146,14 @@ until_true 60 "its dashboard opens" opens
 script="$(fleet "$site/load-test/fleet/" | grep -o '/assets/load_test_refresh-[0-9a-f]*\.js')"
 docker cp ops/test/load-test-hostile.rb "$test:/tmp/hostile.rb"
 docker exec -d "$test" ruby /tmp/hostile.rb /run/load-test/copy/copy.sock "$script"
-hostile() { fleet "$site/load-test/fleet/" | grep -q '<h1>hostile</h1>'; }
+hostile() { fleet "$site/load-test/fleet/" | grep -q '<h1>hostile</h1>'; } # its heading passes; what else does, the browser says
 until_true 20 "it answers in the place of the dashboard" hostile
-sent="$(fleet -H 'Authorization: Bearer none' -H 'X-Something: else' "$site/load-test/fleet/headers" | tr -d '\r' | sed -e 's/<[^>]*>//g' | grep -v '^$' | cut -d: -f1 | xargs)"
+sent="$(fleet -H 'Authorization: Bearer none' -H 'X-Something: else' "$site/load-test/fleet/headers" | tr -d '\r' | sed -n '/<pre>/,/<\/pre>/p' | sed -e 's/.*<pre>//' -e 's/<\/pre>.*//' | grep -v '^$' | cut -d: -f1 | xargs)"
 expect "it gets the path and three headers, and no cookie" "GET /load-test/fleet/headers HTTP/1.0 Host Accept User-Agent" "$sent"
 got="$(fleet -D - -o /dev/null "$site/load-test/fleet/" | tr -d '\r')"
 expect "none of its headers comes back" "" "$(grep -i -e stolen -e unsafe-inline -e allowall -e access-control <<< "$got" || true)"
 expect "the real server's policy is there, once" "1 1 1" "$(grep -ci "^content-security-policy: default-src 'none'; script-src $site$script;" <<< "$got") $(grep -ci '^content-security-policy' <<< "$got") $(grep -ci '^x-frame-options: DENY$' <<< "$got")"
+contains "its page for a host that is not there is not shown" "There is no such page in the simulated fleet" "$(fleet "$site/load-test/fleet/missing")"
 for page in script.js away out leaves huge endless; do expect "not passed on: $page" 503 "$(fleet_code "$site/load-test/fleet/$page")"; done
 for page in trickle silent; do
   took="$(fleet -o /dev/null -w '%{http_code} %{time_total}' "$site/load-test/fleet/$page")"

@@ -61,25 +61,15 @@ RSpec.describe LoadTest::ReadOnly do
       expect(described_class.page?(path)).to be(described_class::PAGES.include?(page)), "#{path} #{page}"
       next if described_class::PAGES.include?(page)
 
-      answer = ask(root + path)
-      expect([ answer.status, parsed(answer).at_css("main").text.squish ]).to eq([ 404, "Not available in the simulated fleetThis page only changes things. Go to the simulated fleet" ]), path
-      expect(parsed(answer).css("script, form")).to be_empty
+      expect(ask(root + path)).to have_attributes(status: 403, body: ""), path
     end
     expect(described_class::PAGES - paths.values).to eq([])
   end
 
-  it "shows them to the operator whom the fill made, in their own layout, with the real server's files" do
+  it "shows them to the operator whom the fill made, the main part only" do
     answer = ask("#{root}/")
-    header = parsed(answer).at_css("header")
-    expect(parsed(answer).at_css(".sim-banner").text.squish).to eq("Simulated fleet. None of these hosts are real, and nothing here can be changed.Back to the load test")
-    expect(parsed(answer).at_css(".sim-banner a")["href"]).to eq("/load-test")
-    expect(header.css("nav a").to_h { |link| [ link.text, link["href"] ] }).to eq(
-      "Fleet" => "#{root}/", "Tasks" => "#{root}/tasks", "Compliance" => "#{root}/compliance", "Risk" => "#{root}/risk", "Rules" => "#{root}/rules", "Data sources" => "#{root}/data-sources",
-      "Agents" => "#{root}/agents", "Audit log" => "#{root}/audit"
-    )
-    expect(header.at_css("[aria-current]").text).to eq("Fleet")
-    expect(header.at_css("[data-refresh=page]").text).to eq("Refreshes every 10 seconds")
-    expect(parsed(answer).css("script, link[rel=stylesheet]").map { |file| file["src"] || file["href"] }).to match_array([ %r{\A/assets/load_test_refresh-\h{8}\.js\z}, %r{\A/assets/application-\h{8}\.css\z} ])
+    expect(parsed(answer).at_css("body").element_children.map(&:name)).to eq([ "main" ])
+    expect(parsed(answer).at_css("h1").text).to eq("Fleet")
     expect(answer.headers["content-length"]).to eq(answer.body.bytesize.to_s)
   end
 
@@ -88,7 +78,7 @@ RSpec.describe LoadTest::ReadOnly do
   end
 
   # Follows every link from the menu on.
-  it "has no form but GET ones, no script, and no link that leads elsewhere, on any page" do
+  it "has no form but GET ones, no script, and no link that leads elsewhere, on any page, and passes the real server's filter whole" do
     host, task = fleet_with_everything
     todo = [ "#{root}/", "#{root}/tasks/#{task.id}", "#{root}/hosts/#{host.id}/config", "#{root}/hosts/#{host.id}/packages", "#{root}/hosts/#{host.id}/vulnerabilities" ]
     seen = {}
@@ -102,7 +92,11 @@ RSpec.describe LoadTest::ReadOnly do
       expect(main.css("script, turbo-cable-stream-source, [src]")).to be_empty, path
       expect(main.css("form").map { |form| [ form["method"], form["action"][/\A#{root}/] ] }.uniq - [ [ "get", root ] ]).to eq([]), path
       expect(main.css("button").reject { |button| button.ancestors("form").any? }).to eq([]), path
-      links = parsed(answer).css("a[href]").map { |link| link["href"] }.grep_v(/\A[#?]/) - [ "/load-test" ]
+      links = parsed(answer).css("a[href]").map { |link| link["href"] }.grep_v(/\A[#?]/)
+      # And the real server takes over all of it: no element and no word is lost (Markup).
+      kept = Nokogiri::HTML5("<main>#{LoadTest::Markup.of(answer.body).first}</main>").at_css("main")
+      expect([ kept.css("*").map(&:name).tally, kept.text.squish ]).to eq([ main.css("*").map(&:name).tally.except("turbo-frame"), main.text.squish ]), path
+      expect(kept.css("*").flat_map { |node| node["class"].to_s.split }.tally).to eq(main.css("*").flat_map { |node| node["class"].to_s.split }.tally), path
       expect(links.reject { |link| link.start_with?("#{root}/") && described_class.page?(link.delete_prefix(root).split(/[?#]/).first) }).to eq([]), path
       todo.concat(links.map { |link| link.split("#").first })
     end

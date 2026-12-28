@@ -1,7 +1,8 @@
 module LoadTest
   # The simulated fleet (FR-S.8, ADR 0039, docs/backlog/specs/lt-sim-dash.md): passes a GET on to the running test's own copy
-  # of the dashboard (SimulatedPage), and shows what it answers under this server's own headers. Nothing in the page may run
-  # but one script of this server, and nothing in it may ask for, or send anything to, a path outside the simulated fleet.
+  # of the dashboard (SimulatedPage) and shows what it answers in a page of this server's own: the document, the banner, the
+  # menu and the one script are written here, and of the copy's page only what Markup lets through. The headers are a second
+  # line: under them nothing could run or load, or ask for a path outside the simulated fleet.
   class FleetController < ApplicationController
     layout "simulated"
 
@@ -16,18 +17,18 @@ module LoadTest
       answer = SimulatedPage.get(request.fullpath, host: request.host, headers: { "Accept" => request.headers["Accept"], "User-Agent" => request.user_agent })
       if answer.nil? then render :busy, status: :service_unavailable
       elsif answer.redirect then redirect_to answer.redirect
-      elsif leaves?(answer.html) then render :busy, status: :service_unavailable
+      elsif answer.content
+        @heading = answer.heading
+        render :show, locals: { content: answer.content }
       else
-        self.status = answer.status
-        self.content_type = "text/html; charset=utf-8"
-        self.response_body = answer.html
+        render NOT_SHOWN[answer.status] || (answer.status >= 500 ? :failed : :missing), status: answer.status
       end
     end
 
-    private
+    # How the copy says that it does not show a page (ReadOnly).
+    NOT_SHOWN = { 403 => :unavailable }.freeze
 
-    # A page that would lead the browser elsewhere by itself. No header can forbid that.
-    def leaves?(html) = html.match?(/http-equiv/i)
+    private
 
     # Written out here, so nothing of the usual policy's 'self' is left: that is the real dashboard as well. A path that ends
     # in "/" allows what is under it.
@@ -37,13 +38,25 @@ module LoadTest
       fleet = "#{site}#{SimulatedPage::ROOT} #{site}#{SimulatedPage::ROOT}/"
       response.headers["content-security-policy"] = [
         "default-src 'none'", "script-src #{site}#{helpers.asset_path('load_test_refresh.js')}", "style-src #{site}/assets/", "font-src #{site}/assets/", "img-src #{site}/favicon.ico",
-        "connect-src #{fleet}", "form-action #{fleet}", "base-uri 'none'", "frame-ancestors 'none'"
+        "connect-src #{fleet}", "form-action #{fleet}", "frame-src 'none'", "child-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"
       ].join("; ")
+      response.headers["x-dns-prefetch-control"] = "off"
       response.headers["x-frame-options"] = "DENY"
       response.headers["cache-control"] = "no-store"
     end
 
-    # The page asking for itself again (load_test_refresh.js) keeps no session alive.
-    def records_activity? = request.headers["X-Load-Test-Refresh"].blank?
+    # A page asks for itself again every 10 seconds (load_test_refresh.js). That is not the operator's activity, so an open
+    # page keeps no session alive. When the session has ended it is told so, and nothing else changes: the page stays, says
+    # since when it is old, and the operator's next click leads to the sign-in.
+    def refresh? = request.headers["X-Load-Test-Refresh"].present?
+
+    def records_activity? = !refresh?
+
+    def require_operator!
+      return super unless refresh?
+
+      Current.operator = operator_from_session
+      head(:unauthorized) unless Current.operator
+    end
   end
 end

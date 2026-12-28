@@ -3,7 +3,8 @@ require "socket"
 module LoadTest
   # Asks a running test's copy of the dashboard for one page (FR-S.8, ADR 0039, docs/backlog/specs/lt-sim-dash.md), over the
   # socket in the volume that only the test writes to. The copy is not trusted: whatever it answers, all that comes back from
-  # here is a status and HTML, or a path within ROOT. nil when there is no such answer in time.
+  # here is a status, with the content that Markup lets through and its heading, or with a path within ROOT. nil when there
+  # is no such answer in time.
   #
   # One request at a time in each web process, for SECONDS at most, and one more that waits for it for WAIT_SECONDS: so the
   # copy never holds more than those two of the real server's threads.
@@ -12,15 +13,18 @@ module LoadTest
     SOCKET = "/run/load-test/copy/copy.sock".freeze
     SECONDS = 5      # from the first byte to the last
     WAIT_SECONDS = 2 # for the request before
-    MAX_BYTES = 5 * 1024 * 1024
+    MAX_BYTES = 1024 * 1024 # the longest page with 1,000 hosts has 0.4 MB
     MAX_HEADER_BYTES = 16 * 1024
     REDIRECTS = [ 301, 302, 303, 307, 308 ].freeze
     # Paths and header values go into the request as they are, so nothing in them may end a line.
     PLAIN = /\A[\x21-\x7e]*\z/
     PLAIN_HEADER = /\A[\x20-\x7e]*\z/
     SLOT = Thread::Queue.new([ true ])
+    WAITING = Thread::Queue.new([ true ])
 
-    Answer = Data.define(:status, :html, :redirect)
+    Answer = Data.define(:status, :content, :heading, :redirect) do
+      def initialize(status:, content: nil, heading: nil, redirect: nil) = super
+    end
     Unusable = Class.new(StandardError)
 
     # Whether a request may be passed on: under ROOT, and with no way out of it, encoded or not.
@@ -29,7 +33,7 @@ module LoadTest
     end
 
     def self.get(path, host:, headers: {})
-      return if SLOT.num_waiting.positive? || !SLOT.pop(timeout: WAIT_SECONDS)
+      return unless turn
 
       begin
         new(path, host:, headers:).call
@@ -39,6 +43,18 @@ module LoadTest
         SLOT.push(true)
       end
     end
+
+    # Waits for the request before, unless another one does already.
+    def self.turn
+      return unless WAITING.pop(timeout: 0)
+
+      begin
+        SLOT.pop(timeout: WAIT_SECONDS)
+      ensure
+        WAITING.push(true)
+      end
+    end
+    private_class_method :turn
 
     def initialize(path, host:, headers:)
       @path = path
@@ -52,13 +68,17 @@ module LoadTest
       raise Unusable if body.nil? || head.bytesize > MAX_HEADER_BYTES || body.bytesize > MAX_BYTES
 
       status = head[%r{\AHTTP/1\.[01] ([2-5]\d\d)\b}, 1].to_i
-      return Answer.new(status:, html: nil, redirect: within(header(head, "location"))) if REDIRECTS.include?(status)
+      return Answer.new(status:, redirect: within(header(head, "location"))) if REDIRECTS.include?(status)
 
       # A length that is not the body's is an answer cut short.
       length = header(head, "content-length")
-      raise Unusable unless (status == 200 || status >= 400) && header(head, "content-type").match?(%r{\Atext/html\b}i) && (length.empty? || length.to_i == body.bytesize)
+      return Answer.new(status:) if status >= 400 # the copy's own words for it are not shown
+      raise Unusable unless status == 200 && header(head, "content-type").match?(%r{\Atext/html\b}i) && (length.empty? || length.to_i == body.bytesize)
 
-      Answer.new(status:, html: body.force_encoding(Encoding::UTF_8).scrub, redirect: nil)
+      content, heading = Markup.of(body.force_encoding(Encoding::UTF_8).scrub)
+      raise Unusable unless content
+
+      Answer.new(status:, content:, heading:)
     end
 
     private

@@ -3,7 +3,7 @@ require "rails_helper"
 # The simulated fleet on the real server (FR-S.8, docs/backlog/specs/lt-sim-dash.md): what it passes on, what it shows instead,
 # and under which headers. The copy's own side is in spec/lib/load_test/read_only_spec.rb.
 RSpec.describe "Simulated fleet", type: :request do
-  let(:shown) { LoadTest::SimulatedPage::Answer.new(status: 200, html: "<h1>simulated</h1>", redirect: nil) }
+  let(:shown) { LoadTest::SimulatedPage::Answer.new(status: 200, content: "<h1>Risk</h1><p>simulated</p>".html_safe, heading: "Risk <b>") }
   let(:headers) { { "Accept" => "text/html", "User-Agent" => "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36" } }
 
   before do
@@ -27,41 +27,63 @@ RSpec.describe "Simulated fleet", type: :request do
   describe "signed in" do
     before { sign_in_operator }
 
-    it "passes on the path, two headers and nothing else, and shows the page under its own headers" do
+    it "passes on the path, two headers and nothing else, and writes the page and its headers itself" do
       running
       get("/load-test/fleet/hosts/1?q=a%2Fb", headers: headers.merge("Referer" => "https://#{dashboard_host}/hosts", "Authorization" => "none"))
       expect(LoadTest::SimulatedPage).to have_received(:get).once.with("/load-test/fleet/hosts/1?q=a%2Fb", host: dashboard_host, headers:)
-      expect([ response.status, response.body, response.media_type ]).to eq([ 200, "<h1>simulated</h1>", "text/html" ])
-      expect(response.headers).to include("x-content-type-options" => "nosniff", "x-frame-options" => "DENY", "cache-control" => "no-store")
+      expect([ response.status, response.media_type, page.at_css("main").inner_html, page.title ]).to eq([ 200, "text/html", "<h1>Risk</h1>\n<p>simulated</p>\n", "Risk <b> · Simulated fleet" ])
+      expect(page.at_css(".sim-banner").text.squish).to eq("Simulated fleet. None of these hosts are real, and nothing here can be changed.Back to the load test")
+      expect(page.at_css(".sim-banner a")["href"]).to eq("/load-test")
+      expect(page.css("script").map { |script| script["src"] }).to match([ %r{\A/assets/load_test_refresh-\h{8}\.js\z} ])
+      expect(response.headers).to include("x-content-type-options" => "nosniff", "x-frame-options" => "DENY", "cache-control" => "no-store", "x-dns-prefetch-control" => "off")
       site = "https://#{dashboard_host}"
       expect(response.headers["content-security-policy"]).to match(
         %r{\Adefault-src\ 'none';\ script-src\ #{site}/assets/load_test_refresh-\h{8}\.js;\ style-src\ #{site}/assets/;\ font-src\ #{site}/assets/;\ img-src\ #{site}/favicon\.ico;
-           \ connect-src\ #{site}/load-test/fleet\ #{site}/load-test/fleet/;\ form-action\ #{site}/load-test/fleet\ #{site}/load-test/fleet/;\ base-uri\ 'none';\ frame-ancestors\ 'none'\z}x
+           \ connect-src\ #{site}/load-test/fleet\ #{site}/load-test/fleet/;\ form-action\ #{site}/load-test/fleet\ #{site}/load-test/fleet/;\ frame-src\ 'none';\ child-src\ 'none';\ object-src\ 'none';\ base-uri\ 'none';\ frame-ancestors\ 'none'\z}x
       )
     end
 
-    it "keeps the status of a page" do
+    it "has the menu of the simulated fleet, and marks where the page is" do
       running
-      allow(LoadTest::SimulatedPage).to receive(:get).and_return(shown.with(status: 404))
-      get "/load-test/fleet"
-      expect(response).to have_http_status(:not_found)
+      root = "/load-test/fleet"
+      get "#{root}/hosts/1/packages?q=1"
+      expect(page.css("header nav a").to_h { |link| [ link.text, link["href"] ] }).to eq(
+        "Fleet" => "#{root}/", "Tasks" => "#{root}/tasks", "Compliance" => "#{root}/compliance", "Risk" => "#{root}/risk", "Rules" => "#{root}/rules", "Data sources" => "#{root}/data-sources",
+        "Agents" => "#{root}/agents", "Audit log" => "#{root}/audit"
+      )
+      { root => "Fleet", "#{root}/hosts/1" => "Fleet", "#{root}/risk/decisions" => "Risk", "#{root}/data-sources/imports/1" => "Data sources", "#{root}/x" => nil }.each do |path, entry|
+        get path
+        expect(page.at_css("[aria-current]")&.text).to eq(entry), path
+      end
+    end
+
+    # The copy says only the status. Its own page would be the real dashboard's, and speak of a real host.
+    it "says in its own words, in the simulated fleet's frame, that there is no page" do
+      running
+      { 403 => [ "Not available in the simulated fleet", "This page only changes things. Go to the simulated fleet" ], 404 => [ "There is no such page in the simulated fleet", "Go to the simulated fleet" ],
+        406 => [ "There is no such page in the simulated fleet", "Go to the simulated fleet" ],
+        500 => [ "The simulated fleet could not show this page", "This says nothing about your real server. Go to the simulated fleet" ] }.each do |status, (title, words)|
+        allow(LoadTest::SimulatedPage).to receive(:get).and_return(LoadTest::SimulatedPage::Answer.new(status:))
+        get "/load-test/fleet/hosts/999"
+        expect([ response.status, heading, page.at_css("main p").text, page.at_css("script") ]).to eq([ status, title, words, nil ])
+        expect(page.css("a").map { |link| link["href"] }.grep_v(%r{\A/load-test/fleet/})).to eq([ "#main", "/load-test" ])
+        expect(page.at_css(".sim-banner")).to be_present
+      end
     end
 
     it "follows a redirect of the copy" do
       running
-      allow(LoadTest::SimulatedPage).to receive(:get).and_return(shown.with(status: 302, html: nil, redirect: "/load-test/fleet/risk"))
+      allow(LoadTest::SimulatedPage).to receive(:get).and_return(LoadTest::SimulatedPage::Answer.new(status: 302, redirect: "/load-test/fleet/risk"))
       get "/load-test/fleet/x"
       expect(response).to redirect_to("/load-test/fleet/risk")
     end
 
-    it "says that it is busy when there is no page, or one that would lead elsewhere" do
+    it "says that it is busy when there is no page" do
       running
-      [ nil, shown.with(html: %(<META HTTP-equiv=refresh content="0;url=https://attacker.example">)) ].each do |answer|
-        allow(LoadTest::SimulatedPage).to receive(:get).and_return(answer)
-        get "/load-test/fleet"
-        expect([ response.status, heading, page.at_css("[data-refresh]")["data-refresh"], page.at_css("[data-refresh]").text ]).to eq([ 503, "The simulated fleet is busy", "waiting", "Refreshes every 10 seconds" ])
-        expect(page.at_css("main p").text).to eq("It has all the work it can take. This page tries again by itself.")
-      end
+      allow(LoadTest::SimulatedPage).to receive(:get).and_return(nil)
+      get "/load-test/fleet"
+      expect([ response.status, heading, page.at_css("[data-refresh]")["data-refresh"], page.at_css("[data-refresh]").text ]).to eq([ 503, "The simulated fleet is busy", "waiting", "Refreshes every 10 seconds" ])
+      expect(page.at_css("main p").text).to eq("It has all the work it can take. This page tries again by itself.")
       expect(page.css("script").map { |script| script["src"] }).to match([ %r{\A/assets/load_test_refresh-\h{8}\.js\z} ])
       expect(response.headers["content-security-policy"]).to start_with("default-src 'none'; script-src https://#{dashboard_host}#{page.at_css('script')['src']};")
     end
@@ -120,6 +142,17 @@ RSpec.describe "Simulated fleet", type: :request do
         get("/load-test/fleet", headers: extra)
         expect(session.reload.last_seen_at > 5.minutes.ago).to be(counts)
       end
+    end
+
+    it "tells an open page that the session has ended, and changes nothing else" do
+      running
+      get "/load-test/fleet"
+      OperatorSession.sole.update_column(:last_seen_at, 3.hours.ago)
+      get "/load-test/fleet", headers: { "X-Load-Test-Refresh" => "1" }
+      expect([ response.status, response.body, session[:return_to] ]).to eq([ 401, "", nil ])
+      expect(LoadTest::SimulatedPage).to have_received(:get).once
+      get "/load-test/fleet/risk"
+      expect(response).to redirect_to("/sign_in")
     end
   end
 end
