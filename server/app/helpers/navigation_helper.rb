@@ -7,7 +7,8 @@ module NavigationHelper
 
   NAVIGATION = [
     Group.new(label: nil, entries: [
-      Entry.new(label: "Hosts", icon: :hosts, path: :root_path,
+      Entry.new(label: "Overview", icon: :overview, path: :root_path, covers: %w[overview]),
+      Entry.new(label: "Hosts", icon: :hosts, path: :hosts_path,
                 covers: %w[hosts host_actions host_configs host_packages host_tasks host_vulnerabilities finding_decisions likely_terminated_retirements approvals])
     ]),
     Group.new(label: "Risk", entries: [
@@ -39,6 +40,7 @@ module NavigationHelper
     findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
     hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
     menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
+    overview: '<rect x="2.5" y="4.5" width="15" height="11"/><g class="solid"><circle cx="6.25" cy="8.25" r="1.2"/><circle cx="10" cy="8.25" r="1.2"/><circle cx="13.75" cy="8.25" r="1.2"/></g><path d="M5 12.25h10"/>',
     results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
     rules: '<rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/>',
     settings: '<path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/>',
@@ -55,6 +57,23 @@ module NavigationHelper
   # The entry of the area a page belongs to is marked, on the pages under it too.
   def navigation_link(entry, current: current_navigation_entry)
     link_to safe_join([ icon(entry.icon), entry.label ]), public_send(entry.path), "aria-current": ("page" if entry == current)
+  end
+
+  # The data's age at the foot of the navigation, linked to its sources. Nothing when it could not be read.
+  def navigation_freshness(freshness)
+    return unless freshness
+
+    link_to data_sources_path, id: "data_state" do
+      tag.span(data_state_words(freshness), class: [ "lamp", freshness.current? ? "online" : "stale" ])
+    end
+  end
+
+  def data_state_words(freshness)
+    behind = freshness.behind
+    return "Data current" if behind.empty?
+    return "No data imported" if behind.size == freshness.sources.size && behind.all?(&:never?)
+
+    "#{pluralize(behind.size, 'source')} #{behind.all?(&:never?) ? 'not imported' : 'out of date'}"
   end
 
   # Where a page is, above its heading: links to the pages it is under, outermost first.

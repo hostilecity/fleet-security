@@ -28,15 +28,17 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     # The Risk page's burn-down charts (VT-RISK-PAGE #263): drawn on the server from counts, with fixed text.
     chart = doc.css("svg.burndown")
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
+    # The overview's bar and lines (UX-OVERVIEW #541): shapes drawn from counts, with no text inside.
+    expect(doc.css("svg.stack-bar *, svg.spark *").map(&:name).uniq - %w[rect line polyline circle]).to be_empty, "unexpected content in a drawing on #{path}"
     # The navigation's icons (UX-SHELL): constant markup, only in the rail, each exactly one of the helper's.
     icons = doc.css("header.rail svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
     expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation on #{path}"
-    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
+    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon):not(.stack-bar):not(.spark), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"
     expect(doc.css("[autofocus]")).to be_empty, "autofocus attribute on #{path}"
-    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="icon" viewBox="0 0 20 20" aria-hidden="true")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
+    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="icon" viewBox="0 0 20 20" aria-hidden="true"| class="stack-bar" viewBox="0 0 1000 12"| class="spark" viewBox="0 0 144 32" role="img")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
   end
 
   def known_icons = NavigationHelper::ICONS.values.map { |icon| Nokogiri::HTML("<svg>#{icon}</svg>").at_css("svg").inner_html }
@@ -238,7 +240,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       # [path, whether a value from above is shown on the page as text]
       def pages
         [
-          [ "/", true ], [ "/?q=#{CGI.escape(text.first(200))}", false ], [ "/?tag=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}", false ],
+          [ "/", true ], [ "/hosts", true ], [ "/hosts?q=#{CGI.escape(text.first(200))}", false ], [ "/hosts?tag=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}", false ],
           [ "/compliance", true ], [ "/compliance?tag=#{CGI.escape(text.first(32))}", false ], [ "/risk", true ],
           [ "/risk/decisions", true ], # the in-force decision ends within 7 days: listed with its reason (#329)
           [ "/risk/decisions?kind=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(60))}&before=#{CGI.escape(text.first(60))}", false ],
@@ -323,7 +325,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
 
       it "escapes a likely terminated host on the fleet list's filter, its page, and the bulk retire's confirmation (#343)" do
         HostLiveness.insert!({ host_id: host.id, liveness_status: "offline", last_seen_at: 9.days.ago, agent_reported_at: 9.days.ago })
-        [ [ "/?terminated=likely", true ], [ "/hosts/#{host.id}", true ], [ "/hosts/retire-likely-terminated?host_ids[]=#{host.id}", true ],
+        [ [ "/hosts?terminated=likely", true ], [ "/hosts/#{host.id}", true ], [ "/hosts/retire-likely-terminated?host_ids[]=#{host.id}", true ],
           [ "/hosts/retire-likely-terminated?host_ids[]=#{CGI.escape(text.first(30))}", false ] ].each do |path, shown|
           get path
           expect(response.status).to be_between(200, 399), "GET #{path} -> #{response.status}"
@@ -534,7 +536,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
   end
 
   it "names the same views the dashboard has, so a new one cannot be forgotten here" do
-    shown = %w[hosts#index hosts#show hosts#edit hosts#new compliance#index risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
+    shown = %w[overview#show hosts#index hosts#show hosts#edit hosts#new compliance#index risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
                host_vulnerabilities#show host_vulnerabilities#package finding_decisions#new finding_decisions#edit
                host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new

@@ -43,7 +43,7 @@ RSpec.describe "Decisions due list", :signed_in, type: :request do
     expect(words(page.at_css("#decisions_total"))).to eq("4 decisions due on the active hosts, as on the Findings page: 1 without a decision, 1 suspended, 1 past its last day, 1 ending within 7 days.")
     expect(words(page.at_css("#decisions_undecided"))).to eq("1 Needs attention advisory, counted once per host, has no decision yet (accepted risks are not due). " \
                                                             "They are not listed here: each host's Vulnerabilities tab lists its own. Show the hosts")
-    expect(page.at_css("#decisions_undecided a")["href"]).to eq("/?sort=exposure&vulns=attention")
+    expect(page.at_css("#decisions_undecided a")["href"]).to eq("/hosts?sort=exposure&vulns=attention")
     expect(page.css("#due_kinds a").map { |link| words(link) }).to eq([ "All listed 3", "Suspended 1", "Past their last day 1", "Ending within 7 days 1" ])
     expect(page.at_css("#due_kinds a[aria-current=true]")["href"]).to eq("/risk/decisions")
     rows = page.css("#decisions_due tbody tr")
@@ -110,7 +110,7 @@ RSpec.describe "Decisions due list", :signed_in, type: :request do
     HostComplianceSummary.where(host_id: a.id).update_all(vuln_decisions_suspended: nil)
     get "/risk/decisions"
     expect(words(page.at_css(".page-head p"))).to end_with("1 of 2 evaluated now; 1 not evaluated .") # the link is its own text node
-    expect(page.at_css("#not_evaluated_link")["href"]).to eq("/?vulns=not_evaluated")
+    expect(page.at_css("#not_evaluated_link")["href"]).to eq("/hosts?vulns=not_evaluated")
     expect(words(page.at_css("#not_evaluated_note"))).to eq("1 host not evaluated now counts only the findings kept from its last evaluation, so more decisions may be due than shown.")
     expect(words(page.at_css("#uncounted_note"))).to start_with("Suspended decisions: not counted yet on the summary of 1 host (the upgrade's recount is unfinished).")
     expect(page.css("#decisions_due tbody tr").size).to eq(1) # still listed, from the decisions

@@ -85,7 +85,7 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
 
   # The words that say it is being rebuilt, on each page that lists the VM as active and not evaluated.
   def expect_said(cis:, vulns:)
-    reasons = page(root_path).css("#row_host_#{vm.id} .reason-line").map(&:text)
+    reasons = page(hosts_path).css("#row_host_#{vm.id} .reason-line").map(&:text)
     expect(reasons).to eq([ words ] * [ cis, vulns ].count(false))
     expect(page(compliance_path).text.scan(words).size).to eq(cis ? 0 : 1)
     tiles = page(host_path(vm))
@@ -99,7 +99,7 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
 
     token = Enrollment::IssueToken.call(host: vm, actor: Audit::SYSTEM)
     expect_totals(active: false, cis: false, vulns: false, open: 1, failed: 0)
-    row = page(root_path).at_css("#row_host_#{vm.id}").text
+    row = page(hosts_path).at_css("#row_host_#{vm.id}").text
     expect(row).to include("Pending enrollment")
     expect(row.scan("Not tracked").size).to eq(3)
     expect(page(compliance_path).at_css("main").text).not_to include(vm.hostname)
@@ -157,6 +157,6 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
     pages.call
     expect_said(cis: false, vulns: false)
     # The CIS, exposure and work cells.
-    expect(page(root_path).css("#row_host_#{vm.id} td.wraps").map { |cell| cell.text.squish }).to eq([ "Not evaluated#{words}", "Not evaluated#{words}", "Not known" ])
+    expect(page(hosts_path).css("#row_host_#{vm.id} td.wraps").map { |cell| cell.text.squish }).to eq([ "Not evaluated#{words}", "Not evaluated#{words}", "Not known" ])
   end
 end

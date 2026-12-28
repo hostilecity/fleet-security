@@ -1,7 +1,7 @@
 <%# The bulk retire's confirmation (#343, FR-S.4): the count and every name, then the count typed, as the single Retire asks for the hostname. %>
 <% count = @hosts.size %>
 <% content_for :title, "Retire #{pluralize(count, 'likely terminated host')}" %>
-<%= crumbs([ "Hosts", root_path ], [ "Likely terminated", root_path(terminated: "likely") ]) %>
+<%= crumbs([ "Hosts", hosts_path ], [ "Likely terminated", hosts_path(terminated: "likely") ]) %>
 <section class="confirm" aria-labelledby="page_title">
   <h1 id="page_title">Retire <%= pluralize(count, "host") %>?</h1>
   <p>Each of these hosts has sent no heartbeat for over <%= pluralize(LikelyTerminated.after.in_days.to_i, "day") %>. That is only a guess that its VM is gone: a VM that is powered off, paused, or cut off from the network looks the same. Check before you retire.</p>
@@ -23,6 +23,6 @@
             "aria-invalid": (@confirm_error ? "true" : nil), "aria-describedby": (@confirm_error ? "confirm_count_error" : nil) %>
       <% if @confirm_error %><p class="error-text" id="confirm_count_error"><%= @confirm_error %></p><% end %>
     </div>
-    <div class="actions"><button class="btn danger" type="submit">Retire <%= pluralize(count, "host") %></button><%= link_to "Cancel", root_path(terminated: "likely"), class: "btn quiet" %></div>
+    <div class="actions"><button class="btn danger" type="submit">Retire <%= pluralize(count, "host") %></button><%= link_to "Cancel", hosts_path(terminated: "likely"), class: "btn quiet" %></div>
   <% end %>
 </section>

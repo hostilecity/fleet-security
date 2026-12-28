@@ -16,7 +16,7 @@ class ApplicationController < ActionController::Base
   # Current.request_id, which audit entries record (FR-S.3), is set for every request by RequestContext.
   before_action :require_operator!
 
-  helper_method :current_operator, :failed_job_count, :maintenance_attention, :expiring_service_credentials, :expiring_service_credentials_count
+  helper_method :current_operator, :data_freshness, :failed_job_count, :maintenance_attention, :expiring_service_credentials, :expiring_service_credentials_count
 
   def self.allow_unauthenticated_access(**options)
     skip_before_action :require_operator!, **options
@@ -35,6 +35,9 @@ class ApplicationController < ActionController::Base
     @failed_job_count = nil
   end
 
+  # How old the data is, for the foot of the navigation (UX-OVERVIEW #541): the overview's own read, or this process's copy.
+  def data_freshness = @data_freshness ||= DataFreshness.cached
+
   # What the history partitions' maintenance needs an operator to look at, for the banner on every page (#195, ADR
   # 0027): what the hourly and nightly jobs last found (Partitions.attention). It must not take the page down either.
   def maintenance_attention
@@ -46,11 +49,11 @@ class ApplicationController < ActionController::Base
     @maintenance_attention = []
   end
 
-  # Pages that show the service credential expiry notice (OP-CREDS #346): the fleet list, the dashboard's home, and every
+  # Pages that show the service credential expiry notice (OP-CREDS #346): the overview, the fleet list, and every
   # Settings page. Not every page, so other pages' fixed query budgets keep their statement count.
   # The notice names this many, then says how many more (review of #349).
   EXPIRING_NAMED = 5
-  SERVICE_CREDENTIAL_NOTICE_PAGES = %w[hosts#index settings#edit task_settings#show second_factors#show service_credentials#index].freeze
+  SERVICE_CREDENTIAL_NOTICE_PAGES = %w[overview#show hosts#index settings#edit task_settings#show second_factors#show service_credentials#index].freeze
 
   # Unrevoked service credentials that expire within 14 days or have expired, for that notice: the tool using one stops
   # working at expiry, and an expired one keeps its hosts out of the API's reach until it is replaced. A tiny table; it

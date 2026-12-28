@@ -16,7 +16,7 @@ RSpec.describe "A re-enrolled host's pages", :signed_in, type: :request do
     VulnerabilityMatcher.match!([ host.id ])
     CisEvaluation.evaluate!([ host.id ])
     token = Enrollment::IssueToken.call(host:, actor: Audit::SYSTEM)
-    row = -> { get(root_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").text }
+    row = -> { get(hosts_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").text }
 
     get vulnerabilities_host_path(host)
     expect(response.body).to include("Not evaluated now. The open findings below are from an earlier evaluation.", HostEvidence::DETAIL, "DEBIAN-CVE-2026-94001")
@@ -29,7 +29,7 @@ RSpec.describe "A re-enrolled host's pages", :signed_in, type: :request do
     Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.1.0", schema_version: 1)
     expect(row.call.scan(/not evaluated/i).size).to eq(2) # active, its new machine not reported
     # Said to everyone, not only to a screen reader, in the CIS and the Exposure cell.
-    get root_path
+    get hosts_path
     expect(Nokogiri::HTML(response.body).css("#row_host_#{host.id} .reason-line").map(&:text)).to eq([ "Re-enrolled, and its new machine has not reported yet" ] * 2)
     # The re-enrollment itself is no entry in the history (spec/services/cis_evaluation_reenrollment_spec.rb).
     expect(CisResultChange.where(host:).pluck(:from_result, :to_result)).to eq([ [ nil, "fail" ] ])

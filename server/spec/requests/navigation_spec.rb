@@ -43,7 +43,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
     get "/"
     nav = page.at_css("nav[aria-label=Main]")
     groups = nav.css("ul").map { |ul| [ ul["aria-labelledby"] && page.at_css("##{ul["aria-labelledby"]}").text, ul.css("a").map(&:text) ] }
-    expect(groups).to eq([ [ nil, [ "Hosts" ] ], [ "Risk", %w[Findings Decisions] ], [ "Compliance", %w[Results Rules] ],
+    expect(groups).to eq([ [ nil, %w[Overview Hosts] ], [ "Risk", %w[Findings Decisions] ], [ "Compliance", %w[Results Rules] ],
                            [ "Operations", %w[Tasks Agents] ], [ "Administration", [ "Data sources", "Audit log", "Settings" ] ] ])
     nav.css("a").to_h { |a| [ a.text, a["href"] ] }.each do |label, path|
       get path
@@ -60,7 +60,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
       expect(page.css("nav[aria-label=Main] a[aria-current=page]").map(&:text)).to eq([ label ]), path
     end
     get "/hosts/#{host.id}/packages"
-    expect(page.css("nav[aria-label=Breadcrumb] a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "Hosts", "/" ] ])
+    expect(page.css("nav[aria-label=Breadcrumb] a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "Hosts", "/hosts" ] ])
   end
 
   # The issue's first criterion: every page to read or to start from. Pages of one record are reached from its list, and a
@@ -85,7 +85,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
       get path
       paths.(page.css("main a"))
     end
-    expect(fixed).to include("/", "/jobs/failed", "/settings/tasks")
+    expect(fixed).to include("/", "/hosts", "/jobs/failed", "/settings/tasks")
     expect(fixed - first - second - steps.keys - [ "/onboard" ]).to eq([]) # /onboard: from the installer's link, and from Hosts while a VM waits
   end
 

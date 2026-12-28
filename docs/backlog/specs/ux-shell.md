@@ -38,7 +38,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - `layouts/_navigation`, `_notices` and `_head` partials; `layouts/door` for sign-in. The five static error pages carry copies of the tokens they need, since they are served without the app's assets.
 - `crumbs` is on every page under an entry, and replaces the "←" links above headings. Three pages inside a host's tabs keep theirs, because the host header above them already has the trail.
 - Fixed on the way, all found by the checks below: inline styles on Settings: Tasks that the Content Security Policy always refused, a table heading with no text on Agents, a skipped heading level before new recovery codes, tables a keyboard could not scroll, and tag links smaller than 24 pixels.
-- Not here: data freshness at the foot of the navigation. It is several statements on every page, so it comes with UX-OVERVIEW.
+- Not here: data freshness at the foot of the navigation. It is several statements on every page, so it comes with UX-OVERVIEW (it does, from a copy kept for a minute).
 
 ## Checked (2026-12-27)
 

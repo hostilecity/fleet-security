@@ -6,7 +6,7 @@
 <% errors = @errors || {} %>
 <% evidence = @decision.evidence %>
 <% last = FindingDecisions.last_day(kev: evidence["kev"], from: @decision.created_at.to_date) %>
-<%= crumbs([ "Hosts", root_path ], [ @host.name, host_path(@host) ], [ "Vulnerabilities", vulnerabilities_host_path(@host, anchor: "attn") ]) %>
+<%= crumbs([ "Hosts", hosts_path ], [ @host.name, host_path(@host) ], [ "Vulnerabilities", vulnerabilities_host_path(@host, anchor: "attn") ]) %>
 <div class="page-head"><div><h1><%= @decision.kind_name %></h1>
   <p><span class="mono"><%= @advisory.advisory_id %></span> on <%= link_to @host.name, vulnerabilities_host_path(@host) %> (<span class="mono"><%= @host.hostname %></span>)</p></div></div>
 <% if errors.any? %>

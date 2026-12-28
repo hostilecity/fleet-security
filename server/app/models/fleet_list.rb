@@ -1,6 +1,6 @@
 # The fleet list and its counts (FR-1.5, P1-D02). Built from query parameters so every view is linkable:
 # q (name or hostname), tag, status, distribution (UB-DASH #392), baseline (UB-DEVIATIONS #388), recovery (#232), vulns (VT-SCORES #262; buckets and severities
-# since #335), restarts (#251), terminated (#343), sort, dir, and a keyset cursor, after or
+# since #335; tiers and kernel steps #541), restarts (#251), terminated (#343), fix and silent (#541), sort, dir, and a keyset cursor, after or
 # before (#193). Retired hosts are never
 # listed or counted. A page is 100 rows read in index order after the cursor host (KeysetPage), from each host's
 # HostComplianceSummary, which carries the sort keys, the distribution, and FleetCompliance's counts, so the
@@ -71,8 +71,17 @@ class FleetList
   SEVERITY_FILTERS = FleetCompliance::VULN_SEVERITIES.to_h do |s|
     [ s, [ s == "unknown" ? "Has open findings of unknown severity" : "Has open #{s} findings", "#{ACTIVE} AND summaries.vuln_#{s} > 0" ] ]
   end.freeze
+  # The other tiers, the hosts with none, and those with a kernel step, which the overview's groups and actions link to
+  # (UX-OVERVIEW #541).
+  TIER_FILTERS = { "exposed_no_fix" => 3, "fixes_waiting" => 2, "low_exposure" => 1, "minimal_exposure" => 0 }.to_h do |key, tier|
+    [ key, [ VulnerabilityExposure::TIERS.fetch(tier), "#{SCORED} AND summaries.exposure_tier = #{tier}" ] ]
+  end.freeze
   VULN_FILTERS = {
     "known_exploited" => [ "Known exploited (not ignorable)", "#{SCORED} AND summaries.exposure_tier = 4" ],
+    **TIER_FILTERS,
+    "no_exposure" => [ "Not evaluated or not triaged yet", "#{ACTIVE} AND summaries.exposure_tier IS NULL" ],
+    "reboot" => [ "Waiting for a reboot", "#{SCORED} AND summaries.work_reboot" ],
+    "new_kernel" => [ "Waiting for a new kernel", "#{SCORED} AND summaries.work_kernel_install" ],
     **BUCKET_FILTERS,
     **SEVERITY_FILTERS,
     "nothing_to_install" => [ "Nothing to install", "#{SCORED} AND summaries.work_items = 0" ],
@@ -80,7 +89,7 @@ class FleetList
   }.freeze
   # The select's groups, in VULN_FILTERS' order.
   VULN_FILTER_GROUPS = {
-    "Exposure and work" => %w[known_exploited nothing_to_install not_evaluated],
+    "Exposure and work" => [ "known_exploited", *TIER_FILTERS.keys, "no_exposure", "reboot", "new_kernel", "nothing_to_install", "not_evaluated" ],
     "By triage bucket" => BUCKET_FILTERS.keys,
     "By severity" => SEVERITY_FILTERS.keys
   }.freeze
@@ -120,7 +129,20 @@ class FleetList
   # page reads only the flagged hosts, whatever the sort. Ignored while the flag is off (the setting is 0).
   TERMINATED_FILTERS = %w[likely].freeze
 
-  attr_reader :q, :tag, :status, :distribution, :baseline, :recovery, :vulns, :restarts, :terminated, :sort, :direction
+  # UX-OVERVIEW (#541), from the overview's actions. fix: the hosts with a fix waiting in one source package, for the findings the quick
+  # wins count (rules F1 and F2). silent: active hosts not heard from for over a day, whatever their status is called (the thresholds
+  # are settings); an online host was heard from within a day at most, so only the others' heartbeats are read
+  # (STATUS_RANKS: 1 is stale, 2 offline).
+  FIX_FORMAT = /\A[A-Za-z0-9][A-Za-z0-9+._-]{0,127}\z/
+  SILENT_FILTERS = %w[day].freeze
+  SILENT_AFTER = 1.day
+  SILENT = "#{ACTIVE} AND summaries.status_rank IN (1, 2) " \
+           "AND EXISTS (SELECT 1 FROM host_liveness heard WHERE heard.host_id = summaries.host_id AND heard.last_seen_at < :silent_since)".freeze
+
+  # The query parameters of a list: an old link to the front page with any of them is one to the list.
+  PARAMS = %i[q tag status distribution baseline recovery vulns restarts terminated fix silent sort dir after before].freeze
+
+  attr_reader :q, :tag, :status, :distribution, :baseline, :recovery, :vulns, :restarts, :terminated, :fix, :silent, :sort, :direction
 
   def initialize(params = {})
     @q = params[:q].to_s.strip.first(100).presence
@@ -135,6 +157,8 @@ class FleetList
     @restarts = RESTART_FILTERS.include?(params[:restarts]) ? params[:restarts] : nil
     @terminated_cutoff = TERMINATED_FILTERS.include?(params[:terminated]) ? LikelyTerminated.cutoff : nil
     @terminated = @terminated_cutoff ? params[:terminated] : nil
+    @fix = params[:fix].to_s.match?(FIX_FORMAT) ? params[:fix] : nil
+    @silent = SILENT_FILTERS.include?(params[:silent]) ? params[:silent] : nil
     @cursor = KeysetPage.cursor(params)
   end
 
@@ -158,6 +182,8 @@ class FleetList
     scope = scope.where(VULN_FILTERS.fetch(vulns).last) if vulns
     scope = scope.where(FRESH_REPORT, Time.current - Setting.vulnerability_badges[:report_max_age]).where(REBOOT_KNOWN) if vulns == "nothing_to_install"
     scope = scope.where(LikelyTerminated::FILTER_SQL, cutoff: @terminated_cutoff) if terminated
+    scope = scope.where(VulnerabilityQuickWins::HOSTS_WAITING, source: fix, profiles: VulnerabilityQuickWins::PROFILES) if fix
+    scope = scope.where(SILENT, silent_since: SILENT_AFTER.ago) if silent
     scope
   end
 
@@ -237,7 +263,7 @@ class FleetList
   # A bucket or severity filter: it lists a host not evaluated now for its kept findings only (#335).
   def kept_findings_filter? = BUCKET_FILTERS.key?(vulns) || SEVERITY_FILTERS.key?(vulns)
 
-  def filtered? = q.present? || tag.present? || status.present? || distribution.present? || baseline.present? || recovery.present? || vulns.present? || restarts.present? || terminated.present?
+  def filtered? = q.present? || tag.present? || status.present? || distribution.present? || baseline.present? || recovery.present? || vulns.present? || restarts.present? || terminated.present? || fix.present? || silent.present?
 
   # Only the recovery-mode filter is set: an empty list then means every active host is covered (#232).
   def only_recovery_filter? = recovery.present? && only_filter?(:recovery)
@@ -251,7 +277,7 @@ class FleetList
   # Only the "Likely terminated" filter is set: an empty list then means no host is flagged (#343).
   def only_terminated_filter? = terminated.present? && only_filter?(:terminated)
 
-  def only_filter?(name) = (%i[q tag status distribution baseline recovery vulns restarts terminated] - [ name ]).all? { |other| public_send(other).blank? }
+  def only_filter?(name) = (%i[q tag status distribution baseline recovery vulns restarts terminated fix silent] - [ name ]).all? { |other| public_send(other).blank? }
 
   # Whether the page was asked for by a cursor (Previous or Next), so an empty page may only mean its hosts moved on.
   def cursor? = @cursor.any?
@@ -260,12 +286,12 @@ class FleetList
   # Work sort highest first only). A new sort starts at the first page.
   def sort_params(column)
     dir = RANKED.key?(column) || (sort == column && direction == "asc") ? "desc" : "asc"
-    { q:, tag:, status:, distribution:, baseline:, recovery:, vulns:, restarts:, terminated:, sort: column, dir: (dir unless RANKED.key?(column)) }.compact
+    { q:, tag:, status:, distribution:, baseline:, recovery:, vulns:, restarts:, terminated:, fix:, silent:, sort: column, dir: (dir unless RANKED.key?(column)) }.compact
   end
 
   # The filters and sort, defaults left out, for the pager's links (which add a cursor) and the first page.
   def list_params
-    { q:, tag:, status:, distribution:, baseline:, recovery:, vulns:, restarts:, terminated:, sort: (sort unless sort == "name"), dir: (direction unless direction == "asc" || RANKED.key?(sort)) }.compact
+    { q:, tag:, status:, distribution:, baseline:, recovery:, vulns:, restarts:, terminated:, fix:, silent:, sort: (sort unless sort == "name"), dir: (direction unless direction == "asc" || RANKED.key?(sort)) }.compact
   end
 
   def aria_sort(column)

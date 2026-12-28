@@ -33,7 +33,7 @@ class HostActionsController < ApplicationController
     end
 
     @host.retire!(actor: current_operator)
-    redirect_to root_path, notice: "#{@host.name} retired. Its history and audit entries are kept."
+    redirect_to hosts_path, notice: "#{@host.name} retired. Its history and audit entries are kept."
   end
 
   def confirm_reenroll; end

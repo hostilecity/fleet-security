@@ -22,7 +22,7 @@ RSpec.describe "Compliance", :signed_in, type: :request do
     expect(response).to have_http_status(:ok)
     expect(page.at_css("nav[aria-label=Main] ul[aria-labelledby=navigation_compliance] a").text).to eq("Results")
     expect(page.css("nav[aria-label=Main] a[aria-current=page]").map(&:text)).to eq([ "Results" ])
-    get "/"
+    get "/hosts"
     expect(page.css("nav[aria-label=Main] a[aria-current=page]").map(&:text)).to eq([ "Hosts" ])
   end
 
@@ -245,7 +245,7 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       text = words(page.at_css("main"))
       expect(text).to include("CIS-aligned", "passes 7 of 12 checks")
       expect(text).not_to match(/CIS[- ]compliant|\bcompliant\b|compliance level/i)
-      get "/"
+      get "/hosts"
       expect(words(page.at_css("main"))).not_to match(/\bcompliant\b/i)
     end
 
@@ -312,9 +312,9 @@ RSpec.describe "Compliance", :signed_in, type: :request do
     timings = Array.new(3) { Benchmark.realtime { get "/compliance" } }
     expect(row_names.size).to eq(50)
     expect(timings.min).to be < 2.0
-    fleet = Array.new(3) { Benchmark.realtime { get "/" } }
+    fleet = Array.new(3) { Benchmark.realtime { get "/hosts" } }
     expect(fleet.min).to be < 2.0
-    fleet_queries = count_queries { get "/" }
+    fleet_queries = count_queries { get "/hosts" }
     puts format("\n  50 hosts, 2,000 CIS results, %d open findings: /compliance %.0f ms (best of 3), %d queries; / %.0f ms, %d queries",
                 VulnerabilityFinding.active.count, timings.min * 1000, many, fleet.min * 1000, fleet_queries) if ENV["SHOW_TIMINGS"]
   end

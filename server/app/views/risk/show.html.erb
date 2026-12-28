@@ -6,7 +6,7 @@
 <% totals = risk.totals %>
 <div class="page-head"><div><h1>Findings</h1>
   <p>Open vulnerability findings on the <%= hosts_by_distribution(totals, risk.by_distribution) %>, by what can be done about them.
-    <%= number_with_delimiter(totals.evaluated) %> of <%= number_with_delimiter(totals.hosts) %> evaluated now<% if totals.not_evaluated.positive? %>; <%= link_to "#{number_with_delimiter(totals.not_evaluated)} not evaluated", root_path(vulns: "not_evaluated"), id: "not_evaluated_link" %><% end %>.</p></div>
+    <%= number_with_delimiter(totals.evaluated) %> of <%= number_with_delimiter(totals.hosts) %> evaluated now<% if totals.not_evaluated.positive? %>; <%= link_to "#{number_with_delimiter(totals.not_evaluated)} not evaluated", hosts_path(vulns: "not_evaluated"), id: "not_evaluated_link" %><% end %>.</p></div>
   <div class="actions"><%= link_to "Data sources", data_sources_path, class: "btn quiet", id: "data_sources_link" %></div></div>
 <%= render "hosts/advisory_freshness", statuses: @advisory_freshness, signal_statuses: @signal_statuses,
            triage: safe_join(@trackers.filter_map { |status| triage_freshness_text(status.release, status) }, " ").presence %>
@@ -25,9 +25,9 @@
     <a class="attn" href="#decisions"><span class="bk attn">Needs attention</span><span class="count"><%= number_with_delimiter(totals.attention) %></span>
       <span class="what">on <%= pluralize(number_with_delimiter(totals.attention_hosts), "host") %> · <%= pluralize(number_with_delimiter(totals.kev_hosts), "host") %> with a known exploited advisory<% if (note = retriage_note(@signal_statuses.find { |status| status.signal == Signals::KEV })) %> <span id="kev_retriage">(<%= note %>)</span><% end %><% if latest %> · <%= pluralize(number_with_delimiter(latest.attention_accepted), "finding") %> with an accepted risk on <%= latest.day.iso8601 %>, still counted here<% end %></span>
       <span class="act"><%= pluralize(number_with_delimiter(risk.due_counts.total), "decision") %> due</span></a>
-    <%= link_to root_path(vulns: "low_risk"), class: "low" do %><span class="bk low">Low risk</span><span class="count"><%= number_with_delimiter(totals.low_risk) %></span>
+    <%= link_to hosts_path(vulns: "low_risk"), class: "low" do %><span class="bk low">Low risk</span><span class="count"><%= number_with_delimiter(totals.low_risk) %></span>
       <span class="what">on <%= pluralize(number_with_delimiter(totals.low_risk_hosts), "host") %> · no fix, and no sign of exploitation or exposure<% if latest %>, or a recorded control (<%= number_with_delimiter(latest.low_risk_controlled) %> on <%= latest.day.iso8601 %>)<% end %></span><span class="act">Watch</span><% end %>
-    <%= link_to root_path(vulns: "ignorable"), class: "ign" do %><span class="bk ign">Ignorable</span><span class="count"><%= number_with_delimiter(totals.ignorable) %></span>
+    <%= link_to hosts_path(vulns: "ignorable"), class: "ign" do %><span class="bk ign">Ignorable</span><span class="count"><%= number_with_delimiter(totals.ignorable) %></span>
       <span class="what">on <%= pluralize(number_with_delimiter(totals.ignorable_hosts), "host") %> · <% if totals.kernel_uncounted.zero? %><%= number_with_delimiter(totals.kernel_not_running) %> on kernels not running<% else %>kernels not running: not counted yet on <%= pluralize(number_with_delimiter(totals.kernel_uncounted), "host") %><% end %></span><span class="act">Reboot, then tidy up</span><% end %>
   </div>
   <%# #335: the fleet-wide open findings by severity, moved here from the Compliance page; each count links to the fleet list's hosts with one. %>
@@ -35,7 +35,7 @@
     <% if totals.evaluated.zero? && totals.open.zero? %>
       not evaluated. No active host is evaluated now, so no finding is counted; this is not zero findings.
     <% else %>
-      <%= safe_join(FleetCompliance::VULN_SEVERITIES.map { |severity| words = "#{number_with_delimiter(totals.severity(severity))} #{severity}"; totals.severity(severity).positive? ? link_to(words, root_path(vulns: severity)) : words }, " · ") %>
+      <%= safe_join(FleetCompliance::VULN_SEVERITIES.map { |severity| words = "#{number_with_delimiter(totals.severity(severity))} #{severity}"; totals.severity(severity).positive? ? link_to(words, hosts_path(vulns: severity)) : words }, " · ") %>
       <% if totals.not_evaluated.positive? %><span class="muted">(<%= pluralize(number_with_delimiter(totals.not_evaluated), "host") %> not evaluated now <%= totals.not_evaluated == 1 ? "adds" : "add" %> only the findings kept from <%= totals.not_evaluated == 1 ? "its" : "their" %> last evaluation, so the counts may be lower than the truth)</span><% end %>
     <% end %>
   </p>
@@ -47,7 +47,7 @@
       <thead><tr><th scope="col">Distribution</th><th scope="col" class="num">Active hosts</th><th scope="col" class="num">Evaluated</th><% FleetCompliance::BUCKETS.each_key do |bucket| %><th scope="col" class="num"><%= VulnerabilityTriage::BUCKET_NAMES.fetch(bucket) %></th><% end %><th scope="col">Data</th></tr></thead>
       <tbody>
         <% risk.by_distribution.each do |distribution, group| %>
-          <tr><th scope="row"><% if (slug = FleetDistributions.slug_for(distribution)) %><%= link_to FleetDistributions.name_for(distribution), root_path(distribution: slug) %><% else %><%= FleetDistributions.name_for(distribution) %><% end %></th>
+          <tr><th scope="row"><% if (slug = FleetDistributions.slug_for(distribution)) %><%= link_to FleetDistributions.name_for(distribution), hosts_path(distribution: slug) %><% else %><%= FleetDistributions.name_for(distribution) %><% end %></th>
             <td class="num"><%= number_with_delimiter(group.hosts) %></td><td class="num"><%= number_with_delimiter(group.evaluated) %></td>
             <% FleetCompliance::BUCKETS.each_key do |bucket| %><td class="num"><%= number_with_delimiter(group.bucket(bucket)) %></td><% end %>
             <td><% if Ecosystems.supported.include?(distribution) %><%= distribution_data_cell(distribution, Advisories::Freshness.for_profile(@advisory_freshness, distribution), DebianTriage::Freshness.for_profile(@tracker_statuses, distribution)) %>
@@ -61,7 +61,7 @@
   </section>
   <p id="fleet_tiers"><strong>Hosts per tier:</strong>
     <% VulnerabilityExposure::TIERS.keys.sort.reverse.each do |tier| %>
-      <span class="nowrap"><%= tier == 4 && totals.tier(4).positive? ? link_to(tier_label(tier), root_path(vulns: "known_exploited")) : tier_label(tier) %> <%= number_with_delimiter(totals.tier(tier)) %></span><%= " · " unless tier.zero? %>
+      <span class="nowrap"><%= tier == 4 && totals.tier(4).positive? ? link_to(tier_label(tier), hosts_path(vulns: "known_exploited")) : tier_label(tier) %> <%= number_with_delimiter(totals.tier(tier)) %></span><%= " · " unless tier.zero? %>
     <% end %>
     <span class="muted">(<%= number_with_delimiter(totals.scored) %> of <%= pluralize(number_with_delimiter(totals.hosts), "active host") %> scored<% if (unscored = totals.hosts - totals.scored).positive? %>; <%= number_with_delimiter(unscored) %> not evaluated or not triaged yet, with no tier<% end %>)</span>
     <% if (qualifiers = VulnerabilityExposure.qualifiers(signals: @signal_statuses) + tracker_tier_qualifiers(@tracker_profiles) + kernel_tier_qualifiers(@risk.by_distribution)).any? %>
@@ -100,7 +100,7 @@
       <% else %>
         <p id="no_exposed">None of the <%= pluralize(number_with_delimiter(totals.scored), "scored host") %> has exposure points now.<% if totals.scored < totals.hosts %> Hosts not evaluated or not triaged yet are not ranked.<% end %></p>
       <% end %>
-      <p class="state-note">By tier, then points.</p><%= link_to "All hosts by exposure", root_path(sort: "exposure"), class: "more" %>
+      <p class="state-note">By tier, then points.</p><%= link_to "All hosts by exposure", hosts_path(sort: "exposure"), class: "more" %>
     </section>
     <section class="panel" aria-labelledby="work_h" id="work_panel">
       <h2 id="work_h">Most work</h2>
@@ -114,7 +114,7 @@
       <% else %>
         <p id="no_work"><% if (unknown = reboot_unknown_hosts_words(totals)) %><%= unknown %>.<% else %>None of the <%= pluralize(number_with_delimiter(totals.scored), "scored host") %> has a work item now.<% end %><% if totals.attention.positive? %> <%= pluralize(number_with_delimiter(totals.attention), "finding") %> still <%= totals.attention == 1 ? "needs" : "need" %> attention, with no fix yet.<% end %></p>
       <% end %>
-      <p class="state-note">Work items: an upgrade, a new kernel to install, or a reboot. Progress is per host, on its page.</p><%= link_to "All hosts by work", root_path(sort: "work"), class: "more" %>
+      <p class="state-note">Work items: an upgrade, a new kernel to install, or a reboot. Progress is per host, on its page.</p><%= link_to "All hosts by work", hosts_path(sort: "work"), class: "more" %>
     </section>
     <section class="panel" aria-labelledby="quick" id="quick_panel">
       <h2 id="quick">Quick wins</h2>
@@ -176,7 +176,7 @@
         <% listed = due.suspended + due.lapsed + due.ending %>
         <p id="all_decisions_due"><% if (more = listed - risk.due.size).positive? %>And <%= number_with_delimiter(more) %> more. <% end %><%= link_to "Show all #{number_with_delimiter(listed)}", risk_decisions_path %></p>
       <% end %>
-      <p id="decisions_undecided"><%= pluralize(number_with_delimiter(due.undecided), "Needs attention advisory", plural: "Needs attention advisories") %>, counted once per host, <%= due.undecided == 1 ? "has" : "have" %> no decision yet (accepted risks are not due).<% if due.undecided.positive? %> <%= link_to "Show the hosts", root_path(vulns: "attention", sort: "exposure") %><% end %></p>
+      <p id="decisions_undecided"><%= pluralize(number_with_delimiter(due.undecided), "Needs attention advisory", plural: "Needs attention advisories") %>, counted once per host, <%= due.undecided == 1 ? "has" : "have" %> no decision yet (accepted risks are not due).<% if due.undecided.positive? %> <%= link_to "Show the hosts", hosts_path(vulns: "attention", sort: "exposure") %><% end %></p>
     </section>
   </div>
   <p class="note">Nothing on this page ranks or scores people. The rankings are of hosts and package upgrades.</p>

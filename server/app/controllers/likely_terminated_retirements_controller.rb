@@ -42,7 +42,7 @@ class LikelyTerminatedRetirementsController < ApplicationController
   def require_flag
     return if LikelyTerminated.after
 
-    redirect_to root_path, alert: "The Likely terminated flag is off. Turn it on in Settings to use it."
+    redirect_to hosts_path, alert: "The Likely terminated flag is off. Turn it on in Settings to use it."
   end
 
   def load_ids
@@ -53,7 +53,7 @@ class LikelyTerminatedRetirementsController < ApplicationController
     redirect_to back_path, alert: "Select at most #{LikelyTerminated::MAX_PER_REQUEST} hosts at a time. Nothing was retired."
   end
 
-  def back_path = root_path(terminated: "likely")
+  def back_path = hosts_path(terminated: "likely")
 
   def result_flash(result)
     parts = []

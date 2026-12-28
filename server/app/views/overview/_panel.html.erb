@@ -1,0 +1,30 @@
+<%# The panel: every active host a lamp, in a group for its exposure (FleetOverview says how). The lamps are shortcuts for a pointer; the
+    groups' links say the same and are what the keyboard and screen readers get, except on a small fleet, where each lamp has its name. %>
+<% named = overview.named? %>
+<section class="instrument<%= " named" if named %>" aria-labelledby="panel_h" id="panel">
+  <div class="instrument-head"><h2 id="panel_h"><%= panel_sentence(overview, freshness) %></h2><p><%= panel_note(overview, actions, activity) %></p></div>
+  <ul class="tiers <%= panel_rows_class(overview) %>">
+    <% overview.groups.each do |tier, group| %>
+      <li class="tier-col t<%= tier || "n" %>" id="panel_<%= tier || "none" %>">
+        <% if overview.scaled? %>
+          <% if group.hosts.positive? %><ul class="lamps" aria-hidden="true"><% overview.lamp_count(tier).times do %><li><i></i></li><% end %></ul><% end %>
+        <% elsif (lamps = overview.lamps[tier]) %>
+          <%= tag.ul(class: "lamps", "aria-hidden": ("true" unless named)) do %><% lamps.each do |lamp| %>
+            <li><% if named %><%= link_to host_path(lamp.host_id), class: ("silent" unless lamp.lit?) do %><span class="name"><%= lamp.name %></span><% unless lamp.lit? %><span class="visually-hidden"><%= lamp_words(lamp, overview.now).delete_prefix(lamp.name) %></span><% end %><% end %><% else %><%= link_to "", host_path(lamp.host_id), class: ("silent" unless lamp.lit?), tabindex: -1, data: { host: lamp_words(lamp, overview.now) } %><% end %></li><% end %><% end %>
+        <% end %>
+        <%= link_to hosts_path(vulns: OverviewHelper::PANEL_GROUPS.fetch(tier)), class: "tier-label" do %><b><%= number_with_delimiter(group.hosts) %></b> <span><%= panel_group_name(tier) %></span><% if overview.scaled? %> <span><%= group.silent.zero? ? "None" : number_with_delimiter(group.silent) %> silent</span><% end %><% end %>
+      </li>
+    <% end %>
+  </ul>
+  <ul class="instrument-key">
+    <% if overview.scaled? %>
+      <li><i></i><%= number_with_delimiter(overview.scale) %> hosts, rounded up: one host is enough to light a lamp</li>
+      <li>Silent: not heard from for over a day, shown as last known</li>
+    <% else %>
+      <li><i></i>Heard from in the last day</li>
+      <li><i class="silent"></i>Silent for longer, shown as last known</li>
+    <% end %>
+    <li><i class="unlit"></i>Not evaluated</li>
+    <% if overview.scored.positive? %><% panel_warnings(freshness, overview.now).each do |warning| %><li><span class="lamp stale"><%= warning %></span></li><% end %><% end %>
+  </ul>
+</section>

@@ -123,7 +123,7 @@ RSpec.describe "Data sources: exploitation signals", :signed_in, type: :request 
 
   it "names KEV and EPSS in the freshness line on the fleet, Risk, and host pages, and not on Compliance (CIS-aligned checks only, #335)" do
     host = debian_host
-    [ "/", "/risk", "/hosts/#{host.id}/vulnerabilities" ].each do |path|
+    [ "/hosts", "/risk", "/hosts/#{host.id}/vulnerabilities" ].each do |path|
       get path
       expect(page.at_css("#signal_freshness").text.squish).to include("Known exploited (CISA KEV): not imported yet.", "Exploit prediction (FIRST EPSS): not imported yet."), path
     end

@@ -1,0 +1,16 @@
+<%# CIS-aligned checks: the pass rate without exceptions leads, and the one with them stands beside it (ADR 0044). Checks that could not be read are in its divisor. %>
+<section aria-labelledby="checks_h" id="checks">
+  <div class="group-head"><h2 id="checks_h">CIS checks</h2><%= link_to "Results", compliance_path, class: "small" %></div>
+  <% if totals.cis_pass_rate.nil? %>
+    <p>Not evaluated: no host has a result yet.</p>
+  <% else %>
+    <div class="figure-line"><span class="figure"><%= checks_percent(totals.cis_pass_rate) %></span> <span class="muted">of checks pass.<% if (rate = totals.cis_pass_rate_with_exceptions) %> <%= checks_percent(rate) %> with exceptions.<% end %></span></div>
+    <dl class="kv">
+      <% FleetOverview::CIS_SEVERITIES.each do |severity| %>
+        <dt><%= link_to compliance_path(cis: severity) do %><span class="sev <%= severity %>"><%= severity.capitalize %></span> failing<% end %></dt><dd><%= number_with_delimiter(totals.cis_failing(severity)) %></dd>
+      <% end %>
+      <dt><span class="sev unknown">Not readable</span></dt><dd><%= number_with_delimiter(totals.cis_not_readable) %></dd>
+      <% if (rest = totals.hosts - totals.cis_hosts).positive? %><dt><%= link_to "Hosts not evaluated", compliance_path(status: "not_evaluated") %></dt><dd><%= number_with_delimiter(rest) %></dd><% end %>
+    </dl>
+  <% end %>
+</section>

@@ -1,0 +1,6 @@
+<section aria-labelledby="agents_h" id="agents">
+  <div class="group-head"><h2 id="agents_h">Agents</h2><%= link_to "Agents", agents_path, class: "small" %></div>
+  <dl class="agents">
+    <% FleetOverview::STATUSES.each do |status| %><div><dt><%= link_to hosts_path(status:) do %><span class="lamp <%= status %>"><%= FleetList::STATUSES.fetch(status) %></span><% end %></dt><dd class="figure"><%= number_with_delimiter(totals.status(status)) %></dd></div><% end %>
+  </dl>
+</section>

@@ -85,8 +85,9 @@ Rails.application.routes.draw do
   # Dashboard, on the dashboard hostname only. Every controller requires a signed-in operator unless it opts
   # out (ApplicationController, P1-S01).
   constraints(dashboard_host) do
-    root "hosts#index"
-    resources :hosts, only: %i[show new create edit update] do
+    # The overview (UX-OVERVIEW #541). The fleet list was here: a link with one of its parameters goes on to it.
+    root "overview#show"
+    resources :hosts, only: %i[index show new create edit update] do
       # #343: retire likely terminated hosts in bulk, from the fleet list's filter. A confirmation page naming every host
       # (GET) and a CSRF-protected POST, as the single Retire (FR-S.4).
       collection do

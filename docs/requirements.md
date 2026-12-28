@@ -420,6 +420,11 @@ One design system, light and dark, used by every page. Grouped navigation, short
 
 An overview that shows posture, change and next actions; a fleet list and host page that lead with state and work; global search. All from precomputed summaries, in a fixed number of statements.
 
+- The overview is the front page, `/`; the fleet list is at `/hosts`. A link to `/` with a fleet list parameter goes on to it.
+- Every active host is on the overview's panel, by exposure tier. One not heard from for over a day is shown as last known, and one not evaluated is apart from the tiers. Counts say how many evaluated hosts they are over.
+- Next actions, at most five, in this order: a known exploited flaw with a fix, reboots that finish an update, the update that clears the most findings, hosts silent for over a day, data out of date. The order is shown on the page. An action names its real effect: a package update covers every package of a host (ADR 0014, ADR 0016), and above the batch limit the action lists the hosts instead.
+- Data that is old or was never imported is never shown as current, on the overview or at the foot of the navigation.
+
 ### FR-6.3 First run and demonstration
 
 A new administrator is guided to a first evaluated host. A demo server with example data shows the product.

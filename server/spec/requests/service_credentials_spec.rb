@@ -57,21 +57,21 @@ RSpec.describe "Settings: Service credentials", type: :request do
 
     it "warns on every page when a credential expires within 14 days" do
       soon = travel_to(80.days.ago) { make("Old console").record }
-      get "/"
+      get "/hosts"
       banner = page.at_css("#service_credentials_banner")
       expect(banner.text).to include("A service credential expires within 14 days or has expired: Old console (#{soon.expires_at.utc.strftime('%Y-%m-%d')}).")
       expect(banner.at_css("a")["href"]).to eq("/settings/service-credentials")
       ServiceCredentials.revoke!(soon, actor: operator)
-      get "/"
+      get "/hosts"
       expect(page.at_css("#service_credentials_banner")).to be_nil
     end
 
     it "keeps naming an expired credential that is not revoked, until it is replaced or revoked" do
       expired = travel_to(100.days.ago) { make("Old console").record }
-      get "/"
+      get "/hosts"
       expect(page.at_css("#service_credentials_banner strong").text).to eq("A service credential expires within 14 days or has expired: Old console (expired #{expired.expires_at.utc.strftime('%Y-%m-%d')}).")
       ServiceCredentials::Replace.call(expired, expiry: "90d", actor: operator)
-      get "/"
+      get "/hosts"
       expect(page.at_css("#service_credentials_banner")).to be_nil
     end
 

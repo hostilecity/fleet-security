@@ -27,7 +27,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
   def notices(host)
     get config_host_path(host)
     tab = { config: page.at_css("#config_report_pending").present?, tile: text("#glance_cis").include?(line), sentence: text("#results_section").include?("when last evaluated") }
-    get root_path
+    get hosts_path
     fleet = { fleet_row: text("#row_host_#{host.id}").include?(line), panel: page.at_css("#compliance_summary #cis_pending").present? }
     get compliance_path
     fleet.merge!(row: text("#compliance_host_#{host.id}").include?(line), count: page.at_css("#cis_totals #cis_pending").present?)
@@ -74,7 +74,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
       expect(page.at_css("#config_report_pending")).to be_nil
       expect(text("#glance_cis")).not_to include(line)
     end
-    [ root_path, compliance_path, rule_path(rules.first) ].each do |path|
+    [ hosts_path, compliance_path, rule_path(rules.first) ].each do |path|
       get path
       expect(page.text).not_to match(/not evaluated yet, so|#{line}/)
     end
@@ -110,7 +110,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     expect(text("#compliance_host_#{host.id}")).to include("passed 2 of 2 checks", "None open when last evaluated")
     expect(page.at_css("#compliance_host_#{host.id} .none-open")).to be_nil
     expect(text("#compliance_host_#{other.id}")).to include("passes 2 of 2 checks", "None open")
-    get root_path
+    get hosts_path
     expect(text("#row_host_#{host.id}")).to include("None failing when last evaluated")
     expect(page.at_css("#row_host_#{host.id} .none-open")).to be_nil
 
@@ -125,7 +125,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     config(host, "no")
     get compliance_path
     expect(text("#compliance_host_#{host.id}")).to include("passed 1 of 2 checks", line)
-    get root_path
+    get hosts_path
     expect(text("#row_host_#{host.id}")).to include("1 failing when last evaluated, 1 high", line)
   end
 
@@ -148,7 +148,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     let(:hosts) { Array.new(3) { |i| reporting_host(name: "vm-1#{i}") } }
 
     def words
-      [ compliance_path, root_path ].map { |path| get(path) && text("#cis_pending") }.uniq
+      [ compliance_path, hosts_path ].map { |path| get(path) && text("#cis_pending") }.uniq
     end
 
     it "is in the singular, the plural, and at least so many past the limit" do
@@ -173,7 +173,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     it "costs no statement more, however many wait" do
       hosts
       count = ->(path) { count_queries { get path } }
-      paths = [ compliance_path, root_path, config_host_path(hosts[0]), rule_path(rules.first) ]
+      paths = [ compliance_path, hosts_path, config_host_path(hosts[0]), rule_path(rules.first) ]
       paths.each { |path| get path }
       before = paths.map(&count)
       hosts.each { |h| config(h, "yes") }
