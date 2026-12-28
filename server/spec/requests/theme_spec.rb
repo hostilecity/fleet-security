@@ -43,6 +43,31 @@ RSpec.describe "Theme", type: :request do
       expect(form.css("[aria-pressed='true'], [autofocus]").map(&:text)).to eq(%w[Dark]) # the focus goes back to it
     end
 
+    # Turbo and the browser bring back copies of pages with an earlier theme: the version tells which is newer.
+    it "gives each page the version of the choice it shows, newer with each choice and sign-in" do
+      version = -> { page.at_css("#theme")["data-theme-version-value"].to_i }
+      get "/hosts"
+      first = version.call
+      get "/tasks"
+      expect(version.call).to eq(first)
+      travel 1.second do
+        patch "/settings/theme", params: { theme: "dark" }
+        get "/hosts"
+        expect(version.call).to be > first
+      end
+      travel(2.seconds) { expect { sign_in_with_google }.to change { operator.reload.updated_at } }
+    end
+
+    # Without a script a choice loads the page again. One that answers a form would be lost, with a secret shown once.
+    it "needs a script on a page that answers a form, and on no other" do
+      get "/hosts/new"
+      expect(page.at_css("#theme")["class"]).to be_nil
+      post "/hosts", params: { host: { name: "Media server", hostname: "vm-01.example.lan" } }
+      expect(response).to have_http_status(:created).or have_http_status(:ok)
+      expect(page.at_css("#theme")["class"]).to eq("needs-script")
+      expect(Rails.root.join("app/assets/stylesheets/application.css").read).to include("@media (scripting: none) { .needs-script { display: none; } }")
+    end
+
     it "refuses any other value" do
       [ { theme: "sepia" }, { theme: [ "dark" ] }, { theme: { dark: "1" } }, {} ].each do |params|
         patch("/settings/theme", params:)
@@ -78,6 +103,7 @@ RSpec.describe "Theme", type: :request do
       get path
       expect(shown).to eq([ "system", "light dark" ])
       expect(page.at_css(holder)["data-theme-choice-value"]).to eq("system")
+      expect(page.at_css(holder)["data-theme-version-value"]).to be_nil
       expect(page.at_css("#theme")).to be_nil
     end
   end

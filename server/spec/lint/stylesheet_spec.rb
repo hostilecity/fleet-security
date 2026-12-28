@@ -49,6 +49,10 @@ RSpec.describe "Stylesheet" do
     expect(css.sub(screens, "")).not_to match(/data-theme|prefers-color-scheme|color-scheme: dark/)
   end
 
+  it "prints no colour on its way to another" do
+    expect(css[/^@media print \{.*?^\}/m]).to include("*, *::before, *::after { transition: none !important; }")
+  end
+
   it "has the same colours on the static error pages, dark for a dark system, and light in print" do
     %w[400 404 406-unsupported-browser 422 500].each do |code|
       html = Rails.public_path.join("#{code}.html").read
@@ -61,7 +65,8 @@ RSpec.describe "Stylesheet" do
   end
 
   # WCAG 2.1 AA: 4.5 to 1 for text (1.4.3), 3 to 1 for the edges of controls and for shapes that mean something (1.4.11). The
-  # lines between things (--line, --panel-line) mean nothing by themselves, so they have no minimum.
+  # lines between things (--line, --panel-line) mean nothing by themselves, so they have no minimum. --line also fills the
+  # Ignorable share of a bar, which is quiet on purpose: what is left of the bar, with its number in words beside it.
   describe "contrast" do
     def luminance(hex)
       red, green, blue = hex.delete("#").scan(/../).map { |part| (value = part.hex / 255.0) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4 }
@@ -101,6 +106,21 @@ RSpec.describe "Stylesheet" do
         expect(too_low(theme, names.grep(/\A--lamp-/) + %w[--door-lamp], %w[--panel], 3)).to eq([])
         expect(too_low(theme, %w[--brand-lamp], %w[--surface-rail --surface], 3)).to eq([])
       end
+    end
+
+    # A bar's part may be softened into the page: "fill: var(--x); opacity: 0.7" or a color-mix with the surface.
+    it "is enough for the softened parts of bars" do
+      softened = rules.scan(/fill: var\((--[\w-]+)\); opacity: ([\d.]+)/).map { |name, share| [ name, share.to_f ] } +
+                 rules.scan(/fill: color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, var\(--surface\)\)/).map { |name, share| [ name, share.to_i / 100.0 ] }
+      expect(softened.map(&:first)).to match_array(%w[--door-lamp --status-low --status-low --status-ok --status-warn])
+      expect(rules.scan(/fill: color-mix/).size).to eq(1)
+      ratios = themes.values.product(softened.reject { |name, _| name == "--door-lamp" }).map do |colours, (name, share)| # the lamp's glow is decoration
+        parts = [ name, "--surface" ].map { |token| colours.fetch(token).delete("#").scan(/../).map(&:hex) }
+        blend = parts.transpose.map { |part, ground| ((part * share) + (ground * (1 - share))).round }
+        contrast(format("#%02x%02x%02x", *blend), colours.fetch("--surface"))
+      end
+      expect(ratios.size).to eq(8)
+      expect(ratios).to all(be >= 3)
     end
 
     it "is checked for every colour, so a new one is given its minimum here" do

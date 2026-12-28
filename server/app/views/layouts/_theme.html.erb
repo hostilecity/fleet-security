@@ -1,5 +1,5 @@
 <%# autofocus: in the answer to a choice only. Turbo disables the button while it sends, which takes the focus from it. %>
-<%= form_with url: theme_path, method: :patch, id: "theme", data: { controller: "theme", **theme_data } do %>
+<%= form_with url: theme_path, method: :patch, id: "theme", class: ("needs-script" if theme_needs_script?), data: { controller: "theme", **theme_data } do %>
   <div class="theme" role="group" aria-label="Theme">
     <% Operator::THEMES.each do |choice| %><%= button_tag choice.capitalize, name: "theme", value: choice, "aria-pressed": theme == choice, autofocus: local_assigns[:chosen] && theme == choice %><% end %>
   </div>
