@@ -350,8 +350,8 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     quiet = statements.()
     # As on main before #364 (the marker is read from the evaluation row HostSummary loads). UB-OSV adds the refused records'
     # read to Advisories::Freshness.statuses, which the tier qualifier reuses (honesty rule 9), and fetches the held-back
-    # refreshes in one statement instead of two.
-    expect(quiet).to eq(47)
+    # refreshes in one statement instead of two. +1: the exceptions due, in the navigation (#550).
+    expect(quiet).to eq(48)
 
     allow(VulnerabilityMatchJob).to receive(:perform_later)
     HostVulnerabilityEvaluation.transaction { VulnerabilityTriage::HostFacts.changed!(host.id) }
