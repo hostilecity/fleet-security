@@ -205,6 +205,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.integer "response_code", limit: 2
     t.string "error", limit: 300
     t.datetime "created_at", null: false
+    t.bigint "sent_by_operator_id"
     t.index ["alert_batch_id", "alert_rule_id"], name: "index_alert_deliveries_on_alert_batch_id_and_alert_rule_id", unique: true
     t.index ["alert_destination_id"], name: "index_alert_deliveries_on_alert_destination_id"
     t.index ["alert_rule_id"], name: "index_alert_deliveries_on_alert_rule_id"
@@ -1528,6 +1529,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
   add_foreign_key "alert_deliveries", "alert_batches"
   add_foreign_key "alert_deliveries", "alert_destinations"
   add_foreign_key "alert_deliveries", "alert_rules", on_delete: :nullify
+  add_foreign_key "alert_deliveries", "operators", column: "sent_by_operator_id"
   add_foreign_key "alert_rules", "alert_destinations"
   add_foreign_key "cis_exceptions", "cis_rules"
   add_foreign_key "cis_exceptions", "hosts"

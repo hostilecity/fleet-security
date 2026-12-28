@@ -1,0 +1,29 @@
+<%# One page for the four changes with no fields. Each asks for the second factor; a new secret asks every time. %>
+<% change = action_name.delete_prefix("confirm_") %>
+<% name = @destination.name %>
+<% days = Alerts::Deliver::EXPIRES.in_days.to_i %>
+<% title, button, text = {
+     "pause" => [ "Pause #{name}?", "Pause", "What happens while it is paused is not sent later either. Messages it was already waiting for are kept, and sent if you resume it within #{days} days." ],
+     "resume" => [ "Resume #{name}?", "Resume", "It gets alerts again from now on, and the messages it was waiting for from the last #{days} days." ],
+     "replace_secret" => [ "Replace the secret of #{name}?", "Replace secret", "The new secret is shown once. The old one stops working at once: give the new one to the receiver straight away. Messages it refuses until then are tried again." ],
+     "delete" => [ "Delete #{name}?", "Delete destination", "Its address, its secret and its deliveries are deleted. This cannot be undone." ]
+   }.fetch(change) %>
+<% content_for :title, title.delete_suffix("?") %>
+<% turbo_exempts_page_from_cache %>
+<%= crumbs([ "Alerts", alerts_path ], [ "Destinations", alert_destinations_path ], [ name, alert_destination_path(@destination) ]) %>
+<section class="confirm" aria-labelledby="page_title">
+  <h1 id="page_title"><%= title %></h1>
+  <% if change == "delete" && @used_by&.any? %>
+    <p id="used_by"><%= @used_by.one? ? "A rule sends" : "#{@used_by.size} rules send" %> to it: <%= safe_join(@used_by.map { |rule| link_to(rule.name, alert_rule_path(rule)) }, ", ") %>. Delete <%= @used_by.one? ? "it" : "them" %>, or choose another destination there, first.</p>
+    <div class="actions"><%= link_to "Back", alert_destination_path(@destination), class: "btn quiet" %></div>
+  <% elsif (change == "pause" && @destination.paused_at) || (change == "resume" && !@destination.paused_at) %>
+    <p>It is <%= @destination.paused_at ? "already paused" : "not paused" %>.</p>
+    <div class="actions"><%= link_to "Back", alert_destination_path(@destination), class: "btn quiet" %></div>
+  <% else %>
+    <p><%= text %></p>
+    <%= form_with url: public_send(:"#{change}_alert_destination_path", @destination), method: :post, data: { turbo: false } do %>
+      <%= render "second_factors/prompt", result: second_factor_result, ask: change == "replace_secret", heading: :h2 %>
+      <div class="actions"><button class="btn<%= " danger" if change == "delete" %>" type="submit"><%= button %></button><%= link_to "Cancel", alert_destination_path(@destination), class: "btn quiet" %></div>
+    <% end %>
+  <% end %>
+</section>

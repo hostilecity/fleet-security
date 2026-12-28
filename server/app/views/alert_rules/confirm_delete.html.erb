@@ -1,0 +1,9 @@
+<% content_for :title, "Delete #{@rule.name}" %>
+<%= crumbs([ "Alerts", alerts_path ], [ @rule.name, alert_rule_path(@rule) ]) %>
+<section class="confirm" aria-labelledby="page_title">
+  <h1 id="page_title">Delete <%= @rule.name %>?</h1>
+  <p>It sends nothing from now on. Messages it already made are still delivered. To stop it for a while, pause it instead.</p>
+  <%= form_with url: delete_alert_rule_path(@rule), method: :post do %>
+    <div class="actions"><button class="btn danger" type="submit">Delete rule</button><%= link_to "Cancel", alert_rule_path(@rule), class: "btn quiet" %></div>
+  <% end %>
+</section>

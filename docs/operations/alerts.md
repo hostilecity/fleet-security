@@ -1,10 +1,18 @@
 # Alerts
 
-Fleet Security can tell your own tools when something needs attention, through signed webhooks (FR-6.5, [ADR 0042](../decisions/0042-alerts.md)). Nothing is sent, or recorded, until you add a destination and a rule. For now both are managed with commands on the server; pages in the dashboard follow.
+Fleet Security can tell your own tools when something needs attention, through signed webhooks (FR-6.5, [ADR 0042](../decisions/0042-alerts.md)). Nothing is sent, or recorded, until you add a destination and a rule. Both are managed under **Alerts** in the dashboard, or with commands on the server.
 
 Writing the receiver: [docs/api/alerts/README.md](../api/alerts/README.md).
 
 ## Set it up
+
+1. **Alerts > Destinations > Add destination.** Type a name, the webhook's address and a code from your authenticator app. The signing secret is shown **once**: give it to the receiver.
+2. **Send test**, and read the result.
+3. **Alerts > Rules > Add rule**, or turn on one of the ready-made ones.
+
+Everything that changes a destination needs the second factor: a new code each time to add or change one or to replace its secret, and at most every 5 minutes to pause, resume or delete one. Afterwards only the address's host and port are shown.
+
+### From a shell
 
 Run these on the server VM. The URL is read without being shown, because it often holds a token:
 
@@ -54,6 +62,10 @@ A message that is not answered with a `2xx` within 10 seconds is tried 8 times o
 
 ## See and change
 
+In the dashboard, open a rule or a destination to change, pause or delete it. A destination can be deleted once no rule uses it. **Alerts > Deliveries** shows what was sent, where, the result and the next try. **Send now** tries a waiting message at once. **Send again** sends a finished one as a new message with a new id.
+
+On the server:
+
 | Command | |
 |---|---|
 | `alerts:list` | Destinations and rules, and when each destination was last tried |
@@ -62,7 +74,7 @@ A message that is not answered with a `2xx` within 10 seconds is tried 8 times o
 | `alerts:replace_secret` | A new signing secret, shown once. The old one stops at once; messages the receiver refuses meanwhile are tried again |
 | `alerts:delete` | `RULE=1`, or `DESTINATION=1` once no rule uses it. A destination's deliveries go with it |
 
-To change a rule or a URL, make a new one and delete the old. Every change is in the audit log, as **System**, with a destination's host and port but never its URL or secret.
+The commands cannot change a rule or a URL: use the dashboard. Every change is in the audit log, as the operator, or as **System** for a command, with a destination's host and port but never its URL or secret.
 
 **Paused.** What happens while a rule or its destination is paused is not sent later either. What a destination was already waiting for when it was paused is kept, and sent when it is resumed within 2 days. Pausing a rule drops what it was still collecting.
 
@@ -76,7 +88,7 @@ A receiver with a certificate from your own authority: put the authority's PEM f
 
 ## When nothing arrives
 
-1. `alerts:test` says what goes wrong: `could not connect in time`, `TLS failed: certificate verify failed (…)`, `HTTP 403`.
+1. **Send test**, or `alerts:test`, says what goes wrong: `could not connect in time`, `TLS failed: certificate verify failed (…)`, `HTTP 403`.
 2. `alerts:list`: is the rule or its destination paused, and does the rule take that kind, severity and tag?
 3. `alerts:deliveries STATE=failed`: was it tried and given up?
 4. No delivery at all: the event may be one that is not told (above), or already told and not over. Check that jobs run (`job_liveness` in [`/health`](health-and-jobs.md#get-health)).

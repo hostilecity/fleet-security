@@ -1,0 +1,6 @@
+<%# The three lists under Alerts, with how many rules and destinations there are. %>
+<nav class="tabs" aria-label="Alerts">
+  <%= link_to alerts_path, "aria-current": ("page" if controller_name == "alert_rules") do %>Rules<span class="count"><%= AlertRule.count %></span><% end %>
+  <%= link_to alert_destinations_path, "aria-current": ("page" if controller_name == "alert_destinations") do %>Destinations<span class="count"><%= AlertDestination.count %></span><% end %>
+  <%= link_to "Deliveries", alert_deliveries_path, "aria-current": ("page" if controller_name == "alert_deliveries") %>
+</nav>

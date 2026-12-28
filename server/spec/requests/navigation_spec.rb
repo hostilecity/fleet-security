@@ -44,7 +44,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
     nav = page.at_css("nav[aria-label=Main]")
     groups = nav.css("ul").map { |ul| [ ul["aria-labelledby"] && page.at_css("##{ul["aria-labelledby"]}").text, ul.css("a").map(&:text) ] }
     expect(groups).to eq([ [ nil, [ "Hosts" ] ], [ "Risk", %w[Findings Decisions] ], [ "Compliance", %w[Results Rules] ],
-                           [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Audit log", "Settings" ] ] ])
+                           [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Alerts", "Audit log", "Settings" ] ] ])
     nav.css("a").to_h { |a| [ a.text, a["href"] ] }.each do |label, path|
       get path
       expect(response).to have_http_status(:ok), path
@@ -70,7 +70,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
       "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
       "/tasks/new/confirm" => "a step of New task", "/agents/rollouts/new" => "the start form's confirmation", "/data-sources/refresh" => "Refresh now, while a feed can be refreshed",
       "/settings/second-factor/setup" => "from Your second factor", "/settings/second-factor/recovery-codes/new" => "from Your second factor, once set up",
-      "/settings/service-credentials/new" => "the button on Service credentials"
+      "/settings/service-credentials/new" => "the button on Service credentials", "/alerts/destinations/new" => "the button on Destinations"
     }
     fixed = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s.delete_suffix("(.:format)")

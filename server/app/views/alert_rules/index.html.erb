@@ -1,0 +1,33 @@
+<% content_for :title, "Alerts" %>
+<div class="page-head"><div><h1>Alerts</h1></div>
+  <div class="actions"><%= link_to safe_join([ icon(:plus), "Add rule" ]), new_alert_rule_path, class: "btn" %></div></div>
+<%= render "alert_rules/tabs" %>
+<% if @rules.empty? %>
+  <div class="empty" id="no_rules"><p><strong>No rules, so no alert is sent.</strong></p><p>A rule says what to tell, and where to send it.</p></div>
+<% else %>
+  <div class="table-wrap" role="region" aria-label="Alert rules table" tabindex="0"><table class="alerts" id="alert_rules">
+    <caption class="visually-hidden">Alert rules</caption>
+    <thead><tr><th scope="col">Rule</th><th scope="col">Sends to</th><th scope="col">Last sent</th><th scope="col">State</th></tr></thead>
+    <tbody>
+      <% @rules.each do |rule| %>
+        <tr id="<%= dom_id(rule) %>">
+          <th scope="row"><%= link_to rule.name, alert_rule_path(rule) %><span class="state-note"><%= alert_rule_words(rule) %></span></th>
+          <td><%= rule.alert_destination.name %></td>
+          <td><%= alert_last_sent(rule, @last_sent[rule.id]) %></td>
+          <td><%= alert_rule_state(rule) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table></div>
+<% end %>
+<% if @offers.any? %>
+  <section class="sheet spaced" aria-labelledby="ready_to_turn_on">
+    <h2 id="ready_to_turn_on">Ready to turn on</h2>
+    <ul class="offers">
+      <% @offers.each do |key, offer| %>
+        <li><div><p class="what"><%= offer.name %></p><p class="muted small"><%= offer.why %></p></div>
+          <%= link_to "Turn on", new_alert_rule_path(ready: key), class: "btn quiet", "aria-label": "Turn on: #{offer.name}" %></li>
+      <% end %>
+    </ul>
+  </section>
+<% end %>

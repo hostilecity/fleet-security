@@ -1,0 +1,6 @@
+<%# "Send now" for one that waits, "Send again" for one that is done, and nothing while it is being sent. %>
+<%# locals: (delivery:, look: "link-btn") %>
+<% unless delivery.state == "sending" %>
+  <% word = delivery.state == "pending" ? "Send now" : "Send again" %>
+  <%= button_to word, send_alert_delivery_path(delivery), class: look, form_class: "inline", "aria-label": "#{word}: #{alert_title(delivery)}, to #{delivery.alert_destination.name}" %>
+<% end %>

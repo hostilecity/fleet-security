@@ -8,7 +8,11 @@ class AlertDelivery < ApplicationRecord
 
   belongs_to :alert_destination
   belongs_to :alert_rule, optional: true # none for a test, or once the rule was deleted
-  belongs_to :alert_batch, optional: true
+  belongs_to :alert_batch, optional: true # none for a test or a message sent again
+  belongs_to :sent_by_operator, class_name: "Operator", optional: true # who sent a test, or a message again, from the dashboard
+
+  # The message as the receiver got it.
+  def message = @message ||= JSON.parse(body)
 
   scope :due, ->(now) { joins(:alert_destination).where(next_attempt_at: ..now, alert_destinations: { paused_at: nil }) }
 end

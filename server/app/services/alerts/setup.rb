@@ -1,11 +1,30 @@
 module Alerts
-  # Changing destinations and rules (FR-6.5, ADR 0042). bin/rails alerts:* calls these with Audit::SYSTEM; the dashboard
-  # will after the second factor, with the operator (ALERT-UI). Each change and its audit entry commit together. A
-  # destination's signing secret is returned once, by create_destination! and replace_secret!; its URL and secret are never
-  # logged or audited, only its host and port.
+  # Changing destinations and rules (FR-6.5, ADR 0042). bin/rails alerts:* calls these with Audit::SYSTEM, and the dashboard
+  # (ALERT-UI #548) with the operator. Each change and its audit entry commit together. A destination's signing secret is
+  # returned once, by create_destination! and replace_secret!; its URL and secret are never logged or audited, only its host
+  # and port.
+  #
+  # confirm: the dashboard's second factor, for everything that changes a destination. It is called inside the change's
+  # transaction, before anything is written, and holds the operator's factor until the commit; only true goes on, and
+  # anything else returns UNCONFIRMED with what the check itself wrote (a counted wrong code) kept. So no caller can write
+  # without a check that passed, whatever other requests do meanwhile. The rake tasks give none: they need a shell on the server.
   module Setup
-    # What is wrong, in words for whoever typed it.
-    class Invalid < StandardError; end
+    # One thing that is wrong. field: which value (name, url, kinds, tags, min_severity), or base. kinds: the event kinds it is about.
+    Problem = Data.define(:field, :message, :kinds) do
+      def initialize(field:, message:, kinds: []) = super
+    end
+
+    # What is wrong, in words for whoever typed it: every problem found, each with its field.
+    class Invalid < StandardError
+      attr_reader :problems
+
+      def initialize(problems)
+        @problems = problems.is_a?(String) ? [ Problem.new(field: :base, message: problems) ] : Array(problems)
+        super(@problems.map(&:message).join("; "))
+      end
+    end
+
+    UNCONFIRMED = :unconfirmed
 
     MAX_DESTINATIONS = 20
     MAX_RULES = 50
@@ -21,27 +40,53 @@ module Alerts
     module_function
 
     # Looks the address up (outside any transaction) and refuses one alerts are never sent to.
-    def create_destination!(name:, url:, actor:)
-      uri = checked(url)
+    def create_destination!(name:, url:, actor:, confirm: nil)
+      record = AlertDestination.new(name: name.to_s.squish)
+      uri = destination_uri!(record, url)
       raise Invalid, "there can be at most #{MAX_DESTINATIONS} destinations" if AlertDestination.count >= MAX_DESTINATIONS
 
       secret = new_secret
-      record = AlertDestination.new(name: name.to_s.squish, url: uri.to_s, secret:, address: Webhook.address(uri))
-      save!(record, Audit::Actions::ALERT_DESTINATION_CREATED, actor, { "name" => record.name, "address" => record.address })
-      Issued.new(record:, secret:)
+      record.assign_attributes(url: uri.to_s, secret:, address: Webhook.address(uri))
+      confirmed(confirm) do
+        save!(record, Audit::Actions::ALERT_DESTINATION_CREATED, actor, { "name" => record.name, "address" => record.address })
+        Issued.new(record:, secret:)
+      end
+    end
+
+    # A new name, and with url: a new address; blank keeps the one it has, which is never shown. The signing secret stays.
+    # Messages already waiting go to the new address. Returns whether anything changed.
+    def update_destination!(destination, name:, actor:, url: nil, confirm: nil)
+      name = name.to_s.squish
+      uri = destination_uri!(AlertDestination.new(name:), url, keep: true)
+      confirmed(confirm) do
+        destination.lock!
+        before = destination.slice(:name, :address)
+        moved = uri && uri.to_s != destination.url
+        destination.name = name
+        destination.assign_attributes(url: uri.to_s, address: Webhook.address(uri)) if moved
+        next false unless destination.changed?
+
+        # The host and port can stay the same when only the path changed, so the entry says that the URL was replaced.
+        save!(destination, Audit::Actions::ALERT_DESTINATION_UPDATED, actor,
+              { "name" => destination.name, **changed(before, destination.slice(:name, :address)), **(moved ? { "url_replaced" => true } : {}) })
+        true
+      end
     end
 
     # A new signing secret; the old one signs nothing from now on.
-    def replace_secret!(destination, actor:)
+    def replace_secret!(destination, actor:, confirm: nil)
       secret = new_secret
-      destination.assign_attributes(secret:)
-      save!(destination, Audit::Actions::ALERT_DESTINATION_SECRET_REPLACED, actor, { "name" => destination.name })
-      Issued.new(record: destination, secret:)
+      confirmed(confirm) do
+        destination.lock!
+        destination.assign_attributes(secret:)
+        save!(destination, Audit::Actions::ALERT_DESTINATION_SECRET_REPLACED, actor, { "name" => destination.name })
+        Issued.new(record: destination, secret:)
+      end
     end
 
     # Refused while a rule sends to it. Its deliveries go with it; the audit log keeps that it was there.
-    def delete_destination!(destination, actor:)
-      AlertDestination.transaction do
+    def delete_destination!(destination, actor:, confirm: nil)
+      confirmed(confirm) do
         destination.lock!
         rules = destination.alert_rules.order(:id).pluck(:name)
         raise Invalid, "#{destination.name} is used by #{rules.to_sentence}: delete #{'that rule'.pluralize(rules.size)} first" if rules.any?
@@ -53,14 +98,27 @@ module Alerts
     end
 
     def create_rule!(name:, destination:, kinds:, actor:, tags: [], min_severity: "low")
+      record = AlertRule.new
+      attributes = rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:)
       raise Invalid, "there can be at most #{MAX_RULES} rules" if AlertRule.count >= MAX_RULES
 
-      kinds = kinds!(kinds)
-      tags = tags!(tags, kinds)
-      record = AlertRule.new(name: name.to_s.squish, alert_destination: destination, kinds:, tags:, min_severity: severity!(min_severity, kinds))
-      save!(record, Audit::Actions::ALERT_RULE_CREATED, actor,
-            { "name" => record.name, "destination" => destination.name, "kinds" => kinds, "tags" => tags, "minimum_severity" => min_severity.to_s })
+      record.assign_attributes(attributes)
+      save!(record, Audit::Actions::ALERT_RULE_CREATED, actor, described(record))
       record
+    end
+
+    # Returns whether anything changed. What the rule was still collecting is told, or not, by what it says when that is sent.
+    def update_rule!(rule, name:, destination:, kinds:, actor:, tags: [], min_severity: "low")
+      attributes = rule_attributes!(AlertRule.new, name:, destination:, kinds:, tags:, min_severity:)
+      rule.transaction do
+        rule.lock!
+        before = described(rule)
+        rule.assign_attributes(attributes)
+        next false unless rule.changed?
+
+        save!(rule, Audit::Actions::ALERT_RULE_UPDATED, actor, { "name" => rule.name, **changed(before, described(rule)) })
+        true
+      end
     end
 
     def delete_rule!(rule, actor:)
@@ -74,8 +132,8 @@ module Alerts
                 AlertRule => [ Audit::Actions::ALERT_RULE_RESUMED, Audit::Actions::ALERT_RULE_PAUSED ] }.freeze
 
     # Pauses or resumes a destination or rule. Returns false, with nothing written, when it is so already.
-    def enable!(record, enabled, actor:)
-      record.transaction do
+    def enable!(record, enabled, actor:, confirm: nil)
+      confirmed(confirm) do
         record.lock!
         next false if record.paused_at.nil? == enabled
 
@@ -85,63 +143,137 @@ module Alerts
       end
     end
 
-    # Sends a test message and returns its delivery. Audited first: it makes the server call out.
+    # Sends a test message and returns its delivery. Audited first: it makes the server call out. One at a time for each
+    # destination, since the sender waits for the answer.
     def test!(destination, actor:)
-      AlertDestination.transaction do
+      delivery = AlertDestination.transaction do
+        destination.lock!
+        raise Invalid, "a test message to #{destination.name} is still waiting for its answer" if AlertDelivery.exists?(alert_destination: destination, kind: TEST, state: "sending")
+
         Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_TESTED, target: destination, changes: { "name" => destination.name, "address" => destination.address })
+        Deliver.new_test!(destination, sent_by: operator(actor))
       end
-      Deliver.test!(destination)
+      Deliver.test!(destination, delivery:)
     end
 
-    def checked(url)
-      Webhook.parse(url).tap { |uri| AddressGuard.resolve(uri.hostname) }
+    # Sends a message again (delivered or given up), or now rather than at its next try. Again is a new delivery with an id
+    # of its own: the old one keeps what became of it, and a receiver that leaves out the ids it has handled takes the new
+    # one. A test is sent as a new test, at once. Returns the delivery to look at.
+    def resend!(delivery, actor:)
+      destination = delivery.alert_destination
+      return test!(destination, actor:) if delivery.kind == TEST
+
+      AlertDestination.transaction do
+        destination.lock! # before its deliveries, as delete_destination!
+        delivery.lock!
+        raise Invalid, "#{destination.name} is paused, so nothing is sent to it: resume it first" if destination.paused_at
+        raise Invalid, "this message is being sent now" if delivery.state == "sending"
+
+        Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_RESENT, target: destination,
+                     changes: { "name" => destination.name, "address" => destination.address, "delivery" => delivery.uid })
+        now = Time.current
+        next delivery.tap { |waiting| waiting.update!(next_attempt_at: now) } if delivery.state == "pending"
+
+        uid = SecureRandom.uuid
+        AlertDelivery.create!(uid:, kind: delivery.kind, alert_destination: destination, alert_rule_id: delivery.alert_rule_id, sent_by_operator: operator(actor),
+                              body: Message.renewed(delivery.body, uid:, now:), state: "pending", next_attempt_at: now, created_at: now)
+      end
+    end
+
+    def confirmed(confirm)
+      AlertDestination.transaction { confirm.nil? || confirm.call == true ? yield : UNCONFIRMED }
+    end
+
+    # The checked URL, or every problem with it and the name. keep: a blank one is no change.
+    def destination_uri!(record, url, keep: false)
+      problems = name_problems(record)
+      uri = checked(url) unless keep && url.blank?
+      problems.any? ? raise(Invalid, problems) : uri
     rescue Webhook::InvalidUrl, AddressGuard::Refused, AddressGuard::Unresolved => e
-      raise Invalid, e.message
+      raise Invalid, [ *problems, Problem.new(field: :url, message: e.message) ]
+    end
+
+    def checked(url) = Webhook.parse(url).tap { |uri| AddressGuard.resolve(uri.hostname) }
+
+    def name_problems(record)
+      record.validate
+      record.errors.full_messages_for(:name).map { |message| Problem.new(field: :name, message:) }
+    end
+
+    # What a rule is made of, checked, or every problem with it.
+    def rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:)
+      record.name = name.to_s.squish
+      problems = name_problems(record)
+      problems << Problem.new(field: :destination, message: "choose a destination") unless destination
+      check = lambda do |&block|
+        block.call
+      rescue Invalid => e
+        problems.concat(e.problems)
+        nil
+      end
+      kinds = check.() { kinds!(kinds) } || []
+      attributes = { name: record.name, alert_destination: destination, kinds:, tags: check.() { tags!(tags, kinds) }, min_severity: check.() { severity!(min_severity, kinds) } }
+      problems.any? ? raise(Invalid, problems) : attributes
     end
 
     def kinds!(kinds)
       kinds = Array(kinds).map(&:to_s).uniq
       kinds = KINDS.keys if kinds == %w[all]
       unknown = kinds - KINDS.keys
-      raise Invalid, "unknown event kinds: #{unknown.join(', ')}" if unknown.any?
-      raise Invalid, "name at least one event kind" if kinds.empty?
+      invalid!(:kinds, "unknown event kinds: #{unknown.join(', ')}") if unknown.any?
+      invalid!(:kinds, "name at least one event kind") if kinds.empty?
 
-      kinds
+      KINDS.keys & kinds
     end
 
     # Tags pick hosts, so a kind that is about none would never be sent by a rule with tags: refused, not left silent.
     def tags!(tags, kinds)
       tags = Array(tags).map { |tag| Host.normalize_tag(tag) }.compact_blank.uniq.sort
       bad = tags.reject { |tag| tag.match?(Host::TAG_FORMAT) }
-      raise Invalid, "not a tag: #{bad.join(', ')}" if bad.any?
-      raise Invalid, "a rule can have at most #{MAX_TAGS} tags" if tags.size > MAX_TAGS
+      invalid!(:tags, "not a tag: #{bad.join(', ')}") if bad.any?
+      invalid!(:tags, "a rule can have at most #{MAX_TAGS} tags") if tags.size > MAX_TAGS
 
       hostless = tags.any? ? kinds.reject { |kind| KINDS.fetch(kind).host } : []
-      raise Invalid, "#{hostless.to_sentence} #{'is'.pluralize(hostless.size)} not about a host, so a rule with tags would never send it: make a rule without tags for it" if hostless.any?
+      if hostless.any?
+        invalid!(:tags, "#{hostless.to_sentence} #{'is'.pluralize(hostless.size)} not about a host, so a rule with tags would never send it: make a rule without tags for it", kinds: hostless)
+      end
 
       tags
     end
 
     # Likewise a minimum above the severity every event of the kind has.
     def severity!(name, kinds)
-      minimum = SEVERITIES[name.to_s] or raise Invalid, "the minimum severity is one of #{SEVERITIES.keys.join(', ')}"
+      minimum = SEVERITIES[name.to_s] or invalid!(:min_severity, "the minimum severity is one of #{SEVERITIES.keys.join(', ')}")
       never = kinds.select { |kind| (own = KINDS.fetch(kind).severity) && SEVERITIES.fetch(own) < minimum }
-      raise Invalid, "#{never.to_sentence} #{'is'.pluralize(never.size)} never as severe as #{name}, so this rule would never send it" if never.any?
+      invalid!(:min_severity, "#{never.to_sentence} #{'is'.pluralize(never.size)} never as severe as #{name}, so this rule would never send it", kinds: never) if never.any?
 
       minimum
     end
 
+    def invalid!(field, message, kinds: []) = raise(Invalid, [ Problem.new(field:, message:, kinds:) ])
+
+    # A rule as the audit log records it.
+    def described(rule)
+      { "name" => rule.name, "destination" => rule.alert_destination.name, "kinds" => rule.kinds, "tags" => rule.tags, "minimum_severity" => SEVERITIES.key(rule.min_severity) }
+    end
+
+    # { field => [before, after] } of what differs.
+    def changed(before, after) = after.filter_map { |field, value| [ field.to_s, [ before[field], value ] ] if before[field] != value }.to_h
+
     def new_secret = "#{SECRET_PREFIX}#{SecureRandom.urlsafe_base64(32)}"
+
+    # The operator who sends a message, for the list of deliveries; none for the system.
+    def operator(actor) = (actor if actor.is_a?(Operator))
 
     def save!(record, action, actor, changes)
       record.transaction do
         record.save!
         Audit.record(actor:, action:, target: record, changes:)
       end
-    rescue ActiveRecord::RecordInvalid => e
-      raise Invalid, e.record.errors.full_messages.to_sentence
+    rescue ActiveRecord::InvalidForeignKey
+      raise Invalid, [ Problem.new(field: :destination, message: "that destination was deleted") ]
     end
 
-    private_class_method :checked, :kinds!, :tags!, :severity!, :new_secret, :save!
+    private_class_method :confirmed, :destination_uri!, :checked, :name_problems, :rule_attributes!, :kinds!, :tags!, :severity!, :invalid!, :described, :changed, :new_secret, :operator, :save!
   end
 end
