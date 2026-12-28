@@ -15,6 +15,9 @@
 <% if @not_ids.any? %>
   <p class="error-text" id="ids_error" role="alert">Not a CVE id: <%= safe_join(@not_ids.first(5).map { |word| tag.span(truncate(word, length: 40), class: "mono") }, ", ") %><%= " and #{@not_ids.size - 5} more" if @not_ids.size > 5 %>. An id reads CVE-2026-1234.</p>
 <% end %>
+<% if @long %>
+  <p class="error-text" id="ids_long" role="alert">That text is too long. Paste up to <%= CveText::MAX / 1.kilobyte %> kB.</p>
+<% end %>
 <% if @rest %>
   <p class="<%= @ids.any? ? "hint" : "error-text" %>" id="ids_rest" role="<%= @ids.any? ? "status" : "alert" %>"><%= @ids.any? ? "The text around the ids was left out." : "No CVE id was found in that text. An id reads CVE-2026-1234." %></p>
 <% end %>
@@ -44,6 +47,7 @@
         <% end %>
       </tbody>
     </table></div>
+    <% if @answers.beside.positive? && @answers.counts.each_value.any? { |counts| counts.not_affected.positive? } %><p class="small muted" id="beside"><%= cve_beside_words(@answers.beside) %></p><% end %>
   </section>
 <% end %>
 

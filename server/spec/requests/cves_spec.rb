@@ -114,6 +114,35 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(page.at_css("#answers, #ids_error, #ids_rest")).to be_nil
     end
 
+    it "does not read a text over the most it takes, and says so" do
+      expect(CveText).not_to receive(:new).with(a_string_including("a"))
+      allow(CveText).to receive(:new).with("").and_call_original
+      post "/cves", params: { ids: "a" * (CveText::MAX + 1) }
+      expect(response).to redirect_to("/cves?long=1")
+      follow_redirect!
+      expect(words(page.at_css("#ids_long"))).to eq("That text is too long. Paste up to 100 kB.")
+      expect(page.at_css("#answers")).to be_nil
+    end
+
+    # Review of #620, N8.
+    it "says once under the answers how many checked hosts have software that nothing is compared with" do
+      web = vm!("Web 1")
+      only_distribution!(web)
+      vm!("Old", version: fixed).then { |old| HostPackageSet.where(host: old).update_all(received_at: 4.days.ago) } # not checked, so not counted
+      import!(record, record("DEBIAN-CVE-2099-0002", package: "nginx"))
+      get "/cves", params: { ids: "#{cve} CVE-2099-0002" }
+      expect(page.at_css("#beside")).to be_nil
+      only_distribution!(web, "apt.vendor_packages": [ "docker-ce amd64 1 download.docker.com" ])
+      get "/cves", params: { ids: "#{cve} CVE-2099-0002" }
+      expect(words(page.at_css("#beside"))).to eq("Only the distribution’s packages are compared. 1 checked host has or may have other software, such as snaps.")
+      get "/cves", params: { ids: "#{cve} CVE-2099-0404" } # no host is said not to be affected
+      expect(page.at_css("#beside")).to be_nil
+      debian_host(name: "Print", packages: [ [ "bash", "5.2", "bash" ] ]) # sent no config report
+      VulnerabilityMatcher.match!(Host.ids)
+      get "/cves", params: { ids: "#{cve} CVE-2099-0002" }
+      expect(words(page.at_css("#beside"))).to include("2 checked hosts have or may have other software")
+    end
+
     it "names the package of a CVE whose advisory was withdrawn, while a finding of it is open" do
       vm!("Web 1")
       import!(record)
