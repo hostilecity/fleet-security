@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md). Decisions and the reasons: [ADR 0049](../../decisions/0049-self-hosted-install.md), "What this means for SELF-HOST-AIRGAP".
 
-**Approval.** ADR 0049 is **proposed**. Built on SELF-HOST, and after ACCESS-OIDC, because Google cannot be reached offline.
+**Approval.** The owner accepted ADR 0049 on 2026-12-28: each organisation signs its own bundles. Built on SELF-HOST, and after ACCESS-OIDC, because Google cannot be reached offline.
 
 ## Slice 1: build and import
 
@@ -41,4 +41,4 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Open questions
 
-- Question 5 of ADR 0049: whether each organisation holds its own bundle key, as proposed.
+- None. Question 5 of ADR 0049, each organisation holding its own bundle key, was answered yes (owner, 2026-12-28).

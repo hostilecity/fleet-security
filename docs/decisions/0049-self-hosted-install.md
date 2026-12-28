@@ -1,15 +1,15 @@
 # ADR 0049: Install the server anywhere with Docker Compose, from signed images
 
-- Status: Proposed, for the owner to decide. Nothing here is built
+- Status: Accepted (owner, 2026-12-28: yes to all five questions below)
 - Decision issue: [#581](https://github.com/hostilecity/fleet-security/issues/581) (SELF-HOST). It also settles open points of [#573](https://github.com/hostilecity/fleet-security/issues/573) (AGENT-DEPLOY) and [#582](https://github.com/hostilecity/fleet-security/issues/582) (SELF-HOST-AIRGAP)
 - Requirements: `FR-6.15`, `FR-1.6`, `FR-S.4`, `NFR-1`, `NFR-2`, `NFR-4`
-- If accepted: adds a second way to deploy beside [ADR 0023](0023-deploy-with-github-actions.md), and a second source of certificates beside [ADR 0024](0024-cloudflare-origin-ca-for-the-server.md). Both stay in force for the owner's server. [ADR 0005](0005-hosting-tls-deployment.md)'s two hostnames and private agent API apply to both ways
+- Adds a second way to deploy beside [ADR 0023](0023-deploy-with-github-actions.md), and a second source of certificates beside [ADR 0024](0024-cloudflare-origin-ca-for-the-server.md). Both stay in force for the owner's server. [ADR 0005](0005-hosting-tls-deployment.md)'s two hostnames and private agent API apply to both ways
 
-## Questions for the owner
+## The owner's answers
 
-Each can be answered with one word.
+Asked with this ADR, and answered on 2026-12-28 as recommended.
 
-| # | Question | Recommended |
+| # | Question | Answer |
 |---|---|---|
 | 1 | Do we publish the server's images publicly, on `ghcr.io/hostilecity`? | Yes |
 | 2 | Is Docker Compose, as designed here, the supported install for other organisations, with your own deployment left as it is? | Yes |
@@ -174,12 +174,12 @@ These rows join the threat model with the slice that builds each.
 
 ## Slices
 
-| Slice | What | Before it merges |
+| Slice | What | Needs first |
 |---|---|---|
-| 1 | Compose file, `init`, secrets, both databases, given certificate, first administrator | Question 2 |
-| 2 | Internal authority | Question 3 |
+| 1 | Compose file, `init`, secrets, both databases, given certificate, first administrator | Nothing more |
+| 2 | Internal authority | Slice 1 |
 | 3 | Doctor | Slice 1 |
-| 4 | Release workflow, published images, SBOM, provenance | Question 1; the owner creates the environment and makes the package public |
+| 4 | Release workflow, published images, SBOM, provenance | Slice 1; the owner creates the environment and makes the package public |
 | 5 | Backup, restore, upgrade, rollback | Slice 4 |
 | 6 | Pages that assume Cloudflare: install commands with a private authority, certificate expiry in Settings, privacy | Mockup approved |
 

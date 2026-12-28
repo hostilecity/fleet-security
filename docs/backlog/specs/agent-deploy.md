@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md). Decisions and the reasons: [ADR 0049](../../decisions/0049-self-hosted-install.md), "What this means for AGENT-DEPLOY".
 
-**Approval.** ADR 0049 is **proposed**. The role can be built before SELF-HOST: it works with any server.
+**Approval.** The owner accepted ADR 0049 on 2026-12-28: there is no apt repository. The role can be built before SELF-HOST: it works with any server.
 
 ## Slice 1: the Ansible role
 
@@ -43,4 +43,4 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Open questions
 
-- Question 4 of ADR 0049: whether to leave out an apt repository, as proposed.
+- None. Question 4 of ADR 0049, leaving out an apt repository, was answered yes (owner, 2026-12-28).

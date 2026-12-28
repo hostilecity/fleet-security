@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md). Decisions and the reasons: [ADR 0049](../../decisions/0049-self-hosted-install.md).
 
-**Approval.** ADR 0049 is **proposed**. No slice starts before the owner accepts it. Nothing is published before question 1 is answered. Slice 6 changes pages, so its mockup is approved first.
+**Approval.** The owner accepted ADR 0049 on 2026-12-28, with public images on `ghcr.io/hostilecity`, Compose as the supported install, and an internal authority. Slice 6 changes pages, so its mockup is approved first.
 
 The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 
@@ -75,4 +75,4 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 
 ## Open questions
 
-- Questions 1, 2 and 3 of ADR 0049.
+- None. Questions 1, 2 and 3 of ADR 0049 were answered yes (owner, 2026-12-28).
