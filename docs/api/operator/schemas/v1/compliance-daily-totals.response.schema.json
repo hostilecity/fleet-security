@@ -30,7 +30,7 @@
             "items": {
               "type": "object",
               "additionalProperties": false,
-              "required": ["distribution", "rules_changed", "hosts_evaluated", "hosts_not_evaluated", "passed", "failed", "not_readable", "failed_by_severity"],
+              "required": ["distribution", "rules_changed", "hosts_evaluated", "hosts_not_evaluated", "passed", "failed", "not_readable", "failed_by_severity", "excepted", "excepted_by_severity"],
               "properties": {
                 "distribution": {
                   "type": "string",
@@ -57,14 +57,27 @@
                     "medium": { "type": "integer", "minimum": 0 },
                     "low": { "type": "integer", "minimum": 0 }
                   }
+                },
+                "excepted": { "type": ["integer", "null"], "minimum": 0, "description": "Of failed, the results an exception covered when the totals were counted. They are in failed too. null when no host is evaluated; 0 on every day from before exceptions existed." },
+                "excepted_by_severity": {
+                  "type": ["object", "null"],
+                  "additionalProperties": false,
+                  "required": ["critical", "high", "medium", "low"],
+                  "description": "The excepted results by the rule's severity, each a part of failed_by_severity; null when no host is evaluated.",
+                  "properties": {
+                    "critical": { "type": "integer", "minimum": 0 },
+                    "high": { "type": "integer", "minimum": 0 },
+                    "medium": { "type": "integer", "minimum": 0 },
+                    "low": { "type": "integer", "minimum": 0 }
+                  }
                 }
               },
               "if": { "type": "object", "required": ["hosts_evaluated"], "properties": { "hosts_evaluated": { "const": 0 } } },
               "then": {
-                "properties": { "passed": { "type": "null" }, "failed": { "type": "null" }, "not_readable": { "type": "null" }, "failed_by_severity": { "type": "null" } }
+                "properties": { "passed": { "type": "null" }, "failed": { "type": "null" }, "not_readable": { "type": "null" }, "failed_by_severity": { "type": "null" }, "excepted": { "type": "null" }, "excepted_by_severity": { "type": "null" } }
               },
               "else": {
-                "properties": { "passed": { "type": "integer" }, "failed": { "type": "integer" }, "not_readable": { "type": "integer" }, "failed_by_severity": { "type": "object" } }
+                "properties": { "passed": { "type": "integer" }, "failed": { "type": "integer" }, "not_readable": { "type": "integer" }, "failed_by_severity": { "type": "object" }, "excepted": { "type": "integer" }, "excepted_by_severity": { "type": "object" } }
               }
             }
           }

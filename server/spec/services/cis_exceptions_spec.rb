@@ -250,6 +250,14 @@ RSpec.describe CisExceptions do
       expect(described_class.replace!(exception, actor: operator, params: { reason: exception.reason, expires_on: (today + 365).iso8601 })).to be_saved
     end
 
+    it "corrects the reason of one made before the limit was lowered, and keeps its last day" do
+      exception = exception!(host_id: host.id, expires_on: today + 365)
+      allow(described_class).to receive(:max_days).and_return(30)
+      expect(described_class.change!(exception, actor: operator, params: { reason: "A better reason than before.", expires_on: (today + 365).iso8601 })).to be_saved
+      expect(described_class.change!(exception, actor: operator, params: { reason: "A better reason than before.", expires_on: (today + 364).iso8601 }).errors).to have_key(:expires_on)
+      expect(exception.reload).to have_attributes(reason: "A better reason than before.", expires_on: today + 365)
+    end
+
     it "ends one, once" do
       exception = exception!(host_id: host.id)
       expect(described_class.end!(exception, actor: operator)).to be_saved
@@ -295,6 +303,7 @@ RSpec.describe CisExceptions do
       CisExceptionHost.insert({ host_id: host.id, cis_exception_id: past.id, cis_rule_id: past.cis_rule_id })
       HostComplianceSummary.where(host_id: host.id).update_all(cis_excepted_low: 1)
       gone.retire!(actor: operator)
+      expect(CisException.listed).to eq([ last_day ]) # the others are left out before the job ends them
 
       expect { expect(described_class.perform_now).to eq(2) }.to have_enqueued_job(CisExceptionRecountJob).at_least(:once)
       expect([ last_day, past, retired ].map { |e| e.reload.ended_why }).to eq([ nil, "expired", "retired" ])

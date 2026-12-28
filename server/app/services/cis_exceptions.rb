@@ -65,7 +65,7 @@ module CisExceptions
 
   def change!(exception, actor:, params:, now: Time.current)
     today = now.to_date
-    write(exception.cis_rule_id, params, from: exception.created_at.to_date, today:) do |_, reason, expires_on|
+    write(exception.cis_rule_id, params, from: exception.created_at.to_date, today:, keep: exception.expires_on) do |_, reason, expires_on|
       current = lock_current!(exception)
       next lapsed!(current, now) if current.lapsed?(today)
       raise Refused.new(:base, "It is suspended: the check's severity rose. Replace it to accept the new severity, or end it.") if current.suspended?
@@ -112,9 +112,10 @@ module CisExceptions
 
   # Runs the block under the rule's lock with the reason and last day checked, and gives its exception's Outcome.
   # NO KEY UPDATE: an evaluation can still write results that name the rule.
-  def write(rule_id, params, from:, today:)
+  # keep: the last day it has, which stays allowed though the limit was lowered since.
+  def write(rule_id, params, from:, today:, keep: nil)
     reason = FindingDecision.sanitize_reason(params[:reason])
-    expires_on, problem = expiry(params[:expires_on], from:, today:)
+    expires_on, problem = expiry(params[:expires_on], from:, today:, keep:)
     errors = { reason: reason_problem(reason), expires_on: problem }.compact
     return Outcome.new(exception: nil, errors:) if errors.any?
 
@@ -139,7 +140,9 @@ module CisExceptions
   def create!(rule, host_id:, tag:, reason:, expires_on:, actor:, stepped_up:, now:)
     operator = actor if actor.is_a?(Operator)
     if operator
-      Operator.lock.where(id: operator.id).pluck(:id) # two requests at once are counted one after the other
+      # Two requests at once are counted one after the other. NO KEY: each may already hold the operator's row for the
+      # foreign key of the exception it ended (replace!), and FOR UPDATE would then wait for the other's (review of #601).
+      Operator.lock("FOR NO KEY UPDATE").where(id: operator.id).pluck(:id)
       if step_up_needed?(operator, now:) && !stepped_up
         raise Refused.new(:second_factor_code, "You have made #{recent_count(operator, now:)} exceptions in the last #{STEP_UP_WINDOW.in_minutes.to_i} minutes, in any session; " \
                                                "more than #{STEP_UP_ABOVE} need a code from your authenticator app. Nothing was saved.")
@@ -194,10 +197,11 @@ module CisExceptions
   end
 
   # [date, problem].
-  def expiry(text, from:, today:)
+  def expiry(text, from:, today:, keep:)
     date = text.to_s.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? Date.iso8601(text.to_s) : nil
     last = from + max_days
     return [ nil, "Give the last day it applies, as a date (YYYY-MM-DD)." ] unless date
+    return [ date, nil ] if date == keep
     return [ nil, "Pick today or a later date." ] if date < today
     return [ nil, "Pick a date no later than #{last.iso8601} (#{max_days} days from #{from == today ? 'today' : "#{from.iso8601}, when it was made"})." ] if date > last
 
