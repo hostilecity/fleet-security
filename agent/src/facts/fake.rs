@@ -200,7 +200,7 @@ impl FakeHost {
             "dpkg-query --show".into(),
             Ok(package_fixture("dpkg-query-show")),
         );
-        host
+        host.with_kernel(|name| fixture(&format!("kernel/{name}")))
     }
 
     /// A stock Ubuntu 26.04 LTS server, every value captured from Ubuntu's own cloud image (UB-SPIKE; not
@@ -279,6 +279,36 @@ impl FakeHost {
                 "ubuntu.sources",
                 &ubuntu_fixture("evidence/apt/sources.list.d/ubuntu.sources.cloud-image"),
             )
+            .with_kernel(|name| ubuntu_fixture(&format!("kernel/{name}")))
+    }
+
+    /// The running kernel and the files about it, captured from a stock cloud image by the VM test's scenario 314
+    /// (`tests/fixtures/ubuntu/README.md` says how): `read` gives a file of the capture.
+    fn with_kernel(mut self, read: impl Fn(&str) -> Vec<u8>) -> Self {
+        let text = |name: &str| String::from_utf8(read(name)).unwrap();
+        for line in text("sysctl").lines() {
+            let (name, value) = line.split_once(" = ").unwrap();
+            let path = format!("/proc/sys/{}", name.replace('.', "/"));
+            self = self.with_file(&path, format!("{value}\n").as_bytes());
+        }
+        let release = text("osrelease");
+        let config = format!("/boot/config-{}", release.trim());
+        self = self
+            .with_file("/proc/sys/kernel/osrelease", release.as_bytes())
+            .with_file(&config, &read("config"))
+            .with_file("/proc/filesystems", &read("filesystems"))
+            .with_file("/proc/modules", &read("modules"));
+        // Under a line "# PATH", what the file says without its comments.
+        for file in format!("\n{}", text("files")).split("\n# ").skip(1) {
+            let (path, contents) = file.split_once('\n').unwrap_or((file, ""));
+            let (dir, name) = path.rsplit_once('/').unwrap();
+            self.dirs
+                .entry(dir.into())
+                .or_default()
+                .push(name.to_owned());
+            self = self.with_file(path, format!("{contents}\n").as_bytes());
+        }
+        self
     }
 
     /// A file of `/etc/apt/sources.list.d/`, listed there too.

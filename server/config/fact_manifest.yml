@@ -11,7 +11,7 @@
 # `applies_to` names the distributions a fact is for (os-release IDs), and is left out for every one. `repositories: baseline`
 # publishes the vendor repositories of config/baselines/ with the fact (UB-AGENT-EVIDENCE).
 # `example` is a valid value, used by the specs and the docs; it is not published.
-manifest_version: 3
+manifest_version: 4
 
 facts:
   - key: sshd.permitrootlogin
@@ -360,6 +360,318 @@ facts:
     max_items: 32
     item_max_length: 128
     example: ["linux-generic"]
+
+  # Kernel settings and modules (CIS-KERNEL, FR-6.9). One fact each, so a rule names the one it inspects and an agent that does not know
+  # one says so for that one. An IPv6 setting is a string, since a kernel without IPv6 has none (`not_present`).
+  - key: sysctl.fs.protected_hardlinks
+    type: integer
+    since: 4
+    description: "Whether users may only hard link files they own or can write (1) or any file (0)."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.fs.protected_symlinks
+    type: integer
+    since: 4
+    description: "Whether links in shared directories such as /tmp are followed only for their owner (1) or for anyone (0)."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.fs.suid_dumpable
+    type: integer
+    since: 4
+    description: "Whether a program that changed its privileges leaves a core dump: 0 no, 1 yes, 2 readable by root only."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.kernel.dmesg_restrict
+    type: integer
+    since: 4
+    description: "Whether only privileged users read the kernel's log (1) or everybody (0)."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.kernel.kptr_restrict
+    type: integer
+    since: 4
+    description: "Whether kernel addresses are hidden: 0 no, 1 from unprivileged users, 2 from everybody."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.kernel.randomize_va_space
+    type: integer
+    since: 4
+    description: "Address space randomisation: 0 off, 1 without the heap, 2 full."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 2
+  - key: sysctl.kernel.yama.ptrace_scope
+    type: integer
+    since: 4
+    description: "Which processes may be traced: 0 any of the same user, 1 children, 2 by an administrator, 3 none."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.conf.all.accept_redirects
+    type: integer
+    since: 4
+    description: "Whether IPv4 ICMP redirects are accepted (1) or not (0), the setting for all interfaces."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.all.accept_source_route
+    type: integer
+    since: 4
+    description: "Whether IPv4 source-routed packets are accepted (1) or not (0), the setting for all interfaces."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.all.forwarding
+    type: integer
+    since: 4
+    description: "Whether IPv4 packets are forwarded (1) or not (0), the setting for all interfaces."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.all.log_martians
+    type: integer
+    since: 4
+    description: "Whether IPv4 packets with impossible addresses are logged (1) or not (0), the setting for all interfaces."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.conf.all.rp_filter
+    type: integer
+    since: 4
+    description: "IPv4 source address check, the setting for all interfaces: 0 off, 1 strict, 2 loose."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.conf.all.secure_redirects
+    type: integer
+    since: 4
+    description: "Whether IPv4 ICMP redirects from listed gateways are accepted (1) or not (0), the setting for all interfaces."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.all.send_redirects
+    type: integer
+    since: 4
+    description: "Whether IPv4 ICMP redirects are sent (1) or not (0), the setting for all interfaces."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.default.accept_redirects
+    type: integer
+    since: 4
+    description: "Whether IPv4 ICMP redirects are accepted (1) or not (0), the setting new interfaces start with."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.default.accept_source_route
+    type: integer
+    since: 4
+    description: "Whether IPv4 source-routed packets are accepted (1) or not (0), the setting new interfaces start with."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.default.forwarding
+    type: integer
+    since: 4
+    description: "Whether IPv4 packets are forwarded (1) or not (0), the setting new interfaces start with."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.default.log_martians
+    type: integer
+    since: 4
+    description: "Whether IPv4 packets with impossible addresses are logged (1) or not (0), the setting new interfaces start with."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.conf.default.rp_filter
+    type: integer
+    since: 4
+    description: "IPv4 source address check, the setting new interfaces start with: 0 off, 1 strict, 2 loose."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.conf.default.secure_redirects
+    type: integer
+    since: 4
+    description: "Whether IPv4 ICMP redirects from listed gateways are accepted (1) or not (0), the setting new interfaces start with."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.conf.default.send_redirects
+    type: integer
+    since: 4
+    description: "Whether IPv4 ICMP redirects are sent (1) or not (0), the setting new interfaces start with."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.icmp_echo_ignore_broadcasts
+    type: integer
+    since: 4
+    description: "Whether pings to a broadcast address are ignored (1) or answered (0)."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.icmp_ignore_bogus_error_responses
+    type: integer
+    since: 4
+    description: "Whether malformed ICMP error replies are ignored (1) or logged (0)."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv4.ip_forward
+    type: integer
+    since: 4
+    description: "Whether the host forwards IPv4 packets between networks (1) or not (0)."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 0
+  - key: sysctl.net.ipv4.tcp_syncookies
+    type: integer
+    since: 4
+    description: "SYN cookies: 0 off, 1 when a connection queue is full, 2 always."
+    minimum: -2147483648
+    maximum: 2147483647
+    example: 1
+  - key: sysctl.net.ipv6.conf.all.accept_ra
+    type: string
+    since: 4
+    description: "Router advertisements: 0 ignored, 1 accepted unless the host forwards, 2 always accepted, the setting for all interfaces; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.all.accept_redirects
+    type: string
+    since: 4
+    description: "Whether IPv6 redirects are accepted (1) or not (0), the setting for all interfaces; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.all.accept_source_route
+    type: string
+    since: 4
+    description: "Source-routed IPv6 packets: below 0 none is accepted, 0 or more only type 2, the setting for all interfaces; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.all.forwarding
+    type: string
+    since: 4
+    description: "Whether IPv6 packets are forwarded (1) or not (0), the setting for all interfaces; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.default.accept_ra
+    type: string
+    since: 4
+    description: "Router advertisements: 0 ignored, 1 accepted unless the host forwards, 2 always accepted, the setting new interfaces start with; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.default.accept_redirects
+    type: string
+    since: 4
+    description: "Whether IPv6 redirects are accepted (1) or not (0), the setting new interfaces start with; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.default.accept_source_route
+    type: string
+    since: 4
+    description: "Source-routed IPv6 packets: below 0 none is accepted, 0 or more only type 2, the setting new interfaces start with; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl.net.ipv6.conf.default.forwarding
+    type: string
+    since: 4
+    description: "Whether IPv6 packets are forwarded (1) or not (0), the setting new interfaces start with; `not_present` when the kernel runs without IPv6."
+    max_length: 16
+    example: "0"
+  - key: sysctl_files.differences
+    type: string_list
+    since: 4
+    description: "Kernel settings above whose running value is not the one the sysctl.d files set."
+    max_items: 64
+    item_max_length: 512
+    example: ["net.ipv4.ip_forward: running 1, set to 0 in /etc/sysctl.d/99-local.conf"]
+  # loaded, loaded_but_blocked, built_in, not_in_kernel, blocked, blacklisted or not_blocked (docs/operations/agent-config-facts.md).
+  - key: kernel_module.cramfs
+    type: string
+    since: 4
+    description: "Kernel module cramfs: cramfs file system. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.dccp
+    type: string
+    since: 4
+    description: "Kernel module dccp: DCCP network protocol. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.freevxfs
+    type: string
+    since: 4
+    description: "Kernel module freevxfs: VxFS file system. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.hfs
+    type: string
+    since: 4
+    description: "Kernel module hfs: HFS file system. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.hfsplus
+    type: string
+    since: 4
+    description: "Kernel module hfsplus: HFS+ file system. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.jffs2
+    type: string
+    since: 4
+    description: "Kernel module jffs2: JFFS2 file system. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.overlay
+    type: string
+    since: 4
+    description: "Kernel module overlay: overlay file system (containers). Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.rds
+    type: string
+    since: 4
+    description: "Kernel module rds: RDS network protocol. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.sctp
+    type: string
+    since: 4
+    description: "Kernel module sctp: SCTP network protocol. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.squashfs
+    type: string
+    since: 4
+    description: "Kernel module squashfs: squashfs file system (snaps). Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.tipc
+    type: string
+    since: 4
+    description: "Kernel module tipc: TIPC network protocol. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.udf
+    type: string
+    since: 4
+    description: "Kernel module udf: UDF file system. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
+  - key: kernel_module.usb_storage
+    type: string
+    since: 4
+    description: "Kernel module usb_storage: USB storage. Whether it is loaded, or can be."
+    max_length: 32
+    example: "blocked"
 
 # Each path becomes a fact `file:<path>` of type file_attributes: its mode, owner, and group, read with stat
 # only (never the contents), or null when the file does not exist.

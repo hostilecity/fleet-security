@@ -557,3 +557,51 @@ ubuntu-2604-rsh-not-in-use:
     - [rsh-server]
     - [rsh.socket]
     - [rsh-redone-server, telnetd]
+
+# Kernel settings and modules (FR-6.9).
+ubuntu-2604-hardlinks-protected: { pass: 1, fail: 0 }
+ubuntu-2604-symlinks-protected: { pass: 1, fail: 0 }
+ubuntu-2604-ptrace-restricted: { pass: 1, fail: 0, also_pass: [2, 3] }
+ubuntu-2604-suid-core-dumps-off: { pass: 0, fail: 2, also_fail: [1] }
+ubuntu-2604-dmesg-restricted: { pass: 1, fail: 0 }
+ubuntu-2604-kernel-pointers-hidden: { pass: 1, fail: 0, also_pass: [2] }
+ubuntu-2604-address-space-randomised: { pass: 2, fail: 0, also_fail: [1] }
+ubuntu-2604-ip-forwarding-off: { pass: 0, fail: 1 }
+ubuntu-2604-ip-forwarding-off-all-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-ip-forwarding-off-new-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-send-redirects-off-all-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-send-redirects-off-new-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-bogus-icmp-errors-ignored: { pass: 1, fail: 0 }
+ubuntu-2604-broadcast-pings-ignored: { pass: 1, fail: 0 }
+ubuntu-2604-redirects-refused-all-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-redirects-refused-new-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-gateway-redirects-refused-all-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-gateway-redirects-refused-new-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-source-check-strict-all-interfaces: { pass: 1, fail: 0, also_fail: [2] }
+ubuntu-2604-source-check-strict-new-interfaces: { pass: 1, fail: 0, also_fail: [2] }
+ubuntu-2604-source-routes-refused-all-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-source-routes-refused-new-interfaces: { pass: 0, fail: 1 }
+ubuntu-2604-martians-logged-all-interfaces: { pass: 1, fail: 0 }
+ubuntu-2604-martians-logged-new-interfaces: { pass: 1, fail: 0 }
+ubuntu-2604-syn-cookies-on: { pass: 1, fail: 0, also_fail: [2] }
+ubuntu-2604-ipv6-forwarding-off-all-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ubuntu-2604-ipv6-forwarding-off-new-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ubuntu-2604-ipv6-redirects-refused-all-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ubuntu-2604-ipv6-redirects-refused-new-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"] }
+ubuntu-2604-ipv6-source-routes-refused-all-interfaces: { pass: "0", fail: "1", also_pass: ["-1", "not_present"] }
+ubuntu-2604-ipv6-source-routes-refused-new-interfaces: { pass: "0", fail: "1", also_pass: ["-1", "not_present"] }
+ubuntu-2604-ipv6-router-advertisements-ignored-all-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"], also_fail: ["2"] }
+ubuntu-2604-ipv6-router-advertisements-ignored-new-interfaces: { pass: "0", fail: "1", also_pass: ["not_present"], also_fail: ["2"] }
+ubuntu-2604-cramfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-freevxfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-hfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-hfsplus-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-jffs2-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-overlay-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-squashfs-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-udf-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-usb-storage-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-dccp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-tipc-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-rds-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+ubuntu-2604-sctp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }

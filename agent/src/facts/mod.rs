@@ -39,6 +39,8 @@
 //! | `needrestart.mode` | [`needrestart`] | `/etc/needrestart/`, `/etc/apt/apt.conf.d/99needrestart` |
 //! | `snaps.count`, `livepatch.state`, `kernel.metapackage` | [`software`] | the names in `/var/lib/snapd/snaps`; `systemctl show`, `/sys/kernel/livepatch`; `dpkg-query` |
 //! | `services.telnet_rsh_servers` | [`remote_login`] | `dpkg-query`; `systemctl show` of `telnet.socket` and `rsh.socket` |
+//! | `sysctl.*` (33), `sysctl_files.differences` | [`sysctl`] | `/proc/sys`; the `sysctl.d` directories |
+//! | `kernel_module.*` (13) | [`kernel_modules`] | `/proc/modules`, `/proc/filesystems`, `/boot/config-<release>`; the `modprobe.d` directories |
 //! | `file:<path>` | [`files`] | `stat(2)` |
 //! | `service:<unit>` | [`systemd`] | `systemctl show` |
 //!
@@ -65,11 +67,13 @@
 
 pub mod apt;
 mod apt_uri;
+mod drop_ins;
 #[cfg(test)]
 pub(crate) mod fake;
 pub mod files;
 pub mod firewall;
 pub mod host;
+pub mod kernel_modules;
 pub mod manifest;
 pub mod needrestart;
 pub mod policy;
@@ -78,6 +82,7 @@ pub mod remote_login;
 pub mod software;
 pub mod sshd;
 mod sshd_options;
+pub mod sysctl;
 pub mod systemd;
 pub mod updates;
 pub mod users;
@@ -414,9 +419,11 @@ enum Source {
     Livepatch,
     Kernel,
     RemoteLogin,
+    Sysctl,
+    KernelModules,
 }
 
-const SOURCES: [Source; 16] = [
+const SOURCES: [Source; 18] = [
     Source::Sshd,
     Source::LoginDefs,
     Source::Useradd,
@@ -433,6 +440,8 @@ const SOURCES: [Source; 16] = [
     Source::Livepatch,
     Source::Kernel,
     Source::RemoteLogin,
+    Source::Sysctl,
+    Source::KernelModules,
 ];
 
 impl Source {
@@ -455,6 +464,8 @@ impl Source {
             Self::Livepatch => software::LIVEPATCH_KEYS.to_vec(),
             Self::Kernel => software::KERNEL_KEYS.to_vec(),
             Self::RemoteLogin => remote_login::KEYS.to_vec(),
+            Self::Sysctl => sysctl::KEYS.to_vec(),
+            Self::KernelModules => kernel_modules::keys().collect(),
         }
     }
 
@@ -478,6 +489,8 @@ impl Source {
             Self::Livepatch => software::read_livepatch(ctx),
             Self::Kernel => software::read_kernel(ctx),
             Self::RemoteLogin => remote_login::read(ctx),
+            Self::Sysctl => sysctl::read(ctx),
+            Self::KernelModules => kernel_modules::read(ctx),
         }
     }
 }

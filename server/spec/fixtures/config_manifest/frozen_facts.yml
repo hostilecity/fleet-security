@@ -6,7 +6,7 @@
 # versions: how many facts each manifest version added. The number for a version that has been deployed never changes: a
 # fact added after it takes the next version, or hosts are not asked at once to report it. Two branches that each add
 # facts merge without a git conflict in the manifest, so this is what fails when both took the same version.
-versions: { 1: 89, 2: 9, 3: 1 }
+versions: { 1: 89, 2: 9, 3: 1, 4: 47 }
 facts:
   - { key: "auto_updates.enabled", type: boolean, since: 1 }
   - { key: "auto_updates.installed", type: boolean, since: 1 }
@@ -107,3 +107,50 @@ facts:
   - { key: "pro.services", type: string_list, since: 2, max_items: 32, item_max_length: 32, ordered: false }
   - { key: "snaps.count", type: integer, since: 2, minimum: 0, maximum: 10000 }
   - { key: "services.telnet_rsh_servers", type: string_list, since: 3, max_items: 16, item_max_length: 64, ordered: false }
+  - { key: "kernel_module.cramfs", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.dccp", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.freevxfs", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.hfs", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.hfsplus", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.jffs2", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.overlay", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.rds", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.sctp", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.squashfs", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.tipc", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.udf", type: string, since: 4, max_length: 32 }
+  - { key: "kernel_module.usb_storage", type: string, since: 4, max_length: 32 }
+  - { key: "sysctl.fs.protected_hardlinks", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.fs.protected_symlinks", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.fs.suid_dumpable", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.kernel.dmesg_restrict", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.kernel.kptr_restrict", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.kernel.randomize_va_space", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.kernel.yama.ptrace_scope", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.accept_redirects", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.accept_source_route", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.forwarding", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.log_martians", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.rp_filter", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.secure_redirects", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.all.send_redirects", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.accept_redirects", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.accept_source_route", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.forwarding", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.log_martians", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.rp_filter", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.secure_redirects", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.conf.default.send_redirects", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.icmp_echo_ignore_broadcasts", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.icmp_ignore_bogus_error_responses", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.ip_forward", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv4.tcp_syncookies", type: integer, since: 4, minimum: -2147483648, maximum: 2147483647 }
+  - { key: "sysctl.net.ipv6.conf.all.accept_ra", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.all.accept_redirects", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.all.accept_source_route", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.all.forwarding", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.default.accept_ra", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.default.accept_redirects", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.default.accept_source_route", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl.net.ipv6.conf.default.forwarding", type: string, since: 4, max_length: 16 }
+  - { key: "sysctl_files.differences", type: string_list, since: 4, max_items: 64, item_max_length: 512, ordered: false }

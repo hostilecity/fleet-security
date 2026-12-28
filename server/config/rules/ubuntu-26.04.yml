@@ -12,6 +12,7 @@
 # permissions, rsh): they are our additions, kept because debian-13.yml has them, and cite the section they belong
 # to. Two more (the ufw service and DHCP rules) read less than their recommendation asks, so they cite its
 # section too. Each of these nine is marked below (docs/operations/cis-rules.md, "Ubuntu 26.04 LTS").
+# That counts 73 rules. The 46 kernel setting and module rules at the end cite sections only, and no level (CIS-KERNEL).
 #
 # Differences from Debian 13 that these rules allow for:
 # - sudo is sudo-rs, which reads /etc/sudoers as classic sudo does, so the sudoers permission rule applies as is.
@@ -719,3 +720,422 @@ rules:
     fact: "services.telnet_rsh_servers"
     condition: { not_in: ["rsh-redone-server", "rsh-server", "rsh.socket"] }
     remediation: "Run apt purge rsh-server (or rsh-redone-server, whichever is installed) and use SSH. For rsh.socket, run systemctl disable --now rsh.socket. An rsh server from anywhere else is not seen."
+
+  # Kernel settings (FR-6.9). A rule judges the running value. No public index showed this benchmark's numbers below these sections on
+  # 2026-12-27, so each rule names the section it belongs to, and its profile level is not stated.
+
+  - key: ubuntu-2604-hardlinks-protected
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "Users can hard link only files they own or can write"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.fs.protected_hardlinks"
+    condition: { eq: 1 }
+    remediation: "Set fs.protected_hardlinks = 1 in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-symlinks-protected
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "Links in shared directories such as /tmp are followed only for their owner"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.fs.protected_symlinks"
+    condition: { eq: 1 }
+    remediation: "Set fs.protected_symlinks = 1 in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-ptrace-restricted
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "A process cannot trace the user's other processes"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.kernel.yama.ptrace_scope"
+    condition: { gte: 1 }
+    remediation: "Set kernel.yama.ptrace_scope = 1 in a file in /etc/sysctl.d, then run sysctl --system. 2 leaves tracing to administrators, and 3 turns it off until the next boot. A debugger then has to start the program it traces."
+
+  - key: ubuntu-2604-suid-core-dumps-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "Programs that change privileges leave no core dump"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.fs.suid_dumpable"
+    condition: { eq: 0 }
+    remediation: "Set fs.suid_dumpable = 0 in a file in /etc/sysctl.d, then run sysctl --system. apport, Ubuntu's crash reporter, sets it to 2 each time it starts: remove apport, or disable this rule where you need its reports."
+
+  - key: ubuntu-2604-dmesg-restricted
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "Only administrators can read the kernel's log"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.kernel.dmesg_restrict"
+    condition: { eq: 1 }
+    remediation: "Set kernel.dmesg_restrict = 1 in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-kernel-pointers-hidden
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "Kernel addresses are hidden from ordinary users"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.kernel.kptr_restrict"
+    condition: { in: [1, 2] }
+    remediation: "Set kernel.kptr_restrict = 1 (or 2, which hides them from administrators too) in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-address-space-randomised
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
+    title: "Address space randomisation is fully on"
+    severity: high
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.kernel.randomize_va_space"
+    condition: { eq: 2 }
+    remediation: "Set kernel.randomize_va_space = 2 in a file in /etc/sysctl.d, then run sysctl --system. Then restart the services that started without it."
+
+  - key: ubuntu-2604-ip-forwarding-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.ip_forward is 0 (an interface can still forward)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.ip_forward"
+    condition: { eq: 0 }
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.ip_forward = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
+
+  - key: ubuntu-2604-ip-forwarding-off-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.forwarding is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.forwarding"
+    condition: { eq: 0 }
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
+
+  - key: ubuntu-2604-ip-forwarding-off-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.forwarding is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.forwarding"
+    condition: { eq: 0 }
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
+
+  - key: ubuntu-2604-send-redirects-off-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.send_redirects is 0 (an interface can still differ)"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.send_redirects"
+    condition: { eq: 0 }
+    remediation: "With it on, the host tells others to use another router. Set net.ipv4.conf.all.send_redirects = 0 and net.ipv4.conf.*.send_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A router may need to send them."
+
+  - key: ubuntu-2604-send-redirects-off-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.send_redirects is 0 (an interface can still differ)"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.send_redirects"
+    condition: { eq: 0 }
+    remediation: "With it on, the host tells others to use another router. Set net.ipv4.conf.default.send_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. A router may need to send them."
+
+  - key: ubuntu-2604-bogus-icmp-errors-ignored
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "Malformed ICMP error replies are ignored"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.icmp_ignore_bogus_error_responses"
+    condition: { eq: 1 }
+    remediation: "Set net.ipv4.icmp_ignore_bogus_error_responses = 1 in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-broadcast-pings-ignored
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "Pings to a broadcast address are ignored"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.icmp_echo_ignore_broadcasts"
+    condition: { eq: 1 }
+    remediation: "Set net.ipv4.icmp_echo_ignore_broadcasts = 1 in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-redirects-refused-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.accept_redirects is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.accept_redirects"
+    condition: { eq: 0 }
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv4.conf.all.accept_redirects = 0 and net.ipv4.conf.*.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+
+  - key: ubuntu-2604-redirects-refused-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.accept_redirects is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.accept_redirects"
+    condition: { eq: 0 }
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv4.conf.default.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own."
+
+  - key: ubuntu-2604-gateway-redirects-refused-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.secure_redirects is 0 (an interface can still differ)"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.secure_redirects"
+    condition: { eq: 0 }
+    remediation: "With it on, a router can change this host's routes. Set net.ipv4.conf.all.secure_redirects = 0 and net.ipv4.conf.*.secure_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+
+  - key: ubuntu-2604-gateway-redirects-refused-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.secure_redirects is 0 (an interface can still differ)"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.secure_redirects"
+    condition: { eq: 0 }
+    remediation: "With it on, a router can change this host's routes. Set net.ipv4.conf.default.secure_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own."
+
+  - key: ubuntu-2604-source-check-strict-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.rp_filter is 1 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.rp_filter"
+    condition: { eq: 1 }
+    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.all.rp_filter = 1 and net.ipv4.conf.*.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
+
+  - key: ubuntu-2604-source-check-strict-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.rp_filter is 1 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.rp_filter"
+    condition: { eq: 1 }
+    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.default.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
+
+  - key: ubuntu-2604-source-routes-refused-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.accept_source_route is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.accept_source_route"
+    condition: { eq: 0 }
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv4.conf.all.accept_source_route = 0 and net.ipv4.conf.*.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+
+  - key: ubuntu-2604-source-routes-refused-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.accept_source_route is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.accept_source_route"
+    condition: { eq: 0 }
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv4.conf.default.accept_source_route = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own."
+
+  - key: ubuntu-2604-martians-logged-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.all.log_martians is 1 (an interface can still differ)"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.all.log_martians"
+    condition: { eq: 1 }
+    remediation: "This logs packets with impossible addresses. Set net.ipv4.conf.all.log_martians = 1 and net.ipv4.conf.*.log_martians = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. ufw sets it to 0 when it starts: with ufw on, change it in /etc/ufw/sysctl.conf too."
+
+  - key: ubuntu-2604-martians-logged-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv4.conf.default.log_martians is 1 (an interface can still differ)"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.conf.default.log_martians"
+    condition: { eq: 1 }
+    remediation: "This logs packets with impossible addresses. Set net.ipv4.conf.default.log_martians = 1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. ufw sets it to 0 when it starts: with ufw on, change it in /etc/ufw/sysctl.conf too."
+
+  - key: ubuntu-2604-syn-cookies-on
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "SYN cookies protect against connection floods"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv4.tcp_syncookies"
+    condition: { eq: 1 }
+    remediation: "Set net.ipv4.tcp_syncookies = 1 in a file in /etc/sysctl.d, then run sysctl --system."
+
+  - key: ubuntu-2604-ipv6-forwarding-off-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.all.forwarding is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.all.forwarding"
+    condition: { in: ["0", "not_present"] }
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
+
+  - key: ubuntu-2604-ipv6-forwarding-off-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.default.forwarding is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.default.forwarding"
+    condition: { in: ["0", "not_present"] }
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
+
+  - key: ubuntu-2604-ipv6-redirects-refused-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.all.accept_redirects is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.all.accept_redirects"
+    condition: { in: ["0", "not_present"] }
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv6.conf.all.accept_redirects = 0 and net.ipv6.conf.*.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read."
+
+  - key: ubuntu-2604-ipv6-redirects-refused-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.default.accept_redirects is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.default.accept_redirects"
+    condition: { in: ["0", "not_present"] }
+    remediation: "With it on, another machine can change this host's routes. Set net.ipv6.conf.default.accept_redirects = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it."
+
+  - key: ubuntu-2604-ipv6-source-routes-refused-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.all.accept_source_route is at most 0 (an interface can differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.all.accept_source_route"
+    condition: { in: ["0", "-1", "not_present"] }
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv6.conf.all.accept_source_route = -1 and net.ipv6.conf.*.accept_source_route = -1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. 0 passes too, though it still accepts one kind of these packets (type 2)."
+
+  - key: ubuntu-2604-ipv6-source-routes-refused-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.default.accept_source_route is at most 0 (an interface can differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.default.accept_source_route"
+    condition: { in: ["0", "-1", "not_present"] }
+    remediation: "With it on, a sender chooses the way its packets take. Set net.ipv6.conf.default.accept_source_route = -1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. 0 passes too, though it still accepts one kind of these packets (type 2)."
+
+  - key: ubuntu-2604-ipv6-router-advertisements-ignored-all-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.all.accept_ra is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.all.accept_ra"
+    condition: { in: ["0", "not_present"] }
+    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.all.accept_ra = 0 and net.ipv6.conf.*.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
+
+  - key: ubuntu-2604-ipv6-router-advertisements-ignored-new-interfaces
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
+    title: "net.ipv6.conf.default.accept_ra is 0 (an interface can still differ)"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sysctl.net.ipv6.conf.default.accept_ra"
+    condition: { in: ["0", "not_present"] }
+    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.default.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
+
+  # Kernel modules (FR-6.9). A driver the running kernel was built without passes; one that is built in fails, since no setting stops it.
+
+  - key: ubuntu-2604-cramfs-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The cramfs file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.cramfs"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install cramfs /bin/false in /etc/modprobe.d/cramfs.conf. If it is loaded, run modprobe -r cramfs. A blacklist line alone does not stop it."
+
+  - key: ubuntu-2604-freevxfs-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The VxFS file system (freevxfs) is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.freevxfs"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install freevxfs /bin/false in /etc/modprobe.d/freevxfs.conf. If it is loaded, run modprobe -r freevxfs. A blacklist line alone does not stop it."
+
+  - key: ubuntu-2604-hfs-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The HFS file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.hfs"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install hfs /bin/false in /etc/modprobe.d/hfs.conf. If it is loaded, run modprobe -r hfs. A blacklist line alone does not stop it."
+
+  - key: ubuntu-2604-hfsplus-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The HFS+ file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.hfsplus"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install hfsplus /bin/false in /etc/modprobe.d/hfsplus.conf. If it is loaded, run modprobe -r hfsplus. A blacklist line alone does not stop it."
+
+  - key: ubuntu-2604-jffs2-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The JFFS2 file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.jffs2"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install jffs2 /bin/false in /etc/modprobe.d/jffs2.conf. If it is loaded, run modprobe -r jffs2. A blacklist line alone does not stop it."
+
+  - key: ubuntu-2604-overlay-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The overlay file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.overlay"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install overlay /bin/false in /etc/modprobe.d/overlay.conf. If it is loaded, run modprobe -r overlay. A blacklist line alone does not stop it. Docker, Podman, containerd and Kubernetes need it: on a container host, disable this rule."
+
+  - key: ubuntu-2604-squashfs-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The squashfs file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.squashfs"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install squashfs /bin/false in /etc/modprobe.d/squashfs.conf. If it is loaded, run modprobe -r squashfs. A blacklist line alone does not stop it. Ubuntu's own kernels have squashfs built in (this rule then reads built_in): no setting removes it, and snaps need it, so on those kernels disable this rule."
+
+  - key: ubuntu-2604-udf-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "The UDF file system is switched off"
+    severity: low
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.udf"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install udf /bin/false in /etc/modprobe.d/udf.conf. If it is loaded, run modprobe -r udf. A blacklist line alone does not stop it. A virtual machine on Azure reads its first settings from a UDF disk: do not block it there."
+
+  - key: ubuntu-2604-usb-storage-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
+    title: "USB storage is switched off"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.usb_storage"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install usb-storage /bin/false in /etc/modprobe.d/usb-storage.conf. If it is loaded, run modprobe -r usb-storage. A blacklist line alone does not stop it. A host that uses USB disks, for backups for example, needs it: disable this rule for it."
+
+  - key: ubuntu-2604-dccp-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.2"
+    title: "The DCCP network protocol is switched off"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.dccp"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install dccp /bin/false in /etc/modprobe.d/dccp.conf. If it is loaded, run modprobe -r dccp. A blacklist line alone does not stop it."
+
+  - key: ubuntu-2604-tipc-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.2"
+    title: "The TIPC network protocol is switched off"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.tipc"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install tipc /bin/false in /etc/modprobe.d/tipc.conf. If it is loaded, run modprobe -r tipc. A blacklist line alone does not stop it. Some cluster software needs it."
+
+  - key: ubuntu-2604-rds-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.2"
+    title: "The RDS network protocol is switched off"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.rds"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install rds /bin/false in /etc/modprobe.d/rds.conf. If it is loaded, run modprobe -r rds. A blacklist line alone does not stop it. Some database clusters need it."
+
+  - key: ubuntu-2604-sctp-off
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.2"
+    title: "The SCTP network protocol is switched off"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "kernel_module.sctp"
+    condition: { in: ["blocked", "not_in_kernel"] }
+    remediation: "Put the line install sctp /bin/false in /etc/modprobe.d/sctp.conf. If it is loaded, run modprobe -r sctp. A blacklist line alone does not stop it. Telephony and some cluster software need it."
