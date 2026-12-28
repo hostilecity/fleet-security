@@ -21,7 +21,7 @@
     </table></div>
   <% else %>
     <% if list == "not_known" %><p class="small muted">Each host’s page says why and what to do.</p><% end %>
-    <ul class="log" id="<%= list %>_hosts">
+    <ul class="log hosts" id="<%= list %>_hosts">
       <% page.rows.each do |row| %>
         <li><span><%= link_to row.host.name, vulnerabilities_host_path(row.host) %></span>
           <span><%= list == "not_known" ? cve_unknown_reason(row) : cve_not_affected_reason(row, sources) %><% if row.besides.present? %><span class="state-note"><%= cve_beside_note(row) %></span><% end %><% if list != "not_known" && row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></span></li>

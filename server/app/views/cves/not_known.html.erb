@@ -12,10 +12,10 @@
   <section class="section" aria-labelledby="next_h">
     <div class="section-head"><h2 id="next_h">What to do</h2></div>
     <ol class="next">
-      <li><span class="step" aria-hidden="true">1</span><div><p class="what">Look again after the next import</p><p class="why"><%= cve_refresh_words %></p></div><%= link_to "Refresh now", data_sources_path, class: "btn quiet" %></li>
-      <li><span class="step" aria-hidden="true">2</span><div><p class="what">Check the distributions</p><p class="why">They may not have published an advisory yet.</p></div>
+      <li><span class="place" aria-hidden="true">1</span><div><p class="what">Look again after the next import</p><p class="why"><%= cve_refresh_words %></p></div><%= link_to "Refresh now", data_sources_path, class: "btn quiet" %></li>
+      <li><span class="place" aria-hidden="true">2</span><div><p class="what">Check the distributions</p><p class="why">They may not have published an advisory yet.</p></div>
         <span class="actions"><% cve_distribution_links(@cve.cve_id).each do |name, url| %><%= link_to name, url, class: "btn quiet", rel: "noopener noreferrer", target: "_blank" %><% end %></span></li>
-      <li><span class="step" aria-hidden="true">3</span><div><p class="what">Check the number</p><p class="why">A mistyped id gives this answer too.</p></div></li>
+      <li><span class="place" aria-hidden="true">3</span><div><p class="what">Check the number</p><p class="why">A mistyped id gives this answer too.</p></div></li>
     </ol>
   </section>
   <section class="section" aria-labelledby="searched_h">
