@@ -1286,7 +1286,7 @@
     - "Exceptions end by themselves at expiry, and one page lists all in force and due."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Whether 365 days is the right maximum."]
+  questions: []
 
 - key: EXPORT-CSV
   title: "FR-6.7: CSV and JSON exports of hosts, findings, compliance and audit"

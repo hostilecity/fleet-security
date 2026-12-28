@@ -3,7 +3,7 @@
 #
 # actor: the operator, or Audit::SYSTEM for the command line on the server. Each call is one transaction with its audit entry,
 # on the rule, and locks the rule, then the exception, then the operator. The rule's lock keeps an edit that raises its
-# severity (CisRule#revise!) from passing a new exception: the edit suspends it, or the exception is made for the new one.
+# severity (CisRule#revise!), and another request for the same place, from passing a new exception: the edit suspends it, or it is made for the new severity.
 # - record!: a rule on one host or tag, one current exception for each. At most FLEET_CIS_EXCEPTION_MAX_DAYS (365) days.
 # - change!: another reason or last day, within the limit counted from the day it was made, so none goes on for ever.
 # - replace!: ends it and makes a new one in its place, for the rule's severity now, with the limit counted from today. How a
@@ -124,8 +124,6 @@ module CisExceptions
         yield(rule, reason, expires_on).tap { Recount.later }
       end
     end
-  rescue ActiveRecord::RecordNotUnique
-    Outcome.new(exception: nil, errors: { target: "This check got an exception there meanwhile; nothing was saved." })
   end
 
   # The block's exception, or its refusal. :lapsed: it had passed its last day, and that is now saved.

@@ -1,6 +1,6 @@
 # ADR 0044: Exceptions to CIS-aligned rules, counted beside the failures they cover
 
-- Status: Proposed (built with #550; the owner confirms it by merging)
+- Status: Proposed (built with #550; the owner confirms it by merging). The 365 days are decided
 - Decision issue: [#550](https://github.com/hostilecity/fleet-security/issues/550) (CIS-EXCEPTIONS)
 - Requirements: `FR-6.6`, `FR-2.2`, `FR-S.3`
 - Extends: [ADR 0026](0026-dashboard-summaries-and-keyset-pages.md) with one more recount. Follows the finding decisions of [ADR 0032](0032-vulnerability-triage-buckets.md) in how an exception is made, ended and kept
@@ -14,7 +14,7 @@ Some rules do not fit some hosts: a web server runs nginx. Until now the only an
 1. **A failure stays a failure.** No result, count, severity or pass rate changes. An excepted failure is counted a second time, as excepted. The pass rate with exceptions is `(passed + excepted) / (passed + failed + not readable)`, and is only ever given beside the one without.
 2. **Only a stored failure can be excepted.** A check that could not be read or has not run is not known, so an exception never covers it, and covers it from the moment it is known to fail.
 3. **One exception is for one rule, and for one host or one tag.** A tag exception follows the tag: a host gains and loses it at the commit that changes its tags, hosts added later included. One current exception for each rule and place. A failure that two cover counts once.
-4. **It ends by itself.** It applies through its last day (UTC), at most `FLEET_CIS_EXCEPTION_MAX_DAYS` (365) days from the day it was made. A change cannot pass that limit. Going on for longer takes a new exception in its place, on that day's severity. It also ends when its host is retired. Ended is final, and nothing is deleted.
+4. **It ends by itself.** It applies through its last day (UTC), at most 365 days from the day it was made (decided by the owner on 2026-12-27). `FLEET_CIS_EXCEPTION_MAX_DAYS` can lower that, and nothing can raise it. A change cannot pass that limit. Going on for longer takes a new exception in its place, on that day's severity. It also ends when its host is retired. Ended is final, and nothing is deleted.
 5. **A higher severity suspends it.** Each exception keeps the rule's severity from when it was made. An edit or import that raises the severity suspends the rule's exceptions in the same transaction. A suspended one covers nothing, stays on the list as due, and does not come back when the severity falls: an operator replaces it or ends it. As a second guard, no exception ever covers a failure counted at a higher severity than its own.
 6. **One database function says what is covered** (`cis_excepted_failures`). The summaries, the counts per exception and per rule, and the operator API read it, so they cannot disagree.
 7. **The counts are derived and kept by the database.** `host_compliance_summaries` gains four columns, the excepted failures by severity. `cis_exception_hosts` has a row for each host and exception that covers a failure on it, so an exception's or a rule's number of hosts is an index count and not a scan of the results. Both are recounted for a host at the commit that changes its results, tags or state.
@@ -36,5 +36,4 @@ Rejected:
 - **Between midnight UTC and the job a minute later**, the summaries still count the exceptions that ended with the day. The host's own read in the API does not. `compliance_summaries:check` may name those hosts if it runs in that minute.
 - An exception on a host survives its re-enrollment: it is about the host's purpose, not its machine.
 - The rules list counts hosts in the fleet, and the Compliance page counts active ones. The number of hosts of an exception is of hosts in the fleet.
-- **For the owner:** whether 365 days is the right maximum. The setting takes 1 to 1,095.
-- The pages (list, form, and the marks on Compliance and the host) are the next pull request, once their mockups are approved.
+- The pages (list, form, and the marks on Compliance and the host) are the next pull request. The owner approved their mockups (#594) on 2026-12-27.

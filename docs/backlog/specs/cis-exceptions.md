@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - **Slice 1 (built):** tables, engine, summaries, expiry, audit, the operator API and rake tasks.
-- **Slice 2 (waits for the mockups, #594):** the Exceptions page and form, the marks on Compliance, Checks and the host, and "due" in the menu.
+- **Slice 2 (next, on the new shell, #539; mockups approved by the owner on 2026-12-27, #594):** the Exceptions page and form, the marks on Compliance, Checks and the host, and "due" in the menu.
 
 ## Rules and edge cases
 
@@ -20,7 +20,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - It is suspended when the rule's severity rises, in the edit's transaction, and shown as due. It does not come back when the severity falls. An operator replaces or ends it.
 - It is due when suspended, or within 7 days of its last day.
 - It ends once: by an operator, replaced, past its last day, or with its retired host.
-- A change stays within the longest time, counted from the day it was made. Longer takes a replacement.
+- It lasts at most 365 days (owner decision 2026-12-27), counted from the day it was made. A change stays within that. Longer takes a replacement.
 - More than 10 in 15 minutes by one operator need the second factor, as decisions do. Replacements count. The command line does not ask.
 
 ## As built (slice 1, #550)
@@ -67,4 +67,4 @@ The first version took 7 s for each 1,000 hosts, because the planner chose a nes
 
 ## Open questions
 
-- Whether 365 days is the right maximum. It is a setting with that default, from 1 to 1,095 days.
+None. The longest time was decided: 365 days.

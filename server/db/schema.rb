@@ -282,7 +282,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.check_constraint "char_length(reason) >= 10 AND char_length(reason) <= 1000", name: "cis_exceptions_reason_length"
     t.check_constraint "ended_by_id IS NULL OR (ended_why::text = ANY (ARRAY['operator'::character varying, 'replaced'::character varying]::text[]))", name: "cis_exceptions_ended_by"
     t.check_constraint "ended_why IS NULL OR (ended_why::text = ANY (ARRAY['operator'::character varying, 'replaced'::character varying, 'expired'::character varying, 'retired'::character varying]::text[]))", name: "cis_exceptions_ended_why_valid"
-    t.check_constraint "expires_on <= (created_at::date + 1095)", name: "cis_exceptions_expires_within_limit"
+    t.check_constraint "expires_on <= (created_at::date + 365)", name: "cis_exceptions_expires_within_limit"
     t.check_constraint "severity::text = ANY (ARRAY['critical'::character varying, 'high'::character varying, 'medium'::character varying, 'low'::character varying]::text[])", name: "cis_exceptions_severity_valid"
     t.check_constraint "suspended_severity IS NULL OR (suspended_severity::text = ANY (ARRAY['critical'::character varying, 'high'::character varying, 'medium'::character varying, 'low'::character varying]::text[]))", name: "cis_exceptions_suspended_severity_valid"
   end

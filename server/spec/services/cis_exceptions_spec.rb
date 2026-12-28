@@ -279,7 +279,7 @@ RSpec.describe CisExceptions do
       refused = ->(message, &block) { expect { CisException.transaction(requires_new: true, &block) }.to raise_error(ActiveRecord::StatementInvalid, /#{message}/) }
       { severity: "critical", tag: "web", created_by_id: nil, cis_rule_id: rules["low"].first.id }.each { |column, value| refused.("never change") { exception.update_columns(column => value) } }
       refused.("never deleted") { exception.delete }
-      refused.("expires_within_limit") { exception.update_columns(expires_on: today + 1_200) }
+      refused.("expires_within_limit") { exception.update_columns(expires_on: exception.created_at.to_date + 366) }
       described_class.end!(exception, actor: operator)
       refused.("cannot change") { exception.update_columns(ended_at: nil, ended_why: nil) }
     end

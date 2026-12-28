@@ -17,8 +17,8 @@ class CreateCisExceptions < ActiveRecord::Migration[8.1]
 
   SEVERITIES = %w[critical high medium low].freeze
   ENDINGS = %w[operator replaced expired retired].freeze
-  # The most days any setting may allow (config/initializers/cis_exceptions.rb).
-  LIMIT = 1_095
+  # The most days one may last (owner decision 2026-12-27); a setting can only lower it.
+  LIMIT = 365
 
   def up
     create_exceptions
