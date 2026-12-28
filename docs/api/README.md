@@ -175,7 +175,8 @@ Both CI workflows run when anything under `docs/api/` changes.
    2. Increase `AGENT_SCHEMA_VERSION` in `agent/src/main.rs`.
    3. Make the server accept both versions, selecting the schema by the `schema_version` in the body. Add a migration note to the PR describing how a v1 payload is read.
    4. Add a line to the change log below.
-3. Run `bin/ci` in `server/` and `cargo test` in `agent/`.
+3. For a request, run `ruby script/data-dictionary.rb` in the repository's root and commit what it changes: the security reviewers' [data dictionary](../security/data-dictionary.md) is made from these schemas, and CI refuses one that is out of date.
+4. Run `bin/ci` in `server/` and `cargo test` in `agent/`.
 
 ### Change log
 

@@ -23,7 +23,8 @@ A report's value for a fact is checked against these rules by `ConfigManifest::F
 2. **Add its line to `server/spec/fixtures/config_manifest/frozen_facts.yml`**, with the same type, `since`, and limits. Never edit an existing line there.
 3. **Write the agent's reader** ([P2-AGENT-FACTS](../backlog/specs/p2-agent-facts.md); what the agent reads today is in [agent-config-facts.md](agent-config-facts.md),; the agent's tests fail only if a reader's key leaves the manifest or changes type). Until it exists, agents report the fact as `unsupported`, which the server accepts and shows.
 4. **Add a rule** that uses the fact, if one is wanted ([P2-CIS-RULES](../backlog/specs/p2-cis-rules.md)).
-5. Run `bin/ci` in `server/`. The manifest spec loads the manifest, checks every example against its own fact's rules, checks it against the published schema, and compares it with the frozen list.
+5. **Run `ruby script/data-dictionary.rb`** in the repository's root and commit what it changes: the security reviewers' [data dictionary](../security/data-dictionary.md) lists every fact, and CI refuses one that is out of date.
+6. Run `bin/ci` in `server/`. The manifest spec loads the manifest, checks every example against its own fact's rules, checks it against the published schema, and compares it with the frozen list.
 
 ## What is never done
 

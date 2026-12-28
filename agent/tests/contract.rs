@@ -82,6 +82,44 @@ fn assert_conforms_reports_errors() {
     assert!(result.is_err(), "an invalid heartbeat must not conform");
 }
 
+/// TRUST-PACK (#584): the data dictionary (`docs/security/data-dictionary.md`) lists every field the agent
+/// sends because `assert_conforms`, which the agent's own tests call on the bodies they send, refuses a
+/// request with a field its schema does not declare, at any depth.
+#[test]
+fn a_request_with_an_undeclared_field_does_not_conform() {
+    let config = |fact: serde_json::Value| {
+        serde_json::json!({
+            "schema_version": 1,
+            "agent_version": env!("CARGO_PKG_VERSION"),
+            "report_id": "3f2b8c1e-5d4a-4c3b-9a21-0f1e2d3c4b5a",
+            "collected_at": "2026-01-01T12:00:00Z",
+            "manifest_version": 1,
+            "facts": { "file:/etc/fstab": { "state": "ok", "value": fact, "reason": null } }
+        })
+    };
+    let mode = serde_json::json!({ "mode": "0644", "owner": "root", "group": "root" });
+    contract::assert_conforms("v1", "config.request", &config(mode.clone()));
+
+    let mut extra = mode;
+    extra["contents"] = "secret".into();
+    let body = config(extra);
+    assert!(contract::errors("v1", "config.request", &body).is_empty());
+    assert_eq!(
+        contract::undeclared("v1", "config.request", &body),
+        ["/facts/file:/etc/fstab/value/contents"]
+    );
+    let result = std::panic::catch_unwind(|| {
+        contract::assert_conforms("v1", "config.request", &body);
+    });
+    assert!(result.is_err(), "an undeclared field must not conform");
+
+    let inventory = serde_json::json!({ "disks": [{ "mount": "/", "serial": "x" }], "asset": 1 });
+    assert_eq!(
+        contract::undeclared("v1", "inventory.request", &inventory),
+        ["/asset", "/disks/0/serial"]
+    );
+}
+
 /// P3-A01, P3-S01: the catalog compiled into the agent is the shared file itself
 /// (`include_str!` in `src/tasks/catalog.rs`), so the agent and the server cannot disagree on what a
 /// task type is. The unit test beside the constant compares the compiled-in bytes with the file.

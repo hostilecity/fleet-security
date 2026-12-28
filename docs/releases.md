@@ -4,14 +4,15 @@ How agent releases are built, signed, published, and verified, and how the relea
 
 ## What a release is
 
-A release is a GitHub release for a tag `agent-v<version>`, for example `agent-v1.2.0`, with four assets:
+A release is a GitHub release for a tag `agent-v<version>`, for example `agent-v1.2.0`, with five assets:
 
 | Asset | What it is |
 |---|---|
 | `fleet-agent-<version>-x86_64-unknown-linux-musl` | The static binary ([DEC-01](decisions/0001-fleet-profile.md)) |
 | `fleet-agent-<version>-x86_64-unknown-linux-musl.manifest.json` | The manifest: what the binary is |
 | `fleet-agent-<version>-x86_64-unknown-linux-musl.manifest.json.minisig` | The manifest's signature |
-| `SHA256SUMS` | `sha256sum` lines for the binary and the manifest |
+| `fleet-agent-<version>-x86_64-unknown-linux-musl.cdx.json` | The bill of materials (SBOM): what the binary is made of. Not in releases up to 0.2.1 |
+| `SHA256SUMS` | `sha256sum` lines for the three files above that are not the signature |
 
 `<version>` is strict [SemVer](https://semver.org/) without build metadata (`1.2.0`, `1.3.0-rc.1`), chosen when the release is started and compiled into the binary, so it is what `fleet-agent --version` prints. `version` in `agent/Cargo.toml` is only what development builds report; a release does not change it. A version with a pre-release part is published as a GitHub pre-release.
 
@@ -37,6 +38,16 @@ No other field is allowed. The signature covers the exact bytes of the file, so 
 
 The manifest is signed with [minisign](https://jedisct1.github.io/minisign/): Ed25519 over the BLAKE2b-512 hash of the file (minisign's default, pre-hashed mode), plus a second Ed25519 signature over the first one and the *trusted comment*, so the comment (`fleet-agent <version> <target> release manifest`) cannot be altered either. The `.minisig` file is minisign's standard four-line format, and the public keys are minisign's standard `.pub` files. minisign's legacy, not pre-hashed, mode is refused, and so is every algorithm but Ed25519, such as minisign 2's post-quantum SLH-DSA; the agent's refusal names the algorithm. Why minisign rather than another format: [ADR 0021](decisions/0021-release-signature-format.md).
 
+### The bill of materials
+
+[CycloneDX](https://cyclonedx.org/) 1.6 JSON, written by `agent/scripts/release-sbom.py` from `cargo tree` and `Cargo.lock` (TRUST-PACK, FR-6.15). It names the binary by its SHA-256 and lists, each with its version, licence and the checksum in `Cargo.lock`:
+
+- **`required`:** the crates linked into the binary;
+- **`excluded`:** the crates that only ran while it was built (procedural macros and build scripts);
+- **`rust-std`:** Rust's standard library, by the version of the pinned toolchain. It brings the musl C library that is linked in, whose version the file does not state. It has no checksum or licence.
+
+Test-only dependencies are in no release and are left out. The file has no date and no random id, so building a commit again gives the same bytes. **The release key signs the manifest only, not this file:** its build provenance is what vouches for it, and the SHA-256 in it ties it to the signed binary. Agents and the server do not read it.
+
 ### What an agent accepts
 
 The agent code is `agent/src/release/`; the updater (`agent/src/update/`, P1-AGENT-UPDATE) and `fleet-agent verify-release` both use it. A release is accepted only if, in this order:
@@ -51,7 +62,7 @@ Nothing in the manifest is used before its signature has verified. The updater a
 
 ## Verifying a download by hand
 
-**Where it was built:** every release binary has GitHub build provenance (SLSA), showing the workflow run and commit that built it:
+**Where it was built:** every release binary has GitHub build provenance (SLSA), showing the workflow run and commit that built it. So has the bill of materials, with its own file name in the command:
 
 ```sh
 gh attestation verify fleet-agent-1.2.0-x86_64-unknown-linux-musl --repo hostilecity/fleet-security
@@ -78,6 +89,27 @@ minisign -V -p fleet-release-key.pub -m fleet-agent-1.2.0-x86_64-unknown-linux-m
 ```
 
 This is the check the install page's commands make on a new VM ([install-agent.md](operations/install-agent.md#install-one-vm-approved-in-the-dashboard), #181), with the files under their release names. `SHA256SUMS` alone only shows the download is complete; the signature shows it is a release. `fleet-agent verify-release` cannot vouch for itself: it runs the binary it checks, so use it only from an agent you already trust.
+
+## Building a release again
+
+The same commit, version, toolchain and C compiler give the same bytes. The release workflow signs nothing unless two separate runners agree, and Agent CI builds twice on every change to the agent. To check for yourself that a release came from its source, on Ubuntu 24.04 (the system of the release runners) with [rustup](https://rustup.rs/):
+
+```sh
+sudo apt-get install -y musl-tools
+git clone --branch agent-v1.2.0 https://github.com/hostilecity/fleet-security
+cd fleet-security/agent
+rustup toolchain install && rustup target add x86_64-unknown-linux-musl
+FLEET_AGENT_VERSION=1.2.0 scripts/build-release.sh x86_64-unknown-linux-musl
+sha256sum target/x86_64-unknown-linux-musl/release/fleet-agent   # compare with "sha256" in the release's manifest
+```
+
+- **`FLEET_AGENT_VERSION` is part of the binary.** Without it the build reports the development version and differs.
+- **The Rust version** comes from `agent/rust-toolchain.toml` at the tag. **Every dependency** is held to its checksum in `Cargo.lock` (`--locked`).
+- **The folder does not matter:** `build-release.sh` removes build paths from the binary.
+- **The C compiler matters,** because one dependency (`ring`) has C code. Another version of GCC can give a different binary from honest source. So a difference is a reason to look closer, not proof of tampering.
+- **Tested only on GitHub's `ubuntu-24.04` runners.** Nobody has recorded a matching build of a release on another machine yet.
+
+The bill of materials can be made again in the same way: `scripts/release-sbom.py 1.2.0 x86_64-unknown-linux-musl target/x86_64-unknown-linux-musl/release/fleet-agent`, for releases that have one (Python 3.11 or later).
 
 ## Release keys
 
@@ -141,10 +173,10 @@ Nothing is committed and nothing needs building locally: a release is started fr
 1. In **Actions**, choose **Agent release**, then **Run workflow**. Leave the branch on `main`, enter the version (for example `1.2.0`, or `1.3.0-rc.1` for a pre-release), and run it.
 2. **Test, build, and rebuild** run in parallel, without secrets:
    - **Test** runs the test suite in its own job, so test code never runs where the release binary is built.
-   - **Build** refuses the run unless it is on `main`, the version is SemVer, `agent-v<version>` does not exist yet, the version is newer than every earlier release (SemVer order, `agent/scripts/check-release-version.py`), and `current.pub` holds a key. It builds the static binary reproducibly with the version compiled in (`FLEET_AGENT_VERSION`; `agent/scripts/build-release.sh` remaps build paths out of the binary), checks `--version` prints it, writes the manifest and `SHA256SUMS`, and puts both in the run's summary.
-   - **Rebuild** builds the same commit, with the same version, again on a separate runner, and writes the manifest it expects for its own binary. Its summary shows that manifest.
+   - **Build** refuses the run unless it is on `main`, the version is SemVer, `agent-v<version>` does not exist yet, the version is newer than every earlier release (SemVer order, `agent/scripts/check-release-version.py`), and `current.pub` holds a key. It builds the static binary reproducibly with the version compiled in (`FLEET_AGENT_VERSION`; `agent/scripts/build-release.sh` remaps build paths out of the binary), checks `--version` prints it, writes the manifest, the bill of materials and `SHA256SUMS`, and puts the manifest and the checksums in the run's summary.
+   - **Rebuild** builds the same commit, with the same version, again on a separate runner, and writes the manifest and the bill of materials it expects for its own binary. Its summary shows that manifest.
 3. **Sign** first requires the build and the rebuild to have produced byte-identical binaries, and the manifest to sign to be byte for byte the one the rebuild expects, so a tampered build would have to compromise two runners identically. The build job's own outputs are not enough for this: a tampered build job could report the honest SHA-256 and still upload a manifest naming another binary. It then waits for approval: in **Actions**, open the run, compare the summary (version, size, SHA-256) with what you meant to release, and approve the `release` environment. The job sees only the manifest, writes the key to a private temporary file for the one `minisign -S` command, and deletes it.
-4. **Publish** first checks that the binary is the one the rebuild made, before it runs anything from the build job's files, and writes `SHA256SUMS` itself. It then verifies the signature twice, with the new binary's own `verify-release` and with minisign against `current.pub`, checks the manifest names the release's version and the binary both builds made, and records build provenance for the binary. Only then does it create the tag `agent-v<version>` on the run's commit and the GitHub release, so every `agent-v*` tag names a published, signed release.
+4. **Publish** first checks that the binary and the bill of materials are the ones the rebuild made, before it runs anything from the build job's files, and writes `SHA256SUMS` itself. It then verifies the signature twice, with the new binary's own `verify-release` and with minisign against `current.pub`, checks the manifest names the release's version and the binary both builds made, and records build provenance for the binary and the bill of materials. Only then does it create the tag `agent-v<version>` on the run's commit and the GitHub release, so every `agent-v*` tag names a published, signed release.
 
 A failed run publishes nothing and creates no tag; fix the cause and run the workflow again, or re-run the failed jobs (a re-run releases the same commit as before, even if `main` has moved on). If publishing stopped part way, after the release was created, delete that release and its tag before running again. A published release is never replaced: release a new version instead.
 
@@ -180,4 +212,4 @@ ADR 0018 makes the owner's GitHub account and the `release` environment the trus
 
 ## What CI does outside a release
 
-Agent CI (`.github/workflows/agent-ci.yml`) runs on every pull request and push to `main`. It builds the static musl binary, checks it is static and reports the `Cargo.toml` (development) version, and uploads it as an unsigned workflow artefact on `main`. It then runs the whole release pipeline as a dry run with a key pair it generates and discards: embed the throwaway public key, build with a release version compiled in (and check `--version` prints it), write the manifest, sign it with minisign, verify it with `verify-release`, and check a changed manifest is refused. It never sees the release key, so a build outside a release is never signed. It builds the binary a second time in another directory and fails if the two differ, so a change that breaks reproducible builds is caught before a release needs one. It also checks the systemd unit with `systemd-analyze` (`agent/scripts/check-unit.sh`), and runs the musl binary under the unit's sandbox on the runner's systemd against a local stand-in for the agent API (`agent/scripts/sandbox-smoke.sh`): the sandboxed run must report every fact an unsandboxed run does, with no new warning.
+Agent CI (`.github/workflows/agent-ci.yml`) runs on every pull request and push to `main`. It builds the static musl binary, checks it is static and reports the `Cargo.toml` (development) version, and uploads it as an unsigned workflow artefact on `main`. It then runs the whole release pipeline as a dry run with a key pair it generates and discards: embed the throwaway public key, build with a release version compiled in (and check `--version` prints it), write the manifest, sign it with minisign, verify it with `verify-release`, and check a changed manifest is refused. It never sees the release key, so a build outside a release is never signed. It builds the binary a second time in another directory and fails if the two differ, so a change that breaks reproducible builds is caught before a release needs one. It writes the bill of materials for both and fails if those differ or leave out a dependency of `Cargo.toml`. It also checks the systemd unit with `systemd-analyze` (`agent/scripts/check-unit.sh`), and runs the musl binary under the unit's sandbox on the runner's systemd against a local stand-in for the agent API (`agent/scripts/sandbox-smoke.sh`): the sandboxed run must report every fact an unsandboxed run does, with no new warning.
