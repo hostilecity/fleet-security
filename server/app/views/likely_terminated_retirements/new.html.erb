@@ -1,11 +1,12 @@
 <%# The bulk retire's confirmation (#343, FR-S.4): the count and every name, then the count typed, as the single Retire asks for the hostname. %>
 <% count = @hosts.size %>
 <% content_for :title, "Retire #{pluralize(count, 'likely terminated host')}" %>
-<div class="dialog" role="dialog" aria-labelledby="dialog_title">
-  <h2 id="dialog_title">Retire <%= pluralize(count, "host") %>?</h2>
+<%= crumbs([ "Hosts", root_path ], [ "Likely terminated", root_path(terminated: "likely") ]) %>
+<section class="confirm" aria-labelledby="page_title">
+  <h1 id="page_title">Retire <%= pluralize(count, "host") %>?</h1>
   <p>Each of these hosts has sent no heartbeat for over <%= pluralize(LikelyTerminated.after.in_days.to_i, "day") %>. That is only a guess that its VM is gone: a VM that is powered off, paused, or cut off from the network looks the same. Check before you retire.</p>
   <%= render "hosts/likely_terminated_widespread", flagged: @flagged, active: @active if LikelyTerminated.widespread?(@flagged, @active) %>
-  <p>Retiring revokes each host's credential and removes it from the fleet list and counts. Its inventory, history, and audit entries are kept, and one audit entry is written for each host. This cannot be undone.</p>
+  <p>Retiring revokes each host's credential and removes it from the host list and counts. Its inventory, history, and audit entries are kept, and one audit entry is written for each host. This cannot be undone.</p>
   <ul class="name-list" id="retire_names" aria-label="Hosts to retire">
     <% @hosts.each do |host| %>
       <li><strong><%= host.name %></strong> <span class="mono"><%= host.hostname %></span> <span class="muted">· last seen <%= utc(host.last_seen_at) %></span></li>
@@ -24,4 +25,4 @@
     </div>
     <div class="actions"><button class="btn danger" type="submit">Retire <%= pluralize(count, "host") %></button><%= link_to "Cancel", root_path(terminated: "likely"), class: "btn quiet" %></div>
   <% end %>
-</div>
+</section>

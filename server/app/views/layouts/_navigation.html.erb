@@ -3,7 +3,7 @@
     flow (the live-status controller, on <body>) and who is signed in. %>
 <header class="rail">
   <%= link_to root_path, class: "brand" do %><span class="brand-lamp" aria-hidden="true"></span>Fleet Security<% end %>
-  <details class="menu-box" id="menu" data-controller="keep-open menu" data-action="turbo:before-morph-attribute->keep-open#protect turbo:before-cache@document->menu#close"><summary class="menu-button"><%= icon(:menu) %>Menu</summary></details>
+  <details class="menu-box" id="menu" data-controller="keep-open menu" data-action="turbo:before-morph-attribute->keep-open#protect"><summary class="menu-button"><%= icon(:menu) %>Menu</summary></details>
   <nav class="nav" aria-label="Main">
     <% current = current_navigation_entry %>
     <% NavigationHelper::NAVIGATION.each do |group| %>
@@ -14,7 +14,7 @@
   </nav>
   <div class="rail-foot">
     <span class="live" data-live-status-target="indicator" hidden><span class="lamp awaiting" data-live-status-target="lamp"></span><span data-live-status-target="label">Connecting</span></span>
-    <details class="account" id="account" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect">
+    <details class="account" id="account" data-controller="keep-open menu" data-action="turbo:before-morph-attribute->keep-open#protect">
       <summary title="Signed in"><%= current_operator.display_name %><%= icon(:down) %></summary>
       <%= button_to "Sign out", sign_out_path, method: :delete, class: "link-btn" %>
     </details>

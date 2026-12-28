@@ -1,4 +1,5 @@
 <% content_for :title, "Failed jobs" %>
+<%= crumbs([ "Settings", settings_path ]) %>
 <div class="page-head"><div><h1>Failed jobs</h1><p>Background jobs that failed every retry. Failures from the last <%= @window.in_hours.to_i %> hours also turn <code>/health</code> unhealthy.</p></div></div>
 <% if @failures.empty? %>
   <div class="sheet empty" id="no_failed_jobs">

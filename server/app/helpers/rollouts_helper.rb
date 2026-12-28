@@ -37,7 +37,7 @@ module RolloutsHelper
   # The lamp for a stage card, from { state => hosts } for that stage.
   def rollout_stage_lamp(rollout, stage, counts)
     if stage > rollout.current_stage
-      return tag.span(rollout.state == "running" ? "Waiting" : "Not started", class: "lamp")
+      return tag.span(rollout.state == "running" ? "Waiting" : "Not started", class: "lamp awaiting")
     end
 
     total = counts.values.sum

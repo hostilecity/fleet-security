@@ -624,9 +624,9 @@ RSpec.describe "Rules", :signed_in, type: :request do
     it "confirms disabling with its effect in numbers, then disables, audits, and re-evaluates" do
       get "/rules/#{rule.id}/disable"
       expect(response).to have_http_status(:ok)
-      expect(page.at_css(".dialog h2").text).to eq("Disable ssh-max-auth-tries?")
-      expect(page.at_css(".dialog p").text.squish).to include(%(Its result on all 3 hosts becomes "Not evaluated")).and include("Fleet failure counts fall by 1 (Web A).")
-      expect(page.at_css(".dialog form")["action"]).to eq("/rules/#{rule.id}/disable")
+      expect(page.at_css(".confirm h1").text).to eq("Disable ssh-max-auth-tries?")
+      expect(page.at_css(".confirm p").text.squish).to include(%(Its result on all 3 hosts becomes "Not evaluated")).and include("Fleet failure counts fall by 1 (Web A).")
+      expect(page.at_css(".confirm form")["action"]).to eq("/rules/#{rule.id}/disable")
 
       perform_enqueued_jobs { post "/rules/#{rule.id}/disable" }
       expect(response).to redirect_to("/rules/#{rule.id}")
@@ -636,18 +636,18 @@ RSpec.describe "Rules", :signed_in, type: :request do
       expect(AuditEntry.where(action: Audit::Actions::RULE_DISABLED).sole).to have_attributes(actor_type: "operator", actor_id: operator.id, changeset: { "enabled" => [ true, false ], "source" => "dashboard" })
 
       get "/rules/#{rule.id}/disable"
-      expect(page.at_css(".dialog").text).to include("already disabled")
+      expect(page.at_css(".confirm").text).to include("already disabled")
       post "/rules/#{rule.id}/disable"
       expect(flash[:notice]).to eq("ssh-max-auth-tries was already disabled.")
 
       get "/rules/#{rule.id}/enable"
-      expect(page.at_css(".dialog h2").text).to eq("Enable ssh-max-auth-tries?")
-      expect(page.at_css(".dialog p").text).to include("No agent is contacted.")
+      expect(page.at_css(".confirm h1").text).to eq("Enable ssh-max-auth-tries?")
+      expect(page.at_css(".confirm p").text).to include("No agent is contacted.")
       perform_enqueued_jobs { post "/rules/#{rule.id}/enable" }
       expect(flash[:notice]).to start_with("Enabled ssh-max-auth-tries.")
       expect(result(web, "ssh-max-auth-tries")).to eq("fail")
       get "/rules/#{rule.id}/enable"
-      expect(page.at_css(".dialog").text).to include("already enabled")
+      expect(page.at_css(".confirm").text).to include("already enabled")
     end
 
     it "says when the rule fails nowhere, and lists at most five failing hosts" do
@@ -658,11 +658,11 @@ RSpec.describe "Rules", :signed_in, type: :request do
       end
       perform_enqueued_jobs { CisEvaluation.evaluate!(Host.pluck(:id)) }
       get "/rules/#{rule.id}/disable"
-      expect(page.at_css(".dialog p").text.squish).to include("Fleet failure counts fall by 7 (Host 0, Host 1, Host 2, Host 3, Host 4, and 2 more).")
+      expect(page.at_css(".confirm p").text.squish).to include("Fleet failure counts fall by 7 (Host 0, Host 1, Host 2, Host 3, Host 4, and 2 more).")
 
       ok = define(root_login.merge("key" => "nothing-fails", "condition" => { "ne" => "maybe" })).first
       get "/rules/#{ok.id}/disable"
-      expect(page.at_css(".dialog p").text).to include("It fails on no host now")
+      expect(page.at_css(".confirm p").text).to include("It fails on no host now")
     end
 
     it "accepts the change only as a CSRF-protected POST" do

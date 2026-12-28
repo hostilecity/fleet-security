@@ -39,7 +39,7 @@
       <% if totals.not_evaluated.positive? %><span class="muted">(<%= pluralize(number_with_delimiter(totals.not_evaluated), "host") %> not evaluated now <%= totals.not_evaluated == 1 ? "adds" : "add" %> only the findings kept from <%= totals.not_evaluated == 1 ? "its" : "their" %> last evaluation, so the counts may be lower than the truth)</span><% end %>
     <% end %>
   </p>
-  <p class="propbar-legend" id="fleet_buckets_note">Sums of each active host's precomputed bucket and severity counts, as on the fleet list: findings, so the buckets add up to the open count<% if totals.untriaged.positive? %>, less <%= number_with_delimiter(totals.untriaged) %> not triaged yet<% end %>; the severities add up to the open count. A host not evaluated now adds the findings kept from its last evaluation, and nothing to the work. Accepted risks stay in Needs attention.</p>
+  <p class="propbar-legend" id="fleet_buckets_note">Sums of each active host's precomputed bucket and severity counts, as on the host list: findings, so the buckets add up to the open count<% if totals.untriaged.positive? %>, less <%= number_with_delimiter(totals.untriaged) %> not triaged yet<% end %>; the severities add up to the open count. A host not evaluated now adds the findings kept from its last evaluation, and nothing to the work. Accepted risks stay in Needs attention.</p>
   <%# UB-DASH (#392, approved mockup ubuntu/risk.html): the strip's sums per distribution, from the same statement, with each one's own data date (honesty rule 8). No distribution filter: the fleet list has it. %>
   <section aria-labelledby="by_dist_h" id="by_distribution">
     <h2 class="section" id="by_dist_h">By distribution</h2>

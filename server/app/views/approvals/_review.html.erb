@@ -33,7 +33,7 @@
     <% else %>
       <h2>The new host</h2>
     <% end %>
-    <%= form_field f, :name, label: "Name", maxlength: 100, hint: "From the hostname. Give it a name you will recognise in the fleet list." %>
+    <%= form_field f, :name, label: "Name", maxlength: 100, hint: "From the hostname. Give it a name you will recognise in the host list." %>
     <%= form_field f, :hostname, label: "Hostname", class: "mono", maxlength: 253 %>
     <%= form_field f, :tags, label: "Tags", value: @host.tags.join(", "), placeholder: "web, lab", hint: "Comma-separated, optional." %>
     <%= form_field f, :description, label: "Description (optional)", kind: :text_area %>

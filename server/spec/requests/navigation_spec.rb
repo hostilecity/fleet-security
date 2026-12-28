@@ -4,11 +4,12 @@ require "rails_helper"
 # that does not exist.
 RSpec.describe "Side navigation", :signed_in, type: :request do
   # Pages outside the navigation on purpose: signed out, public, or not a page.
-  outside = {
+  pages_outside = {
     "sessions#new" => "the sign-in page", "sessions#create" => "Google's answer", "sessions#failure" => "Google's answer",
     "pages#privacy" => "public, linked from the sign-in page", "tasks#output" => "a text file",
     "evaluation_runs#progress" => "a fragment of other pages"
   }.freeze
+  let(:outside) { pages_outside }
 
   def entries = NavigationHelper::NAVIGATION.flat_map(&:entries)
 
@@ -60,6 +61,32 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
     end
     get "/hosts/#{host.id}/packages"
     expect(page.css("nav[aria-label=Breadcrumb] a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "Hosts", "/" ] ])
+  end
+
+  # The issue's first criterion: every page to read or to start from. Pages of one record are reached from its list, and a
+  # step or a confirmation from the page it follows, which is named here.
+  it "leads to every page of its own in at most two steps" do
+    steps = {
+      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
+      "/tasks/new/confirm" => "a step of New task", "/agents/rollouts/new" => "the start form's confirmation", "/data-sources/refresh" => "Refresh now, while a feed can be refreshed",
+      "/settings/second-factor/setup" => "from Your second factor", "/settings/second-factor/recovery-codes/new" => "from Your second factor, once set up",
+      "/settings/service-credentials/new" => "the button on Service credentials"
+    }
+    fixed = Rails.application.routes.routes.filter_map do |route|
+      path = route.path.spec.to_s.delete_suffix("(.:format)")
+      path if route.verb == "GET" && dashboard_pages.include?("#{route.defaults[:controller]}##{route.defaults[:action]}") && path.exclude?(":") &&
+              outside.exclude?("#{route.defaults[:controller]}##{route.defaults[:action]}")
+    end
+    enrol_second_factor(operator) # New task is offered only with one
+    paths = ->(links) { links.map { |a| a["href"].to_s[/\A[^?#]*/] } }
+    get "/"
+    first = paths.(page.css("nav[aria-label=Main] a"))
+    second = first.flat_map do |path|
+      get path
+      paths.(page.css("main a"))
+    end
+    expect(fixed).to include("/", "/jobs/failed", "/settings/tasks")
+    expect(fixed - first - second - steps.keys - [ "/onboard" ]).to eq([]) # /onboard: from the installer's link, and from Hosts while a VM waits
   end
 
   it "is not shown to a signed-out visitor" do

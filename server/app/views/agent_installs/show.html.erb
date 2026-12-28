@@ -1,9 +1,11 @@
 <% content_for :title, "Install an agent" %>
 <% agent_host = HostSeparation.agent_host %>
 <% if @release.nil? %>
+  <%= crumbs([ "Agents", agents_path ]) %>
   <div class="page-head"><div><h1>Install an agent</h1></div></div>
   <div class="sheet empty" id="no_release"><p><strong>No release to install yet.</strong></p><p>Import a signed release on the <%= link_to "Agents", agents_path %> page first. This page then shows the exact commands for it.</p></div>
 <% else %>
+  <%= crumbs([ "Agents", agents_path ]) %>
   <div class="page-head"><div><h1>Install an agent</h1><p>Release <strong class="mono" id="release_version"><%= @release.version %></strong><%= " (a pre-release)" if @release.prerelease? %>, signature verified. Needs Debian 13 or Ubuntu 26.04 LTS on x86_64 with systemd, root, and HTTPS access to <span class="mono"><%= agent_host %></span> and to GitHub (<span class="mono">raw.githubusercontent.com</span>).</p></div></div>
   <nav class="tabs" aria-label="Install method"><a href="#one">One VM, approved here</a><a href="#unattended">Unattended</a></nav>
   <% if @keys_unlike_repository.any? %>

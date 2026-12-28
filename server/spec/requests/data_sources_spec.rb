@@ -163,7 +163,7 @@ RSpec.describe "Advisory data sources", :signed_in, type: :request do
       expect(page.at_css("#refresh a")["href"]).to eq("/data-sources/refresh")
       get "/data-sources/refresh"
       expect(response).to have_http_status(:ok)
-      expect(page.at_css("#refresh_dialog h2").text).to eq("Refresh advisory data now?")
+      expect(page.at_css("#refresh_dialog h1").text).to eq("Refresh advisory data now?")
       expect(page.at_css("#refresh_dialog").text).to include("feeds.example.lan/osv/Debian/all.zip")
       expect(page.at_css("#refresh_dialog form")["method"]).to eq("post")
       expect(AdvisoryRefreshAttempt.count).to eq(0)

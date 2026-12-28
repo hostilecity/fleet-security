@@ -81,7 +81,7 @@ RSpec.describe "Risk page", :signed_in, type: :request do
                                                           "(1 host not evaluated now adds only the findings kept from its last evaluation, so the counts may be lower than the truth)")
     expect(page.css("#fleet_severities a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "3 high", "/?vulns=high" ], [ "1 medium", "/?vulns=medium" ], [ "5 low", "/?vulns=low" ] ])
     expect(words(page.at_css("#fleet_buckets_note"))).to include("add up to the open count, less 1 not triaged yet; the severities add up to the open count.") # review of #336, N6
-    expect(page.css("main a[href^='/compliance']")).to be_empty # only the top bar links there
+    expect(page.css("main a[href^='/compliance']")).to be_empty # only the navigation links there
     expect(words(page.at_css("#fleet_tiers"))).to eq("Hosts per tier: Known exploited 1 · Exposed, no fix 0 · Fixes waiting 0 · Low 0 · Minimal 0 (1 of 3 active hosts scored; 2 not evaluated or not triaged yet, with no tier) " \
                                                      "Tiers and points: not checked against Ubuntu's triage (resolute). A tier is never shown lower for that.")
     expect(page.at_css("#fleet_tiers a")["href"]).to eq("/?vulns=known_exploited")
