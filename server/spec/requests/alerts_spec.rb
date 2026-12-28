@@ -107,6 +107,18 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(page.at_css("h1").text).to eq("Rule")
     end
 
+    it "saves nothing when the destination is deleted while the rule is saved" do
+      destination = alert_destination
+      allow(AlertRule).to receive(:count).and_wrap_original do |original|
+        AlertDestination.where(id: destination.id).delete_all # another operator, after this form was checked
+        original.call
+      end
+      post "/alerts/rules", params: { name: "x", kinds: %w[host.offline], min_severity: "low", destination: destination.id }
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(words(page.at_css("#no_destination"))).to include("Add a destination first.")
+      expect([ AlertRule.count, audits.size ]).to eq([ 0, 0 ])
+    end
+
     it "sends a test to the destination chosen, shows the result over the form, and saves nothing" do
       rule = alert_rule
       stub_request(:post, url).to_return(status: 204).then.to_return(status: 403)
