@@ -80,6 +80,17 @@ RSpec.describe "Operator API host packages and CIS results", type: :request do
       expect(response.body).not_to include(rules[3].current_version.title)
     end
 
+    it "marks the failures an exception covers now, and names no host, which needs hosts:read" do
+      cis_results!(host, rules[0] => "fail", rules[1] => "fail", rules[2] => "pass")
+      rules.first(3).each { |rule| CisExceptions.record!(rule:, actor: Audit::SYSTEM, params: { host_id: host.id, reason: "This is what the host is for.", expires_on: 9.days.from_now.to_date.iso8601 }) }
+      CisException.find_by!(cis_rule: rules[1]).update!(suspended_at: Time.current, suspended_severity: "critical")
+      marks = read!(path, "cis-results.response")["results"].to_h { |row| [ row["rule"], row["excepted"] ] }
+      expect(marks).to eq("critical-0" => true, "high-0" => false, "medium-0" => false, "low-0" => false)
+      expect(response.body).not_to include(host.hostname)
+      read("/hosts/#{host.id}/compliance")
+      expect(json["cis"]["excepted_rules"]).to eq([ "critical-0" ])
+    end
+
     it "gives null, never a list, for a host that is not evaluated, and refuses what it does not take" do
       expect(read!(path, "cis-results.response")).to include("evaluated" => false, "results" => nil, "evaluated_at" => nil, "score" => nil, "caveats" => include({ "code" => "not_evaluated", "scope" => "host" }))
       read(path, { result: "passed" })

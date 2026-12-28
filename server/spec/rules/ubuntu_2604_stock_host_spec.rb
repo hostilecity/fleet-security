@@ -60,6 +60,6 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   end
   it "fails the squashfs rule because the kernel has it built in, and says that no setting changes that" do
     expect(results["squashfs-off"]).to have_attributes(result: "fail", observed: "built_in")
-    expect(definitions.find { |rule| rule.key == "ubuntu-2604-squashfs-off" }.remediation).to include("built in", "no setting removes it", "disable this rule")
+    expect(definitions.find { |rule| rule.key == "ubuntu-2604-squashfs-off" }.remediation).to include("built in", "no setting removes it", "make an exception for")
   end
 end

@@ -155,6 +155,7 @@ class FleetMetrics
     [
       family("cis_hosts", "Active hosts, by whether CIS-aligned checks are evaluated on them.", evaluation(totals.cis_evaluated, totals.hosts - totals.cis_evaluated)),
       family("cis_failed_checks", "Failing CIS-aligned checks on active hosts, by severity. Absent while no host is evaluated.", known ? by(:severity, totals.cis) : {}),
+      family("cis_excepted_checks", "Of the failing checks, those an exception covers, by severity. Absent while no host is evaluated.", known ? by(:severity, totals.excepted) : {}),
       family("cis_passed_checks", "Passing CIS-aligned checks on active hosts. Absent while no host is evaluated.", known ? { {} => totals.cis_passed } : {}),
       family("cis_counted_checks", "CIS-aligned checks that passed, failed or could not be read on active hosts: the pass rate's divisor. Absent while no host is evaluated.",
              known ? { {} => totals.cis_counted } : {})

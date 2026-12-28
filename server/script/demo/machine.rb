@@ -63,7 +63,12 @@ module FleetDemo
 
     def failing(day)
       steps = Facts::STEPS.each_with_index.reject { |_, i| spec.fetch("harden")[i]&.then { |at| at >= day } }.flat_map(&:first)
-      steps | spec.fetch("fails", []) | regressions.select { |at, _| at >= day }.values.flatten
+      steps | spec.fetch("fails", []) | by_nature | regressions.select { |at, _| at >= day }.values.flatten
+    end
+
+    # The rules it fails for what it is: its disk, its packages, its distribution.
+    def by_nature
+      [ *(Facts::ONE_PARTITION if spec["one_partition"]), *Facts::BY_GROUP.values_at(*spec.fetch("groups")).flatten.compact, *Facts::BY_DISTRIBUTION[distribution] ]
     end
 
     # Settings that came undone: { day => [rule key] }.

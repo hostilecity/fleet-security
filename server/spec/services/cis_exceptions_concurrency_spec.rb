@@ -18,6 +18,7 @@ RSpec.describe CisExceptions do
     rule_ids = [ @rule, @other_rule ].compact.map(&:id)
     [ CisException, CisExceptionHost, CisResult ].each { |model| model.where(cis_rule_id: rule_ids).delete_all }
     ActiveRecord::Base.connection.execute("DELETE FROM cis_exception_recounts")
+    [ AlertEvent, AlertRule, AlertDestination ].each(&:delete_all)
     CisRule.where(id: rule_ids).update_all(current_version_id: nil)
     CisRuleVersion.where(cis_rule_id: rule_ids).delete_all
     CisRule.where(id: rule_ids).delete_all
@@ -59,6 +60,33 @@ RSpec.describe CisExceptions do
     expect(tagging.value).not_to be_a(Exception)
     expect(recount.value).to eq(1)
     expect(HostComplianceSummary.find(@host.id).cis_excepted_low).to eq(1)
+  end
+
+  # The evaluation still saw the exception in force, so it told nothing; the exception's end must tell it, not miss it.
+  it "tells a failure whose evaluation overlaps the end of its exception" do
+    CisResult.where(cis_rule_id: @rule.id).update_all(result: "pass")
+    alert_rule
+    exception = described_class.record!(rule: @rule, actor: @operator, params: params(host_id: @host.id)).exception
+    CisExceptions::Recount.drain!
+    asked, go_on = Array.new(2) { Concurrent::CountDownLatch.new(1) }
+    evaluation = elsewhere do
+      Host.transaction do
+        Host.lock.find(@host.id)
+        CisResult.where(cis_rule_id: @rule.id).update_all(result: "fail")
+        left = Alerts::CisFailures.not_excepted([ { host_id: @host.id, subject: @rule.id, severity: "low" } ])
+        asked.count_down
+        go_on.wait(10)
+        left
+      end
+    end
+    asked.wait(10)
+    described_class.end!(exception, actor: @operator)
+    recount = elsewhere { CisExceptions::Recount.drain! }
+    expect(recount.join(0.5)).to be_nil # waits for that commit
+    go_on.count_down
+    expect(evaluation.value).to eq([])
+    expect(recount.value).not_to be_a(Exception)
+    expect(alert_events(Alerts::CIS_FAILED)).to eq([ [ @host.id, @rule.id.to_s ] ])
   end
 
   it "never leaves an exception in force on a severity raised while it was made" do

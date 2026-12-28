@@ -5,7 +5,7 @@ require Rails.root.join("script/demo/fleet_demo").to_s
 RSpec.describe FleetDemo do
   let(:names) do
     %w[bastion-01 ldap-01 shop-web-01 vpn-01 monitor-01 shop-worker-01 shop-app-01 shop-app-02 shop-search-01 shop-cache-01 payments-01 warehouse-01 warehouse-02
-       shop-queue-01 backup-01 dns-01 shop-db-01 shop-web-03 staging-web-01 staging-app-01 ci-01 ci-02 legacy-crm-01 shop-web-04]
+       shop-queue-01 backup-01 dns-01 shop-db-01 shop-web-03 staging-web-01 staging-app-01 ci-01 ci-02 legacy-crm-01 print-01 shop-web-04]
   end
 
   def seed(directory) = FleetDemo::Seed.new(days: 12, names:, out: StringIO.new, directory: Pathname(directory)).call
@@ -42,6 +42,16 @@ RSpec.describe FleetDemo do
     expect(KevEntry.count).to be > FleetDemo::Advisories::OTHER_KEV
     expect(EpssScore.count).to be_positive
     expect(HostJobRequest.count).to eq(0)
+
+    exceptions = CisException.order(:id).to_a # those older than this short demo are not made
+    expect(exceptions.count(&:in_force?)).to be >= 4
+    expect(exceptions.count(&:suspended?)).to eq(1)
+    expect(exceptions.select(&:due?).map { |exception| exception.cis_rule.key }).to include("nfs-server-not-in-use", "cups-not-in-use")
+    expect(HostComplianceSummary.sum(:cis_excepted_low) + HostComplianceSummary.sum(:cis_excepted_medium)).to be_positive
+    expect(AlertRule.count).to eq(3)
+    expect(AlertDelivery.distinct.pluck(:state)).to include("failed", "pending")
+    expect(AlertDelivery.where(state: "pending").sole.next_attempt_at).to be > Time.current
+    expect(AlertDestination.pluck(:address)).to all(end_with(".example.lan:443"))
     expect(CisRuleCounts.differences).to eq({})
     expect(AuditEntry.where(occurred_at: Time.current..)).not_to exist
     expect(ApplicationRecord.connection.select_value("SHOW search_path")).to eq("public")
@@ -73,10 +83,21 @@ RSpec.describe FleetDemo do
     expect(without_ids.call(reports.call)).to eq(without_ids.call(first))
   end
 
+  it "fails the rules a host cannot meet for what it is, as a stock server does" do
+    values = lambda do |name, *facts|
+      machine = FleetDemo::Machine.all.find { |one| one.name == name }
+      machine.config(0, now: Time.current).fetch("facts").values_at(*facts).pluck("value")
+    end
+    expect(values.("ci-01", "sysctl.net.ipv4.ip_forward", "kernel_module.squashfs")).to eq([ 1, "built_in" ])
+    expect(values.("vpn-01", "sysctl.net.ipv4.ip_forward", "mount.var.nodev")).to eq([ 1, "not_mounted" ])
+    expect(values.("payments-01", "sysctl.net.ipv4.ip_forward", "mount.var.nodev", "kernel_module.squashfs")).to match([ 0, "set", satisfy { |value| value != "not_blocked" } ])
+  end
+
   it "names rules, packages and hosts that exist" do
     rules = FleetDemo::Facts::RULES.values.flat_map { |file| YAML.safe_load_file(Rails.root.join(file)).fetch("rules").map { |rule| rule.fetch("key").delete_prefix(FleetDemo::Facts::PREFIX) } }
     named = FleetDemo::Machine.all.flat_map { |machine| machine.spec.fetch("fails", []) + machine.spec.fetch("undone", {}).values.flatten }
-    expect((FleetDemo::Facts::STEPS.flatten | named) - rules).to eq([])
+    by_nature = [ FleetDemo::Facts::ONE_PARTITION, FleetDemo::Facts::BY_GROUP.values, FleetDemo::Facts::BY_DISTRIBUTION.values ].flatten
+    expect((FleetDemo::Facts::STEPS.flatten | named | by_nature) - rules).to eq([])
 
     FleetDemo::Advisories.all.each { |entry| entry.distributions.each { |distribution| expect(FleetDemo::Packages.for(distribution).source?(entry.source)).to be(true), entry.cve } }
     FleetDemo::Machine.all.reject(&:pending?).each do |machine|

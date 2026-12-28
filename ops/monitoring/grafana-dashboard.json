@@ -893,6 +893,15 @@
           },
           "expr": "max by (severity) (fleet_security_cis_failed_checks{job=\"$job\"})",
           "legendFormat": "{{severity}}"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          },
+          "expr": "sum(max by (severity) (fleet_security_cis_excepted_checks{job=\"$job\"}))",
+          "legendFormat": "of these, excepted"
         }
       ],
       "fieldConfig": {

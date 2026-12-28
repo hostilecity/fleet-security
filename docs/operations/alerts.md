@@ -23,7 +23,7 @@ The first command prints the signing secret **once**. Give it to the receiver.
 |---|---|---|---|
 | `vulnerability.known_exploited` | A host has a finding that CISA lists as exploited, and had none for that advisory. Not for an Ignorable one, such as a kernel that is not running | critical | It is fixed, or no longer listed |
 | `host.offline` | A host turns Offline | high | It is heard from again |
-| `cis.failed` | A CIS-aligned check that passed or did not apply now fails, also when it could not be read in between | the check's | It passes, or no longer applies |
+| `cis.failed` | A CIS-aligned check that passed or did not apply now fails, also when it could not be read in between. Or an exception to it ended while it still fails | the check's | It passes, or no longer applies |
 | `advisory_data.stale` | Advisory data, CISA's list or EPSS is older than its limit, or was never downloaded though it is needed | high | It is refreshed |
 | `rollout.halted` | An agent rollout halts, or someone halts it | high | It is resumed or cancelled |
 | `job.failed` | A background job failed every retry. Once for each kind of job | high | That kind has not failed for an hour |
@@ -32,8 +32,9 @@ The first command prints the signing secret **once**. Give it to the receiver.
 - **What a new rule tells you.** Only what changes after you made it, except stale data and jobs that failed within the last hour, which it finds within 5 minutes. Those two it learns of only if no other rule was told already. Look at the dashboard once for what is already wrong.
 - **After the server was down** for more than 5 minutes, hosts that turn Offline are told only once they had time to report again: the stale threshold, 15 minutes by default, and at most an hour, so a server outage does not look like a fleet outage.
 - **New checks.** Rules can be imported before every agent reports what they need. The check is then "not readable", and the first real result after the agent's update raises nothing, however late it comes. The same holds for a check that was unreadable for longer than history is kept (`retention.days`).
+- **Exceptions.** When an exception ends, passes its last day or is suspended, each check it covered that still fails is told, within minutes, also if it was told before the exception. The message says how many of a check's failures came that way (`exception_ended_count`). A host that only loses the exception's tag is not told of.
 - **CISA's list.** The first one ever loaded raises nothing for findings you already have. Clearing it ends nothing.
-- **Not told:** what a new host's first evaluation finds, the first readable result of a new or newly enabled check on a host, and what an upgrade finds by going over old data (unless new advisories or a new list arrive meanwhile). The dashboard shows them. Nor a failure that an [exception](cis-rules.md#exceptions) covers when it comes. If the exception then ends or is suspended, no alert follows: the check is told the next time it passes and fails again.
+- **Not told:** what a new host's first evaluation finds, the first readable result of a new or newly enabled check on a host, and what an upgrade finds by going over old data (unless new advisories or a new list arrive meanwhile). The dashboard shows them. Nor a failure that an [exception](cis-rules.md#exceptions) covers.
 
 ## Rules
 

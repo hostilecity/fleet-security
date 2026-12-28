@@ -63,7 +63,7 @@ RSpec.describe "Kernel setting and module rules (CIS-KERNEL)" do
       it "says on the forwarding and overlay rules that a container host needs them" do
         text = rules.index_by(&:fact).transform_values(&:remediation)
         %w[sysctl.net.ipv4.ip_forward sysctl.net.ipv4.conf.all.forwarding sysctl.net.ipv4.conf.default.forwarding kernel_module.overlay].each do |fact|
-          expect(text.fetch(fact)).to include("Docker", "disable this rule")
+          expect(text.fetch(fact)).to include("Docker", "make an exception for")
         end
       end
     end

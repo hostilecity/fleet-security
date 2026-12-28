@@ -51,5 +51,6 @@ signature: v1=0ed948e388d1e6884edc3b1d9b01b87952f7af1db262623d0dfea917afea39e1
 - **Retries.** 8 tries over about a day: after 1, 5 and 15 minutes, then 1, 3, 7 and 13 hours. After that it is given up, and stays in the server's list. A `2xx` counts as soon as its status arrives, whatever becomes of the rest. While your receiver does not answer, its messages take turns, so each is tried less often; one older than 2 days is given up.
 - **Lists are cut.** `hosts` and `subjects` hold at most 20 each, `subjects` of a host at most 5. The counts are complete: compare them before you say "all".
 - **`cleared_count`** counts what was already over when the message was made, such as a host that came back within the window. There is no message when something ends later.
+- **`exception_ended_count`** on a check: that many of its events came because an exception ended, not because the check broke. When it equals `event_count`, nothing changed on the hosts.
 - **Untrusted text.** Host names are whatever someone called the machine. Escape them wherever you show them.
 - **New fields** can appear in version 1. Ignore the ones you do not know.

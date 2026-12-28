@@ -97,6 +97,7 @@ The owner does this once, after the change above is deployed. **Never create a n
 
 - **The Compliance page changed.** `/compliance` is now a summary, and the list of hosts with its filters is at `/compliance/hosts`. Saved links with a filter still work: they redirect.
 - **Tools that validate the operator API's answers** against their own copy of the schemas need the new copies. The compliance read gains `excepted`, `excepted_rules` and `score_with_exceptions`, and the daily totals `excepted` and `excepted_by_severity`. A tool that ignores fields it does not know needs nothing.
+- **Import both rules files again** ([cis-rules.md](cis-rules.md)). 25 rules in each said to disable a rule for one host, which cannot be done; they now say to make an exception. Each gets a new version with the same check, so every host is evaluated again on those rules once. No result changes, so no history is written and no alert is raised.
 - **Rolling back.** The older code ignores exceptions and shows every failure as before; the database keeps the counts. An exception past its last day, or for a rule whose severity rose, is not ended or suspended until the newer version runs again. It covers nothing meanwhile.
 
 ## Lost CIS and matching jobs come back by themselves (#529)

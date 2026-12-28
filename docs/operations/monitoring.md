@@ -35,7 +35,8 @@ Every name starts with `fleet_security_`, and every metric is a gauge. [`metrics
 | `exposure_tier_unknown_hosts` | | Active hosts with no tier |
 | `known_exploited_hosts` | | Active hosts with an open known exploited vulnerability. A host that stops being evaluated loses its tier but stays here, so alert on this and not on tier 4 |
 | `cis_hosts` | `evaluation` | Active hosts, by whether CIS-aligned checks are evaluated |
-| `cis_failed_checks` | `severity` | Failing checks |
+| `cis_failed_checks` | `severity` | Failing checks, excepted ones included |
+| `cis_excepted_checks` | `severity` | Of those, the ones an [exception](cis-rules.md#exceptions) covers. Failed minus excepted is what nobody has accepted |
 | `cis_passed_checks`, `cis_counted_checks` | | Their ratio is the pass rate |
 | `data_updated_timestamp_seconds` | `source`: `advisories`, `triage`, `kev`, `epss`; `distribution` for the first two | When the data was last refreshed. Only distributions that an active host uses |
 | `data_stale` | the same | 1 when it is older than its limit or was never imported. A KEV or EPSS source that is turned off is left out once it has no data; until then its last data is still used, so its age counts |
