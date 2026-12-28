@@ -16,6 +16,7 @@ module Exports
 
     def columns = Findings::COLUMNS
     def self.subject = "finding"
+    def self.incomplete?(gaps) = Findings.incomplete?(gaps)
     def title = "#{{ 'open' => 'Open findings', 'resolved' => 'Resolved findings', 'all' => 'Findings' }.fetch(@state)} on #{@host.name}"
 
     def conditions

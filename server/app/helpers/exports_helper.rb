@@ -19,6 +19,8 @@ module ExportsHelper
     "not_evaluated" => [ "is not evaluated, so what is open on it now is not known", "are not evaluated, so what is open on them now is not known" ],
     "silent" => [ "is silent for over a day, so the file has it as last known", "are silent for over a day, so the file has them as last known" ],
     "report_old" => [ "has a package report older than %{days} days, so the file has it as last known", "have package reports older than %{days} days, so the file has them as last known" ],
+    "no_report" => [ "has sent no package report yet, so its packages are not known", "have sent no package report yet, so their packages are not known" ],
+    "no_result" => [ "has no result yet, so its checks are in the file as not evaluated", "have no result yet, so their checks are in the file as not evaluated" ],
     "not_known" => [ "is not in it: whether it is affected is not known", "are not in it: whether they are affected is not known" ],
     "left_out" => [ "is not in it: it is not evaluated, so whether it matches is not known", "are not in it: they are not evaluated, so whether they match is not known" ],
     "undecided" => [ "finding is not in it: whether it matches is not known", "findings are not in it: whether they match is not known" ]

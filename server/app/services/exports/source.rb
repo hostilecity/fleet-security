@@ -32,10 +32,16 @@ module Exports
     # Whether a filter cannot be applied, since what it looks at is not known: then there is no file, never an empty one.
     def unknown? = false
 
-    # What is not known of what was asked for, read as the file ends: { code => { "count", "names" (of hosts, the first NAMED) } }. silent and
-    # report_old: hosts that are in the file as last known. not_evaluated, not_known, left_out: hosts, and undecided: findings, that belong in it,
-    # or may, and are not (ExportsHelper::GAPS).
+    # What is not known of what was asked for, read as the file ends: { code => { "count", "names" (of hosts, the first NAMED) } }. the codes of
+    # LAST_KNOWN: hosts of which the file has what was last known. not_evaluated, not_known, left_out: hosts, and undecided: findings, that
+    # belong in it, or may, and are not; no_result: hosts whose checks have no result (ExportsHelper::GAPS).
     def gaps = {}
+
+    LAST_KNOWN = %w[silent report_old no_report].freeze
+
+    # Whether something that belongs in the file is, or may be, missing, so that its name says so. A host that is only as last known has
+    # its rows all the same, except among findings, where new ones can be missing (Findings).
+    def self.incomplete?(gaps) = gaps.except(*LAST_KNOWN).any?
 
     # The rows the file will have, judged from its first batch, or nil: for the largest kinds, so that one that would be too
     # large is refused before hours of work.
@@ -62,7 +68,10 @@ module Exports
     end
 
     # The hosts that are in the file as last known. One that is silent is named for that alone.
-    def last_known_gaps(hosts) = { silent: Evidence.silent(hosts), report_old: Evidence.report_old(hosts).where.not(id: Evidence.silent(hosts)) }
+    def last_known_gaps(hosts)
+      heard = ->(list) { list.where.not(id: Evidence.silent(hosts)) }
+      { silent: Evidence.silent(hosts), report_old: heard.(Evidence.report_old(hosts)), no_report: heard.(Evidence.no_report(hosts)) }
+    end
 
     # Those of findings: a host that is not evaluated is named for that alone.
     def evidence_gaps(hosts) = { not_evaluated: Evidence.not_evaluated(hosts), **last_known_gaps(hosts).transform_values { |old| old.where("s.vuln_evaluated") } }

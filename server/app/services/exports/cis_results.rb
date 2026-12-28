@@ -24,11 +24,14 @@ module Exports
         ("Hosts: #{FleetCompliance::STATUSES.fetch(params[:status]).downcase_first}" if params[:status]), ("Hosts with #{params[:cis]} failures, all their checks" if params[:cis]) ].compact
     end
 
-    # left_out: hosts with no result, and so in none of the lists a filter of results makes.
+    # Hosts with no result: those that a filter of results leaves out, and those whose every check is in the file as not evaluated, unless
+    # they are what was asked for.
     def gaps
       hosts = ids_of(FleetCompliance.new(params).scope)
       by_result = params[:cis] || (params[:status] && params[:status] != "not_evaluated")
-      host_gaps(silent: Evidence.silent(hosts), left_out: by_result ? Evidence.active(ids_of(FleetCompliance.new(params.except(:cis, :status)).scope)).where("COALESCE(s.cis_counted, 0) = 0").where.not(id: hosts) : Host.none)
+      asked_for = params[:status] == "not_evaluated"
+      host_gaps(silent: Evidence.silent(hosts), left_out: by_result ? without_result(ids_of(FleetCompliance.new(params.except(:cis, :status)).scope)).where.not(id: hosts) : Host.none,
+                no_result: asked_for ? Host.none : without_result(hosts))
     end
 
     def expected_rows(batch) = batch.rows.size.fdiv([ batch.rows.map(&:first).uniq.size, 1 ].max).*(FleetCompliance.new(params).total).ceil
@@ -46,6 +49,8 @@ module Exports
     end
 
     private
+
+    def without_result(hosts) = Evidence.active(hosts).where("COALESCE(s.cis_counted, 0) = 0")
 
     def rows(host, results, platform, excepted, received_at, evidence)
       os, reported, superseded = platform

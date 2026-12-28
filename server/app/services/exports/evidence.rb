@@ -29,9 +29,13 @@ module Exports
     # The active hosts of a relation of hosts.
     def self.active(hosts) = Host.active.where(id: hosts).joins(JOINS)
     def self.silent(hosts, now: Time.current) = active(hosts).where(silent_sql(now))
-    def self.report_old(hosts, now: Time.current) = active(hosts).where(report_old_sql(now))
+    def self.report_old(hosts, now: Time.current) = active(hosts).where(report_old_sql(now)).where("p.received_at IS NOT NULL")
+    def self.no_report(hosts) = active(hosts).where("p.received_at IS NULL")
     def self.not_evaluated(hosts) = active(hosts).where(NOT_EVALUATED)
 
-    def to_a = [ evaluated, evaluated_at, last_seen_at, packages_reported_at, silent, report_old ]
+    # Whether the package report is old, nil when there is none yet: report_old holds for both, as on a CVE's page.
+    def package_report_old = (report_old if packages_reported_at)
+
+    def to_a = [ evaluated, evaluated_at, last_seen_at, packages_reported_at, silent, package_report_old ]
   end
 end

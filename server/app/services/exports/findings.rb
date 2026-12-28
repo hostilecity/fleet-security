@@ -10,7 +10,10 @@ module Exports
     LISTENING = { 1 => "loopback", 2 => "network" }.freeze
     NOT_KNOWN = "not_known".freeze
 
-    def self.report_old_words = "package report older than #{Evidence.report_max_age.in_days.round} days"
+    # Of a host that is not heard from, or whose packages are not known as they are now, findings can be missing.
+    def self.incomplete?(gaps) = gaps.any?
+
+    def self.report_words(host) = host.packages_reported_at ? "package report older than #{Evidence.report_max_age.in_days.round} days" : "no package report yet"
 
     # findings: FleetFindings::Finding of any hosts.
     def self.rows(findings, active_only: false)
@@ -29,7 +32,7 @@ module Exports
     # cannot tell.
     def self.host_row(id, host, undecided: 0)
       active = host.enrollment_state == "active"
-      why = [ ("not evaluated" if active && !host.evaluated), ("silent for over a day" if active && host.silent), (report_old_words if active && host.report_old), ("findings left out, not known whether they match the filters: #{undecided}" if undecided.positive?) ].compact
+      why = [ ("not evaluated" if active && !host.evaluated), ("silent for over a day" if active && host.silent), (report_words(host) if active && host.report_old), ("findings left out, not known whether they match the filters: #{undecided}" if undecided.positive?) ].compact
       return if why.empty?
 
       { "host_id" => id, "host" => host.name, "hostname" => host.hostname, "state" => NOT_KNOWN, **Evidence.columns.zip(host.to_a).to_h, "note" => why.join("; ") }.values_at(*COLUMNS)
@@ -54,7 +57,7 @@ module Exports
     private
 
     def hosts_batch(after)
-      hosts = Evidence.not_evaluated(Host.active).or(Evidence.silent(Host.active)).or(Evidence.report_old(Host.active)).where(Host.arel_table[:id].gt(after))
+      hosts = Evidence.not_evaluated(Host.active).or(Evidence.silent(Host.active)).or(Evidence.report_old(Host.active)).or(Evidence.no_report(Host.active)).where(Host.arel_table[:id].gt(after))
       ids = hosts.order(:id).limit(HOSTS + 1).pluck(:id)
       page = ids.first(HOSTS)
       evidence = Evidence.load(page)

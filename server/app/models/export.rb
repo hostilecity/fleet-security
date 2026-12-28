@@ -28,10 +28,10 @@ class Export < ApplicationRecord
   def source = Exports::KINDS.fetch(kind).new(filters)
 
   # When its reading began: nothing in it is older than its own times say, and nothing after it need be in it. "incomplete" when
-  # not all of it is known: the Exports page then says what (gaps).
+  # something that belongs in it is, or may be, missing (Exports::Source.incomplete?).
   def file_name = "#{file_stem}-#{'incomplete-' if incomplete?}#{(started_at || created_at).utc.strftime('%Y-%m-%d-%H%MZ')}.#{file_format}"
 
-  def incomplete? = gaps.any?
+  def incomplete? = Exports::KINDS.fetch(kind).incomplete?(gaps)
 
   # Whether every slice is there: a restored backup has the row without its file.
   def file? = done? && chunks.count == chunk_count

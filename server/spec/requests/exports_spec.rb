@@ -128,6 +128,15 @@ RSpec.describe "Exports", :signed_in, type: :request do
     expect(words(page.at_css("table.audit tbody tr"))).to include("Records 2", "Hosts not fully known 1")
   end
 
+  it "says that a host has sent no package report yet, not that it is old" do
+    fresh = enrolled_host(name: "Fresh").first
+    HostLiveness.find_or_initialize_by(host_id: fresh.id).update!(liveness_status: "online", last_seen_at: Time.current)
+    export!("hosts", operator:)
+    get "/exports"
+    expect(listed.sole.last).to include("Fresh has sent no package report yet, so its packages are not known.")
+    expect(listed.sole.last).not_to include("older than")
+  end
+
   it "does not offer an export of a filter that cannot be applied, and refuses one, saying why" do
     host = enrolled_host(name: "Quiet").first
     vulns_evaluated!(host)

@@ -58,7 +58,7 @@ RSpec.describe Exports::Source do
       expect([ gap(export, "silent"), gap(export, "left_out"), export.incomplete? ]).to eq([ %w[Old], %w[Bare], true ])
       expect(export.file_name).to start_with("hosts-filtered-incomplete-")
       all = export!("hosts")
-      expect([ gap(all, "silent"), gap(all, "left_out"), all.file_name ]).to match([ %w[Old], nil, /\Ahosts-incomplete-\d/ ])
+      expect([ gap(all, "silent"), gap(all, "left_out"), all.file_name ]).to match([ %w[Old], nil, /\Ahosts-\d/ ])
       expect(gap(export!("hosts", { vulns: "not_evaluated" }), "left_out")).to be_nil
     end
 
@@ -70,7 +70,22 @@ RSpec.describe Exports::Source do
       export = export!("hosts")
       expect(export_rows(export).to_h { |row| [ row["host"], row.values_at("silent", "package_report_old") ] }).to eq("Now" => [ false, false ], "Dated" => [ false, true ])
       expect(export.gaps).to eq("report_old" => { "count" => 1, "names" => %w[Dated], "days" => 3 })
-      expect(export).to be_incomplete
+    end
+
+    # R5 of the re-checks of #639: a host as last known is in the file, one that a filter cannot tell is not. R6: no report yet.
+    it "is incomplete only for the hosts it leaves out, and says which have sent no package report yet" do
+      fine, fresh, old = host!("Fine"), host!("Fresh"), host!("Old")
+      heard!(fine)
+      HostLiveness.find_or_initialize_by(host_id: fresh.id).update!(liveness_status: "online", last_seen_at: Time.current)
+      heard!(old, at: 9.days.ago)
+      vulns_evaluated!(fine)
+      findings!(fine, "critical", rule: "F1")
+      all = export!("hosts")
+      expect([ gap(all, "silent"), gap(all, "no_report"), gap(all, "report_old") ]).to eq([ %w[Old], %w[Fresh], nil ])
+      expect(export_rows(all).to_h { |row| row.values_at("host", "package_report_old") }).to eq("Fine" => false, "Fresh" => nil, "Old" => true)
+      expect(all).not_to be_incomplete # hosts not evaluated are in it, and say so
+      expect(export!("hosts", { silent: "day" })).to have_attributes(row_count: 1, incomplete?: false)
+      expect(export!("hosts", { vulns: "critical" })).to be_incomplete
     end
 
     it "is refused for known exploited while the list of what is was never imported" do
@@ -122,6 +137,28 @@ RSpec.describe Exports::Source do
       # The same limit as the CVE page's, also when it is changed.
       allow(Setting).to receive(:vulnerability_badges).and_wrap_original { |badges| badges.call.merge(report_max_age: 30.days) }
       expect(export!("findings")).to have_attributes(host_row_count: 0, gaps: {})
+    end
+  end
+
+  describe "findings that may be missing" do
+    it "make the file incomplete, for each reason alone" do
+      host = host!("Web")
+      vulns_evaluated!(host)
+      heard!(host)
+      kinds = { "findings" => {}, "host_findings" => { host_id: host.id } }
+      names = -> { kinds.map { |kind, filters| export!(kind, filters).then { |export| [ export.gaps.keys, export.incomplete?, export_rows(export).pluck("note") ] } }.uniq }
+      expect(names.call).to eq([ [ [], false, [] ] ])
+      HostLiveness.where(host_id: host.id).update_all(last_seen_at: 2.days.ago)
+      HostPackageSet.where(host:).update_all(received_at: 2.days.ago)
+      expect(names.call).to eq([ [ %w[silent], true, [ "silent for over a day" ] ] ])
+      HostLiveness.where(host_id: host.id).update_all(last_seen_at: Time.current)
+      HostPackageSet.where(host:).update_all(received_at: 4.days.ago)
+      expect(names.call).to eq([ [ %w[report_old], true, [ "package report older than 3 days" ] ] ])
+      HostPackageSet.where(host:).delete_all
+      expect(names.call).to eq([ [ %w[no_report], true, [ "no package report yet" ] ] ])
+      heard!(host)
+      HostVulnerabilityEvaluation.where(host:).delete_all
+      expect(names.call).to eq([ [ %w[not_evaluated], true, [ "not evaluated" ] ] ])
     end
   end
 
@@ -211,7 +248,7 @@ RSpec.describe Exports::Source do
     it "names the host in the title and the file, and says when it is not evaluated" do
       export = export!("host_findings", { host_id: host.id, severity: "low" })
       expect(export).to have_attributes(title: "Open findings on Web 1; shop", file_stem: "findings-web-1-shop-open-filtered", conditions: [ "Severity: low" ], gaps: { "not_evaluated" => { "count" => 1, "names" => [ host.name ] } }, row_count: 0, host_row_count: 1)
-      expect(export_rows(export).sole).to include("finding_id" => nil, "state" => "not_known", "note" => "not evaluated; silent for over a day; package report older than 3 days")
+      expect(export_rows(export).sole).to include("finding_id" => nil, "state" => "not_known", "note" => "not evaluated; silent for over a day; no package report yet")
       expect(export.file_name).to start_with("findings-web-1-shop-open-filtered-incomplete-")
       vulns_evaluated!(host)
       heard!(host)
@@ -259,6 +296,14 @@ RSpec.describe Exports::Source do
       expect(said.call).to eq("suspended")
     end
 
+    it "is incomplete only for the hosts it leaves out" do
+      old = host!("Old")
+      heard!(old, at: 9.days.ago)
+      export = export!("cve_hosts", { cve:, hosts: "not_known" })
+      expect([ gap(export, "silent"), export.row_count, export.incomplete? ]).to eq([ %w[Old], 1, false ])
+      expect(export!("cve_hosts", { cve:, hosts: "affected" })).to have_attributes(row_count: 0, incomplete?: true, gaps: { "not_known" => { "count" => 1, "names" => %w[Old] } })
+    end
+
     it "walks a list in batches" do
       stub_const("Exports::CveHosts::SIZE", 2)
       hosts = Array.new(5) { |i| host!("Host #{i}") }
@@ -290,6 +335,22 @@ RSpec.describe Exports::Source do
       expect(rows[high.key]).to include("silent" => true, "last_seen_at" => nil, "packages_reported_at" => nil)
       expect(gap(export!("cis_results", { status: "not_evaluated" }), "left_out")).to be_nil
       expect(Exports::CisResults.new({ q: "we", tag: "web", distribution: "debian-13", status: "attention" }).conditions).to eq([ "Search: we", "Tag: web", "Distribution: Debian 13", "Hosts: has open failures" ])
+    end
+  end
+
+  describe "CIS results as last known, or with none" do
+    it "is incomplete for a host with no result, not for one that is silent" do
+      rule = compliance_rules(1).values.flatten.first
+      old = host!("Old")
+      heard!(old, at: 9.days.ago)
+      cis_results!(old, rule => "fail")
+      expect(export!("cis_results")).to have_attributes(gaps: { "silent" => { "count" => 1, "names" => %w[Old] } }, incomplete?: false)
+      heard!(host!("Bare"))
+      all = export!("cis_results")
+      expect([ gap(all, "no_result"), all.incomplete?, all.file_name ]).to match([ %w[Bare], true, /\Acis-results-incomplete-/ ])
+      expect(export!("cis_results", { status: "not_evaluated" })).to have_attributes(gaps: {}, incomplete?: false) # what was asked for
+      failed = export!("cis_results", { status: "attention" })
+      expect([ gap(failed, "left_out"), gap(failed, "no_result"), failed.incomplete? ]).to eq([ %w[Bare], nil, true ])
     end
   end
 
