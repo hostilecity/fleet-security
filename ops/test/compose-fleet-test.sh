@@ -26,8 +26,13 @@ case "$*" in
   "image inspect -f {{.Config.User}} "*) cat "$STUB/user" ;;
   "image inspect "*) ! [ -e "$STUB/no-image" ] ;;
   *" run "*certificate-check) if [ -e "$STUB/check" ]; then bash "$STUB/check" "$PWD"; exit; fi; [ ! -e "$STUB/bad-certificate" ] || { echo "certificate: bad" >&2; exit 1; } ;;
-  *" run "*key-check*) [ ! -e "$STUB/other-key" ] || [[ "$*" = *NEW_KEY=1 ]] || { echo "encryption key: it is not the one" >&2; exit 1; }
-    echo '{"level":"info"}'; cat "$STUB/key" ;;
+  *" run "*key-check*) [ ! -e "$STUB/other-key" ] || [[ "$*" = *NEW_KEY=* ]] || { echo "encryption key: it is not the one" >&2; exit 1; }
+    echo '{"level":"info"}'
+    case "$*" in
+      *NEW_KEY=ask) cat "$STUB/cost" ;;
+      *NEW_KEY=1) [ ! -e "$STUB/key-error" ] || exit 1; rm -f "$STUB/other-key"; echo "encryption key: taken as the new one. Second factors removed: 3" ;;
+      *) cat "$STUB/key" ;;
+    esac ;;
   *" run "*database-check) cat > /dev/null; [ ! -e "$STUB/no-database" ] || exit 2; cat "$STUB/report" ;;
   *"operators:allow"*) [ ! -e "$STUB/listed" ] || { echo "Not allowed: Email has already been taken" >&2; exit 1; } ;;
   *"operators:list"*) cat "$STUB/listed" ;;
@@ -186,8 +191,32 @@ ready; echo > "$dir/secrets/google_client_secret"; refuses "a secret that is an 
 ready; touch "$STUB/other-key"; run up < /dev/null
 expect "another encryption key than the data's: the server is not started" "1 0" "$rc $(grep -c ' up .*app$' "$STUB/calls" || true)"
 contains "  and says what to do" "put the right copy of secrets/ back" "$out"
-rm "$dir/secrets/encryption_key"; run up --new-encryption-key < /dev/null
-expect "a key lost for good: a new one is made and taken, when asked for" "0 64 1" "$rc $(wc -c < "$dir/secrets/encryption_key") $(grep -c 'key-check NEW_KEY=1' "$STUB/calls")"
+
+echo "== an encryption key that is lost for good"
+# in_terminal ANSWER: up --new-encryption-key, in a terminal, where a person types ANSWER
+in_terminal() { : > "$STUB/calls"; out="$(script -qec "'$dir/fleet' up --new-encryption-key" /dev/null <<< "$1")" && rc=0 || rc=$?; }
+removed() { grep -c 'key-check NEW_KEY=1' "$STUB/calls" || true; }
+key_there() { [ -e "$dir/secrets/encryption_key" ] && echo yes || echo no; }
+lost="encryption key: not this database's. Second factors it cannot read: 3"
+ready; echo "encryption key: it belongs to this database" > "$STUB/cost"; in_terminal remove
+expect "the key is the right one: nothing is removed, whatever is typed" "1 0 0" "$rc $(removed) $(grep -c ' stop ' "$STUB/calls" || true)"
+contains "  and says so" "is the right key, so nothing was removed" "$out"
+ready; touch "$STUB/other-key"; echo "$lost" > "$STUB/cost"; : > "$STUB/calls"; run up --new-encryption-key <<< remove
+expect "without a terminal nothing is asked and nothing removed" "1 0" "$rc $(removed)"
+contains "  and says why" "run it in a terminal" "$out"
+rm "$dir/secrets/encryption_key"
+for typed in "" yes Remove; do
+  in_terminal "$typed"
+  expect "the answer '$typed' removes nothing, and the key made for it is taken back" "1 0 no" "$rc $(removed) $(key_there)"
+done
+contains "  it says what would go, and for how many" "removes the second factor of 3 operator(s)" "$out"
+in_terminal remove
+expect "the answer 'remove': a new key is made and taken" "0 1 64" "$rc $(removed) $(wc -c < "$dir/secrets/encryption_key")"
+expect "  after the server with the old key was stopped" "stop NEW_KEY=1 up" "$(sed -n -e 's/.* stop app jobs$/stop/p' -e 's/.*key-check NEW_KEY=1$/NEW_KEY=1/p' -e 's/.* up .* app$/up/p' "$STUB/calls" | xargs)"
+rm "$dir/secrets/encryption_key"; touch "$STUB/key-error"; in_terminal remove
+expect "if taking it fails half-way the key stays, since the database may know it" "1 yes" "$rc $(key_there)"
+
+echo "== more refusals"
 ready; run up < /dev/null; rm "$dir/secrets/encryption_key"; refuses "a lost key over existing data" "Put your copy of secrets/ back"
 init
 expect "and init makes no new one" "1 no" "$rc $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"

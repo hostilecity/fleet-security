@@ -149,8 +149,8 @@ module SecondFactors
 
   # The lost-authenticator recovery (ADR 0006): from the server console only, never the web. Removes the operator's
   # authenticator and recovery codes, ends every step-up window and pending setup, and records it with the system as
-  # the actor. Returns the operator.
-  def reset!(email)
+  # the actor. source says what asked for it. Returns the operator.
+  def reset!(email, source: "bin/rails second_factor:reset on the server")
     operator = Operator.find_by(email: OperatorAllowlistEntry.normalize(email)) or raise NotEnrolled, "no operator has signed in as #{email}"
 
     Operator.transaction do
@@ -159,7 +159,7 @@ module SecondFactors
       factor.destroy!
       operator.operator_sessions.update_all(CLEARED_SESSION_STATE)
       Audit.record(actor: Audit::SYSTEM, action: Audit::Actions::SECOND_FACTOR_RESET, target: operator,
-                   changes: { "second_factor" => [ METHOD, nil ], "source" => "bin/rails second_factor:reset on the server" })
+                   changes: { "second_factor" => [ METHOD, nil ], "source" => source })
     end
     operator
   end
