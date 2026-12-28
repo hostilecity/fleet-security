@@ -159,6 +159,7 @@ RSpec.describe "CIS results only for rules that can apply (UB-CIS-SKIP)", :signe
         out["dry run #{rule.key}"] = CisDryRun.call(rule.current_version.definition).preview.counts.to_h
       end
       out["compliance"] = section.("/compliance", "table tbody tr, #fleet_pass_rate")
+      out["compliance hosts"] = section.("/compliance/hosts", "table tbody tr")
       out
     end
 

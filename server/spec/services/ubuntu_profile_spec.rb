@@ -212,7 +212,7 @@ RSpec.describe "Ubuntu 26.04 LTS in the fleet profile" do
       VulnerabilityMatcher.match!(hosts.map(&:id), now: Time.current)
       get "/" # shows the sign-in flash once
       names = Host.pluck(:id, :name).to_h
-      { pages: [ "/data-sources", "/", "/compliance", "/risk", *hosts.map { |host| "/hosts/#{host.id}/vulnerabilities" } ].map { |path| body_of(path) },
+      { pages: [ "/data-sources", "/", "/compliance/hosts", "/risk", "/compliance", *hosts.map { |host| "/hosts/#{host.id}/vulnerabilities" } ].map { |path| body_of(path) },
         findings: VulnerabilityFinding.with_details.pluck(:host_id, :ecosystem, :package, :source, :state, :fixed_version).map { |id, *rest| [ names[id], *rest ] }.sort_by { |row| row.map(&:to_s) },
         evaluations: HostVulnerabilityEvaluation.pluck(:host_id, :state, :ecosystem, :reason).map { |id, *rest| [ names[id], *rest ] }.sort_by(&:first),
         freshness: Advisories::Freshness.statuses.map { |s| [ s.ecosystem, s.updated_at.present?, s.stale ] },
