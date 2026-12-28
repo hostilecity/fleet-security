@@ -1,7 +1,7 @@
 <%# The Export button of a page (#556; approved mockups cve.html, compliance.html). Goes in the page head's .actions.
     kind: one of Exports::KINDS. filters: the page's, by its own parameter names; what the kind does not take is dropped. label. %>
-<details class="export" id="export" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave toggle->floating#place"><summary class="btn quiet"><%= local_assigns[:label] || "Export" %></summary>
-  <div class="floating choices">
+<details class="pop export" id="export" data-controller="keep-open menu floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave toggle->floating#place"><summary class="btn quiet"><%= local_assigns[:label] || "Export" %></summary>
+  <div class="pop-menu">
     <% Export::FORMATS.each do |file_format, name| %>
       <%= form_with url: exports_path, id: "export_#{file_format}" do %>
         <%= hidden_field_tag :kind, kind, id: nil %><%= hidden_field_tag :file_format, file_format, id: nil %>

@@ -24,7 +24,7 @@ RSpec.describe "Exports", :signed_in, type: :request do
       findings!(host, "low")
       get "/compliance"
       expect(button).to eq("kind" => "cis_results", "file_format" => "csv")
-      expect(page.css("#export .choices button").map { |b| words(b) }).to eq([ "CSV", "JSON Lines" ])
+      expect(page.css("#export .pop-menu button").map { |b| words(b) }).to eq([ "CSV", "JSON Lines" ])
       get "/compliance/hosts?q=we&cis=high&sort=name"
       expect(button("jsonl")).to eq("kind" => "cis_results", "file_format" => "jsonl", "filters[q]" => "we", "filters[cis]" => "high")
       get "/audit?action=host.edited"
@@ -80,6 +80,20 @@ RSpec.describe "Exports", :signed_in, type: :request do
     expect(response.headers["content-encoding"]).to be_nil
     expect(response.body).to eq("#{Exports::Hosts::COLUMNS.join(',')}\r\n")
     expect(response.headers["content-length"]).to eq(response.body.bytesize.to_s)
+  end
+
+  it "shows hostile text from a host and a filter as text" do
+    hostile = %(</td><script>alert(1)</script>)
+    host = enrolled_host(name: hostile).first
+    export!("host_findings", { host_id: host.id, q: hostile }, operator:)
+    [ "/exports", "/exports/progress" ].each do |path|
+      get path
+      expect(page.css("#exports_table script")).to be_empty
+      expect(listed.sole.first).to eq("Open findings on #{hostile}Q: #{hostile}")
+      expect(page.at_css("#exports_table a")["aria-label"]).to include(hostile)
+    end
+    get page.at_css("#exports_table a")["href"]
+    expect(response.headers["content-disposition"]).to match(/filename="findings-td-script-alert-1-script-open-filtered-[\dZ-]+\.jsonl"/)
   end
 
   it "says what a file cannot" do

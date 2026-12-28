@@ -256,6 +256,13 @@ main :is(h1, h2, h3, p, li, dd, td, th, code, ins, del, strong, span, a, q, .mon
 .pop-menu { min-width: 13rem; padding: var(--s1); }
 .pop-menu a { display: block; padding: 0.375rem var(--s3); border-radius: 2px; color: var(--text); font-size: var(--text-sm); text-decoration: none; }
 .pop-menu a:hover { background: var(--surface-hover); }
+.pop-menu button { display: block; width: 100%; padding: 0.375rem var(--s3); border: 0; border-radius: 2px; background: none; color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.pop-menu button:hover { background: var(--surface-hover); }
+.pop.export { position: relative; }
+.export > .pop-menu { min-width: 10rem; }
+.export > .pop-menu.from-left { right: auto; left: 0; }
+.export > .pop-menu > a { margin-top: var(--s1); border-top: 1px solid var(--line); border-radius: 0; }
+.list-actions { margin: var(--s4) 0; }
 .pop-menu .apart { border-top: 1px solid var(--line); margin-top: var(--s1); padding-top: var(--s1); }
 .pop-menu .apart a { color: var(--status-critical); }
 .pop-panel { width: 22rem; max-width: calc(100vw - 2.5rem); padding: var(--s3) var(--s4); font-size: var(--text-sm); }
@@ -900,16 +907,6 @@ ol.next, ul.log { margin: 0; padding: 0; list-style: none; }
 .ranking summary { list-style: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ranking summary::-webkit-details-marker { display: none; }
 .floating { position: absolute; right: 0; top: calc(100% + 0.375rem); z-index: 6; width: 20rem; max-width: calc(100vw - 2.5rem); padding: var(--s3) var(--s4); background: var(--surface-raised); border-radius: var(--radius-panel); box-shadow: var(--shadow-float), 0 0 0 1px var(--line); }
-.export { position: relative; }
-.list-actions { margin: var(--s4) 0; }
-.export > summary { list-style: none; }
-.export > summary::-webkit-details-marker { display: none; }
-.export[open] > summary { border-color: var(--accent); color: var(--accent); }
-.floating.from-left { right: auto; left: 0; }
-.floating.choices { width: max-content; min-width: 10rem; padding: var(--s1) 0; }
-.choices :is(button, a) { display: block; width: 100%; padding: 0.4375rem var(--s4); border: 0; background: none; color: var(--text); font: inherit; font-size: var(--text-sm); text-align: left; text-decoration: none; cursor: pointer; }
-.choices :is(button, a):hover { background: var(--surface-rail); color: var(--accent); }
-.choices > a { margin-top: var(--s1); border-top: 1px solid var(--line); }
 .floating ol { margin: 0; padding-left: 1.25rem; }
 .floating li { padding: 0.125rem 0; }
 .floating p { margin: var(--s2) 0 0; color: var(--text-muted); font-size: var(--text-xs); }
