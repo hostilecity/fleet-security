@@ -128,6 +128,23 @@ sleep 6 # the check-in above said 1 core: the container's own comes again within
 expect "it reads the server's cores and memory, not its limits" "$(nproc) $(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo)" \
   "$(docker exec fleet-cmdb bin/rails runner 'report = LoadTestCheckIn.last_one.report; print report["cores"], " ", report["memory_bytes"]')"
 contains "the tab says ready" "Load testing is ready This server has $(nproc) processor cores" "$(tab)"
+# PostgreSQL has its libraries, its locale, its time zones and its user, and it really runs.
+# shellcheck disable=SC2016 # expanded in the container
+out="$(docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint bash "fleet-cmdb-loadtest:$first" -euo pipefail 2>&1 << 'PG' || true
+bin="$(ls -d /usr/lib/postgresql/*/bin)"
+{ ldd "$bin"/* "${bin%/bin}"/lib/*.so 2> /dev/null || true; } | grep 'not found' || echo "libraries: all found"
+mkdir /data/try && cd /data/try
+"$bin/initdb" --pgdata=pg --username=cmdb --auth=trust --encoding=UTF8 --locale=C.UTF-8 > /dev/null
+"$bin/pg_ctl" -D pg -w -o "-c listen_addresses='' -c unix_socket_directories=/data/try -c jit_above_cost=0" start > /dev/null
+psql -h /data/try -U cmdb -d postgres -At -v ON_ERROR_STOP=1 -c "SELECT 'locale: ' || lower('ÄÖ')" -c "SELECT 'time zone: ' || (timestamptz '2027-07-01 12:00+00' AT TIME ZONE 'Europe/Amsterdam')" \
+  -c "CREATE EXTENSION pg_trgm" -c "SELECT 'sum: ' || sum(i * 2) FROM generate_series(1, 100000) i"
+"$bin/pg_ctl" -D pg -m fast stop > /dev/null
+echo "packages: $(dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' 'postgresql-1*' | xargs), broken: $(dpkg --audit | wc -l)"
+PG
+)"
+echo "$out"
+expect "PostgreSQL runs in the finished image" "libraries: all found|locale: äö|time zone: 2027-07-01 14:00:00|CREATE EXTENSION|sum: 10000100000" "$(head -n 5 <<< "$out" | paste -sd '|')"
+contains "and the system knows its package" "broken: 0" "$out"
 expect "PostgreSQL's server is in the image, without a cluster" "yes no" \
   "$(in_test sh -c 'ls /usr/lib/postgresql/*/bin/initdb > /dev/null 2>&1 && echo yes || echo no; ls -d /var/lib/postgresql/*/main > /dev/null 2>&1 && echo yes || echo no' | xargs)"
 # shellcheck disable=SC2016 # expanded in the container
@@ -139,7 +156,10 @@ expect "whatever a test left is deleted when it starts" no "$(in_test test -e /d
 
 echo "== the next deploy, with a jobs container and two web processes"
 ship "$second"
+echo "# another version of the app" >> "$deploy_dir/build-$second/server/config/puma.rb"
 deploy "$second" true true WEB_CONCURRENCY=2
+expect "the build cache keeps no PostgreSQL of either version of the app" 0 "$(docker buildx du --verbose | grep -c '^Description:.*create_main_cluster' || true)"
+docker system df
 expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
 serves "with a jobs container"
 wait_for_check_in

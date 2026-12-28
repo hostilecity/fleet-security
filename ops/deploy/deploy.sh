@@ -244,6 +244,7 @@ exec 9>&-
 # Without the volumes the container could reach nobody.
 if [ "$load_test_volumes" = yes ]; then
   load_test_safely "load testing will not answer, because its container could not be prepared" load_test_start
+  load_test_safely "a copy of PostgreSQL stays in the build cache for 3 days" load_test_forget_step
 fi
 load_test_safely "what is left of load testing could not be removed" load_test_clean_up
 # The app is replaced and answers: a clean-up that fails or hangs from here on is a warning, never a failed deploy.

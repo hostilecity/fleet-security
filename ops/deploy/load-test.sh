@@ -118,6 +118,16 @@ load_test_start() {
   fi
 }
 
+# Removes PostgreSQL's step from the build cache, which would keep its 264 MB for 3 days for each version of the app. The
+# image keeps its files. So every deploy installs PostgreSQL anew, with its security updates.
+load_test_forget_step() {
+  local steps step
+  steps="$(timeout -k 10 60 docker buildx du --verbose | awk '/^ID:/ { id = $2 } /^Description:.*create_main_cluster/ { print id }')"
+  for step in $steps; do
+    load_test_try 120 docker builder prune -af --filter "id=$step" || load_test_warn "a copy of PostgreSQL in the build cache could not be removed"
+  done
+}
+
 # Removes the load test's images but this deploy's; turned off, all of it: container, images and volumes.
 load_test_clean_up() {
   local tag keep="$sha" volume

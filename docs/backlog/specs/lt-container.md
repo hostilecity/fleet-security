@@ -10,10 +10,11 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 - The `Dockerfile` names the finished app stage `app` and gets a last stage, `loadtest`, with Debian's `postgresql` package on top: without recommended packages, and without the cluster Debian makes by itself. `/data` belongs to user 1000.
 - **It is built on the app's finished image** (`--build-arg APP=fleet-cmdb:<sha>`), not on the app's stage. So no step of the app can run again next to the running server, whatever has become of the Ruby image or the build cache. `--pull`, as in the app's build, would look the Ruby image up once more, and could find a newer one.
+- **Every deploy installs PostgreSQL anew,** with its security updates: the deploy removes that step from the build cache after each build. So the cache does not grow by 264 MB for each version of the app. Tried with four versions in a row, on Docker 24.0.7 (overlay2) and 29.9.3 (containerd's image store). A download that fails is a warning, and load testing does not answer until the next deploy.
 - **Every build names its stage,** since a build without `--target` takes the last one: `--target app` in `deploy.sh`, `deploy-ci.yml`, `server/README.md` and the `Dockerfile`'s own comment.
 - **Tag `fleet-cmdb-loadtest:<sha>`,** built only when load testing is on. After each deploy the older ones are removed as the app's are, and all of them when it is off.
-- **Size:** 264 MB on top of the app's 410 MB, measured in Deploy CI. The first build took 14 seconds there, one with everything cached 1 second.
-- **Updates:** this layer is built again when the base image changes. Nothing can reach that PostgreSQL. Its main version is Debian's, not the real server's.
+- **Size:** 264 MB on top of the app's 410 MB, measured in Deploy CI. The build took 14 seconds there.
+- **Nothing can reach that PostgreSQL.** Its main version is Debian's, not the real server's.
 - The contract's example reports (`docs/api/examples/v1`) go in too, and their folder becomes a setting.
 
 ## Deploy

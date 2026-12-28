@@ -117,7 +117,12 @@ CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]
 # The load test's image (FR-S.8, ADR 0039), built only with FLEET_LOAD_TEST=true (ops/deploy/load-test.sh): the app's image
 # with PostgreSQL's server on top, for the copy a test makes. Debian would make a cluster of its own; a test makes its own.
 FROM $APP AS loadtest
+# The contract's example reports, which simulated hosts send.
+COPY --from=api examples/v1 ./api-examples
+ENV FLEET_API_EXAMPLES_DIR="/rails/api-examples"
 USER 0:0
+# The last step that writes anything: the deploy removes it from the build cache after each build, which would otherwise keep
+# a PostgreSQL for each version of the app. ops/deploy/load-test.sh finds it by the word create_main_cluster.
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y postgresql-common && \
     sed -ri 's/^#?(create_main_cluster) .*$/\1 = false/' /etc/postgresql-common/createcluster.conf && \
@@ -125,9 +130,6 @@ RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y postgresql && \
     rm -rf /var/lib/apt/lists /var/cache/apt/archives && \
     install -d -o 1000 -g 1000 /data
-# The contract's example reports, which simulated hosts send.
-COPY --from=api examples/v1 ./api-examples
-ENV FLEET_API_EXAMPLES_DIR="/rails/api-examples"
 USER 1000:1000
 ENTRYPOINT ["/rails/bin/load-test-supervisor"]
 CMD []

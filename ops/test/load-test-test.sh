@@ -34,6 +34,9 @@ case "$*" in
   "images fleet-cmdb-loadtest"*) printf '%s\n' abc old1 old2 ;;
   "inspect -f {{.HostConfig.NetworkMode}}"*) cat "$s/limits" ;;
   "inspect -f {{.HostConfig.Memory}}"*) echo "1610612736 1610612736" ;; # the jobs container's
+  "buildx du --verbose")
+    printf '%s\n' 'ID:  app1' 'Description:  [build 5/9] COPY . .' '' 'ID:  old1' 'Description:  mount / from exec /bin/sh -c apt-get update && create_main_cluster' '' \
+      'ID:  app2' 'Description:  mount / from exec /bin/sh -c apt-get update' '' 'ID:  old2' 'Description:  mount / from exec /bin/sh -c apt-get update && create_main_cluster' ;;
   *"printenv FLEET_DASHBOARD_HOST") echo fleet.example.com ;;
   *"printenv FLEET_AGENT_HOST") echo vm.example.com ;;
   *SolidQueue::Process*) echo "job workers: 3" ;;
@@ -67,7 +70,7 @@ for args in "false" "true 1536" "false 1536 false"; do
   deploy -- $args
   expect "deploy.sh … $args: the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
   expect "the app gets nothing of load testing" "run -d --init --name fleet-cmdb -p 9446:3443 --network fleet-db --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env fleet-cmdb:abc" "$app"
-  expect "nothing of it is built, made or started" "" "$(calls '^(build .*--target loadtest|create|start|volume create .*loadtest)')"
+  expect "nothing of it is built, made or started" "" "$(calls '^(build .*--target loadtest|buildx|create|start|volume create .*loadtest)')"
 done
 expect "what is left of it is removed" "volume rm -f fleet-cmdb_loadtest_app|volume rm -f fleet-cmdb_loadtest_copy|rmi fleet-cmdb-loadtest:abc|rmi fleet-cmdb-loadtest:old1|rmi fleet-cmdb-loadtest:old2" \
   "$(calls '^(volume rm|rmi fleet-cmdb-loadtest)' | paste -sd '|')"
@@ -86,6 +89,7 @@ expect "the container is made with its limits, no network, and only what it may 
 expect "a running test ends before anything is built" yes "$([ "$(line '^rm -f fleet-cmdb-loadtest')" -lt "$(line '^build ')" ] && echo yes || echo no)"
 expect "its image is built once the app has answered on its HTTPS port" yes "$([ "$(line '^build .*--target loadtest')" -gt "$(line 'https://localhost:3443/up')" ] && echo yes || echo no)"
 expect "its old images are removed" "rmi fleet-cmdb-loadtest:old1|rmi fleet-cmdb-loadtest:old2" "$(calls '^rmi fleet-cmdb-loadtest' | paste -sd '|')"
+expect "of the build cache, only PostgreSQL's steps go" "builder prune -af --filter id=old1|builder prune -af --filter id=old2" "$(calls '^builder prune .*id=' | paste -sd '|')"
 deploy -- true 1536 true 3.5 4096
 expect "with a jobs container too" "0 0" "$rc $(warnings)"
 expect "which gets nothing of it" 0 "$(calls '^run .*--name fleet-cmdb-jobs' | grep -c -i load || true)"
@@ -140,7 +144,8 @@ hangs() { # hangs PATTERN LOAD_TEST
   expect "load testing $2, $1" "0 yes yes" "$rc $([ -n "$app" ] && echo yes || echo no) $([ -n "$(calls "$1")" ] && [ "$seconds" -lt 20 ] && echo yes || echo no)"
 }
 for step in '^rm -f fleet-cmdb-loadtest$' '^volume rm .*_app$' '^volume create .*_copy$' '^build .*--target loadtest' 'printenv' '^create ' \
-  '^inspect -f ..\.HostConfig\.NetworkMode' '^start ' '^images fleet-cmdb-loadtest' '^rmi fleet-cmdb-loadtest'; do hangs "$step" true; done
+  '^inspect -f ..\.HostConfig\.NetworkMode' '^start ' '^buildx du' '^builder prune -af --filter id=old1' \
+  '^images fleet-cmdb-loadtest' '^rmi fleet-cmdb-loadtest'; do hangs "$step" true; done
 touch "$STUB_STATE/left"
 for step in '^rm -f fleet-cmdb-loadtest$' '^container inspect fleet-cmdb-loadtest$' '^volume rm .*_app$' '^images fleet-cmdb-loadtest' '^rmi fleet-cmdb-loadtest'; do hangs "$step" false; done
 rm "$STUB_STATE/left"
