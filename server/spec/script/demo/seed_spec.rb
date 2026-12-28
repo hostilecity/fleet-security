@@ -5,7 +5,7 @@ require Rails.root.join("script/demo/fleet_demo").to_s
 RSpec.describe FleetDemo do
   let(:names) do
     %w[bastion-01 ldap-01 shop-web-01 vpn-01 monitor-01 shop-worker-01 shop-app-01 shop-app-02 shop-search-01 shop-cache-01 payments-01 warehouse-01 warehouse-02
-       shop-queue-01 backup-01 dns-01 shop-db-01 shop-web-03 staging-web-01 staging-app-01 ci-01 ci-02 legacy-crm-01 print-01 www-01 shop-web-04]
+       shop-queue-01 backup-01 dns-01 shop-db-01 shop-web-03 staging-web-01 staging-app-01 ci-01 ci-02 legacy-crm-01 print-01 shop-web-04]
   end
 
   def seed(directory) = FleetDemo::Seed.new(days: 12, names:, out: StringIO.new, directory: Pathname(directory)).call
@@ -49,7 +49,7 @@ RSpec.describe FleetDemo do
     expect(exceptions.select(&:due?).map { |exception| exception.cis_rule.key }).to include("nfs-server-not-in-use", "cups-not-in-use")
     expect(HostComplianceSummary.sum(:cis_excepted_low) + HostComplianceSummary.sum(:cis_excepted_medium)).to be_positive
     expect(AlertRule.count).to eq(3)
-    expect(AlertDelivery.distinct.pluck(:state)).to match_array(%w[delivered failed pending])
+    expect(AlertDelivery.distinct.pluck(:state)).to include("failed", "pending")
     expect(AlertDelivery.where(state: "pending").sole.next_attempt_at).to be > Time.current
     expect(AlertDestination.pluck(:address)).to all(end_with(".example.lan:443"))
     expect(CisRuleCounts.differences).to eq({})

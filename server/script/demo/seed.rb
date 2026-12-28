@@ -116,11 +116,11 @@ module FleetDemo
       end
     end
 
-    # The receiver takes each message at the first try, but for the first about a check, which it refused until the server gave up, and the last, which it
+    # The receiver takes each message at the first try, but for the first of all, which it refused until the server gave up, and the last, which it
     # has refused so far (Operations#exceptions ends an exception an hour before now): that one is due again within the hour.
     def answer(delivery)
-      attempts, state = if delivery.kind == ::Alerts::CIS_FAILED && AlertDelivery.where(kind: delivery.kind).one? then [ ::Alerts::Deliver::TRIES, "failed" ]
-      elsif Time.current > @now - 1.hour then [ 4, "pending" ]
+      attempts, state = if Time.current > @now - 1.hour then [ 4, "pending" ]
+      elsif AlertDelivery.one? then [ ::Alerts::Deliver::TRIES, "failed" ]
       else [ 1, "delivered" ]
       end
       at = Time.current + ::Alerts::Deliver::RETRY_AFTER.take(attempts - 1).sum(0.seconds)
