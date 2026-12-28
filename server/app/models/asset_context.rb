@@ -15,8 +15,12 @@ module AssetContext
   NOT_SET = "not_set".freeze
   RESERVED = /\Anot[ _-]set\z/i
 
+  # What would make an owner look blank, or like another or "not set": control and format characters (zero-width, bidi), and
+  # those that show as nothing.
+  INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Default_Ignorable_Code_Point}\u2800]/
+
   included do
-    validates :owner, length: { maximum: OWNER_MAX }, format: { without: Host::CONTROL_CHARACTERS }, allow_nil: true
+    validates :owner, length: { maximum: OWNER_MAX }, format: { without: INVISIBLE, message: "cannot have control or invisible characters" }, allow_nil: true
     validates :environment, format: { with: Host::TAG_FORMAT, message: "is invalid (use 1-32 lowercase letters, digits, - or _)" }, allow_nil: true
     validates :criticality, inclusion: { in: CRITICALITIES, message: "must be one of #{CRITICALITIES.join(', ')}" }, allow_nil: true
     validates :owner, :environment, format: { without: RESERVED, message: "cannot be \"not set\": leave it empty instead" }, allow_nil: true
@@ -63,7 +67,7 @@ module AssetContext
   end
 
   def owner=(value)
-    super(value&.to_s&.squish.presence)
+    super(value&.to_s&.unicode_normalize(:nfc)&.squish.presence)
   end
 
   def environment=(value)
@@ -76,8 +80,10 @@ module AssetContext
 
   # Sets the attributes given and leaves the others; nil clears one. Audits the values before and after as an edit of the
   # host. Returns whether anything changed: setting what is already there writes nothing. Refused for a retired host, whose
-  # record is kept as it was, checked under the row lock.
+  # record is kept as it was, checked under the row lock. Only these attributes are checked, so a host whose other fields
+  # break a rule of the model (written by SQL, or before the rule) can still be set, and never stops a run over a tag.
   def set_context!(attributes, actor:)
-    change_audited!(attributes, permitted: ATTRIBUTES, actor:) { raise Host::Retired, "a retired host is kept as it was" if retired? }.any?
+    AssetContext.check!(attributes)
+    change_audited!(attributes, permitted: ATTRIBUTES, actor:, validate: false) { raise Host::Retired, "a retired host is kept as it was" if retired? }.any?
   end
 end

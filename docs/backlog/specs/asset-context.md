@@ -26,17 +26,17 @@ None that block slice 1. For the owner to confirm: the wording below, and an env
 ## Slices
 
 1. **The model, the audit, the command line and the operator API** (as built, below). No new view.
-2. **The dashboard:** the form on a host, setting it in bulk by tag, the values on the host page, and the fleet list's filters, after the owner approves a mockup. It uses `Host#set_context!`, `AssetContext.set_for_tag!` and `AssetContext.filter`, and closes the issue.
+2. **The dashboard:** the form on a host, setting it in bulk by tag, the values on the host page, and the fleet list's filters, after the owner approves a mockup. It uses `Host#set_context!`, `AssetContext.set_for_tag!` and `AssetContext.filter`, and closes the issue. Setting by tag runs in a job, never in the request: 1,000 hosts took 9 s (review of #636).
 
 ## Decided
 
-- **NULL is not set**, in the database, the API (`null`) and the filters (`not_set`). There is no default, so no host is ever said to be low, or not reachable, because nobody answered. "Not set" in any spelling is refused as an owner or an environment, so it can be the filter's word.
+- **NULL is not set**, in the database, the API (`null`) and the filters (`not_set`). There is no default, so no host is ever said to be low, or not reachable, because nobody answered. "Not set" in any spelling is refused as an owner or an environment, so it can be the filter's word. An owner is stored in Unicode's composed form (NFC), and one with invisible, bidirectional or control characters is refused, so none looks blank or like "Not set".
 - **An environment is a label** of the operator's own, normalised as a tag (1 to 32 lowercase letters, digits, `-`, `_`). Organisations name theirs differently, and nothing in the product depends on the name. A criticality is a fixed list, since RISK-CONTEXT gives each value a factor.
 - **Internet exposure is what an operator says.** The server does not test it, and an agent cannot set it.
-- **Setting them at pre-registration needs only `hosts:preregister`.** The host is the credential's own and new. Changing them later needs `hosts:context`, which implies no other scope and which no existing credential gains.
+- **Setting them at pre-registration needs only `hosts:preregister`,** so credentials that have it already can do this too, from the upgrade on. The host is the credential's own and new, it can be done once, it is audited, and the tags that scope sets already do more. For the owner to confirm. Changing them later needs `hosts:context`, which implies no other scope and which no existing credential gains.
 - **A change is a "Host edited" entry**, as any other edit, by the operator, the credential, or the system for the command line. What is set already writes none.
 - **Retired hosts are kept as they were**, checked under the row lock (`409 host_retired`).
-- **In bulk, each host has its own transaction and entry.** The values are checked before the first host. A tag is where the values go once, not a rule: a host that gets the tag later is not set.
+- **In bulk, each host has its own transaction and entry.** The values are checked before the first host, and only they are checked: a host whose name, description or tags break a newer rule is still set. A tag is where the values go once, not a rule: a host that gets the tag later is not set.
 - **No ADR.** The own-hosts rule and the scopes follow ADR 0033 as it is, and the copies ADR 0026.
 
 ## As built, slice 1 (#558)
@@ -45,7 +45,7 @@ None that block slice 1. For the owner to confirm: the wording below, and an env
 |---|---|
 | The values, their rules, the filter, and setting them by tag | `AssetContext`, in `Host` |
 | The checks on `hosts`, and the copies and indexes on the summaries | migrations `20261229005581` to `4`, `host_compliance_summaries_sync` v05, `host_compliance_summaries_changed` v09 |
-| The scope | `20261229005585`. It adds to the list in force, so a scope of another branch stays, whichever is deployed first |
+| The scope | `20261229005585`. It adds to the list in force, so it takes no scope away. It must run after the scope migrations of #553, #580 and #570, which write their whole list and would drop `hosts:context`: this merges after #596, #615 and #634 |
 | The API | `PATCH /hosts/:id/context`, the fields on `POST /hosts` and in every host, the filters on `GET /hosts?all=true` |
 | The command line | `bin/rails hosts:set_context`, for one host or a tag |
 
@@ -56,6 +56,7 @@ None that block slice 1. For the owner to confirm: the wording below, and an env
 
 Already visible with slice 1, each beside others of its kind:
 
+- `hosts:preregister` on that form now also says that it sets the four on the hosts it creates.
 - The scope on the form for a new service credential: "Set the owner, environment, criticality and internet exposure of its own hosts." `hosts:read` now also names the four.
 - The audit log's fields: Owner, Environment, Criticality, Reachable from the internet.
 

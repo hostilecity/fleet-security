@@ -290,14 +290,14 @@ class Host < ApplicationRecord
   private
 
   # Writes the permitted attributes and one "host edited" entry with their values before and after, under the row lock.
-  # The block runs once the row is locked and may refuse. Returns the changes, empty for a no-op, which writes nothing.
-  def change_audited!(attributes, permitted:, actor:)
+  # The block runs once the row is locked and may refuse. validate: false for a caller that has checked the attributes. Returns the changes, empty for a no-op, which writes nothing.
+  def change_audited!(attributes, permitted:, actor:, validate: true)
     transaction(requires_new: true) do
       lock!
       yield if block_given?
       assign_attributes(attributes.to_h.stringify_keys.slice(*permitted))
       changes = changes_to_save.slice(*permitted)
-      save!
+      save!(validate:)
       if changes.any?
         Audit.record(actor:, action: Audit::Actions::HOST_EDITED, target: self, changes:)
         FleetBroadcast.hosts_changed([ id ])

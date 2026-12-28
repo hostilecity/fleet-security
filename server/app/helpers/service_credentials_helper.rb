@@ -2,7 +2,7 @@
 module ServiceCredentialsHelper
   # What each scope allows, as the create form and the list explain it (ADR 0033, "What").
   SCOPE_DESCRIPTIONS = {
-    "hosts:preregister" => "Pre-register new hosts and receive their one-time enrollment tokens; issue a new token for its own pending hosts that never enrolled.",
+    "hosts:preregister" => "Pre-register new hosts, with their owner, environment, criticality and internet exposure, and receive their one-time enrollment tokens; issue a new token for its own pending hosts that never enrolled.",
     "hosts:read" => "Read a host's enrollment state, liveness, agent version, first and last seen, tags, owner, environment, criticality and internet exposure. Never the machine identifier.",
     "hosts:context" => "Set the owner, environment, criticality and internet exposure of its own hosts.",
     "compliance:read" => "Read a host's CIS-aligned summary and its vulnerability bucket counts.",

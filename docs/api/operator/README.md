@@ -25,7 +25,7 @@ Fixed at creation; none implies another.
 
 | Scope | Allows |
 |---|---|
-| `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
+| `hosts:preregister` | Pre-register a host, with its owner, environment, criticality and internet exposure if given, and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
 | `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, owner, environment, criticality, internet exposure, `managed`, and `distribution`. Never the machine identifier |
 | `hosts:context` | Set the owner, environment, criticality and internet exposure of its own host |
 | `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, the exceptions to CIS-aligned rules, and the fleet's daily compliance totals |
@@ -88,7 +88,7 @@ What your own host is for ([ASSET-CONTEXT](../../backlog/specs/asset-context.md)
 
 | Field | Value |
 |---|---|
-| `owner` | Who is responsible: 1 to 100 characters, no control characters. Spaces around it are removed |
+| `owner` | Who is responsible: 1 to 100 characters. Runs of spaces, tabs and line breaks become one space, and those around it are removed. Stored in Unicode's composed form (NFC). Control, invisible and bidirectional formatting characters are refused |
 | `environment` | Your own name for it, such as `production` or `lab`: 1 to 32 lowercase letters, digits, `-` or `_`, normalised as a tag is |
 | `criticality` | `low`, `normal`, `high` or `critical` |
 | `internet_exposed` | `true` or `false`, as you know it. The server does not test it |

@@ -22,6 +22,13 @@ RSpec.describe AssetContext do
       expect(build(:host, owner: " ", environment: "", criticality: "", internet_exposed: "")).to have_attributes(owner: nil, environment: nil, criticality: nil, internet_exposed: nil)
     end
 
+    it "stores an owner composed, and refuses one that looks blank or like not set" do
+      host.set_context!({ owner: "Ame\u0301lie" }, actor:)
+      expect(host.owner).to eq("Am\u00e9lie")
+      [ "\u200b", "not\u200b set", "\u202eWeb", "Web\u009b", "\u3164", "\u2800" ].each { |owner| expect(build(:host, owner:)).not_to be_valid, owner.dump }
+      [ "Zo\u00eb", "\u904b\u7528", "ops@example.com" ].each { |owner| expect(build(:host, owner:)).to be_valid, owner }
+    end
+
     it "refuses what no host may have, in the model and in the database" do
       { owner: [ "a" * 101, "a\u0007b", "Not set", "not_set" ], environment: [ "a" * 33, "prod/eu", "not set", "not_set" ], criticality: [ "urgent", "LOW", "not_set" ] }.each do |name, values|
         values.each { |value| expect(build(:host, name => value)).not_to be_valid, "#{name} #{value.inspect}" }
@@ -119,6 +126,15 @@ RSpec.describe AssetContext do
       expect([ first, second, retired, other ].map { |h| h.reload.internet_exposed }).to eq([ true, true, nil, nil ])
       expect(edits(first).size).to eq(1)
       expect(described_class.set_for_tag!("nowhere", { internet_exposed: true }, actor:)).to have_attributes(hosts: 0, changed: 0)
+    end
+
+    # Review of #636: such a host stopped the run after the first, and the task said nothing had changed.
+    it "sets a host whose other fields break a rule of the model, and the hosts after it" do
+      hosts = Array.new(3) { create(:host, tags: %w[edge]) }
+      Host.where(id: hosts.second.id).update_all(description: "a\u0007b")
+      expect(described_class.set_for_tag!("edge", { criticality: "high" }, actor:)).to have_attributes(hosts: 3, changed: 3)
+      expect(hosts.map { |h| h.reload.criticality }.uniq).to eq(%w[high])
+      expect { hosts.second.set_context!({ criticality: "urgent" }, actor:) }.to raise_error(ActiveRecord::RecordInvalid)
     end
 
     it "changes no host when a value is not valid" do

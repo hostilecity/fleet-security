@@ -43,6 +43,16 @@ RSpec.describe "Operator API host context", type: :request do
       expect(AuditEntry.where(action: Audit::Actions::HOST_CREATED).sole.changeset).to include(context.transform_values { |value| [ nil, value ] })
     end
 
+    it "lets hosts:preregister set them only once, at creation" do
+      adder = issue("Adder", %w[hosts:preregister])
+      host = own_host(as: adder, criticality: "high")
+      post_api("/api/operator/v1/hosts", { "name" => "vm-01", "hostname" => host.hostname, "criticality" => "low" }, adder.plaintext)
+      expect_refused(:conflict, "host_exists")
+      set(host, { "criticality" => "low" }, as: adder.plaintext)
+      expect_refused(:forbidden, "scope_required")
+      expect(host.reload.criticality).to eq("high")
+    end
+
     it "gives null for each that is left out or sent as null" do
       preregister("owner" => nil)
       expect(response).to have_http_status(:created)
@@ -115,6 +125,13 @@ RSpec.describe "Operator API host context", type: :request do
       expect_refused(:not_found, "not_found")
     end
 
+    it "sets a host whose description breaks a rule of the model, instead of a 500 (review of #636)" do
+      host = own_host
+      Host.where(id: host.id).update_all(description: "a\u0007b")
+      set(host, context)
+      expect_host(context)
+    end
+
     it "refuses a retired host with 409, changing nothing" do
       host = own_host
       host.retire!(actor: Audit::SYSTEM)
@@ -127,7 +144,7 @@ RSpec.describe "Operator API host context", type: :request do
       host = own_host
       set(host, context.merge("tags" => %w[web]))
       expect_refused(:unprocessable_content, "invalid_request")
-      [ { "environment" => "prod/eu" }, { "environment" => "not_set" }, { "owner" => "Not set" }, { "owner" => "a\u0007" }, { "internet_exposed" => 1 } ].each do |body|
+      [ { "environment" => "prod/eu" }, { "environment" => "not_set" }, { "owner" => "Not set" }, { "owner" => "a\u0007" }, { "owner" => "\u200b" }, { "internet_exposed" => 1 } ].each do |body|
         set(host, body)
         expect_refused(:bad_request, "validation_failed")
       end
@@ -159,6 +176,8 @@ RSpec.describe "Operator API host context", type: :request do
     it "gives the hosts with each value, all of the values when several, and not_set apart from low and false" do
       expect(ids({})).to eq([ gateway.id, lab.id, nothing_set.id ])
       expect(json["hosts"].last).to include(unset)
+      lab.set_context!({ owner: "Am\u00e9lie" }, actor: Audit::SYSTEM)
+      expect(ids(owner: "Ame\u0301lie")).to eq([ lab.id ])
       expect(ids(owner: "platform  TEAM")).to eq([ gateway.id ])
       expect(ids(environment: "Lab")).to eq([ lab.id ])
       expect(ids(criticality: "low")).to eq([ lab.id ])

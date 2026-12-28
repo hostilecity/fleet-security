@@ -34,7 +34,8 @@ RSpec.describe "The check on service credentials' scopes" do
     expect { ServiceCredential.transaction(requires_new: true) { migrate(:down) } }.to raise_error(ActiveRecord::StatementInvalid, /service_credentials_scopes_valid/)
   end
 
-  # #558: it adds its scope to the list in force, so a scope it does not know stays, whichever branch is deployed first.
+  # #558: it adds its scope to the list in force, so a scope it does not know stays. The migrations of #553, #580 and
+  # #570 write their whole list, so it has to run after them.
   describe AddContextScopeToServiceCredentials do
     let(:migration) { described_class.new }
 
@@ -52,6 +53,12 @@ RSpec.describe "The check on service credentials' scopes" do
       ServiceCredential.where("scopes = ARRAY['hosts:context']::varchar[]").update_all(scopes: %w[hosts:read])
       migrate(:down)
       expect(list).to match_array((described_class::AFTER | later) - %w[hosts:context])
+    end
+
+    it "runs after every migration that writes a list without its scope, which would take it away" do
+      others = Rails.root.glob("db/migrate/*.rb").select { |path| path.read.include?("service_credentials_scopes_valid") && path.read.exclude?("hosts:context") }
+      expect(others.size).to be >= 3
+      expect(others.map { |path| path.basename.to_s.to_i }.max).to be < 20261229005585
     end
 
     it "gives the same list when it runs again" do

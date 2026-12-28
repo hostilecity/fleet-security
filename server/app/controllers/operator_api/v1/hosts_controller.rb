@@ -43,7 +43,7 @@ module OperatorApi
         "description" => "must be at most 1,000 characters, without control characters other than whitespace",
         "notes" => "must be at most 10,000 characters, without control characters other than whitespace",
         "tags" => "must be at most 20 tags, each 1 to 32 lowercase letters, digits, - or _, starting with a letter or digit",
-        "owner" => 'must be 1 to 100 characters, without control characters, and not "not set"',
+        "owner" => 'must be 1 to 100 characters, without control or invisible characters, and not "not set"',
         "environment" => 'must be 1 to 32 lowercase letters, digits, - or _, starting with a letter or digit, and not "not_set"',
         "criticality" => "must be low, normal, high or critical"
       }.freeze

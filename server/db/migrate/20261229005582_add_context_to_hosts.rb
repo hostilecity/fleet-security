@@ -8,6 +8,8 @@
 #
 # Version 5 of host_compliance_summaries_sync copies the four to the summaries, and version 9 of
 # host_compliance_summaries_changed syncs a host when one changes. Replacing a function locks no table.
+#
+# Roll back 20261229005581 with it: this one alone leaves the summaries' copies as they were (docs/operations/upgrades.md).
 class AddContextToHosts < ActiveRecord::Migration[8.1]
   FUNCTIONS = { host_compliance_summaries_sync: [ 5, 4 ], host_compliance_summaries_changed: [ 9, 8 ] }.freeze
   CHECKS = {

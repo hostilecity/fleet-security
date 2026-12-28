@@ -72,7 +72,9 @@ module HostsTask
     given = CONTEXT_VARIABLES.select { |variable, _| ENV.key?(variable) }
     abort "Set at least one of #{CONTEXT_VARIABLES.keys.to_sentence}." if given.empty?
     given.to_h do |variable, attribute|
-      value = ENV[variable].strip
+      value = ENV[variable].dup.force_encoding(Encoding::UTF_8)
+      abort "#{variable} is not valid UTF-8." unless value.valid_encoding?
+      value = value.strip
       abort "#{variable} is empty. Use #{variable}=not_set to clear it." if value.empty?
       next [ attribute, nil ] if value == AssetContext::NOT_SET
       next [ attribute, value ] unless attribute == "internet_exposed"

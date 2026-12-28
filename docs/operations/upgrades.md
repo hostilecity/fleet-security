@@ -6,10 +6,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 ## Owner, environment, criticality and internet exposure (#558)
 
-**No step.** Migrations `20261229005581` to `5` add four empty columns to `hosts` and to `host_compliance_summaries`, their checks, four indexes, and the scope `hosts:context`. No row is rewritten and there is nothing to copy. The checks are validated and the indexes built without blocking reads or writes. Each other lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope.
+**No step.** Migrations `20261229005581` to `5` add four empty columns to `hosts` and to `host_compliance_summaries`, their checks, four indexes, and the scope `hosts:context`. No row is rewritten and there is nothing to copy. The checks are validated and the indexes built without blocking reads or writes. Each other lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, but one with `hosts:preregister` can from now on also give the four when it creates a host.
 
 - **Clients that validate answers** against their own copy of the v1 schemas need the new one: a host now also has `owner`, `environment`, `criticality` and `internet_exposed`, and the schemas allow no other fields than they name.
-- **Rolling back.** The older code ignores all of it: leave it. It cannot replace a credential that has the scope.
+- **Rolling back.** The older code ignores all of it: leave it. It cannot replace a credential that has the scope. If you do roll back the migrations, roll back `20261229005582` and `20261229005581` together: `5582` alone empties the hosts' columns and leaves the lists' copies as they were, so filters find the wrong hosts until `bin/rails compliance_summaries:rebuild`.
 
 ## Prometheus metrics (#580)
 

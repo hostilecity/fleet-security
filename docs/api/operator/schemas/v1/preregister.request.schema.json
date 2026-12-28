@@ -41,7 +41,7 @@
       "maxLength": 10000
     },
     "owner": {
-      "description": "Who is responsible for the host: a team, a person or an address, at most 100 characters, no control characters. Spaces around it are removed. null is not set.",
+      "description": "Who is responsible for the host: a team, a person or an address, at most 100 characters, no control or invisible characters. Runs of spaces, tabs and line breaks become one space, and those around it are removed. null is not set.",
       "type": [
         "string",
         "null"
