@@ -12,9 +12,24 @@
 # - hosts not evaluated are a series of their own beside those evaluated;
 # - while no active host is evaluated there are no findings, tiers or checks to count, and those families are left out,
 #   as the operator API gives null and never zero;
-# - data never imported has no time, and is stale.
+# - data never imported has no time, and is stale;
+# - a known exploited host that stops being evaluated keeps its findings, so it stays in known_exploited_hosts, though it has
+#   no tier any more. That count is left out, not zero, while nothing could have found one: no host is evaluated, or the KEV
+#   catalog was never imported.
+#
+# Threads (review of #615, S1). Puma has 3 a process by default, so a slow source must not collect them:
+# - one thread at a time builds, and nobody waits for it: the others get the last answer while it is at most
+#   KEPT_WHILE_BUILDING old, else Busy;
+# - a build has BUILD_FOR in all. Each step runs in a short transaction whose statements may take what is left of it, a wait
+#   for a lock included, on the primary and the queue database. A file system that hangs is not bounded by this, and holds
+#   the one thread.
 class FleetMetrics
   CACHE_FOR = 15.seconds
+  # Less than CACHE_FOR, so that an answer is still worth keeping when the slowest build ends, and than the example's scrape
+  # timeout (20 s).
+  BUILD_FOR = 10.seconds
+  # The example scrapes once a minute: with two Prometheus servers asking together, the second gets the last minute's answer.
+  KEPT_WHILE_BUILDING = 90.seconds
   PREFIX = "fleet_security_".freeze
   # The queues of config/queue.yml that the app's jobs use, each with a sample when nothing waits in it.
   QUEUES = %w[realtime default evaluation].freeze
@@ -22,40 +37,84 @@ class FleetMetrics
   UNLISTED = Advisories::Freshness::Status.new(ecosystem: nil, updated_at: nil, stale: true)
   HEALTH = { "ok" => 0, "warning" => 1, "failing" => 2 }.freeze
 
-  Cached = Data.define(:text, :expires_at)
+  # The checks of /health that read the queue database, not the primary.
+  QUEUE_CHECKS = %w[failed_jobs job_liveness].freeze
+
+  # Another thread is building, and there is no recent answer to give.
+  Busy = Class.new(StandardError)
+  # The build used up BUILD_FOR.
+  TooSlow = Class.new(StandardError)
+
+  # read_at: when its reads began, on the monotonic clock.
+  Kept = Data.define(:text, :read_at) do
+    def younger_than?(age) = FleetMetrics.clock - read_at < age.to_f
+  end
   LOCK = Mutex.new
 
   class << self
-    # The answer, built at most once every CACHE_FOR in each process, counted from when its reads began. Scrapes that
-    # arrive while it is built wait for it instead of reading the same again. A failure is not kept.
+    # The answer, built at most once every CACHE_FOR in each process, counted from when its reads began. Never waits for
+    # another thread's build. A failure is not kept, and drops the answer before it: a source that cannot be read is not
+    # hidden behind old numbers.
     def text
-      LOCK.synchronize do
-        started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-        unless @cached && @cached.expires_at > started
-          @cached = nil
-          @cached = Cached.new(text: PrometheusText.render(new.families), expires_at: started + CACHE_FOR.to_f)
-        end
-        @cached.text
-      end
+      kept(CACHE_FOR) || (LOCK.try_lock ? build_unless_kept : kept(KEPT_WHILE_BUILDING)) || raise(Busy)
     end
 
-    def clear = LOCK.synchronize { @cached = nil }
+    def clear = LOCK.synchronize { @kept = nil }
+
+    def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+
+    private
+
+    # The last answer's text if it is younger than age. @kept is replaced as a whole and read once here, so no lock is needed.
+    def kept(age)
+      answer = @kept
+      answer.text if answer&.younger_than?(age)
+    end
+
+    # With the lock. Another thread may have finished an answer just before it was taken.
+    def build_unless_kept
+      kept(CACHE_FOR) || build
+    ensure
+      LOCK.unlock
+    end
+
+    def build
+      read_at = clock
+      text = PrometheusText.render(new.families)
+      @kept = Kept.new(text:, read_at:)
+      text
+    rescue StandardError
+      @kept = nil
+      raise
+    end
   end
 
   def initialize(now: Time.current)
     @now = now
+    @deadline = self.class.clock + BUILD_FOR.to_f
   end
 
   # The data's age is read before the counts, as the operator API's reads do: an import between the two leaves a newer count
   # beside an older age, never the reverse.
   def families
-    data = data_families
-    [ hosts, *vulnerability_families, *cis_families, *data, *job_families, health ]
+    data = bounded { data_families }
+    [ bounded { hosts }, *bounded { vulnerability_families }, *bounded { cis_families }, *data, *bounded(SolidQueue::Record) { job_families }, health ]
   end
 
   private
 
   attr_reader :now
+
+  # The block's value, each of its statements on that database ended by PostgreSQL once the build's time is up.
+  def bounded(database = ApplicationRecord)
+    left = time_left!
+    ScopedLockTimeout.within(database.connection, "#{(left * 1000).ceil}ms", setting: "statement_timeout") { yield }
+  end
+
+  def time_left!
+    left = @deadline - self.class.clock
+    left.positive? ? left : raise(TooSlow, "the metrics took longer than #{BUILD_FOR.to_i} seconds to read")
+  end
 
   def family(name, help, samples) = PrometheusText::Family.new(name: "#{PREFIX}#{name}", help:, samples:)
 
@@ -76,9 +135,19 @@ class FleetMetrics
       family("open_findings", "Open findings of active hosts, by triage bucket, those kept on hosts not evaluated now included. Absent while no host is evaluated.",
              totals.evaluated.zero? ? {} : by(:bucket, buckets)),
       family("exposure_tier_hosts", "Active hosts by exposure tier, 4 (known exploited) to 0. Absent while no host has a tier.", totals.scored.zero? ? {} : by(:tier, tiers)),
-      family("exposure_tier_unknown_hosts", "Active hosts with no exposure tier: not evaluated, or not triaged yet.", { {} => totals.hosts - totals.scored })
+      family("exposure_tier_unknown_hosts", "Active hosts with no exposure tier: not evaluated, or not triaged yet.", { {} => totals.hosts - totals.scored }),
+      family("known_exploited_hosts", "Active hosts with an open known exploited vulnerability, those kept on hosts not evaluated now included. Absent while none is known and " \
+                                      "no host is evaluated or the KEV catalog was never imported.", { {} => known_exploited(totals) })
     ]
   end
+
+  # nil: none is known, and nothing could have found one.
+  def known_exploited(totals)
+    blind = totals.evaluated.zero? || signals.find { |signal| signal.signal == Signals::KEV }.never?
+    totals.kev_hosts unless totals.kev_hosts.zero? && blind
+  end
+
+  def signals = @signals ||= Signals::Freshness.statuses(now:)
 
   def cis_families
     totals = FleetCompliance.cis_totals
@@ -104,17 +173,19 @@ class FleetMetrics
 
   # { labels => status }: the advisories and the triage data of each fleet profile release that an active host uses, and the two
   # exploitation signals. A release no host uses is left out: its data may be refreshed by nothing, and is needed by nothing.
+  # So is a signal that is turned off and has no data. One turned off with data stays: the data is still used, and can be
+  # imported from a file, so its age matters.
   def data_statuses
     advisories = Advisories::Freshness.statuses(now:, refused: false)
     trackers = DebianTriage::Freshness.statuses(now:)
-    signals = Signals::Freshness.statuses(now:)
+    signals # read before the counts
     statuses = {}
     distributions_in_use.each do |distribution|
       statuses[{ source: "advisories", distribution: }] = Advisories::Freshness.for_profile(advisories, distribution) || UNLISTED
       tracker = DebianTriage::Freshness.for_profile(trackers, distribution)
       statuses[{ source: "triage", distribution: }] = tracker if tracker
     end
-    signals.each { |signal| statuses[{ source: signal.signal }] = signal }
+    signals.each { |signal| statuses[{ source: signal.signal }] = signal unless signal.off? && signal.never? }
     statuses
   end
 
@@ -136,7 +207,14 @@ class FleetMetrics
     ]
   end
 
+  # Each check in a step of its own, so that one that fails or is ended leaves the next ones as they are. When the time is up
+  # the whole scrape fails: a check that was cut short is not a failing one.
   def health
-    family("health_check", "The checks of /health: 0 ok, 1 warning, 2 failing.", by(:check, HealthChecks.run.transform_values { |state| HEALTH.fetch(state) }))
+    states = HealthChecks::CHECKS.keys.index_with do |name|
+      time_left!
+      HealthChecks.result(name) { |check| bounded(QUEUE_CHECKS.include?(name) ? SolidQueue::Record : ApplicationRecord) { check.call } }
+    end
+    time_left!
+    family("health_check", "The checks of /health: 0 ok, 1 warning, 2 failing.", by(:check, states.transform_values { |state| HEALTH.fetch(state) }))
   end
 end

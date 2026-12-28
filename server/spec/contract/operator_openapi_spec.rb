@@ -6,6 +6,30 @@ RSpec.describe OperatorApi::OpenApi do
   let(:document) { JSON.parse(described_class.file.read) }
   let(:operations) { document["paths"].flat_map { |path, verbs| verbs.map { |verb, operation| [ "#{verb.upcase} #{path}", operation ] } }.to_h }
 
+  # What to add for each endpoint with no entry in OpenApi.operations. The document cannot be built without them.
+  def missing_entries
+    described_class.endpoints.reject { |endpoint| described_class.operations.key?(endpoint.action) }.map do |endpoint|
+      <<~TEXT
+        #{endpoint.verb.upcase} #{endpoint.path} is not in the OpenAPI document. In server/lib/operator_api/open_api.rb, add to the hash in `operations`:
+
+          "#{endpoint.action}" => Operation.new(id: "<camelCase name, used once>", summary: "<what it does>", response: "<schema in docs/api/operator/schemas/v1, without .schema.json>",
+            query: { "<parameter>" => [ "<description>", <JSON schema> ] }, errors: %w[<statuses besides #{described_class::COMMON_ERRORS.join(', ')}>]),
+
+        with status: if it does not answer 200, required: for parameters that must be sent, and no query: if it takes none. The scope#{' and the body' if endpoint.body} are read from the controller.
+        Then, in server/, run bin/rails operator_api:openapi and commit docs/api/operator/openapi.json.
+      TEXT
+    end
+  end
+
+  it "has an entry for every endpoint" do
+    expect(missing_entries).to be_empty, missing_entries.join("\n")
+  end
+
+  it "says what to add for an endpoint without one" do
+    allow(described_class).to receive(:operations).and_return(described_class.operations.except("cves#show"))
+    expect(missing_entries.sole).to include("GET /cves/{id} is not in", "server/lib/operator_api/open_api.rb", '"cves#show" => Operation.new(', "bin/rails operator_api:openapi")
+  end
+
   it "is what the routes, controllers and schemas give now" do
     expect(described_class.file).to eq(Rails.root.join("../docs/api/operator/openapi.json").expand_path)
     expect(described_class.file.read == described_class.text).to be(true), "docs/api/operator/openapi.json is out of date: run bin/rails operator_api:openapi and commit it"

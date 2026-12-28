@@ -5,15 +5,16 @@
 groups:
   - name: fleet-security
     rules:
-      # Everything below is silent while this one fires. An expired or revoked credential fires it too: the scrape gets a 401.
+      # Everything below is silent while this one fires, and resolves. An expired or revoked credential fires it too: the
+      # scrape gets a 401. So does a scrape job that is gone or has another name: "absent" is for that.
       - alert: FleetSecurityNoMetrics
-        expr: up{job="fleet-security"} == 0
+        expr: up{job="fleet-security"} == 0 or absent(up{job="fleet-security"})
         for: 5m
         labels:
           severity: critical
         annotations:
           summary: Fleet Security gives no metrics
-          description: Prometheus cannot read {{ $labels.instance }}. The server or its database is down, or the service credential has expired. Nothing about the fleet is known until this is fixed.
+          description: Prometheus {{ with $labels.instance }}cannot read {{ . }}. The server or its database is down, or the service credential has expired{{ else }}has no target in the job fleet-security{{ end }}. Nothing about the fleet is known until this is fixed.
 
       - alert: FleetSecurityCheckFailing
         expr: max by (job, check) (fleet_security_health_check) == 2
@@ -33,7 +34,8 @@ groups:
           summary: The {{ $labels.check }} check warns
           description: Something to fix that has not stopped anything yet. See docs/operations/health-and-jobs.md.
 
-      # Old data finds nothing new, and nothing else says so. If you have turned KEV or EPSS off, add source!="kev" or "epss".
+      # Old data finds nothing new, and nothing else says so. KEV or EPSS turned off counts only while its last data is kept,
+      # since that is still used: import a newer file, or clear it.
       - alert: FleetSecurityDataStale
         expr: max by (job, source, distribution) (fleet_security_data_stale) == 1
         for: 1h
@@ -53,6 +55,15 @@ groups:
           summary: "Active hosts not evaluated for vulnerabilities: {{ $value }}"
           description: Their findings are not known. The host's page says why.
 
+      - alert: FleetSecurityCisNotEvaluated
+        expr: max by (job) (fleet_security_cis_hosts{evaluation="not_evaluated"}) > 0
+        for: 1d
+        labels:
+          severity: warning
+        annotations:
+          summary: "Active hosts not evaluated for CIS-aligned checks: {{ $value }}"
+          description: Their results are not known. The host's page says why.
+
       - alert: FleetSecurityHostsOffline
         expr: max by (job) (fleet_security_hosts{status="offline"}) > 0
         for: 30m
@@ -62,8 +73,9 @@ groups:
           summary: "Hosts offline: {{ $value }}"
           description: Their agents have stopped sending heartbeats.
 
+      # Not exposure tier 4: a host that stops being evaluated has no tier, and the alert would resolve with the flaw still open.
       - alert: FleetSecurityKnownExploited
-        expr: max by (job) (fleet_security_exposure_tier_hosts{tier="4"}) > 0
+        expr: max by (job) (fleet_security_known_exploited_hosts) > 0
         for: 5m
         labels:
           severity: critical

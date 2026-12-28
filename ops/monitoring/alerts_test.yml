@@ -12,8 +12,9 @@ tests:
       - { series: 'fleet_security_health_check{job="fleet-security",instance="a",check="backup"}', values: "0x1600" }
       - { series: 'fleet_security_data_stale{job="fleet-security",instance="a",source="kev"}', values: "0x1600" }
       - { series: 'fleet_security_vulnerability_hosts{job="fleet-security",instance="a",evaluation="not_evaluated"}', values: "0x1600" }
+      - { series: 'fleet_security_cis_hosts{job="fleet-security",instance="a",evaluation="not_evaluated"}', values: "0x1600" }
       - { series: 'fleet_security_hosts{job="fleet-security",instance="a",status="offline"}', values: "0x1600" }
-      - { series: 'fleet_security_exposure_tier_hosts{job="fleet-security",instance="a",tier="4"}', values: "0x1600" }
+      - { series: 'fleet_security_known_exploited_hosts{job="fleet-security",instance="a"}', values: "0x1600" }
       # The oldest job became ready as each scrape ran.
       - { series: 'fleet_security_jobs_oldest_waiting_timestamp_seconds{job="fleet-security",instance="a",queue="default"}', values: "0+60x1600" }
     alert_rule_test:
@@ -22,6 +23,7 @@ tests:
       - { eval_time: 26h, alertname: FleetSecurityCheckWarning, exp_alerts: [] }
       - { eval_time: 26h, alertname: FleetSecurityDataStale, exp_alerts: [] }
       - { eval_time: 26h, alertname: FleetSecurityHostsNotEvaluated, exp_alerts: [] }
+      - { eval_time: 26h, alertname: FleetSecurityCisNotEvaluated, exp_alerts: [] }
       - { eval_time: 26h, alertname: FleetSecurityHostsOffline, exp_alerts: [] }
       - { eval_time: 26h, alertname: FleetSecurityKnownExploited, exp_alerts: [] }
       - { eval_time: 26h, alertname: FleetSecurityJobsWaiting, exp_alerts: [] }
@@ -36,9 +38,10 @@ tests:
       - { series: 'fleet_security_data_stale{job="fleet-security",instance="a",source="advisories",distribution="Debian:13"}', values: "1x1600" }
       - { series: 'fleet_security_data_stale{job="fleet-security",instance="a",source="kev"}', values: "1x1600" }
       - { series: 'fleet_security_vulnerability_hosts{job="fleet-security",instance="a",evaluation="not_evaluated"}', values: "3x1600" }
+      - { series: 'fleet_security_cis_hosts{job="fleet-security",instance="a",evaluation="not_evaluated"}', values: "4x1600" }
       - { series: 'fleet_security_vulnerability_hosts{job="fleet-security",instance="b",evaluation="not_evaluated"}', values: "3x1600" }
       - { series: 'fleet_security_hosts{job="fleet-security",instance="a",status="offline"}', values: "2x1600" }
-      - { series: 'fleet_security_exposure_tier_hosts{job="fleet-security",instance="a",tier="4"}', values: "1x1600" }
+      - { series: 'fleet_security_known_exploited_hosts{job="fleet-security",instance="a"}', values: "1x1600" }
       - { series: 'fleet_security_jobs_oldest_waiting_timestamp_seconds{job="fleet-security",instance="a",queue="default"}', values: "0x1600" }
       - { series: 'fleet_security_jobs_oldest_waiting_timestamp_seconds{job="fleet-security",instance="a",queue="evaluation"}', values: "0x1600" }
     alert_rule_test:
@@ -81,6 +84,13 @@ tests:
             exp_annotations:
               summary: "Active hosts not evaluated for vulnerabilities: 3"
               description: Their findings are not known. The host's page says why.
+      - eval_time: 26h
+        alertname: FleetSecurityCisNotEvaluated
+        exp_alerts:
+          - exp_labels: { job: fleet-security, severity: warning }
+            exp_annotations:
+              summary: "Active hosts not evaluated for CIS-aligned checks: 4"
+              description: Their results are not known. The host's page says why.
       - eval_time: 1h
         alertname: FleetSecurityHostsOffline
         exp_alerts:
@@ -102,3 +112,48 @@ tests:
             exp_annotations:
               summary: Jobs in the default queue have waited over 30 minutes
               description: The job workers are stopped or too few. See docs/operations/scaling.md.
+
+  - name: a known exploited host that stops being evaluated still alerts, when its tier falls to 0 beside other hosts
+    interval: 1m
+    input_series:
+      - { series: 'up{job="fleet-security",instance="a"}', values: "1x60" }
+      - { series: 'fleet_security_exposure_tier_hosts{job="fleet-security",instance="a",tier="4"}', values: "1x20 0x39" }
+      - { series: 'fleet_security_vulnerability_hosts{job="fleet-security",instance="a",evaluation="not_evaluated"}', values: "0x20 1x39" }
+      - { series: 'fleet_security_known_exploited_hosts{job="fleet-security",instance="a"}', values: "1x60" }
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: FleetSecurityKnownExploited
+        exp_alerts:
+          - exp_labels: { job: fleet-security, severity: critical }
+            exp_annotations:
+              summary: "Hosts with a known exploited vulnerability: 1"
+              description: See the Risk page.
+
+  - name: and when the tiers disappear with the last host evaluated
+    interval: 1m
+    input_series:
+      - { series: 'up{job="fleet-security",instance="a"}', values: "1x60" }
+      - { series: 'fleet_security_exposure_tier_hosts{job="fleet-security",instance="a",tier="4"}', values: "1x20 stale" }
+      - { series: 'fleet_security_vulnerability_hosts{job="fleet-security",instance="a",evaluation="not_evaluated"}', values: "0x20 1x39" }
+      - { series: 'fleet_security_known_exploited_hosts{job="fleet-security",instance="a"}', values: "1x60" }
+    alert_rule_test:
+      - eval_time: 50m
+        alertname: FleetSecurityKnownExploited
+        exp_alerts:
+          - exp_labels: { job: fleet-security, severity: critical }
+            exp_annotations:
+              summary: "Hosts with a known exploited vulnerability: 1"
+              description: See the Risk page.
+
+  - name: a scrape job that is gone or renamed alerts, though it has no up series
+    interval: 1m
+    input_series:
+      - { series: 'up{job="renamed",instance="a"}', values: "1x60" }
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: FleetSecurityNoMetrics
+        exp_alerts:
+          - exp_labels: { job: fleet-security, severity: critical }
+            exp_annotations:
+              summary: Fleet Security gives no metrics
+              description: Prometheus has no target in the job fleet-security. Nothing about the fleet is known until this is fixed.

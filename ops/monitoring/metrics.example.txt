@@ -27,6 +27,9 @@ fleet_security_exposure_tier_hosts{tier="0"} 1
 # HELP fleet_security_exposure_tier_unknown_hosts Active hosts with no exposure tier: not evaluated, or not triaged yet.
 # TYPE fleet_security_exposure_tier_unknown_hosts gauge
 fleet_security_exposure_tier_unknown_hosts 2
+# HELP fleet_security_known_exploited_hosts Active hosts with an open known exploited vulnerability, those kept on hosts not evaluated now included. Absent while none is known and no host is evaluated or the KEV catalog was never imported.
+# TYPE fleet_security_known_exploited_hosts gauge
+fleet_security_known_exploited_hosts 1
 # HELP fleet_security_cis_hosts Active hosts, by whether CIS-aligned checks are evaluated on them.
 # TYPE fleet_security_cis_hosts gauge
 fleet_security_cis_hosts{evaluation="evaluated"} 44
