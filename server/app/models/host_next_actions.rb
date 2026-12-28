@@ -120,7 +120,7 @@ class HostNextActions
   def new_kernel
     return unless @work.kernel_install || exploited_versioned.any? || (versioned? && @work.upgrades.all? { |upgrade| versioned(upgrade).size == upgrade.packages.size })
 
-    findings = if @work.kernel_install then @work.kernel_install.findings
+    findings = if @work.kernel_install then @work.kernel_install.findings + exploited_versioned.uniq { |row| [ row.advisory_id, row.package ] }.size
     elsif update.nil? then @work.upgrade_findings
     else 0 # not counted apart from the update's
     end

@@ -35,11 +35,14 @@ RSpec.describe "keep-open controller" do
     const source = controller.replace(/^import \\{ Controller \\}.*$/m, "class Controller {}")
     const { default: KeepOpen } = await import("data:text/javascript," + encodeURIComponent(source))
 
+    globalThis.window = { location: { pathname: "/hosts/1/vulnerabilities", search: "" } }
     // Morphs old into new as a Turbo page refresh does, with or without keep-open listening, and returns old's attributes.
-    const morph = (Type, oldAttributes, newAttributes, listening, toggles = []) => {
+    const morph = (Type, oldAttributes, newAttributes, listening, toggles = [], search = "") => {
       const old = new Type(oldAttributes)
       const keepOpen = new KeepOpen()
+      window.location.search = ""
       toggles.forEach((open) => keepOpen.toggled({ target: Object.assign(old, { open }) }))
+      window.location.search = search // where the refresh is, after the toggles
       if (listening) old.addEventListener("turbo:before-morph-attribute", (event) => keepOpen.protect(event))
       morphAttributes(old, new Type(newAttributes), { callbacks: { beforeAttributeUpdated } })
       return Object.fromEntries(old.map)
@@ -49,6 +52,7 @@ RSpec.describe "keep-open controller" do
       opened_without_controller: morph(HTMLDetailsElement, { id: "g", open: "" }, { id: "g" }, false),
       opened_by_refresh: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true),
       closed_kept: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false]),
+      closed_before_a_search: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false], "?q=libwebp"),
       reopened: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false, true]),
       other_attribute: morph(HTMLDetailsElement, { id: "g", class: "x" }, { id: "g" }, true),
       other_element: morph(HTMLDivElement, { open: "" }, {}, true)
@@ -65,7 +69,7 @@ RSpec.describe "keep-open controller" do
     expect(JSON.parse(out)).to eq(
       "opened_kept" => { "id" => "g", "open" => "" }, "opened_without_controller" => { "id" => "g" }, # Turbo itself closes it
       "opened_by_refresh" => { "id" => "g", "open" => "" },
-      "closed_kept" => { "id" => "g" }, "reopened" => { "id" => "g", "open" => "" }, # closed here, it stays closed
+      "closed_kept" => { "id" => "g" }, "closed_before_a_search" => { "id" => "g", "open" => "" }, "reopened" => { "id" => "g", "open" => "" }, # closed here, it stays closed
       "other_attribute" => { "id" => "g" }, "other_element" => {}
     )
   end

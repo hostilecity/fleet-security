@@ -22,13 +22,13 @@
 <% if listed && sections.shown?("fix") %>
   <% fix = sections.kernel.finding_count + sections.packages.finding_count %>
   <div class="bucket-box">
+  <%# Outside the disclosure, so that closing it hides no action: over the heading's right end where there is room, above it on a phone. %>
+  <% if update && !update.blocked && !update.task %>
+    <p class="bucket-action"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %></p>
+  <% end %>
   <details class="bucket" id="fix" open>
     <summary><%= bucket_head("fix", counts["fix"], words["fix"], kept: kept.(fix, counts["fix"])) %></summary>
     <div class="inner">
-      <%# Over the heading's right end where there is room, under it on a phone. %>
-      <% if update && !update.blocked && !update.task %>
-        <p class="bucket-action"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %></p>
-      <% end %>
       <%= render "host_vulnerabilities/page_notice", groups: sections.kernel, id: "kernel_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <%= render "host_vulnerabilities/page_notice", groups: sections.packages, id: "fix_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <% if fix.zero? %>

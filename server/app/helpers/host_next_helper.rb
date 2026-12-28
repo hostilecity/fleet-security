@@ -113,7 +113,7 @@ module HostNextHelper
   # Why the list can read short, each a sentence.
   def host_next_caveats(summary, actions, signals)
     return [] if actions.to_a.first&.kind == :verify # nothing of its findings is in that list
-    return actions.any? ? [ "Its vulnerabilities are not known: #{summary.vulnerabilities_evaluated? ? 'they wait for a first triage' : not_evaluated_words(summary).chomp('.').downcase_first}." ] : [] unless actions.known?
+    return actions.any? ? [ "Its vulnerabilities are not known. #{summary.vulnerabilities_evaluated? ? 'They wait for a first triage' : not_evaluated_words(summary).chomp('.')}." ] : [] unless actions.known?
 
     received = summary.received["packages"]
     waiting = score_note(signals, report_pending: summary.report_pending?, retriage_requested_at: summary.retriage_requested_at, now: summary.now)

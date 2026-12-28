@@ -87,6 +87,7 @@ RSpec.describe "Host page", :signed_in, type: :request do
       findings!(host, "high", rule: "F1", source: "openssl")
       visit host, "vulnerabilities"
       expect(page.css("a[href*='type=apply_package_updates']").map { |a| text(a) }.uniq).to eq([ "Update all packages" ])
+      expect(page.at_css("details #update_packages")).to be_nil # closing the section does not hide it
       reasons = {
         "Its credential is in use on another machine, so it gets no tasks." => { machine_id_mismatch_at: now },
         "Its agent does not run updates." => { task_capabilities_reported_at: nil },
@@ -228,7 +229,7 @@ RSpec.describe "Host page", :signed_in, type: :request do
       HostVulnerabilityEvaluation.where(host:).update_all(state: "not_evaluated", reason: "no_advisory_data", detail: "No advisory data yet.")
       host.update_columns(machine_id_mismatch_at: now)
       visit host
-      expect(text(page.at_css("#next_caveats"))).to eq("Its vulnerabilities are not known: no advisory data yet.")
+      expect(text(page.at_css("#next_caveats"))).to eq("Its vulnerabilities are not known. No advisory data yet.")
     end
 
     # Review of #633, 2.
@@ -242,6 +243,10 @@ RSpec.describe "Host page", :signed_in, type: :request do
         [ "Install the new kernel, then reboot", "Known exploited It has the fix for 1 known exploited flaw. Done on the host: no task installs new packages.", "Show steps" ],
         [ "Update all packages", "One of them has the fix for 1 finding.", "Update packages" ]
       ])
+      # Beside a new kernel that is due anyway, the flaw is among the findings that are counted.
+      findings!(host, "low", "low", rule: "K2", source: "linux")
+      visit host
+      expect(actions.first[1]).to start_with("Known exploited It has fixes for 3 findings, 1 known exploited flaw among them.")
     end
 
     # Review of #633, 3: one order for both pages (NextActionOrder), and one reboot instead of two.

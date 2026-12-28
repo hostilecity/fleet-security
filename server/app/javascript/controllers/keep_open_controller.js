@@ -9,7 +9,7 @@ import { Controller } from "@hotwired/stimulus"
 // A disclosure that holds what the address names (#work, #score) opens when the page is drawn: a browser does that when it loads a page, and
 // Turbo's visits do not (UX-HOST #543).
 export default class extends Controller {
-  closed = new WeakSet()
+  closed = new WeakMap()
 
   connect() {
     // toggle does not bubble; the capture sees the disclosures inside the element too.
@@ -20,15 +20,20 @@ export default class extends Controller {
     target.scrollIntoView()
   }
 
-  // One that was closed on this page stays closed through a refresh too, though the server draws it open.
+  // One that was closed stays closed through a refresh of the same address too, though the server draws it open. At another address, which a
+  // search or a filter leads to in the same page, the server says again what is open.
   toggled({ target }) {
     if (target.open) this.closed.delete(target)
-    else this.closed.add(target)
+    else this.closed.set(target, this.address)
+  }
+
+  get address() {
+    return window.location.pathname + window.location.search
   }
 
   protect(event) {
     const { attributeName, mutationType } = event.detail
     if (!(event.target instanceof HTMLDetailsElement) || attributeName !== "open") return
-    if (mutationType === "remove" || this.closed.has(event.target)) event.preventDefault()
+    if (mutationType === "remove" || this.closed.get(event.target) === this.address) event.preventDefault()
   }
 }
