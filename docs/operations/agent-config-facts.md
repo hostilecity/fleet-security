@@ -102,15 +102,17 @@ Each path has a `mount.<path>.partition` fact and one for each option the benchm
 
 | Fact | Word | Meaning |
 |---|---|---|
-| `.partition` | `separate` | A mount of another file system than the directories above it |
-| | `same_filesystem` | A mount of a file system that also holds a directory above it: a bind mount or a btrfs subvolume. It can have options of its own, but shares the space |
+| `.partition` | `separate` | A mount of a file system that holds nothing outside the path, as far as the mounts show |
+| | `same_filesystem` | A mount whose file system also holds something outside the path: a directory above it, another of the seven paths, or the rest of a disk of which only one directory is mounted here. A btrfs subvolume counts so when another part of the same file system is mounted outside the path. The mount can have options of its own, but shares the space |
 | | `not_mounted` | An ordinary directory, or no directory at all |
 | `.nodev`, `.nosuid`, `.noexec` | `set`, `not_set` | Whether the mount in effect at the path has the option |
 | | `not_mounted` | The path is not a mount, so it has no options of its own |
 
 **What makes them `unreadable`:**
 
-- The path, or a directory above it, is an automount (`x-systemd.automount`, autofs) with nothing mounted now. The agent does not look inside, since that would mount it. So a path that is unmounted when idle goes in and out of `unreadable`.
+- The path, or a directory above it, is an automount (`x-systemd.automount`, autofs) with nothing mounted now. The agent does not look inside, since that would mount it. Two kinds behave differently:
+  - One that is unmounted when idle goes in and out of `unreadable`, by what a report happens to find. Each time, the checks change their result and the history gets a line for each.
+  - With an indirect autofs map, where only `/home/<user>` is mounted, `/home` itself never is. Its facts stay `unreadable`: disable the three `home-…` rules there.
 - The path, or a directory above it, is a symbolic link. The agent does not follow it.
 - Process 1 is hidden from the agent, or the agent has a process namespace of its own. A drop-in with `ProtectProc=ptraceable` or `PrivatePIDs=yes` does that. All 26 are then `unreadable`.
 
@@ -118,7 +120,12 @@ Each path has a `mount.<path>.partition` fact and one for each option the benchm
 
 **Mounted more than once.** The last mount at a path counts, and a mount that another one covers does not. `findmnt` lists both.
 
-**Not seen:** that two of the seven paths share a disk without one being inside the other, that separate ZFS datasets or logical volumes share a pool, and what `/etc/fstab` would change at the next start.
+**Not seen:**
+
+- **Mounts below a path.** A mount inside it has options of its own. With `/home` mounted `nodev,nosuid`, another disk at `/home/alice` without them runs set-user-ID programs. So does the root file system of a container below `/var/lib/docker`, whatever `/var` has.
+- **The same disk mounted a second time elsewhere** without the option.
+- **A shared pool:** separate ZFS datasets or thin logical volumes that take their space from one.
+- **What `/etc/fstab` would change** at the next start.
 
 **Check one by hand:** `findmnt -o TARGET,SOURCE,FSTYPE,OPTIONS --mountpoint /home` (nothing printed: `not_mounted`; two lines: the last counts).
 

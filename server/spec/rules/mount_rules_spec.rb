@@ -62,6 +62,24 @@ RSpec.describe "Mount rules (CIS-MOUNTS)" do
           .to eq(%w[tmp dev_shm home var_tmp].to_h { |at| [ "mount.#{at}.nosuid", "medium" ] })
       end
 
+      # A mount below the path has options of its own, and noexec stops no script: such a host passes (review of #603).
+      it "names the option in an option rule's title, and claims nothing of what is inside the directory" do
+        options.each do |rule|
+          at, option = rule.fact.delete_prefix("mount.").split(".")
+          directory = { "dev_shm" => "/dev/shm" }.fetch(at) { "/#{at.tr("_", "/")}" }
+          limit = option == "noexec" ? "scripts can still be run" : "a mount inside it can differ"
+          expect(rule.title).to eq("#{directory} is mounted with #{option} (#{limit})")
+          expect(rule.remediation).to include("A mount inside #{directory} has options of its own, which this rule does not read.")
+        end
+      end
+
+      # tmp.mount has no [Install] section, so enabling it does nothing; when it is masked, enabling it fails (review of #603).
+      it "says to unmask tmp.mount, not to enable it" do
+        remediation = partitions.find { |rule| rule.fact == "mount.tmp.partition" }.remediation
+        expect(remediation).to include("systemctl unmask tmp.mount")
+        expect(remediation).not_to include("enable")
+      end
+
       it "says on the partition rules a host with one partition fails that they can be disabled, and lists all 18 such rules in the docs" do
         partitions.select { |rule| single_partition.include?(rule.fact.split(".")[1]) }.each { |rule| expect(rule.remediation).to include("one partition on purpose, disable this rule") }
         affected = rules.select { |rule| single_partition.include?(rule.fact.split(".")[1]) }.map { |rule| rule.key.delete_prefix("ubuntu-2604-") }

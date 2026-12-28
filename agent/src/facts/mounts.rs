@@ -7,13 +7,14 @@
 //!   `unreadable`.
 //! - **Which mount is in effect** follows the kernel's own lookup, from the root down by parent ids. A path can be
 //!   mounted on several times, and the last one counts; one hidden by a mount above it does not.
-//! - **`partition`** is `separate`, `same_filesystem` (a mount, but of a file system that also holds a directory
-//!   above it: a bind mount or a btrfs subvolume, which has options of its own but shares the space) or `not_mounted`.
+//! - **`partition`** is `separate`, `same_filesystem` (a mount with options of its own, but its file system also holds
+//!   something outside the path, so they share the space: [`shares`]) or `not_mounted`.
+//! - **A mount below a path** has options of its own, and is not looked for.
 //! - **An option** is `set`, `not_set` or `not_mounted`: without a mount of its own a path has no options to set.
 //! - **Unknown** is `unreadable`: an automount that nothing has mounted yet (looking would mount it), and a path
 //!   that is a symbolic link.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 
 use serde_json::json;
@@ -27,6 +28,8 @@ const MOUNTINFO: &str = "/proc/1/mountinfo";
 const OWN_PROCESS: &str = "/proc/self";
 /// A host with a thousand containers has a few megabytes.
 const MAX_BYTES: u64 = 16 * 1024 * 1024;
+/// The mounts kept: those that can decide an answer. They take about 35 MB, and the unit may use 128.
+const MAX_KEPT: usize = 50_000;
 
 const SEPARATE: &str = "separate";
 const SAME_FILESYSTEM: &str = "same_filesystem";
@@ -102,20 +105,36 @@ pub fn keys() -> impl Iterator<Item = (&'static str, FactType)> {
 }
 
 pub fn read(ctx: &Ctx) -> HashMap<&'static str, Outcome> {
-    let mounts = host_mounts(ctx);
-    let mut outcomes = HashMap::new();
-    for (path, keys) in PATHS {
-        let found = match &mounts {
-            Ok(mounts) => find(ctx, mounts, path),
+    let table = host_mounts(ctx);
+    let found: Vec<_> = PATHS
+        .iter()
+        .map(|(path, _)| match &table {
+            Ok(table) => find(ctx, table, path).map(|place| (table, place)),
             Err(reason) => Err(reason.clone()),
-        };
+        })
+        .collect();
+    // The other paths' file systems, for the ones that share one.
+    let places: Vec<(&str, &Mount)> = PATHS
+        .iter()
+        .zip(&found)
+        .filter_map(|((path, _), found)| {
+            let (_, place) = found.as_ref().ok()?;
+            Some((*path, place.as_ref()?.mount))
+        })
+        .collect();
+    let mut outcomes = HashMap::new();
+    for ((path, keys), found) in PATHS.iter().zip(&found) {
+        let found = found.as_ref().map(|(table, place)| {
+            let place = place.as_ref()?;
+            Some((place.mount, shares(table, &places, path, place)))
+        });
         for key in *keys {
             let what = key.rsplit('.').next().unwrap_or(key);
             outcomes.insert(
                 *key,
                 match &found {
-                    Ok(place) => Outcome::Ok(json!(word(place.as_ref(), what))),
-                    Err(reason) => Outcome::Unreadable(reason.clone()),
+                    Ok(place) => Outcome::Ok(json!(word(*place, what))),
+                    Err(reason) => Outcome::Unreadable((*reason).clone()),
                 },
             );
         }
@@ -123,24 +142,53 @@ pub fn read(ctx: &Ctx) -> HashMap<&'static str, Outcome> {
     outcomes
 }
 
-fn word(place: Option<&Place>, what: &str) -> &'static str {
+/// `place`: the mount in effect and whether it shares its file system.
+fn word(place: Option<(&Mount, bool)>, what: &str) -> &'static str {
     match place {
         None => NOT_MOUNTED,
-        Some(place) if what == "partition" => {
-            if place.shared {
-                SAME_FILESYSTEM
-            } else {
-                SEPARATE
-            }
-        }
-        Some(place) => {
-            if place.options.split(',').any(|option| option == what) {
+        Some((_, true)) if what == "partition" => SAME_FILESYSTEM,
+        Some((_, false)) if what == "partition" => SEPARATE,
+        Some((mount, _)) => {
+            if mount.options.split(',').any(|option| option == what) {
                 SET
             } else {
                 NOT_SET
             }
         }
     }
+}
+
+/// Whether the file system of `path`'s mount also holds something outside the path:
+///
+/// - a directory above it (a bind mount or subvolume of the root disk);
+/// - another of [`PATHS`] that is not inside it;
+/// - the rest of the disk, when only a directory of it is mounted here. A btrfs subvolume looks the same, and can be all that a
+///   disk is used for: it shares when another part of that file system is mounted outside the path.
+fn shares(table: &Table, places: &[(&str, &Mount)], path: &str, place: &Place) -> bool {
+    let mount = place.mount;
+    if place.above.contains(&mount.device.as_str())
+        || places.iter().any(|(other, at)| {
+            at.device == mount.device && !within(other.as_bytes(), path.as_bytes())
+        })
+    {
+        return true;
+    }
+    if !mount.btrfs {
+        return mount.root != b"/";
+    }
+    table.btrfs.iter().any(|other| {
+        other.device == mount.device
+            && !within(&other.point, path.as_bytes())
+            && !within(&other.root, &mount.root)
+    })
+}
+
+/// Whether `path` is `top` or inside it.
+fn within(path: &[u8], top: &[u8]) -> bool {
+    top == b"/"
+        || path
+            .strip_prefix(top)
+            .is_some_and(|rest| rest.is_empty() || rest[0] == b'/')
 }
 
 /// One line of `mountinfo` (proc_pid_mountinfo(5)).
@@ -150,21 +198,39 @@ struct Mount {
     parent: u32,
     /// `major:minor` of the file system: the same for each of a btrfs file system's subvolumes.
     device: String,
+    /// Which of the file system's directories is mounted, as the kernel escapes it.
+    root: Vec<u8>,
     point: Vec<u8>,
     /// The mount's own options, which is where nodev, nosuid and noexec are; not the file system's.
     options: String,
     autofs: bool,
+    btrfs: bool,
+}
+
+#[derive(Debug, Default)]
+struct Table {
+    /// The mounts at the paths of [`PATHS`] and the directories above them, by the mount they are on.
+    on: HashMap<u32, Vec<Mount>>,
+    /// Every btrfs mount.
+    btrfs: Vec<BtrfsMount>,
+}
+
+#[derive(Debug)]
+struct BtrfsMount {
+    device: String,
+    root: Vec<u8>,
+    point: Vec<u8>,
 }
 
 /// The mount in effect at a path that has one.
 #[derive(Debug)]
 struct Place<'a> {
-    options: &'a str,
-    /// Its file system also holds a directory above it.
-    shared: bool,
+    mount: &'a Mount,
+    /// The file systems of the directories above it.
+    above: Vec<&'a str>,
 }
 
-fn host_mounts(ctx: &Ctx) -> Result<Vec<Mount>, String> {
+fn host_mounts(ctx: &Ctx) -> Result<Table, String> {
     match ctx.link(OWN_PROCESS) {
         Ok(own) if own == "1" => {
             return Err(
@@ -181,18 +247,30 @@ fn host_mounts(ctx: &Ctx) -> Result<Vec<Mount>, String> {
     parse(&bytes)
 }
 
-/// The mounts at the paths of [`PATHS`] and the directories above them; every line is checked. One that cannot be
-/// parsed makes the whole table unknown, since it could be the mount that counts.
-fn parse(bytes: &[u8]) -> Result<Vec<Mount>, String> {
-    let mut mounts = Vec::new();
+/// Every line is checked: one that cannot be parsed makes the whole table unknown, since it could be the mount that counts.
+fn parse(bytes: &[u8]) -> Result<Table, String> {
+    let mut table = Table::default();
+    let mut kept = 0;
     for line in bytes.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
         let mount =
             mount(line).ok_or_else(|| format!("{MOUNTINFO} has a line that is not a mount"))?;
-        if on_the_way(&mount.point) {
-            mounts.push(mount);
+        let decides = on_the_way(&mount.point);
+        kept += usize::from(mount.btrfs || decides);
+        if kept > MAX_KEPT {
+            return Err(format!("{MOUNTINFO} has more mounts than this agent keeps"));
+        }
+        if mount.btrfs {
+            table.btrfs.push(BtrfsMount {
+                device: mount.device.clone(),
+                root: mount.root.clone(),
+                point: mount.point.clone(),
+            });
+        }
+        if decides {
+            table.on.entry(mount.parent).or_default().push(mount);
         }
     }
-    Ok(mounts)
+    Ok(table)
 }
 
 fn mount(line: &[u8]) -> Option<Mount> {
@@ -201,35 +279,32 @@ fn mount(line: &[u8]) -> Option<Mount> {
     let id = text(fields.next()?)?.parse().ok()?;
     let parent = text(fields.next()?)?.parse().ok()?;
     let device = text(fields.next()?)?;
-    let _root = fields.next()?;
+    let root = fields.next()?.to_vec();
     let point = unescape(fields.next()?);
     let options = text(fields.next()?)?;
     // Any number of optional fields, then a dash, then the file system's type.
     fields.find(|field| *field == b"-")?;
-    let autofs = fields.next()? == b"autofs";
+    let kind = fields.next()?;
     (device.contains(':') && point.starts_with(b"/")).then_some(Mount {
         id,
         parent,
         device,
+        root,
         point,
         options,
-        autofs,
+        autofs: kind == b"autofs",
+        btrfs: kind == b"btrfs",
     })
 }
 
 /// Whether a mount there can decide a path's answer: at the path itself or at a directory above it.
 fn on_the_way(point: &[u8]) -> bool {
-    point == b"/"
-        || PATHS.iter().any(|(path, _)| {
-            path.as_bytes()
-                .strip_prefix(point)
-                .is_some_and(|rest| rest.is_empty() || rest[0] == b'/')
-        })
+    PATHS.iter().any(|(path, _)| within(path.as_bytes(), point))
 }
 
 /// The mount in effect at `path`, or `None` when it is an ordinary directory of the file system above it (or does not exist).
-fn find<'a>(ctx: &Ctx, mounts: &'a [Mount], path: &str) -> Result<Option<Place<'a>>, String> {
-    let mut current = root(mounts)?;
+fn find<'a>(ctx: &Ctx, table: &'a Table, path: &str) -> Result<Option<Place<'a>>, String> {
+    let mut current = root(table)?;
     let mut above: Vec<&str> = Vec::new();
     let mut own = false;
     // `/var/log` is looked up as `/var`, then `/var/log`.
@@ -237,7 +312,7 @@ fn find<'a>(ctx: &Ctx, mounts: &'a [Mount], path: &str) -> Result<Option<Place<'
     for end in ends.chain([path.len()]) {
         let step = &path[..end];
         above.push(&current.device);
-        let top = top_at(mounts, current, step)?;
+        let top = top_at(table, current, step)?;
         own = top.is_some();
         match top {
             Some(top) => current = top,
@@ -254,9 +329,9 @@ fn find<'a>(ctx: &Ctx, mounts: &'a [Mount], path: &str) -> Result<Option<Place<'
     if current.autofs {
         return Err(not_mounted_yet(path));
     }
-    Ok(own.then(|| Place {
-        options: &current.options,
-        shared: above.contains(&current.device.as_str()),
+    Ok(own.then_some(Place {
+        mount: current,
+        above,
     }))
 }
 
@@ -266,9 +341,10 @@ fn not_mounted_yet(path: &str) -> String {
 
 /// Process 1's root: the mount at `/` that is on no other of them. One mounted over it later is on it, and no path
 /// leads there.
-fn root(mounts: &[Mount]) -> Result<&Mount, String> {
-    let at_root = || mounts.iter().filter(|m| m.point == b"/");
-    let mut roots = at_root().filter(|m| !at_root().any(|n| n.id != m.id && n.id == m.parent));
+fn root(table: &Table) -> Result<&Mount, String> {
+    let at_root = || table.on.values().flatten().filter(|m| m.point == b"/");
+    let ids: HashSet<u32> = at_root().map(|m| m.id).collect();
+    let mut roots = at_root().filter(|m| m.parent == m.id || !ids.contains(&m.parent));
     match (roots.next(), roots.next()) {
         (Some(root), None) => Ok(root),
         _ => Err(format!("{MOUNTINFO} does not show one root file system")),
@@ -276,25 +352,22 @@ fn root(mounts: &[Mount]) -> Result<&Mount, String> {
 }
 
 /// The last of the mounts at `path` on `below`: each is on the one before it.
-fn top_at<'a>(
-    mounts: &'a [Mount],
-    below: &'a Mount,
-    path: &str,
-) -> Result<Option<&'a Mount>, String> {
+fn top_at<'a>(table: &'a Table, below: &'a Mount, path: &str) -> Result<Option<&'a Mount>, String> {
     let mut top = below;
-    for _ in 0..=mounts.len() {
-        let mut on_it = mounts
-            .iter()
-            .filter(|m| m.parent == top.id && m.id != m.parent && m.point == path.as_bytes());
-        match (on_it.next(), on_it.next()) {
+    let mut seen = HashSet::from([below.id]);
+    loop {
+        let mut on_it = table.on.get(&top.id).into_iter().flatten();
+        let mut next = || on_it.find(|m| m.id != m.parent && m.point == path.as_bytes());
+        match (next(), next()) {
             (None, _) => return Ok((top.id != below.id).then_some(top)),
-            (Some(next), None) => top = next,
-            (Some(_), Some(_)) => break,
+            (Some(next), None) if seen.insert(next.id) => top = next,
+            _ => {
+                return Err(format!(
+                    "{MOUNTINFO} does not show which mount at {path} is the last"
+                ));
+            }
         }
     }
-    Err(format!(
-        "{MOUNTINFO} does not show which mount at {path} is the last"
-    ))
 }
 
 /// Whether a path with no mount of the host's is a symbolic link. The agent has its own mount at some of them, but the
@@ -417,24 +490,129 @@ mod tests {
     }
 
     #[test]
-    fn a_mount_of_a_file_system_above_it_shares_the_space() {
-        // btrfs subvolumes have one device number, and bind mounts their source's.
-        let host = host(
-            "40 59 254:0 /@home /home rw,nodev,relatime - btrfs /dev/vda rw,subvol=/@home\n\
-             41 59 254:1 / /var rw - ext4 /dev/vdb rw\n\
-             42 41 254:2 / /var/log rw - ext4 /dev/vdc rw\n\
-             43 42 254:1 /audit /var/log/audit rw - ext4 /dev/vdb rw\n\
-             44 59 254:2 /tmp /tmp rw - ext4 /dev/vdc rw\n",
-        );
-        assert_eq!(words(&host, "/home"), "same_filesystem set not_set");
-        assert_eq!(words(&host, "/var"), "separate not_set not_set");
-        // On /var's disk again, two directories up.
+    fn a_mount_that_shares_its_file_system_is_not_separate() {
+        let var = "41 59 254:1 / /var rw - ext4 /dev/vdb rw\n\
+                   42 41 254:2 / /var/log rw - ext4 /dev/vdc rw\n";
+        // On /var's disk again, two directories up. What is inside a path takes nothing from it.
+        let host_1 = host(&format!(
+            "{var}43 42 254:1 /audit /var/log/audit rw - ext4 /dev/vdb rw\n"
+        ));
+        assert_eq!(words(&host_1, "/var"), "separate not_set not_set");
         assert_eq!(
-            words(&host, "/var/log/audit"),
+            words(&host_1, "/var/log/audit"),
             "same_filesystem not_set not_set not_set"
         );
-        // From a disk that holds nothing above it, a bind mount is a file system of its own there.
-        assert_eq!(words(&host, "/tmp"), "separate not_set not_set not_set");
+        // A directory of another path's disk: neither has the disk for itself.
+        let host_2 = host(&format!(
+            "{var}44 59 254:2 /tmp /tmp rw - ext4 /dev/vdc rw\n"
+        ));
+        for path in ["/tmp", "/var/log"] {
+            assert_eq!(
+                words(&host_2, path),
+                "same_filesystem not_set not_set not_set"
+            );
+        }
+        // The same, mounted whole in both places.
+        let host_3 = host(
+            "40 59 0:33 / /tmp rw,nodev - tmpfs t rw\n\
+             41 59 0:33 / /var/tmp rw,nosuid - tmpfs t rw\n",
+        );
+        assert_eq!(
+            words(&host_3, "/tmp"),
+            "same_filesystem set not_set not_set"
+        );
+        assert_eq!(
+            words(&host_3, "/var/tmp"),
+            "same_filesystem not_set set not_set"
+        );
+        // Two directories of a disk that is mounted nowhere else; and one alone, as under an overlay root whose upper layer
+        // is on that disk.
+        let host_4 = host(
+            "40 59 254:3 /log /var/log rw - ext4 /dev/vdd rw\n\
+             41 59 254:3 /tmp /tmp rw - ext4 /dev/vdd rw\n\
+             42 59 254:4 /home /home rw,nodev - ext4 /dev/vde rw\n",
+        );
+        for path in ["/tmp", "/var/log"] {
+            assert!(
+                words(&host_4, path).starts_with("same_filesystem "),
+                "{path}"
+            );
+        }
+        assert_eq!(words(&host_4, "/home"), "same_filesystem set not_set");
+        // A share of a directory inside it, mounted elsewhere, leaves /home what it was.
+        let host_5 = host(
+            "40 59 254:1 / /home rw - ext4 /dev/vdb rw\n\
+             41 59 254:1 /share /srv/share rw - ext4 /dev/vdb rw\n",
+        );
+        assert_eq!(words(&host_5, "/home"), "separate not_set not_set");
+    }
+
+    #[test]
+    fn a_btrfs_subvolume_is_separate_only_with_the_disk_to_itself() {
+        let home = |more: &str| {
+            let table = format!(
+                "40 59 0:40 /@home /home rw,nodev - btrfs /dev/vdb rw,subvol=/@home\n{more}"
+            );
+            words(&host(&table), "/home")
+        };
+        let separate = "separate set not_set";
+        let shared = "same_filesystem set not_set";
+        assert_eq!(home(""), separate);
+        // Another subvolume, or the whole volume, mounted outside /home.
+        assert_eq!(
+            home("41 59 0:40 /@srv /srv rw - btrfs /dev/vdb rw\n"),
+            shared
+        );
+        assert_eq!(
+            home("41 59 0:40 /@home2 /homes rw - btrfs /dev/vdb rw\n"),
+            shared
+        );
+        assert_eq!(
+            home("41 59 0:40 / /mnt/all rw - btrfs /dev/vdb rw\n"),
+            shared
+        );
+        // Mounted inside /home; a directory or all of /home elsewhere; another disk's.
+        for more in [
+            "41 40 0:40 /@snapshots /home/.snapshots rw - btrfs /dev/vdb rw\n",
+            "41 59 0:40 /@home/share /srv/share rw - btrfs /dev/vdb rw\n",
+            "41 59 0:40 /@home /srv/home rw - btrfs /dev/vdb rw\n",
+            "41 59 0:41 /@srv /srv rw - btrfs /dev/vdc rw\n",
+        ] {
+            assert_eq!(home(more), separate, "{more}");
+        }
+        // The root disk's subvolume, whose root file system is btrfs too.
+        let root = "59 58 0:40 /@ / rw - btrfs /dev/vda rw\n\
+                    40 59 0:40 /@home /home rw - btrfs /dev/vda rw\n";
+        let host = FakeHost::debian13().with_file(MOUNTINFO, root.as_bytes());
+        assert_eq!(words(&host, "/home"), "same_filesystem not_set not_set");
+    }
+
+    // The kernel's own limit is 100,000 mounts in a namespace (fs.mount-max), wherever they are.
+    #[test]
+    fn a_huge_table_takes_little_time_or_is_refused() {
+        let stacked = |name: &str, count: u32| {
+            let mut more = String::new();
+            for n in 0..count {
+                let parent = if n == 0 { 59 } else { 999 + n };
+                more += &format!("{} {parent} 0:9 / {name} rw - tmpfs t rw\n", 1000 + n);
+            }
+            table(&more)
+        };
+        for (name, count) in [("/var", 49_990), ("/", 49_990), ("/elsewhere", 100_000)] {
+            let started = std::time::Instant::now();
+            let parsed = parse(stacked(name, count).as_bytes()).unwrap();
+            let top = top_at(&parsed, root(&parsed).unwrap(), "/var").unwrap();
+            assert_eq!(
+                top.map(|m| m.id),
+                (name == "/var").then_some(999 + count),
+                "{name}"
+            );
+            assert!(started.elapsed().as_secs() < 5, "{name}");
+        }
+        assert_eq!(
+            parse(stacked("/var", 50_000).as_bytes()).unwrap_err(),
+            "/proc/1/mountinfo has more mounts than this agent keeps"
+        );
     }
 
     #[test]

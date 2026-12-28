@@ -1653,16 +1653,17 @@ MOUNT_DROPIN=/run/systemd/system/fleet-agent.service.d/vm-test-mounts.conf
 # the restart drops every mount.
 mounts_cleanup() {
     rm -f "$stub/config-manifest.json"
-    vm "rm -f $MOUNT_DROPIN $MOUNT_AUTO.mount $MOUNT_AUTO.automount" || true
+    vm "systemctl unmask --quiet tmp.mount; rm -f $MOUNT_DROPIN $MOUNT_AUTO.mount $MOUNT_AUTO.automount" || true
     reboot_vm soft || true
     vm 'rm -f /root/vm-test-home.img /root/vm-test-btrfs.img' || true
 }
 
 # What the kernel says of each path, in the agent's words, without a mount table: the mount an open directory is on
-# (its descriptor's mnt_id) and the one its parent is on, the file systems' device numbers, and statvfs's flags. A btrfs subvolume has a
-# device number of its own, so this cannot judge one.
+# (its descriptor's mnt_id) and the one its parent is on, the file systems' device numbers, whether the directory is the top one of its
+# file system (its inode number, for the ones used here), and statvfs's flags. A btrfs subvolume has a device number of its own, so this
+# cannot judge one.
 kernel_mount_words=$(cat << 'PYTHON'
-import os
+import os, subprocess
 options = {"nosuid": 2, "nodev": 4, "noexec": 8}
 paths = {"/tmp": 3, "/dev/shm": 3, "/home": 2, "/var": 2, "/var/tmp": 3, "/var/log": 3, "/var/log/audit": 3}
 def on(path):
@@ -1672,6 +1673,11 @@ def on(path):
             return next(line.split()[1] for line in info if line.startswith("mnt_id:"))
     finally:
         os.close(fd)
+top = {"ext2/ext3": 2, "tmpfs": 1}
+def is_top(path):
+    kind = subprocess.run(["stat", "-f", "-c", "%T", path], capture_output=True, text=True, check=True).stdout.strip()
+    return os.stat(path).st_ino == top[kind]
+is_mount = {path: os.path.isdir(path) and on(path) != on(os.path.dirname(path)) for path in paths}
 for path, count in paths.items():
     key = "mount." + path[1:].replace("/", "_")
     above = path
@@ -1679,8 +1685,14 @@ for path, count in paths.items():
     while above != "/":
         above = os.path.dirname(above)
         devices.add(os.stat(above).st_dev)
-    mounted = os.path.isdir(path) and on(path) != on(os.path.dirname(path))
-    partition = "not_mounted" if not mounted else "same_filesystem" if os.stat(path).st_dev in devices else "separate"
+    devices |= {os.stat(other).st_dev for other in paths if is_mount[other] and not f"{other}/".startswith(f"{path}/")}
+    mounted = is_mount[path]
+    if not mounted:
+        partition = "not_mounted"
+    elif os.stat(path).st_dev in devices or not is_top(path):
+        partition = "same_filesystem"
+    else:
+        partition = "separate"
     print(f"{key}.partition {partition}")
     for option in ["nodev", "nosuid", "noexec"][:count]:
         flag = os.statvfs(path).f_flag & options[option] if mounted else 0
@@ -1764,7 +1776,18 @@ mount_facts_match_host() {
     mount_fact var_tmp "separate set not_set not_set"
     mount_fact var_log_audit "same_filesystem set set set"
 
-    # Two subvolumes of one btrfs file system, one below the other: each has options of its own and they share the space.
+    # A directory of a disk that is mounted nowhere else among these paths, then one of /home's disk: neither has its space to itself.
+    vm "mkdir '/mnt/a b\\c/log' /home/vm-test-log; mount --bind '/mnt/a b\\c/log' /var/log"
+    mount_facts_are "a directory of another disk"
+    mount_fact var_log "same_filesystem not_set not_set not_set"
+    mount_fact home "separate set not_set"
+    vm "umount --lazy /var/log; mount --bind /home/vm-test-log /var/log"
+    mount_facts_are "a directory of /home's disk"
+    mount_fact var_log "same_filesystem set not_set not_set"
+    mount_fact home "same_filesystem set not_set"
+    vm "umount --lazy /var/log"
+
+    # Two subvolumes of one btrfs file system, one below the other, first with the whole of it mounted elsewhere too.
     if vm_ok 'command -v mkfs.btrfs && modprobe btrfs'; then
         vm "set -e
             umount /var/log/audit
@@ -1773,6 +1796,9 @@ mount_facts_match_host() {
             btrfs subvolume create /mnt/btrfs/log > /dev/null; btrfs subvolume create /mnt/btrfs/audit > /dev/null; mkdir /mnt/btrfs/log/audit
             mount -o subvol=log,nosuid \$disk /var/log; mount -o subvol=audit,nodev \$disk /var/log/audit
             grep btrfs /proc/1/mountinfo"
+        mount_report "btrfs subvolumes beside the whole file system"
+        mount_fact var_log "same_filesystem not_set set not_set"
+        vm 'umount /mnt/btrfs'
         mount_report "btrfs subvolumes"
         mount_fact var_log "separate not_set set not_set"
         mount_fact var_log_audit "same_filesystem set not_set not_set"
@@ -1808,6 +1834,16 @@ mount_facts_match_host() {
     vm "rm -f $MOUNT_DROPIN; systemctl daemon-reload"
     mount_report "the unit as installed again"
     agent_limits "config reports with the mount facts"
+
+    # /tmp switched off, and on again as the rule's remediation says. Each restart drops what was mounted above.
+    vm 'systemctl mask tmp.mount'
+    reboot_vm soft
+    mount_facts_are "tmp.mount masked"
+    mount_fact tmp "not_mounted not_mounted not_mounted not_mounted"
+    vm 'systemctl unmask tmp.mount'
+    reboot_vm soft
+    mount_facts_are "tmp.mount unmasked"
+    mount_fact tmp "separate set set not_set"
     printf '%s mount facts match the host' "$(printf '%s\n' "$mount_facts" | wc -l)" > "$tmp/last-result"
 }
 

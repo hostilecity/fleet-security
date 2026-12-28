@@ -152,8 +152,9 @@ Until a host's updated agent reports, the rules are **not readable** on it, neve
 26 rules in each file read the mounts (#563, FR-6.9): one for each `mount.*` fact. What each word means is in [agent-config-facts.md](agent-config-facts.md#mounts).
 
 - **A missing partition and a missing option are told apart.** An option's rule fails as `not_mounted` when the path has no mount of its own, and as `not_set` when it has one without the option.
-- **An option's rule fails without the partition too,** though the recommendation is about the partition's options: nothing gives the path that option. So one missing partition fails three or four rules.
-- **A bind mount or a btrfs subvolume fails the partition rule** as `same_filesystem`, though it can pass the option rules. It shares the space with the rest of the disk. A check with `findmnt` alone would accept it, so this is stricter.
+- **An option's rule fails without the partition too.** The option can still be in effect: with `/var` mounted `nosuid`, it counts for an ordinary `/var/tmp` as well. The rule does not count that, because it goes away when `/var/tmp` gets a mount of its own. So one missing partition fails three or four rules.
+- **A pass is about the mount in the title.** A mount inside the directory has options of its own, and `noexec` stops no script that is given to an interpreter. [What is not seen](agent-config-facts.md#mounts).
+- **A mount that shares its space fails the partition rule** as `same_filesystem`, though it can pass the option rules: a bind mount, a directory of a disk that holds others, a btrfs subvolume beside others. If two of the seven directories share one disk, both fail. A check with `findmnt` alone would accept it, so this is stricter.
 
 **A server with one partition,** as most virtual machines have, fails 18 of the 26. If that is on purpose, disable these on their rule pages (with `ubuntu-2604-` in front for Ubuntu). Keep the eight for `/tmp` and `/dev/shm`: both can be in memory, and need no partition.
 
@@ -174,7 +175,7 @@ Disabling is for the whole fleet. If only some servers have one partition, leave
 | Rules | Severity | Why |
 |---|---|---|
 | A partition of its own | Low | It limits what a full disk stops, and makes the options possible. It keeps nobody out |
-| `nosuid` on `/tmp`, `/dev/shm`, `/home`, `/var/tmp` | Medium | Users can write there, so a program left there with another user's rights would work |
+| `nosuid` on `/tmp`, `/dev/shm`, `/home`, `/var/tmp` | Medium | Users can write there, so a program left there with another user's rights would work, unless a mount above has the option |
 | `nosuid` on `/var`, `/var/log`, `/var/log/audit` | Low | Only system accounts write there |
 | `nodev` | Low | Only an administrator can make a device file |
 | `noexec` | Low | It stops a program, not a script given to an interpreter |
@@ -183,7 +184,7 @@ Disabling is for the whole fleet. If only some servers have one partition, leave
 
 **On stock servers** (each system's cloud image, checked in `spec/rules/mount_rules_spec.rb`), 6 of the 26 pass on both: systemd mounts `/tmp` and `/dev/shm` in memory with `nodev` and `nosuid`. The 18 above and `noexec` on those two fail. The op-works image was not measured.
 
-**To apply the new rules,** deploy the server, update the agents, then import both files again, as for the kernel rules. Until a host's updated agent reports, they are **not readable** on it, never passed.
+**To apply the new rules,** follow the three steps [above](#kernel-settings-and-modules): the server, then every agent, then the import. They are the same import as the kernel rules'. If you import first, each host writes 26 lines of history more. Until a host's updated agent reports, the rules are **not readable** on it, never passed.
 
 **References.** 7 Debian rules name a recommendation that Tenable's public audit index shows. The others, and all of Ubuntu's, name the section. That index has the partitions of `/home`, `/var` and `/var/log/audit` at Level 2 Server.
 

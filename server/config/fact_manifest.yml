@@ -678,157 +678,157 @@ facts:
   - key: mount.tmp.partition
     type: string
     since: 5
-    description: "Whether /tmp is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /tmp is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.tmp.nodev
     type: string
     since: 5
-    description: "Whether /tmp is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /tmp is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.tmp.nosuid
     type: string
     since: 5
-    description: "Whether /tmp is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /tmp is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.tmp.noexec
     type: string
     since: 5
-    description: "Whether /tmp is mounted with noexec: programs there cannot be started. `set`, `not_set` or `not_mounted`."
+    description: "Whether /tmp is mounted with noexec. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.dev_shm.partition
     type: string
     since: 5
-    description: "Whether /dev/shm is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /dev/shm is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.dev_shm.nodev
     type: string
     since: 5
-    description: "Whether /dev/shm is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /dev/shm is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.dev_shm.nosuid
     type: string
     since: 5
-    description: "Whether /dev/shm is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /dev/shm is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.dev_shm.noexec
     type: string
     since: 5
-    description: "Whether /dev/shm is mounted with noexec: programs there cannot be started. `set`, `not_set` or `not_mounted`."
+    description: "Whether /dev/shm is mounted with noexec. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.home.partition
     type: string
     since: 5
-    description: "Whether /home is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /home is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.home.nodev
     type: string
     since: 5
-    description: "Whether /home is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /home is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.home.nosuid
     type: string
     since: 5
-    description: "Whether /home is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /home is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var.partition
     type: string
     since: 5
-    description: "Whether /var is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /var is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.var.nodev
     type: string
     since: 5
-    description: "Whether /var is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var.nosuid
     type: string
     since: 5
-    description: "Whether /var is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_tmp.partition
     type: string
     since: 5
-    description: "Whether /var/tmp is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /var/tmp is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.var_tmp.nodev
     type: string
     since: 5
-    description: "Whether /var/tmp is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/tmp is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_tmp.nosuid
     type: string
     since: 5
-    description: "Whether /var/tmp is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/tmp is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_tmp.noexec
     type: string
     since: 5
-    description: "Whether /var/tmp is mounted with noexec: programs there cannot be started. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/tmp is mounted with noexec. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_log.partition
     type: string
     since: 5
-    description: "Whether /var/log is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /var/log is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.var_log.nodev
     type: string
     since: 5
-    description: "Whether /var/log is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/log is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_log.nosuid
     type: string
     since: 5
-    description: "Whether /var/log is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/log is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_log.noexec
     type: string
     since: 5
-    description: "Whether /var/log is mounted with noexec: programs there cannot be started. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/log is mounted with noexec. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_log_audit.partition
     type: string
     since: 5
-    description: "Whether /var/log/audit is a file system of its own (`separate`), a mount of one that also holds a directory above it (`same_filesystem`), or neither (`not_mounted`)."
+    description: "Whether /var/log/audit is a file system of its own (`separate`), a mount of one that also holds something outside it (`same_filesystem`), or neither (`not_mounted`)."
     max_length: 32
     example: "separate"
   - key: mount.var_log_audit.nodev
     type: string
     since: 5
-    description: "Whether /var/log/audit is mounted with nodev: device files there do not work. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/log/audit is mounted with nodev. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_log_audit.nosuid
     type: string
     since: 5
-    description: "Whether /var/log/audit is mounted with nosuid: set-user-ID and set-group-ID programs there give no privilege. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/log/audit is mounted with nosuid. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
   - key: mount.var_log_audit.noexec
     type: string
     since: 5
-    description: "Whether /var/log/audit is mounted with noexec: programs there cannot be started. `set`, `not_set` or `not_mounted`."
+    description: "Whether /var/log/audit is mounted with noexec. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
 
