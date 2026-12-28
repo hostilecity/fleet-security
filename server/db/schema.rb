@@ -560,6 +560,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_550001) do
     t.check_constraint "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'finished'::character varying, 'superseded'::character varying, 'failed'::character varying]::text[])", name: "evaluation_runs_state_valid"
   end
 
+  create_table "exposed_cves", primary_key: "cve_id", id: { type: :string, limit: 32 }, force: :cascade do |t|
+    t.boolean "known_exploited", null: false
+    t.integer "hosts", null: false
+    t.integer "fix_hosts", null: false
+    t.integer "reboot_hosts", null: false
+    t.integer "kernel_hosts", null: false
+    t.integer "ignorable_hosts", null: false
+  end
+
   create_table "finding_decisions", force: :cascade do |t|
     t.bigint "host_id", null: false
     t.bigint "advisory_id", null: false

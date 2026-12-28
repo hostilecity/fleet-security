@@ -247,6 +247,7 @@ class EvaluationRun < ApplicationRecord
     self.state = "finished"
     self.finished_at = Time.current
     FleetBroadcast.refresh if shown_changed || work.refresh_always?
+    ActiveRecord.after_all_transactions_commit { ExposedCvesJob.perform_later } unless kind == "cis_rules" # its findings changed (#554)
   end
 
   private

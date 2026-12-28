@@ -53,7 +53,7 @@
         <tr>
           <%# The host and advisory head the row, so its decide link reads with them (WCAG 2.4.4; review of #339, S4). %>
           <th scope="row" class="nowrap"><%= link_to d.host.name, vulnerabilities_host_path(d.host) %></th>
-          <td class="mono"><%= d.advisory.advisory_id %></td>
+          <td class="nowrap"><%= cve_advisory_id(d.advisory) %></td>
           <td><%= due_tag(item, list.today) %> <%= due_words(item) %></td>
           <td><%= due_link(item) %></td>
         </tr>

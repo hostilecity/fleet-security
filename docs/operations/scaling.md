@@ -296,6 +296,7 @@ Measured with this repository's PgBouncer test (PgBouncer 1.22 in transaction mo
 | Fleet list | `hosts#index` |
 | Compliance | `compliance#index` |
 | Audit log | `audit_entries#index` |
+| CVE search, a CVE's page | `cves#index`, `#show` |
 | A host's Configuration tab and config compare | `host_configs#show`, `#compare` |
 | A host's Packages tab and package compare | `host_packages#show`, `#compare` |
 | A host's Vulnerabilities tab and package page | `host_vulnerabilities#show`, `#package` |

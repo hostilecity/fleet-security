@@ -1,0 +1,38 @@
+<%# The hosts of one answer, a page at a time (FleetCveHosts). locals: cve, list, page, figures, sources, first_list %>
+<% count = figures.of(list) %>
+<% hosts = pluralize(cve_number(count), "host") %>
+<% title = { "affected" => "Affected hosts", "not_known" => "Not known on #{hosts}", "not_affected" => "Not affected: #{hosts}", "last_known" => "Not affected as last known: #{hosts}", "fixed" => "Fixed on #{hosts}" }.fetch(list) %>
+<section class="section" aria-labelledby="hosts_h" id="hosts">
+  <div class="section-head"><h2 id="hosts_h"><%= title %></h2><% if list != first_list %><%= link_to(first_list == "affected" ? "Affected hosts" : "Back", cve_path(cve.cve_id), class: "small") %><% end %></div>
+  <% if page.rows.empty? %>
+    <p class="small muted" id="no_hosts">No host now.</p>
+  <% elsif list == "affected" %>
+    <div class="table-wrap" role="region" aria-label="Affected hosts table" tabindex="0"><table class="middle" id="affected_hosts"><caption class="visually-hidden">Affected hosts</caption>
+      <thead><tr><th scope="col">Host</th><th scope="col">Distribution</th><th scope="col">Installed, then fixed in</th><th scope="col">Reached by</th><th scope="col">What you can do</th></tr></thead>
+      <tbody>
+        <% page.rows.each do |row| %>
+          <tr><th scope="row"><%= link_to row.host.name, cve_host_path(row, cve.cve_id) %><span class="host-line"><%= row.host.hostname %></span><% if row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></th>
+            <td><%= distribution_label(row.host) %></td>
+            <td><% row.versions.first(3).each do |installed, fixed| %><span class="fix-line mono"><%= installed || "Not known" %></span><span class="host-line"><%= fixed || "No fix yet" %></span><% end %><% if row.versions.size > 3 %><span class="state-note"><%= row.versions.size - 3 %> more</span><% end %></td>
+            <td><%= cve_reach(row) %></td>
+            <td><%= cve_bucket(row) %><% if (decision = cve_decision(row)) %><span class="decided"><%= decision %></span><% end %></td></tr>
+        <% end %>
+      </tbody>
+    </table></div>
+  <% else %>
+    <% if list == "not_known" %><p class="small muted">Each host’s page says why and what to do.</p><% end %>
+    <ul class="log" id="<%= list %>_hosts">
+      <% page.rows.each do |row| %>
+        <li><span><%= link_to row.host.name, vulnerabilities_host_path(row.host) %></span>
+          <span><%= list == "not_known" ? cve_unknown_reason(row) : cve_not_affected_reason(row, sources) %><% if list != "not_known" && row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></span></li>
+      <% end %>
+    </ul>
+  <% end %>
+  <% if page.previous || page.next %>
+    <nav class="pager" aria-label="Host pages" id="hosts_pager">
+      <% if page.previous %><%= link_to "Previous", cve_path(cve.cve_id, hosts: list, before: page.previous, anchor: "hosts"), rel: "prev" %><% else %><span class="off" aria-disabled="true">Previous</span><% end %>
+      <span class="muted"><%= cve_number(page.rows.size) %> shown of <%= cve_number(count) %></span>
+      <% if page.next %><%= link_to "Next", cve_path(cve.cve_id, hosts: list, after: page.next, anchor: "hosts"), rel: "next" %><% else %><span class="off" aria-disabled="true">Next</span><% end %>
+    </nav>
+  <% end %>
+</section>

@@ -124,11 +124,21 @@ class AdvisoryDataSources
 
   # Seconds between two runs of a scheduled refresh in config/recurring.yml for this environment, or nil.
   def self.schedule_interval(entry = "advisory_feed_refresh")
-    schedule = YAML.safe_load_file(Rails.root.join("config/recurring.yml")).dig(Rails.env, entry, "schedule")
-    cron = schedule && (Fugit.parse_cron(schedule) || Fugit.parse_nat(schedule))
-    return nil unless cron
+    cron = schedule(entry) or return nil
 
     first = cron.next_time(Time.utc(2026, 1, 1))
     (cron.next_time(first).to_t - first.to_t).round
   end
+
+  # When the next scheduled refresh of a configured feed starts, or nil when none is scheduled in this environment.
+  def self.next_refresh(now: Time.current)
+    entries = { "debian" => "advisory_feed_refresh", "ubuntu" => "ubuntu_advisory_feed_refresh" }
+    entries.filter_map { |feed, entry| schedule(entry)&.next_time(now)&.to_t if Advisories::Feeds.for(feed).configured? }.min&.utc
+  end
+
+  def self.schedule(entry)
+    schedule = YAML.safe_load_file(Rails.root.join("config/recurring.yml")).dig(Rails.env, entry, "schedule")
+    schedule && (Fugit.parse_cron(schedule) || Fugit.parse_nat(schedule))
+  end
+  private_class_method :schedule
 end

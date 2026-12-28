@@ -1,0 +1,231 @@
+# Words and marks of the CVE pages (CVE-SEARCH #554, FR-6.4; approved mockups cves.html, cve.html, cve-not-affected.html,
+# cve-not-known.html). Advisory text comes from an outside source and host names from agents: Rails escapes both.
+#
+# Every method is prefixed cve_, since Rails includes every helper in every view.
+module CvesHelper
+  # FleetCve::UNKNOWN in the Not known figure: "3 with an old package report".
+  UNKNOWN_COUNTED = {
+    "not_evaluated" => "not evaluated", "cve_not_in_data" => "on a distribution whose data does not name it", "advisory_data_stale" => "with out-of-date advisory data",
+    "advisory_data_unreadable" => "with advisory data that was not fully read", "matching_failed" => "whose check failed", "matching_pending" => "being checked now",
+    "package_report_old" => "with an old package report", "package_report_pending" => "with a package report not checked yet",
+    "packages_not_checked" => "with a package that could not be compared", "backport_not_compared" => "with a backport that could not be compared"
+  }.freeze
+  # A host's own, in the list. NOT_EVALUATED: by its evaluation's reason (HostContext::REASONS).
+  UNKNOWN_HOST = {
+    "matching_failed" => "Its last check failed", "matching_pending" => "Being checked now", "package_report_pending" => "Its newest package report is not checked yet",
+    "packages_not_checked" => "A package could not be compared", "backport_not_compared" => "Has a backport that could not be compared"
+  }.freeze
+  NOT_EVALUATED = {
+    HostEvidence::REASON => "Re-enrolled, new machine has not reported", "no_inventory" => "Waiting for its first report", "no_package_report" => "No package report yet",
+    "unsupported_package_manager" => "Its package manager is not supported", "unreadable_packages" => "Its package database could not be read",
+    "no_advisory_data" => "No advisory data for its distribution yet"
+  }.freeze
+  # FleetCve::BESIDES, for one host and for more.
+  BESIDES = { "snaps_installed" => [ "has snaps", "have snaps" ], "apt_sources_outside_baseline" => [ "uses other package sources", "use other package sources" ],
+              "vendor_packages_untracked" => [ "has a vendor’s packages", "have a vendor’s packages" ], "baseline_unknown" => [ "may have other software", "may have other software" ] }.freeze
+
+  VECTOR_FROM = { "N" => "Over the network", "A" => "From a neighbouring network", "L" => "On the host itself", "P" => "With physical access" }.freeze
+
+  def cve_date(time) = time&.utc&.strftime("%-d %B %Y")
+  def cve_number(count) = number_with_delimiter(count)
+
+  # "Affected", "None of 141 affected" or "Not known", with its shape. As on the CVE's page, none being affected is said of the
+  # hosts that were checked, and those that were not stand beside it. The operator API's answer for the fleet is stricter: not
+  # known while any host is.
+  def cve_answer(counts)
+    words, mark = if counts.affected.positive? then [ "Affected", "is" ]
+    elsif counts.not_affected.positive? then [ "None of #{cve_number(counts.not_affected)} affected", "clear" ]
+    else [ "Not known", "unknown" ]
+    end
+    tag.span(words, class: [ "verdict", mark ])
+  end
+
+  # The last known part of an answer: "4 as last known", or nil.
+  def cve_last_known(count) = ("#{cve_number(count)} as last known" if count.positive?)
+
+  # "Known exploited since 21 December 2026" and "Exploit score 14%", the second only in EPSS's high band.
+  def cve_signals(kev, epss, dated: false)
+    since = kev.date_added == Time.current.utc.to_date ? "today" : cve_date(kev.date_added.to_time(:utc)) if kev && dated
+    [ (tag.span([ "Known exploited", ("since #{since}" if since) ].compact.join(" "), class: "sig kev") if kev),
+      (tag.span("Exploit score #{cve_percent(epss.score)}", class: "sig epss") if epss&.band == "high") ].compact
+  end
+
+  # 0.62 as "62%"; under 1% it is said to be so, never 0%.
+  def cve_percent(score) = score < 0.01 ? "under 1%" : "#{(score * 100).round}%"
+
+  # What a CVE is about: the source packages, the first few named.
+  def cve_packages(sources, shown: 3)
+    return if sources.empty?
+
+    [ *sources.first(shown), ("#{sources.size - shown} more" if sources.size > shown) ].compact.join(", ")
+  end
+
+  # What is left to do for one of the most exposed CVEs, on most of its hosts that have something to do, with how many when not on all.
+  def cve_todo(exposed)
+    done = { "Fix available" => exposed.fix_hosts, "Reboot" => exposed.reboot_hosts, "New kernel to install" => exposed.kernel_hosts }.max_by { |_, hosts| hosts }
+    return exposed.ignorable_hosts == exposed.hosts ? "Ignorable" : "No fix yet" if done.last.zero?
+
+    words, hosts = done
+    hosts == exposed.hosts ? words : safe_join([ words, tag.span("on #{cve_number(hosts)} of #{cve_number(exposed.hosts)}", class: "state-note") ])
+  end
+
+  # Under the Affected figure: what the hosts wait for.
+  def cve_work_words(work, affected)
+    none = affected - work.fix - work.reboot - work.kernel - work.ignorable
+    return "#{affected == 1 ? 'It is' : 'All are'} ignorable" if work.ignorable == affected
+
+    parts = { "a fix waiting" => work.fix, "a reboot waiting" => work.reboot, "a new kernel to install" => work.kernel, "no fix yet" => none }.select { |_, hosts| hosts.positive? }
+    if parts.size > 1 || work.ignorable.positive?
+      ignorable = "#{cve_number(work.ignorable)} #{work.ignorable == 1 ? 'is' : 'are'} ignorable" if work.ignorable.positive?
+      return [ *parts.map { |words, hosts| "#{cve_number(hosts)} #{hosts == 1 ? 'has' : 'have'} #{words}" }, ignorable ].compact.join(", ")
+    end
+
+    who = { 1 => "It has", 2 => "Both have" }.fetch(affected) { "All have" }
+    "#{who} #{parts.keys.first}"
+  end
+
+  # Under the Not affected figure. A host with the package may never have had an affected version, so it is not said to be fixed.
+  def cve_not_affected_words(figures, sources)
+    without = figures.not_affected - figures.holding
+    package = sources.one? ? sources.first : "any of its packages"
+    [ ("#{cve_number(figures.holding)} #{figures.holding == 1 ? 'runs' : 'run'} a version that is not affected" if figures.holding.positive?),
+      ("#{cve_number(without)} #{without == 1 ? 'does' : 'do'} not have #{package}" if without.positive?) ].compact.join(", ")
+  end
+
+  def cve_unknown_words(unknown) = unknown.map { |code, hosts| "#{cve_number(hosts)} #{UNKNOWN_COUNTED.fetch(code)}" }.join(", ")
+
+  # "Of the hosts not affected, 3 have snaps and 1 uses…": software that no advisory is compared with.
+  def cve_besides_words(besides)
+    "Only the distribution’s packages are compared. Of the hosts not affected, #{besides.map { |code, hosts| "#{cve_number(hosts)} #{BESIDES.fetch(code)[hosts == 1 ? 0 : 1]}" }.to_sentence}."
+  end
+
+  # Why one host is not known, in a few words.
+  def cve_unknown_reason(row)
+    host = row.host
+    data = "#{FleetDistributions.name_for(host.distribution)}’s advisory data"
+    case row.reason
+    when "not_evaluated"
+      return "#{host_release(host)} is not in the fleet profile" if row.evaluation == "unmapped_distribution" || off_profile?(host)
+
+      NOT_EVALUATED.fetch(row.evaluation, "Waiting to be checked")
+    when "cve_not_in_data" then "#{data} does not name it"
+    when "advisory_data_stale" then "#{data} is out of date"
+    when "advisory_data_unreadable" then "#{data} was not fully read"
+    when "package_report_old" then row.packages_received_at ? "Last package report #{seen_ago(row.packages_received_at)}" : "No package report yet"
+    else UNKNOWN_HOST.fetch(row.reason)
+    end
+  end
+
+  def cve_not_affected_reason(row, sources)
+    if row.fixed_at then "Fixed on #{cve_date(row.fixed_at)}"
+    elsif row.holding then "Runs a version that is not affected"
+    else "Does not have #{sources.one? ? sources.first : 'any of its packages'}"
+    end
+  end
+
+  # When a host's answer is from, for one that is shown as last known.
+  def cve_as_of(row) = row.host.last_seen_at ? "As last known, #{seen_ago(row.host.last_seen_at)}" : "As last known"
+
+  # What reaches an affected host's package. Nothing is only said to listen with it while that is known.
+  def cve_reach(row)
+    case row.listener
+    when 2 then "Listening on the network"
+    when 1 then "Listening on the host only"
+    else row.listening ? "No listener" : tag.span("Not known", class: "muted")
+    end
+  end
+
+  # The bucket of an affected host, with the step that is left when it is no package update.
+  def cve_bucket(row)
+    return tag.span("Not sorted yet", class: "muted") unless row.bucket
+
+    step = { %w[K1] => "Reboot", %w[K2] => "New kernel to install" }[row.rules] if row.bucket == "fix"
+    safe_join([ bucket_tag(row.bucket), (tag.span(step, class: "state-note") if step) ].compact)
+  end
+
+  # The decision about the CVE on a host, with its link: in force, past its last day, or suspended.
+  def cve_decision(row)
+    decision = row.decision or return
+    name, css, note = if decision.in_force? then [ decision.kind_name, ("accepted" if decision.accepted?), "Until #{cve_date(decision.expires_on.to_time(:utc))}" ]
+    elsif decision.active? then [ "Decision expired", "suspended", "On #{cve_date(decision.expires_on.to_time(:utc))}" ]
+    else [ "Decision suspended", "suspended", "The evidence got worse" ]
+    end
+    safe_join([ link_to(name, vulnerability_decision_host_path(row.host, decision), class: [ "override-tag", css ].compact), tag.span(note, class: "state-note") ])
+  end
+
+  # The host's findings of the CVE: its Vulnerabilities tab, searched for the CVE when its own record names it there.
+  def cve_host_path(row, cve_id)
+    own = row.findings.any? && AdvisoryCves.forms(cve_id).intersect?(@cve.advisories.select { |advisory| row.findings.any? { |finding| finding.advisory_id == advisory.id } }.map(&:advisory_id))
+    vulnerabilities_host_path(row.host, q: (cve_id if own))
+  end
+
+  # The highest severity's advisory: its score and vector are shown together.
+  def cve_worst(cve) = cve.in_force.select { |advisory| advisory.severity == cve.severity }.max_by { |advisory| Advisories::Cvss3.base_score(advisory.severity_raw) || -1 }
+
+  # "Over the network, no login, no user action", or nil without a vector.
+  def cve_vector(advisory)
+    return unless advisory&.cvss_av
+
+    [ VECTOR_FROM.fetch(advisory.cvss_av), SignalsHelper::SIGNAL_VECTOR_WORDS[:pr][advisory.cvss_pr], SignalsHelper::SIGNAL_VECTOR_WORDS[:ui][advisory.cvss_ui] ].join(", ")
+  end
+
+  # A signal's fact: what it says of the CVE, never "not listed" from data that was never imported, and how old out-of-date data is.
+  def cve_signal_fact(status, listed, otherwise)
+    return tag.span("Not imported yet", class: "stale-word") if status.never?
+    return listed if listed
+
+    status.stale ? safe_join([ otherwise, " ", tag.span("(data #{signal_when(status)})", class: "stale-word") ]) : otherwise
+  end
+
+  # [[source package, [[version or nil, Ubuntu Pro service or nil], …]], …] for each distribution of the fleet profile the CVE is
+  # named for, by the distribution's standard profile; nil for one whose data does not name it. The CVE's own record comes first.
+  def cve_fixes(cve)
+    entries = cve.in_force.flat_map { |advisory| cve.packages.fetch(advisory.id, []) }
+    Ecosystems.supported.to_h do |profile|
+      read = Ecosystems.reads(profile)
+      own = entries.select { |entry| read.key?(entry.ecosystem) && read[entry.ecosystem] != "backports" }
+      fixes = own.group_by(&:package).sort.map { |package, list| [ package, list.map { |entry| [ entry.fixed_version, entry.pocket ] }.uniq.then { |all| all.many? ? all.select(&:first).presence || all.first(1) : all } ] }
+      [ profile, fixes.presence ]
+    end
+  end
+
+  # "Advisory data from 3 hours ago.", or each distribution's when they differ.
+  def cve_data_line(sources)
+    words = sources.map do |source|
+      from = source.updated_at ? "from #{seen_ago(source.updated_at)}" : "never imported"
+      [ Ecosystems.distribution_name(source.ecosystem), source.stale && source.updated_at ? "out of date, #{from}" : from, source.stale ]
+    end
+    said = words.map { |name, from, stale| [ (name if words.map { |word| word[1] }.uniq.many?), from, stale ] }.uniq
+    safe_join([ "Advisory data ", safe_join(said.map { |name, from, stale| tag.span([ name, from ].compact.join(" "), class: ("stale-word" if stale)) }, ", ") ])
+  end
+
+  # When to look again for a CVE the data does not name.
+  def cve_refresh_words
+    at = AdvisoryDataSources.next_refresh or return "No refresh is scheduled on this server."
+
+    "Advisory data is refreshed every #{human_duration(AdvisoryDataSources.schedule_interval)}. Next at #{at.strftime('%H:%M')} UTC."
+  end
+
+  # An advisory's id on the pages about decisions, leading to its CVE's page, or to the answers for each when it names several.
+  def cve_advisory_id(advisory)
+    ids = AdvisoryCves.of(advisory.advisory_id, advisory.aliases)
+    return tag.span(advisory.advisory_id, class: "mono") if ids.empty?
+
+    link_to(advisory.advisory_id, ids.one? ? cve_path(ids.first) : cves_path(ids: ids.first(FleetCves::MAX).join(" ")), class: "mono")
+  end
+
+  # "Across the fleet: CVE-2026-1234, …" for the CVEs an advisory names, the first few each and the rest as one search. nil for none.
+  def cve_links(advisory, shown: 3)
+    ids = AdvisoryCves.of(advisory.advisory_id, advisory.aliases)
+    return if ids.empty?
+
+    links = ids.first(shown).map { |id| link_to(id, cve_path(id)) }
+    links << link_to("#{ids.size - shown} more", cves_path(ids: ids.first(FleetCves::MAX).join(" "))) if ids.size > shown
+    tag.span(safe_join([ "Across the fleet: ", safe_join(links, ", ") ]), class: "state-note cve-links")
+  end
+
+  # The distributions' own pages for a CVE. The id is checked before it gets here (FleetCve.normalize).
+  def cve_distribution_links(cve_id)
+    { "Debian" => "https://security-tracker.debian.org/tracker/#{cve_id}", "Ubuntu" => "https://ubuntu.com/security/#{cve_id}" }
+  end
+end

@@ -79,7 +79,7 @@
         <div class="table-wrap"><table id="due_elsewhere"><caption>Decisions due on findings outside Needs attention</caption>
           <thead><tr><th scope="col">Advisory</th><th scope="col">Decision</th></tr></thead><tbody>
           <% due_elsewhere.each do |decision| %>
-            <tr><td><span class="mono"><%= decision.advisory.advisory_id %></span></td><td class="decision"><%= decision_cell(host, decision.advisory, sections.decisions) %></td></tr>
+            <tr><td><%= cve_advisory_id(decision.advisory) %></td><td class="decision"><%= decision_cell(host, decision.advisory, sections.decisions) %></td></tr>
           <% end %>
           </tbody></table></div>
       <% end %>
