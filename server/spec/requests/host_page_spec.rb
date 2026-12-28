@@ -230,4 +230,111 @@ RSpec.describe "Host page", :signed_in, type: :request do
     15.times { |i| findings!(host, "high", "low", rule: %w[F1 K1 N4].at(i % 3), kev: i.even?, source: "source-#{i}") }
     expect([ nil, "vulnerabilities" ].map { |tab| count_queries { visit host, tab } }).to eq(few)
   end
+
+  describe "decisions and what changed" do
+    let(:host) { ready }
+
+    def decide!(finding, kind, until_day)
+      FindingDecision.insert!({ host_id: host.id, advisory_id: finding.advisory_id, kind:, reason: "Only the backup job uses it", expires_on: until_day, created_by_id: operator.id,
+                                confirmed: true, evidence: {}, created_at: 1.hour.ago, updated_at: 1.hour.ago })
+    end
+
+    before { current_data! }
+
+    it "says what is due, and until when the other risks are accepted" do
+      first, second, third = findings!(host, "high", "high", "high", rule: "N4", source: "ffmpeg")
+      decide!(first, "accepted", Date.current + 60)
+      visit host
+      day = ->(date) { date.strftime(date.year == now.utc.year ? "%-d %B" : "%-d %B %Y") }
+      expect(actions).to eq([ [ "Decide on 2 advisories", "They have no fix yet. 1 more has an accepted risk until #{day.call(Date.current + 60)}.", "Review" ] ])
+      decide!(second, "accepted", Date.current + 90)
+      visit host
+      expect(actions.sole[1]).to eq("It has no fix yet. 2 more have an accepted risk, the first until #{day.call(Date.current + 60)}.")
+      # An ending decision on a finding that is not in Needs attention is due as well.
+      ending = findings!(host, "low", rule: "L2").sole
+      decide!(ending, "accepted", Date.current + 1)
+      visit host
+      expect(actions.sole[0..1]).to match([ "Decide on 2 advisories", start_with("1 advisory with no fix, and 1 decision that ended or will soon.") ])
+      decide!(third, "accepted", Date.current + 120)
+      visit host
+      expect(actions.sole[1]).to start_with("A decision ended or is about to.")
+    end
+
+    it "lists what was recorded about the host, newest first, and a decision that has ended without its date" do
+      flaw = findings!(host, "high", rule: "F1", kev: true, source: "samba").sole
+      flaw.advisory.update!(advisory_id: "DEBIAN-CVE-2026-97001")
+      KevEntry.create!(cve_id: "CVE-2026-97001", date_added: 9.days.ago.to_date)
+      { "upgrade" => [ "curl", 3.days ], "kernel_installed" => [ "6.12.57+deb13-amd64", 4.days ], "reboot" => [ "6.12.57+deb13-amd64", 2.days ] }.each do |kind, (subject, ago)|
+        VulnerabilityWorkEvent.create!(host:, kind:, subject:, findings_cleared: 5, occurred_at: ago.ago)
+      end
+      decide!(flaw, "control", Date.current + 30)
+      ended = findings!(host, "low", rule: "L2").sole
+      decide!(ended, "accepted", Date.current + 30)
+      end_decision = ->(finding) { FindingDecision.where(advisory_id: finding.advisory_id).update_all(ended_at: Time.current, ended_why: "operator", ended_by_id: operator.id) }
+      end_decision.call(ended)
+      visit host
+      log = page.css("#activity li").map { |li| text(li.at_css("span")) }
+      expect(log).to match_array([
+        start_with("Control recorded for DEBIAN-CVE-2026-97001 until "), end_with(", ended since."), "Rebooted into kernel 6.12.57+deb13-amd64, 5 findings cleared.",
+        "curl updated, 5 findings cleared.", "Kernel 6.12.57+deb13-amd64 installed.", "CVE-2026-97001 listed as exploited."
+      ])
+      expect(log.last).to eq("CVE-2026-97001 listed as exploited.")
+      expect(text(page.at_css("#glance_exposure"))).to include("CVE-2026-97001 in samba")
+      expect(actions.first[1]).to include("CVE-2026-97001 among them.")
+
+      flaw.update!(bucket: VulnerabilityTriage::BUCKETS.fetch("attention"), bucket_rule: VulnerabilityTriage::RULE_IDS.fetch("N1"))
+      end_decision.call(flaw)
+      visit host
+      expect(actions.first[1]).to eq("Known exploited CVE-2026-97001 is one of them. It has no fix yet.")
+    end
+
+    it "says when a host went offline and came back" do
+      silent_for(host, 2.hours)
+      record_heartbeat(host)
+      Liveness.evaluate!
+      visit host
+      expect(page.css("#activity li").map { |li| text(li.at_css("span")) }).to eq([ "Came back online.", "Went offline." ])
+    end
+  end
+
+  it "says that some packages belong to one kernel when the update fixes the rest of their source" do
+    current_data!
+    host = ready
+    HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS")
+    findings!(host, "high", rule: "F1", source: "linux").first.update!(package: "linux-tools-7.0.0-22", last_ecosystem: "Ubuntu:26.04:LTS")
+    findings!(host, "high", rule: "F1", source: "linux").first.update!(package: "bpftool", last_ecosystem: "Ubuntu:26.04:LTS")
+    visit host
+    expect(actions.first[1]).to eq("One of them has fixes for 2 findings. Some belong to one kernel, and only a new kernel replaces those.")
+  end
+
+  it "names why the host needs a reboot of its own" do
+    current_data!
+    host = ready
+    HostApplicability.where(host:).delete_all
+    HostApplicability.create!(host:, reboot_required: true, reboot_packages: %w[libc6 dbus], reboot_changed_at: now)
+    visit host
+    expect(actions).to eq([ [ "Reboot", "The host reports that it needs one, for libc6 and dbus. Until then, programs may still use old libraries.", "Show steps" ] ])
+  end
+
+  it "says in a closed part that its disks and interfaces were not reported, or that there are none" do
+    host = ready
+    brief = ->(id) { text(page.at_css("##{id} > summary .muted")) }
+    { nil => "Not available", [] => "None reported" }.each do |value, words|
+      HostInventory.where(host:).update_all([ "stable = stable || ?::jsonb", { disks: value, network_interfaces: value }.to_json ])
+      visit host
+      expect([ brief.call("disks"), brief.call("network") ]).to eq([ words, words ])
+    end
+  end
+
+  it "names the late reports in one line when they all came at once" do
+    host = ready
+    record_config(host, "sshd.permitrootlogin" => { "state" => "ok", "value" => "no" })
+    travel 45.minutes do
+      visit host
+      expect(text(page.at_css("#glance_reports"))).to match(/\ALast reportsInventory overdueAll about 1 hour ago \(inventory over 30 minutes\)\z/)
+    end
+    [ HostPackageSet, HostConfig, HostInventory ].each { |reports| reports.where(host:).update_all(received_at: 20.hours.ago) }
+    visit host
+    expect(text(page.at_css("#glance_reports"))).to match(/\ALast reportsAbout 20 hours agoOverdue: packages, configuration, inventory\z/)
+  end
 end

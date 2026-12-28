@@ -100,7 +100,7 @@
       <dt>Description</dt><dd><%= @host.description.presence || tag.span("None", class: "muted") %></dd>
       <dt>Notes</dt><dd class="notes"><%= @host.notes.presence ? simple_format(h(@host.notes), {}, wrapper_tag: "span", sanitize: false) : tag.span("None", class: "muted") %></dd>
     </dl>
-    <%= render "hosts/agent_process", host: @host %>
+    <div id="agent_updates">
     <h4 id="updates_heading">Agent updates</h4>
     <%= render "hosts/recovery_coverage", host: @host %>
     <%= render "hosts/agent_process", host: @host %>
@@ -114,6 +114,7 @@
       </tbody></table></div>
     <% end %>
     <p><%= link_to "Agent versions and rollouts", agents_path %></p>
+    </div>
     </div></details>
     <details class="more" id="history" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Inventory history</h3><span class="muted"><%= @history.empty? ? "No snapshots yet" : pluralize(@history.size, "snapshot") %></span></summary>
     <div class="inner">
