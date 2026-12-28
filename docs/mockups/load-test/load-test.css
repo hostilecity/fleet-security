@@ -1,0 +1,72 @@
+/* Load test mockups (FR-S.8, ADR 0039). Loaded after ../phase-1/mockup.css, ../phase-2/phase2.css and
+   ../vuln-triage/triage.css. Adds only what these screens need. No JavaScript, no inline styles, no external requests. */
+
+/* Settings: choices as chips, drawn from radio buttons */
+.lt-form { max-width: 46rem; }
+.lt-form fieldset { border: 0; padding: 0; margin: 0 0 1.25rem; min-width: 0; }
+.lt-form legend { font-weight: 700; padding: 0; margin-bottom: 0.375rem; }
+.pick { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.pick label { display: inline-flex; align-items: center; gap: 0.4375rem; padding: 0.4375rem 0.75rem; border: 1px solid #9eaaa5; border-radius: 4px; background: var(--sheet); cursor: pointer; font-variant-numeric: tabular-nums; }
+.pick label:has(input:checked) { border-color: var(--petrol); box-shadow: 0 0 0 1px var(--petrol); font-weight: 700; }
+.pick label:has(input:focus-visible) { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pick input[type="radio"] { margin: 0; accent-color: var(--petrol); }
+.pick input[type="number"] { width: 8rem; padding: 0.125rem 0.375rem; }
+.lt-form .hint { margin: 0.375rem 0 0; font-size: 0.875rem; color: var(--ink-soft); }
+.need { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; margin: 0 0 1.25rem; padding: 0.75rem 1rem; background: var(--panel); border-radius: 4px; }
+.need strong { font-variant-numeric: tabular-nums; }
+.need.short { background: var(--error-bg); border-left: 4px solid var(--lamp-offline); border-radius: 0 4px 4px 0; }
+
+/* The running test's line under the title */
+.run-line { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; align-items: center; margin: 0; color: var(--ink-soft); }
+.run-line .lamp { color: var(--ink); font-weight: 700; }
+
+/* The main figure and the tiles */
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin: 0 0 1rem; }
+.figure { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.75rem 1rem; }
+.figure .label { display: block; font-size: 0.875rem; color: var(--ink-soft); }
+.figure .big { display: block; font-size: 1.75rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.figure .detail { display: block; font-size: 0.875rem; color: var(--ink-soft); }
+.answer { background: var(--ink); color: var(--panel); border-radius: 6px; padding: 1.125rem 1.375rem; margin: 0 0 1rem; }
+.answer .big { display: block; font-size: 2.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+.answer .detail { display: block; color: #c9d5d1; margin-top: 0.25rem; }
+.answer.small .big { font-size: 1.5rem; }
+
+/* Real server */
+.real { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: center; padding: 0.75rem 1rem; margin: 0 0 1rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
+.real h2 { margin: 0; font-size: 1rem; }
+
+/* Set-up and clean-up progress */
+.progress-card { max-width: 46rem; }
+.progress-card progress { width: 100%; height: 0.75rem; accent-color: var(--petrol); }
+.progress-card .count { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin: 0.375rem 0 0; font-variant-numeric: tabular-nums; }
+
+/* Summary */
+.summary { max-width: 46rem; margin-bottom: 1.25rem; }
+.summary dd { font-variant-numeric: tabular-nums; }
+
+/* The simulated dashboard: a banner that stays, and a top bar that cannot be taken for the real one */
+.sim-banner { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; padding: 0.625rem 1.5rem; background: #f6d98a; color: #3a2a00; border-bottom: 2px solid #7a5410; }
+.sim-banner a { color: #3a2a00; font-weight: 700; }
+.bar.simulated { background: #4a3a12; }
+
+@media (max-width: 52rem) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sim-banner { padding: 0.5rem 1rem; }
+}
+@media (max-width: 34rem) {
+  .lt-form { padding: 1rem; }
+  .figure .big { font-size: 1.375rem; }
+  .answer .big { font-size: 1.625rem; }
+  .past thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .past, .past tbody, .past tr, .past td { display: block; }
+  .past tr { padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--rule); }
+  .past tr:last-child { border-bottom: 0; }
+  .past td { padding: 0.125rem 0; border: 0; }
+  .past td::before { content: attr(data-label) ": "; color: var(--ink-soft); }
+}
+
+.mt { margin-top: 1rem; }
+
+/* The warning before Start: one box, a line for each thing that is short */
+.notice.size p { margin: 0.25rem 0 0; }
+.need.short p { margin: 0; flex-basis: 100%; }
