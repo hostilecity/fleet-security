@@ -1228,7 +1228,7 @@ ssh_facts_cleanup() {
         rm -f /etc/systemd/system/ssh.service.d/vm-test.conf /tmp/vm-test-ssh.env /root/vm-test-ssh.env; systemctl daemon-reload' || true
 }
 
-# ssh_facts_are WHAT REASON: a new config report has all 20 sshd.* facts, each read (no REASON) or unreadable with REASON.
+# ssh_facts_are WHAT REASON: a new config report has all 21 sshd.* facts, each read (no REASON) or unreadable with REASON.
 ssh_facts_are() {
     local report=$stub/config.json seen
     rm -f "$report"
@@ -1236,8 +1236,8 @@ ssh_facts_are() {
     wait_until "a config report ($1)" 120 config_since
     seen=$(jq -c '[.facts | to_entries[] | select(.key | startswith("sshd.")) | {state: .value.state, reason: .value.reason}] | group_by(.) | map(.[0] + {facts: length})' "$report")
     echo "SSH facts, $1: $seen"
-    [ "$seen" = "$(jq -nc --arg reason "$2" '[(if $reason == "" then {state: "ok", reason: null} else {state: "unreadable", reason: $reason} end) + {facts: 20}]')" ] \
-        || fail "the SSH facts ($1) are $seen, expected 20 $([ -z "$2" ] && echo "read" || echo "unreadable: $2")"
+    [ "$seen" = "$(jq -nc --arg reason "$2" '[(if $reason == "" then {state: "ok", reason: null} else {state: "unreadable", reason: $reason} end) + {facts: 21}]')" ] \
+        || fail "the SSH facts ($1) are $seen, expected 21 $([ -z "$2" ] && echo "read" || echo "unreadable: $2")"
 }
 
 # Part of 310: the stock image's SSH settings are read under the unit's sandbox, and are sshd's own; an option outside
@@ -1913,7 +1913,7 @@ auth_facts_are() {
     ! vm_ok 'readlink -f /usr/bin/sudo | grep -q cargo' || which="sudo-rs"
     differences=$(python3 -c "$auth_differences" "$stub/config.json" "$tmp/auth-host" "$which")
     [ -z "$differences" ] || fail "the facts ($1) are not what the host does: $differences"
-    want=$(vm 'mkdir -p /run/sshd; sshd -T' | grep -oE '^(allow|deny)(users|groups) ' | sort -u | tr -d '\n')
+    want=$(vm 'mkdir -p /run/sshd; sshd -T' | { grep -oE '^(allow|deny)(users|groups) ' || true; } | sort -u | tr -d '\n')
     got=$(jq -r '.facts["sshd.access_lists"].value | map(. + " ") | join("")' "$stub/config.json")
     [ "$got" = "$want" ] || fail "sshd.access_lists ($1) is '$got', and sshd -T prints '$want'"
 }
@@ -2005,10 +2005,10 @@ PYTHON
     vm "chmod 0666 $SUDO_TEST-later"
     auth_report "a file that others can write"
     auth_fact sudo.use_pty "unreadable: sudo does not trust a file that /etc/sudoers includes: others than root may write to it"
-    vm "rm $SUDO_TEST-later; echo 'Defaults use_pty nonsense' > $SUDO_TEST; chmod 0440 $SUDO_TEST; echo 'auth requird pam_unix.so' >> /etc/pam.d/common-auth"
+    vm "rm $SUDO_TEST-later; echo 'Defaults use_pty nonsense' > $SUDO_TEST; chmod 0440 $SUDO_TEST; echo 'password requird pam_unix.so' >> /etc/pam.d/common-password"
     auth_report "lines with a mistake"
     auth_fact sudo.use_pty "unreadable: line 1 of a file that /etc/sudoers includes is one that sudo refuses or this agent does not understand (visudo -c checks the files)"
-    auth_words pam.faillock.state | grep -q '^unreadable: /etc/pam.d/common-auth line [0-9]* is not a PAM line this agent understands$' || fail "pam.faillock.state is '$(auth_words pam.faillock.state)'"
+    auth_words pam.pwhistory.state | grep -q '^unreadable: /etc/pam.d/common-password line [0-9]* is not a PAM line this agent understands$' || fail "pam.pwhistory.state is '$(auth_words pam.pwhistory.state)'"
     if [ "$distro" = ubuntu-26.04 ]; then
         # sudo-rs then reads this file alone.
         vm "rm $SUDO_TEST; cp -a /etc/sudoers /etc/sudoers-rs"
