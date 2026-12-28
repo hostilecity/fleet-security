@@ -96,8 +96,9 @@ class FleetFindings
 
   def deletions = @host_id ? FindingDeletion.where(host_id: @host_id) : FindingDeletion.all
 
-  # Whether an advisory names a CVE due before :day. Its names are looked up in one hash of the catalog's: IS TRUE keeps it a
-  # hash, since the planner cannot turn it into a join.
+  # Whether an advisory names a CVE due before :day. Its names are looked up in one hash of the catalog's: IS TRUE keeps the
+  # planner from turning it into a join. The hash holds for the catalog's size, about 1,800 entries. At the import's limit of
+  # 50,000 PostgreSQL drops it and a page takes minutes, where a plain join took 263 ms (review of #646).
   DUE_SQL = "EXISTS (SELECT 1 FROM unnest(advisories.aliases || advisories.advisory_id) name WHERE (name IN (#{KevEntry::NAMES_DUE_BEFORE_SQL})) IS TRUE)".freeze
 
   # The rows the filters keep. from: findings whose advisories include those of all the rows. Only these are asked whether they
