@@ -31,14 +31,51 @@ RSpec.describe Exports::Source do
     end
 
     it "drops a filter the list would ignore, so none is claimed" do
-      expect(export!("hosts", { "status" => "nonsense", "sort" => "tags" })).to have_attributes(conditions: {}, file_stem: "hosts")
+      expect(export!("hosts", { "status" => "nonsense", "sort" => "tags" })).to have_attributes(conditions: [], file_stem: "hosts")
+    end
+
+    it "says each filter in the list's words" do
+      { { q: "web" } => "Search: web", { tag: "web" } => "Tag: web", { status: "stale" } => "Agent: Stale", { distribution: "debian-13" } => "Distribution: Debian 13", { baseline: "deviates" } => "Baseline: Deviates or not known",
+        { vulns: "not_evaluated" } => "Not evaluated", { recovery: "missing" } => "Recovery mode not set up", { restarts: "loop" } => "Agent restarted too often", { fix: "openssl" } => "Fix waiting in openssl",
+        { silent: "day" } => "Silent for over a day" }.each do |filters, words|
+        expect(Exports::Hosts.new(filters).conditions).to eq([ words ])
+      end
+      expect(Exports::Hosts.new({ fix: "known_exploited" }).conditions).to eq([ "Update for a known exploited flaw" ])
+      allow(LikelyTerminated).to receive(:cutoff).and_return(30.days.ago)
+      expect(Exports::Hosts.new({ terminated: "likely" }).conditions).to eq([ "Likely terminated" ])
+      source = Exports::Hosts.new
+      allow(source).to receive(:filters).and_return({ "new_one" => "some_thing" })
+      expect(source.conditions).to eq([ "New one: some thing" ])
+    end
+
+    it "names the silent hosts, and those a filter of findings leaves out because nothing is known of them" do
+      now, old, bare = host!("Now"), host!("Old"), host!("Bare")
+      [ now, old ].each { |host| vulns_evaluated!(host) && findings!(host, "critical", rule: "F1") }
+      heard!(now, bare)
+      heard!(old, at: 9.days.ago)
+      export = export!("hosts", { vulns: "critical" })
+      expect(export_rows(export).to_h { |row| row.values_at("host", "silent") }).to eq("Now" => false, "Old" => true)
+      expect([ gap(export, "silent"), gap(export, "left_out"), export.incomplete? ]).to eq([ %w[Old], %w[Bare], true ])
+      expect(export.file_name).to start_with("hosts-filtered-incomplete-")
+      all = export!("hosts")
+      expect([ gap(all, "silent"), gap(all, "left_out"), all.file_name ]).to match([ %w[Old], nil, /\Ahosts-\d/ ])
+      expect(gap(export!("hosts", { vulns: "not_evaluated" }), "left_out")).to be_nil
+    end
+
+    it "is refused for known exploited while the list of what is was never imported" do
+      host!("Web")
+      expect { export!("hosts", { vulns: "known_exploited" }) }.to raise_error(Exports::Refused, "unknown")
+      kev_imported!
+      expect(export!("hosts", { vulns: "known_exploited" })).to be_done
     end
   end
 
   describe "findings" do
     it "has every open finding of the active hosts, and says how many hosts are not evaluated" do
-      web, _new, retired = host!("Web"), host!("New"), host!("Retired")
-      vulns_evaluated!(web)
+      web, new, old, retired = host!("Web"), host!("New"), host!("Old"), host!("Retired")
+      [ web, old ].each { |host| vulns_evaluated!(host) }
+      heard!(web, new)
+      heard!(old, at: Time.utc(2026, 1, 2))
       open = findings!(web, "high", "low")
       findings!(web, "low", state: "resolved")
       findings!(retired, "critical")
@@ -46,10 +83,14 @@ RSpec.describe Exports::Source do
       stub_const("Exports::Findings::SIZE", 1)
       export = export!("findings")
       rows = export_rows(export)
-      expect(rows.pluck("finding_id")).to eq(open.map(&:id))
-      expect(rows.first).to include("host" => "Web", "hostname" => "web.example.lan", "installed_version" => "1.0-1", "state" => "open", "bucket" => nil, "known_exploited" => nil, "host_evaluated" => true)
+      expect(rows.pluck("finding_id")).to eq([ *open.map(&:id), nil, nil ])
+      # What is open on these now is not known, though no finding says so.
+      expect(rows.last(2).map { |row| row.values_at("host", "state", "note", "last_seen_at", "silent", "severity") })
+        .to match([ [ "New", "not_known", "not evaluated", String, false, nil ], [ "Old", "not_known", "silent for over a day", "2026-01-02T00:00:00Z", true, nil ] ])
+      expect(rows.last["packages_reported_at"]).to eq("2026-01-02T00:00:00Z")
+      expect(rows.first).to include("silent" => false, "note" => nil, "last_seen_at" => String, "packages_reported_at" => String, "host" => "Web", "hostname" => "web.example.lan", "installed_version" => "1.0-1", "state" => "open", "bucket" => nil, "known_exploited" => nil, "host_evaluated" => true)
       expect(rows.first["host_evaluated_at"]).to be_present
-      expect(export.gaps).to eq("not_evaluated" => 1)
+      expect(export.gaps).to eq("not_evaluated" => { "count" => 1, "names" => %w[New] }, "silent" => { "count" => 1, "names" => %w[Old] })
     end
   end
 
@@ -59,6 +100,9 @@ RSpec.describe Exports::Source do
     # The tab's own list, by its controller's code, against the file's.
     it "has the findings of the tab's filters" do
       vulns_evaluated!(host)
+      heard!(host)
+      kev_imported!
+      HostApplicability.create!(host_id: host.id, in_use_reported: true, library_scan: "ran", loaded_by_listeners: [], library_scan_received_at: 1.hour.ago)
       fix = findings!(host, "critical", "low", rule: "F1", fixed: "2.0-1", source: "nginx")
       attention = findings!(host, "high", rule: "N1", kev: true)
       untriaged = findings!(host, "medium")
@@ -68,18 +112,79 @@ RSpec.describe Exports::Source do
       {
         {} => open, { state: "resolved" } => resolved, { state: "all" } => open + resolved, { severity: "low" } => [ fix.last ], { q: "nginx" } => fix, { q: attention.first.package } => attention,
         { signal: "kev" } => attention, { signal: "listening" } => [], { bucket: "fix" } => fix, { bucket: "attention", severity: "low" } => [], { bucket: "untriaged" } => untriaged,
-        { state: "all", bucket: "fix" } => fix + resolved, { state: "resolved", bucket: "fix" } => resolved, { severity: "nonsense" } => open, { debian: "no_dsa" } => [], { pro_fix: "only" } => []
+        { state: "all", bucket: "fix" } => fix + resolved, { state: "resolved", bucket: "fix" } => resolved, { severity: "nonsense" } => open, { pro_fix: "only" } => []
       }.each do |filters, findings|
         rows = export_rows(export!("host_findings", { host_id: host.id, **filters }))
-        expect(rows.pluck("finding_id")).to eq(findings.map(&:id).sort), filters.inspect
+        expect(rows.filter_map { |row| row["finding_id"] }).to eq(findings.map(&:id).sort), filters.inspect
       end
+    end
+
+    # B1 of the review of #639: a filter of what is not known never reads as "none".
+    it "is refused while a filter cannot be applied" do
+      vulns_evaluated!(host)
+      findings!(host, "critical", "high", rule: "F1")
+      record_inventory(host)
+      [ { signal: "listening" }, { signal: "kev" }, { signal: "epss" }, { debian: "no_dsa" }, { triage: "deferred_or_ignored" } ].each do |filters|
+        expect { export!("host_findings", { host_id: host.id, **filters }) }.to raise_error(Exports::Refused, "unknown"), filters.inspect
+      end
+      expect(Export.count).to eq(0)
+    end
+
+    it "is not made when the filter stops being known before it is written" do
+      vulns_evaluated!(host)
+      findings!(host, "critical", rule: "F1")
+      scan = HostApplicability.create!(host_id: host.id, in_use_reported: true, library_scan: "ran", loaded_by_listeners: [], library_scan_received_at: 1.hour.ago)
+      export = Exports.request!(kind: "host_findings", file_format: "csv", filters: { host_id: host.id, signal: "listening" }, operator:)
+      scan.update_columns(library_scan_received_at: 2.days.ago)
+      Exports.write(export, seconds: 60)
+      expect(export.reload).to have_attributes(state: "failed", failure: "unknown", row_count: 0)
+    end
+
+    it "says how many findings a filter cannot tell, in the file and beside it" do
+      vulns_evaluated!(host)
+      heard!(host)
+      kev_imported!
+      epss_imported!
+      findings!(host, "low", rule: "F1")
+      findings!(host, "high", "high") # not triaged yet
+      findings!(host, "low", state: "resolved")
+      { { signal: "kev" } => 2, { bucket: "fix" } => 2, { pro_fix: "only" } => 2, { state: "all", signal: "kev" } => 2, { severity: "low", signal: "kev" } => 0, { signal: "network" } => 3, { signal: "epss" } => 3, {} => 0, { state: "resolved" } => 0 }.each do |filters, count|
+        export = export!("host_findings", { host_id: host.id, **filters })
+        expect(export.gaps.dig("undecided", "count").to_i).to eq(count), filters.inspect
+        expect(export_rows(export).filter_map { |row| row["note"] }).to eq(count.zero? ? [] : [ "findings left out, not known whether they match the filters: #{count}" ]), filters.inspect
+        expect(export.incomplete?).to be(count.positive?)
+      end
+    end
+
+    it "applies Debian's and Ubuntu's own filters while their triage is current" do
+      record_inventory(host)
+      vulns_evaluated!(host)
+      findings!(host, "low", rule: "F1")
+      release = DebianTriage::Releases.tracker_release(host.reload.inventory.stable["os"])
+      allow(DebianTriage::Freshness).to receive(:statuses).and_return([ instance_double(DebianTriage::Freshness::Status, tracker: release.first, release: release.last, never?: false, stale: false) ])
+      expect(export!("host_findings", { host_id: host.id, debian: "no_dsa" })).to be_done
+      expect { export!("host_findings", { host_id: host.id, triage: "deferred_or_ignored" }) }.to raise_error(Exports::Refused)
+      ubuntu = debian_host(name: "Ubuntu", os: { "id" => "ubuntu", "version_id" => "26.04", "pretty_name" => "Ubuntu 26.04 LTS" })
+      release = DebianTriage::Releases.tracker_release(ubuntu.reload.inventory.stable["os"])
+      allow(DebianTriage::Freshness).to receive(:statuses).and_return([ instance_double(DebianTriage::Freshness::Status, tracker: release.first, release: release.last, never?: false, stale: false) ])
+      expect(export!("host_findings", { host_id: ubuntu.id, triage: "deferred_or_ignored" })).to have_attributes(state: "done", conditions: [ "Fix deferred or not planned by Ubuntu" ])
+    end
+
+    it "says each filter in the tab's words" do
+      words = ->(**filters) { Exports::HostFindings.new({ host_id: host.id, **filters }).conditions }
+      expect(words.(severity: "low", bucket: "low_risk", signal: "epss", debian: "no_dsa", pro_fix: "only", q: "ssl")).to eq(
+        [ "Severity: low", "Bucket: Low risk", "Exploit score of 10% or more", "No security update planned by Debian", "Fix only in Ubuntu Pro", "Search: ssl" ])
+      expect(words.(bucket: "untriaged")).to eq([ "Bucket: Not triaged yet" ])
     end
 
     it "names the host in the title and the file, and says when it is not evaluated" do
       export = export!("host_findings", { host_id: host.id, severity: "low" })
-      expect(export).to have_attributes(title: "Open findings on Web 1; shop", file_stem: "findings-web-1-shop-open-filtered", conditions: { "severity" => "low" }, gaps: { "not_evaluated" => 1 }, row_count: 0)
+      expect(export).to have_attributes(title: "Open findings on Web 1; shop", file_stem: "findings-web-1-shop-open-filtered", conditions: [ "Severity: low" ], gaps: { "not_evaluated" => { "count" => 1, "names" => [ host.name ] } }, row_count: 1)
+      expect(export_rows(export).sole).to include("finding_id" => nil, "state" => "not_known", "note" => "not evaluated; silent for over a day")
+      expect(export.file_name).to start_with("findings-web-1-shop-open-filtered-incomplete-")
       vulns_evaluated!(host)
-      expect(export!("host_findings", { host_id: host.id })).to have_attributes(gaps: {}, file_stem: "findings-web-1-shop-open")
+      heard!(host)
+      expect(export!("host_findings", { host_id: host.id })).to have_attributes(row_count: 0, gaps: {}, file_stem: "findings-web-1-shop-open")
     end
 
     it "is not made for a host that is not there" do
@@ -99,7 +204,7 @@ RSpec.describe Exports::Source do
       VulnerabilityMatcher.match!(Host.in_fleet.ids)
 
       export = export!("cve_hosts", { cve: cve.downcase, hosts: "affected" })
-      expect(export).to have_attributes(title: "Hosts affected by #{cve}", file_stem: "cve-2099-0001-affected-hosts", gaps: { "not_known" => 1 })
+      expect(export).to have_attributes(title: "Hosts affected by #{cve}", file_stem: "cve-2099-0001-affected-hosts", gaps: { "not_known" => { "count" => 1, "names" => %w[New] } })
       row = export_rows(export).sole
       expect(row).to include("host_id" => hit.id, "cve" => cve, "answer" => "affected", "open_findings" => 2, "packages" => %w[libssl3 openssl], "installed_versions" => [ "3.5.0-1" ],
                              "fixed_versions" => [ "3.5.1-1+deb13u1" ], "host_evaluated" => true)
@@ -107,7 +212,8 @@ RSpec.describe Exports::Source do
       expect(export_rows(export!("cve_hosts", { cve:, hosts: "not_affected" })).sole).to include("host_id" => fine.id, "answer" => "not_affected", "open_findings" => 0, "known_exploited" => nil)
       unknown = export!("cve_hosts", { cve:, hosts: "not_known" })
       expect(export_rows(unknown).sole).to include("host" => "New", "answer" => "not_known", "not_known_because" => "not_evaluated", "host_evaluated" => false, "host_evaluated_at" => nil)
-      expect(unknown.gaps).to eq({})
+      expect(unknown.gaps).to eq("silent" => { "count" => 1, "names" => %w[New] })
+      expect(row).to include("silent" => false, "known_exploited" => nil).or include("known_exploited" => false)
     end
 
     it "says what was decided about a host's findings, and whether it still holds" do
@@ -147,7 +253,12 @@ RSpec.describe Exports::Source do
       all = export_rows(export!("cis_results"))
       expect(all.pluck("host_id").tally).to eq(web.id => rules.size, bare.id => rules.size)
       expect(all.select { |row| row["host"] == "Bare" }.pluck("result").uniq).to eq(%w[not_evaluated])
-      expect(export!("cis_results", { cis: "high" }).row_count).to eq(rules.size)
+      high_only = export!("cis_results", { cis: "high" })
+      expect(high_only).to have_attributes(row_count: rules.size, conditions: [ "Hosts with high failures, all their checks" ])
+      expect([ gap(high_only, "left_out"), gap(high_only, "silent") ]).to eq([ %w[Bare], %w[Web] ])
+      expect(rows[high.key]).to include("silent" => true, "last_seen_at" => nil, "packages_reported_at" => nil)
+      expect(gap(export!("cis_results", { status: "not_evaluated" }), "left_out")).to be_nil
+      expect(Exports::CisResults.new({ q: "we", tag: "web", distribution: "debian-13", status: "attention" }).conditions).to eq([ "Search: we", "Tag: web", "Distribution: Debian 13", "Hosts: has open failures" ])
     end
   end
 
@@ -157,6 +268,7 @@ RSpec.describe Exports::Source do
       host = host!("Web")
       record = ->(rule, **target) { CisExceptions.record!(rule:, actor: operator, params: { **target, reason: "=HYPERLINK(\"x\") is why", expires_on: (Date.current + 5).iso8601 }, stepped_up: true).exception }
       by_host, by_tag = record.(first, host_id: host.id), record.(second, tag: "web")
+      expect(Exports::CisExceptions.new({ rule: first.id }).conditions).to eq([ "Check: #{first.current_version.title}" ])
       expect(export_rows(export!("exceptions")).pluck("exception_id")).to eq([ by_host.id, by_tag.id ])
       row = export_rows(export!("exceptions", { rule: first.id })).sole
       expect(row).to include("check" => first.key, "applies_to" => "Web", "host_id" => host.id, "tag" => nil, "state" => "in force", "added_by" => operator.email, "until" => (Date.current + 5).iso8601)
@@ -198,6 +310,10 @@ RSpec.describe Exports::Source do
       expect(rows.size).to be >= 3
       expect(rows.first).to include("actor" => operator.email, "action" => "host.edited", "action_name" => "Host edited", "target" => "Web", "changes" => { "notes" => [ nil, "=1+1" ] })
       expect(export_rows(export!("audit_log", { "action" => "host.edited" })).size).to eq(1)
+      words = ->(**filters) { Exports::AuditLog.new(filters).conditions }
+      expect(words.(action: "host.edited", target: "we", from: "2026-12-01", to: "2026-12-28")).to eq([ "Action: Host edited", "Target: we", "1 to 28 Dec 2026" ])
+      expect(words.(host_id: host.id, hide_sign_ins: "1", actor: "ann")).to eq([ "Actor: Ann", "Host: Web", "Sign-ins hidden" ])
+      expect(words.(host_id: 987_654, actor_type: "system")).to eq([ "Actor: System", "Host: no such host (987654)" ])
       expect { export!("audit_log", { "from" => "yesterday" }) }.to raise_error(ActiveRecord::RecordNotFound)
     end
   end

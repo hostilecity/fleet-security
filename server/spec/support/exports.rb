@@ -7,6 +7,21 @@ module ExportHelpers
     export.reload
   end
 
+  # The names in one of its gaps.
+  def gap(export, code) = export.gaps.dig(code, "names")
+
+  # The host was heard from, and its packages reported, just now, or then.
+  def heard!(*hosts, at: Time.current)
+    hosts.each do |host|
+      HostLiveness.find_or_initialize_by(host_id: host.id).update!(liveness_status: at > 1.day.ago ? "online" : "offline", last_seen_at: at)
+      HostPackageSet.exists?(host:) ? HostPackageSet.where(host:).update_all(received_at: at) : package_set!(host, at:)
+    end
+  end
+
+  # KEV data was imported.
+  def kev_imported! = SignalImport.create!(signal: "kev", origin: "file", source: "kev.json", state: "succeeded", started_at: Time.current, finished_at: Time.current)
+  def epss_imported! = SignalImport.create!(signal: "epss", origin: "file", source: "epss.csv.gz", state: "succeeded", started_at: Time.current, finished_at: Time.current)
+
   # The file's text, as a client that takes gzip has it, checked against the one a client that does not gets.
   def export_text(export)
     file = +"".b

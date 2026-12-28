@@ -84,6 +84,8 @@
         <%= link_to "Show them", vulnerabilities_host_path(@host, link_params.except(:bucket, :rule).merge(pro_fix: HostVulnerabilitiesController::PRO_FIX, bucket: "attention", anchor: "attn")) unless @pro_fix %></p>
     <% end %>
   <% end %>
+  <%# No export of a filter that cannot be applied: it would read as "none". %>
+  <% exportable = @state_counts[@state].positive? && !HostFindingFilter.unknown?(signal: @signal, evidence: @listening, signals: @signals, triaged: @debian || @ubuntu_chip, triage: @triage_status) %>
   <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "toolbar", role: "search", id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <% if @state != "open" %><%= hidden_field_tag :state, @state, id: nil %><% end %>
     <% if @debian %><%= hidden_field_tag :debian, @debian, id: nil %><% end %>
@@ -120,6 +122,7 @@
             </ul>
           <% end %>
       </div></details>
+    <%= render "exports/button", kind: "host_findings", filters: {}, outside: true if exportable %>
     <span class="grow"></span>
     <span class="muted small" id="open_count"><%= number_with_delimiter(@state_counts["open"]) %> open.<% if @work&.done&.positive? %> <%= number_with_delimiter(@work.cleared) %> cleared in the last 30 days.<% end %></span>
   <% end %>
@@ -127,7 +130,7 @@
     <p class="applied" id="applied_filters">Showing <%= [ ("open and resolved findings" if @state == "all"), ("resolved findings" if @state == "resolved"), ("open findings" if @state == "open"), (@severity && "severity #{@severity}"), HostVulnerabilitiesHelper::SIGNAL_FILTERS[@signal],
       ("no security update planned by Debian" if @debian), ("fix deferred or not planned by Ubuntu" if @ubuntu_chip), ("“#{@query}”" if @query.present?) ].compact.join(", ") %>. <%= link_to "Clear", vulnerabilities_host_path(@host, { bucket: @bucket, rule: @rule }.compact) %></p>
   <% end %>
-  <% if @state_counts[@state].positive? %><div class="actions list-actions"><%= render "exports/button", kind: "host_findings", filters: { host_id: @host.id, **link_params } %></div><% end %>
+  <%= render "exports/forms", kind: "host_findings", filters: { host_id: @host.id, **link_params } if exportable %>
   <%# The "Listening on the network" filter (#280): what it lists and its limit, or why it cannot be applied to this host,
       in place of an empty list (HostFindingFilter.listening). %>
   <% listening_unknown = @listening && @listening.coverage != :known %>

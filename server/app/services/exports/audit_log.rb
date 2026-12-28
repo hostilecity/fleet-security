@@ -18,6 +18,13 @@ module Exports
     def columns = COLUMNS
     def title = "Audit log"
 
+    def conditions
+      helpers = ApplicationController.helpers
+      kind = ::AuditLog::ACTOR_TYPES[log.actor_type]
+      [ ("Action: #{helpers.audit_label(log.action)}" if log.action), ("Actor: #{[ log.actor, kind&.downcase ].compact.join(', ').upcase_first}" if log.actor || kind), ("Target: #{log.target}" if log.target),
+        ("Host: #{log.host&.name || "no such host (#{log.host_id})"}" if log.host_id), (helpers.audit_date_range(log.from, log.to).upcase_first if log.from || log.to), ("Sign-ins hidden" if log.hide_sign_ins?) ].compact
+    end
+
     def batch(position)
       rows = log.scope
       rows = rows.where("#{::AuditLog::KEY} < (?, ?)", *position) if position

@@ -5,7 +5,7 @@ module Exports
   class CisResults < Source
     STEM = "cis-results".freeze
     SIZE = 50 # hosts, each with a row for each check
-    COLUMNS = %w[host_id host hostname distribution check title reference severity result excepted because evaluated_at changed_at newer_report_waiting config_reported_at].freeze
+    COLUMNS = %w[host_id host hostname distribution check title reference severity result excepted because evaluated_at changed_at newer_report_waiting config_reported_at last_seen_at packages_reported_at silent].freeze
 
     def self.filters = %i[q tag distribution status cis]
 
@@ -17,20 +17,36 @@ module Exports
     def columns = COLUMNS
     def title = "CIS-aligned results"
 
+    # The filters choose hosts, never checks: every check of a chosen host is in the file.
+    def conditions
+      [ ("Search: #{params[:q]}" if params[:q]), ("Tag: #{params[:tag]}" if params[:tag]), ("Distribution: #{FleetDistributions.name(params[:distribution])}" if params[:distribution]),
+        ("Hosts: #{FleetCompliance::STATUSES.fetch(params[:status]).downcase_first}" if params[:status]), ("Hosts with #{params[:cis]} failures, all their checks" if params[:cis]) ].compact
+    end
+
+    # left_out: hosts with no result, and so in none of the lists a filter of results makes.
+    def gaps
+      hosts = ids_of(FleetCompliance.new(params).scope)
+      by_result = params[:cis] || (params[:status] && params[:status] != "not_evaluated")
+      host_gaps(silent: Evidence.silent(hosts), left_out: by_result ? Evidence.active(ids_of(FleetCompliance.new(params.except(:cis, :status)).scope)).where("COALESCE(s.cis_counted, 0) = 0").where.not(id: hosts) : Host.none)
+    end
+
+    def expected_rows(batch) = batch.rows.size.fdiv([ batch.rows.map(&:first).uniq.size, 1 ].max).*(FleetCompliance.new(params).total).ceil
+
     def batch(position)
       by_id(FleetCompliance.new(params).scope, position, SIZE) do |hosts|
         ids = hosts.map(&:id)
         results = CisResult.where(host_id: ids).select(:host_id, :cis_rule_id, :cis_rule_version_id, :result, :reason, :evaluated_at, :changed_at).group_by(&:host_id)
         platforms = CisCompliance.platforms(ids)
         excepted = CisResult.connection.select_rows(CisResult.sanitize_sql_array([ "SELECT host_id, cis_rule_id FROM cis_excepted_failures(ARRAY[?]::bigint[])", ids ])).to_set
+        evidence = Evidence.load(ids)
         received = HostConfig.where(host_id: ids).pluck(:host_id, :received_at).to_h
-        hosts.flat_map { |host| rows(host, results.fetch(host.id, []).index_by(&:cis_rule_id), platforms.fetch(host.id, [ nil, false, false ]), excepted, received[host.id]) }
+        hosts.flat_map { |host| rows(host, results.fetch(host.id, []).index_by(&:cis_rule_id), platforms.fetch(host.id, [ nil, false, false ]), excepted, received[host.id], evidence.fetch(host.id)) }
       end
     end
 
     private
 
-    def rows(host, results, platform, excepted, received_at)
+    def rows(host, results, platform, excepted, received_at, evidence)
       os, reported, superseded = platform
       rules.filter_map do |rule|
         stored = results[rule.id]
@@ -40,7 +56,7 @@ module Exports
         version = stored&.cis_rule_version_id ? versions[stored.cis_rule_version_id] : rule.current_version
         result = stored&.result || "not_evaluated"
         [ host.id, host.name, host.hostname, host.distribution_name, rule.key, version.title, version.reference, version.severity, result, (excepted.include?([ host.id, rule.id ]) if result == "fail"),
-          (stored || derived)&.reason, stored&.evaluated_at, stored&.changed_at, !host.pending_config_snapshot_id.nil?, received_at ]
+          (stored || derived)&.reason, stored&.evaluated_at, stored&.changed_at, !host.pending_config_snapshot_id.nil?, received_at, evidence.last_seen_at, evidence.packages_reported_at, evidence.silent ]
       end
     end
 

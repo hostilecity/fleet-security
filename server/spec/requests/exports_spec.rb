@@ -11,7 +11,7 @@ RSpec.describe "Exports", :signed_in, type: :request do
 
   # What a page's Export button would send for a format.
   def button(file_format = "csv")
-    form = page.at_css("#export form#export_#{file_format}")
+    form = page.at_css("form#export_#{file_format}")
     form && form.css("input[type=hidden]").to_h { |input| [ input["name"], input["value"] ] }.except("authenticity_token")
   end
 
@@ -58,7 +58,7 @@ RSpec.describe "Exports", :signed_in, type: :request do
     post "/exports", params: { kind: "hosts", file_format: "csv", filters: { status: "pending", unknown: "x" } }
     expect(response).to redirect_to("/exports")
     get "/exports"
-    expect(listed.sole).to match([ "HostsStatus: pending", /UTC\z/, "", "Waiting to start" ])
+    expect(listed.sole).to match([ "HostsAgent: Pending enrollment", /UTC\z/, "", "Waiting to start" ])
     expect(page.at_css("[data-controller=evaluation-progress]")["data-evaluation-progress-url-value"]).to eq("/exports/progress?tick=1")
     perform_enqueued_jobs(only: ExportJob)
     get "/exports/progress?tick=1"
@@ -73,7 +73,7 @@ RSpec.describe "Exports", :signed_in, type: :request do
     entry = AuditEntry.where(action: "export.downloaded").sole
     expect(entry).to have_attributes(actor_id: operator.id, changeset: { "export" => "Hosts", "rows" => 1 })
     get "/audit?action=export.requested"
-    expect(words(page.at_css("table.audit tbody tr"))).to include("Export requested", "Export #{Export.sole.id}", "Export Hosts", "Format csv", %(Filters {"status":"pending"}))
+    expect(words(page.at_css("table.audit tbody tr"))).to include("Export requested", "Export #{Export.sole.id}", "Export Hosts", "Format csv", "Filters Agent: Pending enrollment")
   end
 
   it "gives a client that does not take gzip the text" do
@@ -91,18 +91,50 @@ RSpec.describe "Exports", :signed_in, type: :request do
     [ "/exports", "/exports/progress" ].each do |path|
       get path
       expect(page.css("#exports_table script")).to be_empty
-      expect(listed.sole.first).to eq("Open findings on #{hostile}Q: #{hostile}")
+      expect(listed.sole.first).to eq("Open findings on #{hostile}Search: #{hostile}")
       expect(page.at_css("#exports_table a")["aria-label"]).to include(hostile)
     end
     get page.at_css("#exports_table a")["href"]
-    expect(response.headers["content-disposition"]).to match(/filename="findings-td-script-alert-1-script-open-filtered-[\dZ-]+\.jsonl"/)
+    expect(response.headers["content-disposition"]).to match(/filename="findings-td-script-alert-1-script-open-filtered-incomplete-[\dZ-]+\.jsonl"/)
   end
 
   it "says what a file cannot" do
-    enrolled_host(name: "New")
+    names = %w[Ann Ben Cy Di Ed].map { |name| enrolled_host(name:).first && name }
+    old = enrolled_host(name: "Summer").first
+    vulns_evaluated!(old)
     export!("findings", operator:)
     get "/exports"
-    expect(listed.sole.last).to include("1 host is not evaluated, so what is open on it now is not known.")
+    expect(listed.sole.last).to include("Ann, Ben, Cy, and 2 more hosts are not evaluated, so what is open on them now is not known.", "Summer is silent for over a day, so the file has it as last known.")
+    expect(names.size).to eq(5)
+    get "/exports"
+    expect(page.at_css("#exports_table a")["href"]).to end_with("/download")
+  end
+
+  it "does not offer an export of a filter that cannot be applied, and refuses one, saying why" do
+    host = enrolled_host(name: "Quiet").first
+    vulns_evaluated!(host)
+    findings!(host, "critical", rule: "F1")
+    get "/hosts/#{host.id}/vulnerabilities"
+    expect(button).to be_present
+    get "/hosts/#{host.id}/vulnerabilities?signal=listening"
+    expect(page.at_css("#listening_unknown")).to be_present
+    expect(page.at_css("#export")).to be_nil
+    post "/exports", params: { kind: "host_findings", file_format: "csv", filters: { host_id: host.id, signal: "listening" } }
+    follow_redirect!
+    expect(response.body).to include("Nothing was exported: a filter cannot be applied now")
+    expect(listed).to eq([])
+  end
+
+  it "says when the server's space for exports is full" do
+    allow(Exports).to receive(:storage).and_return(0)
+    post "/exports", params: { kind: "hosts", file_format: "csv" }
+    follow_redirect!
+    expect(response.body).to include("space for exports is full")
+  end
+
+  it "takes a filter with a NUL or broken text as the text around it" do
+    post "/exports", params: { kind: "hosts", file_format: "csv", filters: { q: "a\u0000b" } }
+    expect(Export.sole.conditions).to eq([ "Search: ab" ])
   end
 
   it "shows and gives an export to no other operator" do

@@ -12,30 +12,55 @@ module Exports
   # The newest that ended, an operator; an older one makes room.
   KEPT = 10
   # Compressed. A file that would be larger is not made: it is never cut short.
-  MAX_BYTES = 256.megabytes
-  # An export that has not moved for this long failed: its job was lost, or never had a turn.
-  STALLED_AFTER = 1.hour
+  MAX_BYTES = 512.megabytes
+  # An export whose job is lost is taken up again this long after it last moved, RESUMES times while it does not move.
+  LOST_AFTER = 1.minute
+  RESUMES = 3
 
-  # The operator has MAX_UNFINISHED exports at work.
-  class Busy < StandardError; end
+  # A request that is refused: busy (the operator has MAX_UNFINISHED at work), full (the server's storage limit), or unknown (a filter
+  # cannot be applied, since what it looks at is not known).
+  class Refused < StandardError
+    attr_reader :reason
+
+    def initialize(reason)
+      @reason = reason
+      super(reason.to_s)
+    end
+  end
 
   module_function
 
-  # filters: the page's, as text. Raises ActiveRecord::RecordNotFound when what they name is gone.
+  # The most all exports together may take, compressed (FLEET_EXPORT_STORAGE_MB).
+  def storage = Rails.configuration.x.exports.storage
+
+  # filters: the page's, as text. Raises ActiveRecord::RecordNotFound when what they name is gone, and Refused.
   def request!(kind:, file_format:, filters:, operator:)
     source = KINDS.fetch(kind).new(filters)
+    raise Refused, :unknown if source.unknown?
+
     export = Export.transaction do
       operator.lock!
       mine = Export.where(operator:)
-      raise Busy if mine.unfinished.count >= MAX_UNFINISHED
+      raise Refused, :busy if mine.unfinished.count >= MAX_UNFINISHED
 
       mine.where(id: mine.ended.order(id: :desc).offset(KEPT - 1).select(:id)).delete_all
+      raise Refused, :full if Export.sum(:byte_size) >= storage
+
       mine.create!(kind:, file_format:, filters: source.filters, title: source.title, conditions: source.conditions, file_stem: source.file_stem).tap do |made|
         Audit.record(actor: operator, action: Audit::Actions::EXPORT_REQUESTED, target: made, changes: { "export" => source.title, "format" => file_format, "filters" => source.conditions })
       end
     end
-    ExportJob.perform_later(export.id)
+    queue(export)
     export
+  end
+
+  # Queues the job that writes the export, or goes on with it. Its id is stored first, so an export whose job never got to the
+  # queue is found (resume_lost!).
+  def queue(export)
+    job = ExportJob.new(export.id)
+    return if Export.unfinished.where(id: export.id).update_all(job_id: job.job_id, updated_at: Time.current).zero?
+
+    job.enqueue || raise(job.enqueue_error)
   end
 
   # Writes batches, at least one, until the file is done or the time is up. Whether there is more to write.
@@ -51,18 +76,35 @@ module Exports
 
   # Ends an unfinished export without a file. Whether it was unfinished.
   def fail!(export, failure, now: Time.current)
-    export.with_lock do
-      next false unless export.unfinished?
+    Export.transaction do
+      export = Export.lock.find_by(id: export.id)
+      next false unless export&.unfinished?
 
       export.chunks.delete_all
       export.update!(state: "failed", failure:, chunk_count: 0, byte_size: 0, finished_at: now, expires_at: now + Export::KEPT_FOR)
     end
-  rescue ActiveRecord::RecordNotFound
-    false
   end
 
+  # Runs every 2 minutes (ExportPruneJob).
   def prune!(now: Time.current)
-    Export.unfinished.where(updated_at: ..(now - STALLED_AFTER)).find_each { |export| fail!(export, "stopped", now:) }
+    resume_lost!(now:)
     Export.where(expires_at: ..now).delete_all
+  end
+
+  # A worker that is killed (for its memory, or by a deploy that would not wait) leaves its job failed or gone, and nobody to tell the
+  # export. An export whose job still waits, or runs, is left alone however long that takes.
+  def resume_lost!(now: Time.current)
+    still = Export.unfinished.where(updated_at: ..(now - LOST_AFTER)).to_a
+    jobs = SolidQueue::Job.where(active_job_id: still.filter_map(&:job_id), finished_at: nil).includes(:failed_execution).index_by(&:active_job_id)
+    still.each do |export|
+      job = jobs[export.job_id]
+      next if job && !job.failed_execution
+
+      job&.failed_execution&.discard # it is not a failure to look at: the export goes on, or says that it stopped
+      next fail!(export, "stopped", now:) if export.resumes >= RESUMES
+
+      # Counted once, however many sweeps see it, and not if it moved meanwhile.
+      queue(export) if Export.unfinished.where(id: export.id, updated_at: export.updated_at).update_all(resumes: export.resumes + 1).positive?
+    end
   end
 end

@@ -82,14 +82,15 @@ From the scale assessment (November 2026): a container with 2 CPUs and 7 GB of m
 
 ### Exports (#556, ADR 0047)
 
-3,000 hosts, 2,400 of them with packages (`--hosts 3000 --package-hosts 2400 --package-variants 100`), every finding opened: 1,080,450. PostgreSQL 16 on 2 CPUs with other work on them. Memory is the process's peak beyond the loaded app, one export after another in one process, so it never falls.
+3,000 hosts, 2,400 of them with packages (`--hosts 3000 --package-hosts 2400 --package-variants 100`), every finding opened: 1,080,450. PostgreSQL 16 on 2 CPUs with other work on them. Memory is the process's peak beyond the loaded app, one export after another in one process, so it never falls. CIS results are from a run of their own.
 
 | Export | Rows | Made in | Longest batch | Text | Stored | Memory, made | Memory, downloaded as text |
 |---|---|---|---|---|---|---|---|
-| Findings, CSV | 1,080,450 | 159 s (116 s in another run) | 1.5 s | 214 MB | 8.5 MB | 27 MB | 116 MB |
-| Findings, JSON Lines | 1,080,450 | 85 s | 0.7 s | 563 MB | 10.6 MB | 121 MB | 121 MB |
-| CIS results, CSV | 429,143 | 48 s | 1.3 s | 130 MB | 8.8 MB | 129 MB | 129 MB |
-| Audit log, CSV | 40,149 | 3 s | 0.1 s | 5 MB | 0.4 MB | 129 MB | 129 MB |
+| Findings, CSV | 1,080,450 | 116 s (159 s in another run) | 0.7 s | 265 MB | 8.6 MB | 26 MB | 131 MB |
+| Findings, JSON Lines | 1,080,450 | 89 s | 0.8 s | 677 MB | 11.9 MB | 131 MB | 131 MB |
+| CIS results, CSV | 429,143 | 68 s | 1.7 s | 149 MB | 9.1 MB | 51 MB | 109 MB |
+| CIS results, JSON Lines | 429,143 | 40 s | 1.1 s | 250 MB | 10.6 MB | 118 MB | 146 MB |
+| Audit log, CSV | 40,149 | 4 s | 0.2 s | 5 MB | 0.4 MB | 175 MB (after the others) | 175 MB |
 
 The seed's rows are alike, so they compress far better than a real fleet's.
 

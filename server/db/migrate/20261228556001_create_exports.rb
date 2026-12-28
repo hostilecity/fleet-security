@@ -8,12 +8,15 @@ class CreateExports < ActiveRecord::Migration[8.1]
       t.string :file_format, limit: 8, null: false
       t.jsonb :filters, null: false, default: {}
       t.text :title, null: false
-      t.jsonb :conditions, null: false, default: {} # what narrows it beyond the title
+      t.jsonb :conditions, null: false, default: [] # what narrows it beyond the title, in words
       t.string :file_stem, limit: 160, null: false
       t.string :state, limit: 16, null: false, default: "queued"
       t.string :failure, limit: 32
       t.jsonb :position # where the next batch starts
       t.jsonb :gaps, null: false, default: {}
+      t.string :job_id, limit: 36 # the job that writes it, or will
+      t.integer :resumes, null: false, default: 0 # after a lost job, since it last moved
+      t.bigint :expected_rows
       t.integer :chunk_count, null: false, default: 0
       t.bigint :row_count, null: false, default: 0
       t.bigint :text_size, null: false, default: 0

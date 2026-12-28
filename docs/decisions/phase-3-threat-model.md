@@ -366,6 +366,18 @@ The server sends host names and findings to addresses an operator chose (FR-6.5)
 | W11 | Someone who takes over an operator's session silences alerts (D, R) | Pausing or deleting a rule, and any change of a destination, needs the second factor and is audited. Left: a rule can be changed to take less without it, which the audit log shows | FR-6.5 | Built (#548) | `spec/requests/alerts_spec.rb` "asks for the second factor to pause or delete one" |
 | W12 | An operator, or a taken-over session, holds up real alerts or the web server with tests and copies (D) | One test at a time for the whole server, 10 s at most; one waiting copy of a message; 20 copies an operator in 15 minutes; 3 s for a name look-up | ADR 0042 | Built (#548) | `spec/requests/alerts_spec.rb` "sends one test at a time", "makes no second copy" |
 
+### 6.15 Exports (ADR 0047)
+
+An operator can take out what the dashboard shows as a file (FR-6.7). Spec: [EXPORT-CSV](../backlog/specs/export-csv.md).
+
+| ID | Threat | Mitigation | Source | Status | Proven by |
+|---|---|---|---|---|---|
+| E1 | Someone who takes over an operator's session takes the fleet's findings in one file (I) | Accepted: the session can already read every page. Asking and each download are audited with what was in it, a file is kept for 24 hours, and the operator sees every export on their page. No second factor is asked for | ADR 0047 | Accepted | `spec/services/exports_spec.rb` "audits each export"; `spec/requests/exports_spec.rb` "makes an export and lists it" |
+| E2 | An operator, or someone with a link, reads another's export (I) | Every read is of the signed-in operator's own rows; another's id is a 404. Files are in the database, so the web server has no directory to serve; `no-store`, and backups leave them out | ADR 0047, FR-S.4 | Built (#556) | `exports_spec.rb` (requests) "shows and gives an export to no other operator" |
+| E3 | A compromised VM, an advisory or an operator puts a formula in a file, which a spreadsheet runs (E, I) | Text that a spreadsheet would run gets an apostrophe in front, whatever separator it splits at. JSON Lines keeps the text | NFR-1, ADR 0047 | Built (#556) | `spec/services/exports/format_spec.rb` "starts no cell as a formula" |
+| E4 | Exports fill the database's disk, or hold up the server's work (D) | 512 MB a file, 2 GB for the server, 3 at work and 10 kept an operator; written 15 s at a time behind every other job; one slice in memory. **Residual:** one operator can use up the server's space for a day, and a slow download holds a web thread | ADR 0047 | Built (#556) | `exports_spec.rb` (services) "limits"; `bin/benchmark exports` |
+| E5 | A file reads safer than the evidence: an unknown as "none", or old data as current (T) | A filter that cannot be applied gives no file; every row about a host has its age; hosts not evaluated or silent have a row in findings and are named beside the file; what is missing makes the name `incomplete`; each batch is one snapshot | FR-6.7, ADR 0047 | Built (#556) | `spec/services/exports/sources_spec.rb` "is refused while a filter cannot be applied", "says how many findings a filter cannot tell"; `writer_snapshot_spec.rb` |
+
 ## 7. STRIDE by component
 
 An index of the rows above, so each component's owner can check coverage.

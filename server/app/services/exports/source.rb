@@ -1,7 +1,7 @@
 module Exports
   # What a kind of export reads: a page's filters, applied by the page's own query objects, in batches after a position (keyset, so a
-  # batch costs the same wherever it is). A file is not one moment: each row is as it was when its batch was read, and says when
-  # its host was evaluated.
+  # batch costs the same wherever it is). A file is not one moment, but each batch is (Writer): what a row says of its host belongs
+  # together, and says how old it is (Evidence).
   #
   # A source has: columns, their names; batch(position), with position nil for the first; title, in words; file_stem. Its filters are the ones the page would apply, by the names the page gives them.
   class Source
@@ -16,15 +16,24 @@ module Exports
 
     def initialize(filters = {})
       filters = filters.to_h.stringify_keys.slice(*self.class.filters.map(&:to_s))
-      @filters = filters.select { |_, value| value.present? }.transform_values { |value| value.to_s.first(FILTER_MAX) }
+      @filters = filters.transform_values { |value| value.to_s.scrub("").delete("\u0000").first(FILTER_MAX) }.compact_blank
     end
     FILTER_MAX = 254
 
-    # Those that narrow the file beyond what its title says: { name => value }.
-    def conditions = filters
+    # What narrows the file beyond its title, in the page's words.
+    def conditions = []
 
-    # What a reader would miss, since it leaves no row: { "not_evaluated" | "not_known" => hosts }. Read as the file ends.
+    # Whether a filter cannot be applied, since what it looks at is not known: then there is no file, never an empty one.
+    def unknown? = false
+
+    # What is not known of what was asked for, read as the file ends: { code => { "count", "names" (of hosts, the first NAMED) } }. silent:
+    # hosts that are in the file as last known. not_evaluated, not_known, left_out: hosts, and undecided: findings, that belong in it,
+    # or may, and are not (ExportsHelper::GAPS).
     def gaps = {}
+
+    # The rows the file will have, judged from its first batch, or nil: for the largest kinds, so that one that would be too
+    # large is refused before hours of work.
+    def expected_rows(_batch) = nil
 
     def file_stem = [ self.class::STEM, ("filtered" if conditions.any?) ].compact.join("-")
 
@@ -38,6 +47,21 @@ module Exports
       page = records.first(size)
       Batch.new(rows: yield(page), after: (page.last.id if records.size > size))
     end
+
+    NAMED = 3
+    # Each a relation of hosts, or left out when it has none.
+    def host_gaps(**relations)
+      relations.to_h { |code, hosts| [ code.to_s, { "count" => (count = hosts.count), "names" => count.zero? ? [] : hosts.order(:name, :id).limit(NAMED).pluck(:name) } ] }
+               .reject { |_, gap| gap["count"].zero? }
+    end
+
+    # Those of findings: a host that is not evaluated and silent is named for the first.
+    def evidence_gaps(hosts) = { not_evaluated: Evidence.not_evaluated(hosts), silent: Evidence.silent(hosts).where("s.vuln_evaluated") }
+
+    # The ids of a page's hosts, whatever it selects.
+    def ids_of(scope) = scope.except(:select, :includes, :preload).select("hosts.id")
+
+    def never_imported?(signal) = Signals::Freshness.statuses.find { |status| status.signal == signal }.updated_at.nil?
 
     def params = filters.with_indifferent_access
 

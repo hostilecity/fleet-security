@@ -12,6 +12,10 @@ module HostFindingFilter
     EXISTS (SELECT 1 FROM epss_scores e WHERE e.band = 'high'
             AND e.cve_id = ANY (#{AdvisoryCves::ADVISORIES_SQL}))
   SQL
+  # Open findings of which a signal is not known: not triaged yet, an advisory with no vector, a CVE with no score. (Whether a listener
+  # loads a package is known for all of a host's or for none.)
+  SIGNAL_UNKNOWN = { "kev" => "vulnerability_findings.kev IS NULL", "network" => "advisories.cvss_av IS NULL",
+                     "epss" => "NOT EXISTS (SELECT 1 FROM epss_scores e WHERE e.cve_id = ANY (#{AdvisoryCves::ADVISORIES_SQL}))" }.freeze
   QUERY_MAX = 100
   UBUNTU_CHIP = "deferred_or_ignored".freeze
   PRO_FIX = "only".freeze
@@ -20,6 +24,16 @@ module HostFindingFilter
   PRO_FIX_WHERE = { pro_fix: true, bucket: VulnerabilityTriage::BUCKETS.fetch("attention") }.freeze
 
   module_function
+
+  # Whether a filter cannot be applied at all, since what it looks at is not known: no current scan of the host's listeners
+  # (evidence), a source that was never imported (signals: Signals::Freshness.statuses), or a distribution's triage that is missing or out of
+  # date (triaged: whether such a filter is on; triage: its status, or nil). Then it keeps nothing, which must never read as "none".
+  def unknown?(signal: nil, evidence: nil, signals: nil, triaged: false, triage: nil)
+    return true if signal == "listening" && evidence.coverage != :known
+    return true if %w[kev epss].include?(signal) && signals.find { |status| status.signal == signal }.updated_at.nil?
+
+    triaged.present? && (triage.nil? || triage.never? || triage.stale)
+  end
 
   # The host's findings (#302): the plain table, so that counts, groups, and sorts look up no detail and the loaders add
   # the details to the rows they show; with the host's details (VulnerabilityFinding.with_host_details) only when a

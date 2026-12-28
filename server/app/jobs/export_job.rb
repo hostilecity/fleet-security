@@ -9,12 +9,14 @@ class ExportJob < ApplicationJob
   # After its last attempt the job is kept as failed, as every other, and the operator is told.
   after_discard do |job, _error|
     export = Export.find_by(id: job.arguments.first)
-    Exports.fail!(export, "error") if export
+    Exports.fail!(export, "error") if export&.job_id == job.job_id
   end
 
   def perform(export_id)
     export = Export.find_by(id: export_id) or return # expired or replaced meanwhile
 
-    self.class.perform_later(export_id) if Exports.write(export, seconds: SLICE_SECONDS)
+    return if export.job_id != job_id # lost and taken up again by another job (Exports.resume_lost!)
+
+    Exports.queue(export) if Exports.write(export, seconds: SLICE_SECONDS)
   end
 end

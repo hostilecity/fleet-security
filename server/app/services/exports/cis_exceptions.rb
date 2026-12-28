@@ -13,7 +13,7 @@ module Exports
 
     def columns = COLUMNS
     def title = ended? ? "Ended exceptions" : "Current exceptions"
-    def conditions = list.rule ? { "check" => list.rule.current_version.title } : {}
+    def conditions = list.rule ? [ "Check: #{list.rule.current_version.title}" ] : []
     def file_stem = [ ended? ? "ended-exceptions" : "exceptions", ("filtered" if conditions.any?) ].compact.join("-")
 
     def batch(position)

@@ -10,12 +10,12 @@ module Exports
     # RFC 4180, UTF-8, text always quoted, lines ended by CR LF. An unknown value is an empty cell.
     #
     # A spreadsheet runs a cell that starts with one of = + - @ as a formula, spaces and control characters before it included, and takes
-    # their full-width forms for them. Such text gets an apostrophe in front, which makes it text (OWASP, "CSV Injection"). One
+    # their full-width and small forms for them. Such text gets an apostrophe in front, which makes it text (OWASP, "CSV Injection"). One
     # that splits lines at semicolons or tabs, as Excel does in many countries, starts cells inside ours, so the same goes
     # for what follows one of those or a line break. Numbers are the server's own and stay numbers.
     class Csv
       CELL = /(?:[;\t\r\n]|\A)[[:space:][:cntrl:]\p{Cf}"']*+/
-      FORMULA = /\A[=+\-@＝＋－＠]/
+      FORMULA = /\A[=+\-@＝＋－＠﹢﹣﹦﹫]/
 
       def self.safe(text)
         text.gsub(CELL) { |start| Regexp.last_match.post_match.match?(FORMULA) ? "#{start}'" : start }

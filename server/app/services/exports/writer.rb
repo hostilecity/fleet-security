@@ -1,40 +1,64 @@
 module Exports
-  # Writes an export's file a batch at a time (ADR 0047). Each batch is committed with the place the next one starts, so a job that
-  # stops anywhere is taken on from there, and two at once cannot both write: a batch counts only while the export is where it
-  # was read from.
+  # Writes an export's file a batch at a time (ADR 0047). A batch is read in one snapshot, so what its rows say of a host belongs
+  # together, and committed with the place the next one starts, so a job that stops anywhere is taken on from there. Two at once
+  # cannot both write: a batch counts only while the export is where it was read from.
   class Writer
+    # A file is refused early once this many rows say how large it would be, by this much more than the limit.
+    JUDGED_FROM = 10_000
+    MARGIN = 1.25
+
     def initialize(export)
       @export = export
       @ended = !export.unfinished?
-      start unless @ended
+      @export.update!(state: "running", started_at: Time.current) if @export.state == "queued"
     end
 
     def ended? = @ended
 
     def write_batch
-      batch = @source.batch(@export.position)
-      text = @format.rows(batch.rows)
-      text = @format.header + text if @export.chunk_count.zero?
+      batch, gaps, expected = read
+      return stop("unknown") unless batch
+
+      first = @export.chunk_count.zero?
+      format = Format.for(@export.file_format).new(@export.source.columns)
+      text = "#{format.header if first}#{format.rows(batch.rows)}"
       checksum = Zlib.crc32(text, @export.checksum)
       size = @export.text_size + text.bytesize
-      data = Gzip.slice(text, first: @export.chunk_count.zero?, last: (Gzip::Ending.new(checksum:, size:) if batch.after.nil?))
-      return @ended = Exports.fail!(@export, "too_large") || true if @export.byte_size + data.bytesize > MAX_BYTES
+      data = Gzip.slice(text, first:, last: (Gzip::Ending.new(checksum:, size:) if batch.after.nil?))
+      rows, bytes = @export.row_count + batch.rows.size, @export.byte_size + data.bytesize
+      return stop("too_large") if bytes > MAX_BYTES || too_large_ahead?(bytes, rows, expected)
+      return stop("no_room") if Export.where.not(id: @export.id).sum(:byte_size) + bytes > Exports.storage
 
-      commit(data, checksum:, text_size: size, row_count: @export.row_count + batch.rows.size, position: batch.after)
+      commit(data, gaps:, checksum:, text_size: size, byte_size: bytes, row_count: rows, position: batch.after, expected_rows: expected)
     end
 
     private
 
-    def start
-      @export.update!(state: "running", started_at: Time.current) if @export.state == "queued"
-      @source = @export.source
-      @format = Format.for(@export.file_format).new(@source.columns)
+    # [the batch, or nil when a filter can no longer be applied; the gaps, on the last one; the rows the file will have, or nil]
+    def read
+      snapshot do
+        source = @export.source # anew for each batch: it keeps what it has read
+        next if source.unknown?
+
+        batch = source.batch(@export.position)
+        [ batch, (batch.after.nil? ? source.gaps : {}), @export.expected_rows || source.expected_rows(batch) ]
+      end
+    end
+
+    # Specs have a transaction open already.
+    def snapshot(&) = Export.connection.transaction_open? ? yield : Export.transaction(isolation: :repeatable_read, &)
+
+    def too_large_ahead?(bytes, rows, expected) = expected && rows >= JUDGED_FROM && bytes.fdiv(rows) * expected > MAX_BYTES * MARGIN
+
+    def stop(failure)
+      Exports.fail!(@export, failure)
+      @ended = true
     end
 
     def commit(data, position:, **figures)
       number = @export.chunk_count
-      ending = position.nil? ? { state: "done", gaps: @source.gaps, finished_at: Time.current, expires_at: Export::KEPT_FOR.from_now } : {}
-      values = { position:, byte_size: @export.byte_size + data.bytesize, chunk_count: number + 1, updated_at: Time.current, **figures, **ending }
+      ending = position.nil? ? { state: "done", finished_at: Time.current, expires_at: Export::KEPT_FOR.from_now } : {}
+      values = { position:, chunk_count: number + 1, resumes: 0, updated_at: Time.current, **figures, **ending }
       written = Export.transaction do
         # Another job's batch, or prune!, came first: this one's is dropped.
         next false if Export.unfinished.where(id: @export.id, chunk_count: number).update_all(values).zero?

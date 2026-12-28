@@ -576,12 +576,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.string "file_format", limit: 8, null: false
     t.jsonb "filters", default: {}, null: false
     t.text "title", null: false
-    t.jsonb "conditions", default: {}, null: false
+    t.jsonb "conditions", default: [], null: false
     t.string "file_stem", limit: 160, null: false
     t.string "state", limit: 16, default: "queued", null: false
     t.string "failure", limit: 32
     t.jsonb "position"
     t.jsonb "gaps", default: {}, null: false
+    t.string "job_id", limit: 36
+    t.integer "resumes", default: 0, null: false
+    t.bigint "expected_rows"
     t.integer "chunk_count", default: 0, null: false
     t.bigint "row_count", default: 0, null: false
     t.bigint "text_size", default: 0, null: false

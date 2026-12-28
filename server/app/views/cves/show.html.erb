@@ -10,7 +10,7 @@
 <% worst = cve_worst(cve) %>
 <% list_link = ->(words, list, **options) { link_to(words, cve_path(cve.cve_id, hosts: list, anchor: "hosts"), **options) } %>
 <%= crumbs([ "CVEs", cves_path ]) %>
-<div class="page-head"><div><h1><span class="mono"><%= cve.cve_id %></span></h1>
+<div class="page-head beside"><div><h1><span class="mono"><%= cve.cve_id %></span></h1>
   <div class="sub"><%= severity_tag(cve.severity || "unknown") %><% cve_signals(cve.kev, cve.epss, dated: true).each do |signal| %> <%= signal %><% end %>
     <% if (about = worst&.summary.presence || cve_packages(sources)) %><span><%= truncate(about, length: 160) %></span><% end %></div></div>
   <% if @list || @updatable.to_i.positive? %>

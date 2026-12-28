@@ -127,6 +127,11 @@ class FleetCveHosts
     Page.new(rows: detailed(page), previous: nil, next: (page.last.first if rows.size > limit))
   end
 
+  # The ids of a list's hosts, or of its silent ones.
+  def ids(list, silent: false)
+    @cve.over_answers("SELECT a.host_id FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch(list)}#{' AND a.silent' if silent}").flatten
+  end
+
   # The hosts an update fixed last, at most limit: the hosts alone.
   def recently_fixed(limit)
     return [] if figures.fixed.zero?

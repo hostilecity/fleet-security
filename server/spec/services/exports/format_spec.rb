@@ -6,7 +6,7 @@ RSpec.describe Exports::Format do
 
   it "puts text that starts as a formula behind an apostrophe" do
     { "=1+1" => "'=1+1", "+1" => "'+1", "-1" => "'-1", "@SUM(A1)" => "'@SUM(A1)", "  =1+1" => "  '=1+1", "\t=1+1" => "\t'=1+1", "\r=1" => "\r'=1", "\u00a0=1" => "\u00a0'=1",
-      "\u200b=1" => "\u200b'=1", "\uFF1D1+1" => "'\uFF1D1+1", "\"=1+1" => "\"'=1+1", "a;=1+1" => "a;'=1+1", "a\t@x" => "a\t'@x", "a\n\n=1" => "a\n\n'=1", "a;;=1" => "a;;'=1" }.each do |text, safe|
+      "\u200b=1" => "\u200b'=1", "\uFF1D1+1" => "'\uFF1D1+1", "\uFE661" => "'\uFE661", "\uFE62 1" => "'\uFE62 1", "\uFE63 1" => "'\uFE63 1", "\uFE6Bx" => "'\uFE6Bx", "\"=1+1" => "\"'=1+1", "a;=1+1" => "a;'=1+1", "a\t@x" => "a\t'@x", "a\n\n=1" => "a\n\n'=1", "a;;=1" => "a;;'=1" }.each do |text, safe|
       expect(described_class::Csv.safe(text)).to eq(safe), text.inspect
     end
   end

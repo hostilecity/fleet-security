@@ -22,8 +22,8 @@ class ExportsController < ApplicationController
     filters = params[:filters].respond_to?(:permit) ? params[:filters].permit(*Exports::KINDS.fetch(kind).filters) : {}
     Exports.request!(kind:, file_format:, filters: filters.to_h, operator: current_operator)
     redirect_to exports_path, status: :see_other
-  rescue Exports::Busy
-    redirect_to exports_path, status: :see_other, alert: "#{Exports::MAX_UNFINISHED} exports are still being made. Wait for one of them to finish."
+  rescue Exports::Refused => e
+    redirect_to exports_path, status: :see_other, alert: helpers.export_refused(e.reason)
   end
 
   def download

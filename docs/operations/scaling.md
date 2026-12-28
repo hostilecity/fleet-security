@@ -109,6 +109,7 @@ Every job of the killed worker is lost, not only the large one. What comes back:
 | A fleet-wide run after an import, a rule change or a signal | by itself, within about 20 minutes (`EvaluationRunWatchJob`). After three resumes with no progress it is shown as failed, with a button |
 | Every other scheduled job (retention, partitions, expiries, totals), a rollout's next stage, live updates | at its next scheduled time |
 | Counts an import or an accepted risk changed | with the next import or accepted risk. Which KEV and EPSS entries match: with their next import, or `bin/rails signals:recount` |
+| An operator's export (`ExportJob`) | by itself, within about 2 minutes of being marked failed (`ExportPruneJob`), from where it was. After three tries without progress it is shown as failed |
 | **An uploaded advisory file** | **no:** given up after an hour. Upload it again |
 | **An agent release import** | **no:** shown as stopped after 30 minutes. Import it again |
 | One host's matching (`VulnerabilityMatchJob`) or CIS checks (`CisEvaluationJob`) after its report | by itself, within about 20 minutes of being marked failed (`HostJobSweepJob`). Until then the host's pages say that its latest report is not evaluated yet, and the Compliance page counts the hosts that wait for their CIS checks. After three tries it is given up: see below |

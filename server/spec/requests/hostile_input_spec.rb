@@ -437,7 +437,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
           expect_shown_as_text(text, path)
         end
         get "/exports/#{export.id}/download"
-        expect(response.headers["content-disposition"]).to match(/\Aattachment; filename="findings-[a-z0-9-]+-open(-filtered)?-[0-9-]+Z\.csv"/)
+        expect(response.headers["content-disposition"]).to match(/\Aattachment; filename="findings-[a-z0-9-]+-open(-filtered)?(-incomplete)?-[0-9-]+Z\.csv"/)
         expect(parse_csv(response.body.dup.force_encoding("UTF-8")).first).to eq(Exports::Findings::COLUMNS)
       end
 

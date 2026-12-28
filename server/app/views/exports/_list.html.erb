@@ -13,7 +13,7 @@
       <tbody>
         <% exports.each do |export| %>
           <tr id="<%= dom_id(export) %>">
-            <td><strong><%= export.title %></strong><% if (conditions = export_conditions(export)) %><span class="state-note"><%= conditions %></span><% end %></td>
+            <td><strong><%= export.title %></strong><% if export.conditions.any? %><span class="state-note"><%= export.conditions.join(". ") %></span><% end %></td>
             <td data-label="Asked for"><%= utc(export.created_at) %></td>
             <td data-label="Rows"><%= number_with_delimiter(export.row_count) unless export.failed? || export.state == "queued" %></td>
             <td data-label="File">
