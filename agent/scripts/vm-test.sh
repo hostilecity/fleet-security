@@ -26,9 +26,9 @@
 # and starts from the same fresh install, so CI runs them side by side, one VM each (agent-vm.yml).
 #
 #   all        every scenario below, in one VM, in the order below (the default)
-#   install    290, 291, 300, 309 to 315: the install refusals, the tools line waiting out apt's lists
+#   install    290, 291, 300, 309 to 317: the install refusals, the tools line waiting out apt's lists
 #              lock, the package report, what is in use, the config report, the inventory
-#              against the VM's own tools, the kernel settings, modules and mounts against them, the units' sandbox exposure, and
+#              against the VM's own tools, the kernel settings, modules and mounts against them, PAM and sudo against what they do, the units' sandbox exposure, and
 #              (Ubuntu) AppArmor (fleet-agent-1.0.0)
 #   updates-a  301 to 304: the supervisor killed, a hard reset, a reboot after confirming (1.0.0, 1.0.1)
 #   updates-b  305, 306, 308: a reboot before the switch, a crash loop, the units refresh (1.0.0, 1.0.1)
@@ -1228,7 +1228,7 @@ ssh_facts_cleanup() {
         rm -f /etc/systemd/system/ssh.service.d/vm-test.conf /tmp/vm-test-ssh.env /root/vm-test-ssh.env; systemctl daemon-reload' || true
 }
 
-# ssh_facts_are WHAT REASON: a new config report has all 20 sshd.* facts, each read (no REASON) or unreadable with REASON.
+# ssh_facts_are WHAT REASON: a new config report has all 21 sshd.* facts, each read (no REASON) or unreadable with REASON.
 ssh_facts_are() {
     local report=$stub/config.json seen
     rm -f "$report"
@@ -1236,8 +1236,8 @@ ssh_facts_are() {
     wait_until "a config report ($1)" 120 config_since
     seen=$(jq -c '[.facts | to_entries[] | select(.key | startswith("sshd.")) | {state: .value.state, reason: .value.reason}] | group_by(.) | map(.[0] + {facts: length})' "$report")
     echo "SSH facts, $1: $seen"
-    [ "$seen" = "$(jq -nc --arg reason "$2" '[(if $reason == "" then {state: "ok", reason: null} else {state: "unreadable", reason: $reason} end) + {facts: 20}]')" ] \
-        || fail "the SSH facts ($1) are $seen, expected 20 $([ -z "$2" ] && echo "read" || echo "unreadable: $2")"
+    [ "$seen" = "$(jq -nc --arg reason "$2" '[(if $reason == "" then {state: "ok", reason: null} else {state: "unreadable", reason: $reason} end) + {facts: 21}]')" ] \
+        || fail "the SSH facts ($1) are $seen, expected 21 $([ -z "$2" ] && echo "read" || echo "unreadable: $2")"
 }
 
 # Part of 310: the stock image's SSH settings are read under the unit's sandbox, and are sshd's own; an option outside
@@ -1845,6 +1845,254 @@ mount_facts_match_host() {
     mount_facts_are "tmp.mount unmasked"
     mount_fact tmp "separate set set not_set"
     printf '%s mount facts match the host' "$(printf '%s\n' "$mount_facts" | wc -l)" > "$tmp/last-result"
+}
+
+# --- PAM and SSH access (CIS-AUTH) ---------------------------------------------------------------------
+
+AUTH_PROFILES=/usr/share/pam-configs
+SSHD_TEST=/etc/ssh/sshd_config.d/vm-test.conf
+# However the scenario ends: the stock files (kept in the guest before the first change), no test accounts, and no manifest for the other
+# scenarios.
+auth_cleanup() {
+    rm -f "$stub/config-manifest.json"
+    vm "rm -f $SSHD_TEST /etc/pam.d/vm-test-auth /etc/pam.d/vm-test-password $AUTH_PROFILES/vm-test-*
+        [ ! -d /root/vm-test-auth ] || cp -a /root/vm-test-auth/. /etc/
+        rm -rf /root/vm-test-auth; systemctl reload ssh 2> /dev/null; userdel vmt-user; userdel vmt-open; groupdel vm-test-admins; passwd --lock root" || true
+}
+
+# auth_words FACT...: the last report's values of these facts, in one line; a list as JSON, and unreadable with the reason.
+auth_words() {
+    jq -r '.facts as $f | [$ARGS.positional[] | $f[.] | if .state == "ok" then (.value | if type == "string" then . else tojson end) else "\(.state): \(.reason)" end] | join(" ")' \
+        "$stub/config.json" --args "$@"
+}
+# auth_fact FACT VALUE: the last report's value.
+auth_fact() {
+    local got
+    got=$(auth_words "$1")
+    [ "$got" = "$2" ] || fail "$1 is '$got', expected '$2'"
+}
+# auth_report WHAT PATTERN: a new config report; its facts that match are printed.
+auth_report() {
+    rm -f "$stub/config.json"
+    fresh_reports
+    wait_until "a config report ($1)" 120 config_since
+    echo "facts, $1:"
+    jq -r --arg keys "$2" '.facts | to_entries[] | select(.key | test($keys)) | "  \(.key) \(.value.value | tojson) \(.value.reason // "")"' "$stub/config.json"
+}
+
+# What the agent's words must be, given what the host's PAM did (auth-host-words.py): one line for each difference.
+auth_differences=$(cat << 'PYTHON'
+import json, sys
+facts = {key: fact["value"] if fact["state"] == "ok" else fact["reason"] for key, fact in json.load(open(sys.argv[1]))["facts"].items()}
+host = dict(line.split(" ") for line in open(sys.argv[2]).read().splitlines() if " " in line)
+locks = facts["pam.faillock.state"] == "enforced"
+history = facts["pam.pwhistory.state"] == "enforced"
+want = {
+    "the failures until an account is locked": (facts["pam.faillock.deny"] if locks else "none", host["pam.faillock.deny"]),
+    "whether root is locked": (locks and facts["pam.faillock.root_unlock_time"] != "exempt", host["root_locked_after"] != "none"),
+    "nullok": (facts["pam.unix.nullok"], host["pam.unix.nullok"]),
+    "whether a password can be reused": (not history, host["pam.pwhistory.state"] == "reused"),
+    "whether root can reuse one": (not (history and facts["pam.pwhistory.enforce_for_root"] == "set"), host["reused_by_root"] == "True"),
+    "the hashing method": (facts["pam.unix.hash"], host["pam.unix.hash"]),
+}
+for name, (agent, observed) in want.items():
+    if agent != observed:
+        print(f"{name}: the agent says {agent}, the host did {observed}")
+PYTHON
+)
+
+# auth_facts_are WHAT: a new report agrees with what this host's PAM does with passwords, and with sshd -T.
+auth_facts_are() {
+    local want got differences
+    auth_report "$1" '^pam[.]|^sshd.access'
+    vm "python3 /root/auth-host-words.py" > "$tmp/auth-host"
+    echo "the host, $1:"; sed 's/^/  /' "$tmp/auth-host"
+    differences=$(python3 -c "$auth_differences" "$stub/config.json" "$tmp/auth-host")
+    [ -z "$differences" ] || fail "the facts ($1) are not what the host does: $differences"
+    want=$(vm 'mkdir -p /run/sshd; sshd -T' | { grep -oE '^(allow|deny)(users|groups) ' || true; } | sort -u | tr -d '\n')
+    got=$(jq -r '.facts["sshd.access_lists"].value | map(. + " ") | join("")' "$stub/config.json")
+    [ "$got" = "$want" ] || fail "sshd.access_lists ($1) is '$got', and sshd -T prints '$want'"
+}
+
+# 316: what the agent reports of PAM and SSH's access lists from inside its sandbox is what the host does: stock, with the profiles that
+# docs/operations/cis-rules.md gives, and with settings that look right and do not hold. Passwords are tried with libpam through the host's own
+# stacks; sshd prints its settings. The stock files are printed: the fixtures are taken from them. First, the stacks of the agent's own fixture are
+# tried with this system's library: it was written with an older one.
+auth_facts_match_host() {
+    local name names
+    reset
+    trap auth_cleanup EXIT
+    python3 "$here/test-config-manifest.py" "$here/../../server/config" "$VENDOR_REPO" vendor stable main > "$stub/config-manifest.json"
+    put "$here/auth-host-words.py" auth-host-words.py
+    put "$here/../tests/fixtures/facts/pam-outcomes/generate.py" outcomes.py
+    put "$here/../tests/fixtures/facts/pam-outcomes/cases" outcomes
+    echo "evidence: this system's PAM files"
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mv /home/tester/auth-host-words.py /home/tester/outcomes.py /home/tester/outcomes /root/
+        mkdir /root/vm-test-auth; cd /etc; cp -a --parents pam.d security/faillock.conf security/pwhistory.conf security/opasswd shadow login.defs /root/vm-test-auth/
+        dpkg-query -W libpam-modules libpam-runtime openssh-server
+        for f in /etc/pam.d/common-auth /etc/pam.d/common-password /etc/security/faillock.conf /etc/security/pwhistory.conf; do
+            echo "# $f"; grep -vE "^[[:space:]]*(#|$)" "$f"
+        done; true'
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mkdir -p /run/faillock; WORDS=/root/auth-host-words.py python3 /root/outcomes.py --check /root/outcomes 5; status=$?; userdel vmt-user; exit $status' \
+        || fail "this system's libpam does something else with the fixture's stacks"
+    auth_facts_are "stock"
+    auth_fact pam.faillock.state not_used
+    auth_fact pam.pwhistory.state not_used
+    auth_fact pam.unix.nullok set
+    auth_fact sshd.access_lists '[]'
+
+    # As the rules ask: the profiles of the docs, written by pam-auth-update.
+    python3 - "$here/../../docs/operations/cis-rules.md" "$tmp" << 'PYTHON'
+import re, sys
+text = open(sys.argv[1]).read()
+for name in ("faillock-check", "faillock-count", "pwhistory"):
+    profile = re.search(rf"^`/usr/share/pam-configs/{name}`:\n+```\n(.*?)```", text, re.M | re.S).group(1)
+    open(f"{sys.argv[2]}/vm-test-{name}", "w").write(profile)
+PYTHON
+    for name in faillock-check faillock-count pwhistory; do put "$tmp/vm-test-$name" "vm-test-$name"; done
+    vm "set -e
+        mv /home/tester/vm-test-* $AUTH_PROFILES/; chown root:root $AUTH_PROFILES/vm-test-*
+        cp $AUTH_PROFILES/unix /root/vm-test-unix-profile; sed -i 's/ nullok//' $AUTH_PROFILES/unix
+        DEBIAN_FRONTEND=noninteractive pam-auth-update --package; cp /root/vm-test-unix-profile $AUTH_PROFILES/unix
+        printf 'deny = 5\nunlock_time = 900\neven_deny_root\n' >> /etc/security/faillock.conf
+        printf 'remember = 24\nenforce_for_root\n' >> /etc/security/pwhistory.conf
+        printf 'AllowUsers tester\nDenyGroups vm-test-nobody\n' > $SSHD_TEST; systemctl reload ssh 2> /dev/null || true
+        grep -hv '^#' /etc/pam.d/common-auth /etc/pam.d/common-password"
+    auth_facts_are "as the rules ask"
+    names=$(auth_words pam.faillock.{state,deny,unlock_time,root_unlock_time} pam.pwhistory.{state,remember,enforce_for_root} pam.unix.{nullok,hash,use_authtok})
+    [ "$names" = "enforced 5 900 900 enforced 24 set not_set yescrypt set" ] || fail "with the documented profiles the facts are '$names'"
+    auth_fact sshd.access_lists '["allowusers","denygroups"]'
+    jq -e '[.facts | to_entries[] | select(.key | test("^pam[.]|^sshd.access")) | tojson | test("vmt-user|vm-test-nobody")] | any | not' "$stub/config.json" > /dev/null \
+        || fail "a name from the files is in the report"
+
+    # The same stack, with an option that leaves some accounts out, and with a time the module does not take (review of #630).
+    vm "cp /etc/security/faillock.conf /root/vm-test-faillock.conf; sed -i '/^even_deny_root/d' /etc/security/faillock.conf; echo 'admin_group = vmt-user' >> /etc/security/faillock.conf"
+    auth_facts_are "a group that is treated as root"
+    auth_fact pam.faillock.state not_enforced
+    auth_fact pam.faillock.unlock_time exempt
+    vm "cp /root/vm-test-faillock.conf /etc/security/faillock.conf; echo 'unlock_time = 1000000' >> /etc/security/faillock.conf"
+    auth_report "a time over the limit" '^pam.faillock'
+    auth_fact pam.faillock.unlock_time "unreadable: unlock_time of pam_faillock.so is over 604800, so the module ignores it"
+    vm 'python3 /root/auth-host-words.py > /dev/null; journalctl --no-pager --since -3min | grep -m1 "Bad number supplied for unlock_time"' \
+        || fail "pam_faillock took an unlock_time of 1000000"
+    vm "cp /root/vm-test-faillock.conf /etc/security/faillock.conf"
+
+    # What looks right and is not: the check of a locked account is ignored; an option in brackets still counts; a password in the history is refused
+    # and stored all the same (required, and pam_unix without use_authtok).
+    vm "sed -i 's/^auth.*pam_faillock.so preauth/auth optional pam_faillock.so preauth/; /pam_unix.so/s/$/ [nullok]/' /etc/pam.d/common-auth
+        sed -i 's/^password.*pam_pwhistory.so.*/password required pam_pwhistory.so/; /pam_unix.so/s/ use_authtok//; /pam_unix.so/s/yescrypt/sha512/' /etc/pam.d/common-password"
+    auth_facts_are "looking right"
+    auth_fact pam.faillock.state not_enforced
+    auth_fact pam.pwhistory.state not_enforced
+    auth_fact pam.unix.hash sha512
+    auth_fact pam.unix.nullok set
+    vm "echo 'password requird pam_unix.so' >> /etc/pam.d/common-password"
+    auth_report "a line with a mistake" '^pam.pwhistory'
+    auth_words pam.pwhistory.state | grep -q '^unreadable: /etc/pam.d/common-password line [0-9]* is not a PAM line this agent understands$' || fail "pam.pwhistory.state is '$(auth_words pam.pwhistory.state)'"
+    agent_limits "config reports with the PAM facts"
+    printf '%s PAM and SSH access facts match the host' "$(jq '[.facts | keys[] | select(test("^pam[.]|^sshd.access"))] | length' "$stub/config.json")" > "$tmp/last-result"
+}
+
+# --- sudo (CIS-AUTH, ADR 0046) -------------------------------------------------------------------------
+
+SUDO_TEST=/etc/sudoers.d/vm-test
+sudo_cleanup() {
+    rm -f "$stub/config-manifest.json"
+    vm "rm -rf /etc/sudoers-rs $SUDO_TEST $SUDO_TEST-later $SUDO_TEST-dir $SUDO_TEST-link /var/log/vm-test-sudo.log" || true
+}
+
+# What the agent's words must be, given what cvtsudoers says (sudo-host-words.py).
+sudo_differences=$(cat << 'PYTHON'
+import json, sys
+facts = {key: fact["value"] if fact["state"] == "ok" else fact["reason"] for key, fact in json.load(open(sys.argv[1]))["facts"].items()}
+for line in open(sys.argv[2]).read().splitlines():
+    key, said = line.split(" ")
+    got = str(facts[key])
+    if key == "sudo.nopasswd_rules" and got.isdigit():
+        got = "none" if got == "0" else "some"
+    if key == "sudo.logfile" and sys.argv[3] == "sudo-rs" and said in ("set", "exceptions"):
+        said = "ignored"
+    if got != said:
+        print(f"{key}: the agent says {got}, cvtsudoers {said}")
+PYTHON
+)
+
+# sudo_facts_are WHAT: a new report agrees with cvtsudoers.
+sudo_facts_are() {
+    local differences which=sudo
+    auth_report "$1" '^sudo[.]'
+    vm "python3 /root/sudo-host-words.py /root/generate.py" > "$tmp/sudo-host"
+    echo "cvtsudoers, $1:"; sed 's/^/  /' "$tmp/sudo-host"
+    ! vm_ok 'readlink -f /usr/bin/sudo | grep -q cargo' || which="sudo-rs"
+    differences=$(python3 -c "$sudo_differences" "$stub/config.json" "$tmp/sudo-host" "$which")
+    [ -z "$differences" ] || fail "the sudo facts ($1) are not what the files say: $differences"
+}
+
+# 317: what the agent reports of sudo from inside its sandbox is what cvtsudoers says of the same files, and what this system's sudo does with them:
+# stock, with settings for everybody and for some, with things in the directory that sudo passes over, and with files and lines that it drops.
+sudo_facts_match_host() {
+    reset
+    trap sudo_cleanup EXIT
+    python3 "$here/test-config-manifest.py" "$here/../../server/config" "$VENDOR_REPO" vendor stable main > "$stub/config-manifest.json"
+    put "$here/sudo-host-words.py" sudo-host-words.py
+    put "$here/../tests/fixtures/facts/sudoers/generate.py" generate.py
+    echo "evidence: this system's sudo files"
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mv /home/tester/sudo-host-words.py /home/tester/generate.py /root/
+        dpkg-query -W sudo sudo-rs 2> /dev/null; ls -l /usr/bin/sudo /etc/alternatives/sudo /etc/sudoers-rs 2> /dev/null
+        for f in /etc/sudoers /etc/sudoers.d/* /etc/sudo.conf; do echo "# $f"; grep -vE "^[[:space:]]*(#|$)" "$f"; done
+        grep ^sudoers /etc/nsswitch.conf; true'
+    sudo_facts_are "stock"
+    auth_fact sudo.use_pty set
+    auth_fact sudo.nopasswd_rules 1
+
+    # A directory and a link that leads nowhere are passed over.
+    vm "mkdir $SUDO_TEST-dir; ln -s /etc/nowhere $SUDO_TEST-link
+        printf 'Defaults logfile=\"/var/log/vm-test-sudo.log\"\nDefaults timestamp_timeout=5\n' > $SUDO_TEST; chmod 0440 $SUDO_TEST"
+    sudo_facts_are "for everybody"
+    auth_fact sudo.timestamp_timeout 5
+    if [ "$distro" = ubuntu-26.04 ]; then
+        # sudo-rs writes no log file.
+        auth_fact sudo.logfile ignored
+        [ "$(vm 'sudo -u nobody true 2> /dev/null; ls /var/log/vm-test-sudo.log 2> /dev/null; true')" = "" ] || fail "sudo-rs wrote the log file"
+    else
+        auth_fact sudo.logfile set
+        vm 'sudo -u nobody true; test -s /var/log/vm-test-sudo.log' || fail "sudo did not write the log file"
+    fi
+
+    vm "printf 'Defaults:nobody !use_pty\nDefaults:nobody timestamp_timeout=-1\nDefaults:nobody !authenticate\nnobody ALL=(ALL) NOPASSWD: /bin/true\n' > $SUDO_TEST-later; chmod 0440 $SUDO_TEST-later"
+    [ "$distro" != ubuntu-26.04 ] || vm "sed -i '/timestamp_timeout/d' $SUDO_TEST-later" # sudo-rs refuses a value below 0
+    sudo_facts_are "for some"
+    auth_fact sudo.use_pty exceptions
+    auth_fact sudo.nopasswd_rules 2
+    auth_fact sudo.no_authenticate_lines 1
+    [ "$distro" = ubuntu-26.04 ] || auth_fact sudo.timestamp_timeout never
+    # A line for nobody is in effect in the file after the directory and the dead link.
+    vm 'runuser -u nobody -- sudo -n /bin/true' || fail "sudo did not read the file after a directory and a dead link"
+    jq -e '[.facts | to_entries[] | select(.key | startswith("sudo.")) | tojson | test("nobody|vm-test|/bin/true")] | any | not' "$stub/config.json" > /dev/null \
+        || fail "a name, a path or a command from the files is in the report"
+
+    # sudo drops a file that others can write, so what is in it counts for nothing, and the agent does not say that it does.
+    vm "chmod 0666 $SUDO_TEST-later"
+    auth_report "a file that others can write" '^sudo[.]'
+    auth_fact sudo.use_pty "unreadable: sudo does not trust a file that /etc/sudoers includes: others than root may write to it"
+    vm "rm $SUDO_TEST-later; echo 'Defaults use_pty nonsense' > $SUDO_TEST; chmod 0440 $SUDO_TEST"
+    auth_report "a line with a mistake" '^sudo[.]'
+    auth_fact sudo.use_pty "unreadable: line 1 of a file that /etc/sudoers includes is one that sudo refuses or this agent does not understand (visudo -c checks the files)"
+    if [ "$distro" = ubuntu-26.04 ]; then
+        # sudo-rs then reads this file alone.
+        vm "rm $SUDO_TEST; cp -a /etc/sudoers /etc/sudoers-rs"
+        auth_report "a file for sudo-rs alone" '^sudo[.]'
+        auth_words sudo.use_pty | grep -q '^unreadable: sudo-rs reads /etc/sudoers-rs' || fail "sudo.use_pty is '$(auth_words sudo.use_pty)' with /etc/sudoers-rs"
+    fi
+    # Nothing of the files is in the agent's journal, after reports that read them and reports that could not (ADR 0046).
+    vm 'journalctl -u fleet-agent --no-pager -o cat | grep -q "config report sent"' || fail "the agent's journal shows no config report, so it proves nothing"
+    ! vm "journalctl -u fleet-agent --no-pager -o cat | grep -nE 'nobody|NOPASSWD|/bin/true|vm-test|nonsense|user1|secure_path|sudoers[.]d'" \
+        || fail "the agent's journal has something of the sudoers files"
+    agent_limits "config reports with the sudo facts"
+    printf '5 sudo facts match cvtsudoers' > "$tmp/last-result"
 }
 
 AA_PROFILES=/etc/apparmor.d
@@ -2601,6 +2849,8 @@ if in_group install; then
     scenario 313 "Config report before anyone has logged in: every fact, vendor packages from the allowed repository (UB-AGENT-EVIDENCE)" config_report_before_login
     scenario 314 "Kernel settings and modules match sysctl, lsmod and modprobe, under the unit (CIS-KERNEL)" kernel_facts_match_host
     scenario 315 "Mounts are process 1's, by the kernel's own answers, under the unit (CIS-MOUNTS)" mount_facts_match_host
+    scenario 316 "PAM and SSH access lists are what the host does with passwords and sshd -T says, under the unit (CIS-AUTH)" auth_facts_match_host
+    scenario 317 "sudo's settings are what cvtsudoers says and sudo does, under the unit (CIS-AUTH, ADR 0046)" sudo_facts_match_host
     if [ "$distro" = ubuntu-26.04 ]; then
         scenario 312 "Ubuntu's AppArmor defaults: agent unconfined, confined listener scanned, denied scan reported (UB-AGENT-INSTALL)" apparmor_defaults
     fi

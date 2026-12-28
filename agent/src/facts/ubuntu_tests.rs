@@ -392,12 +392,20 @@ fn mounts_of_a_stock_server() {
 }
 
 #[test]
+fn pam_of_a_stock_server() {
+    let facts = facts_of(&FakeHost::ubuntu2604());
+    assert_eq!(ok(&facts, "pam.faillock.state"), json!("not_used"));
+    assert_eq!(ok(&facts, "pam.unix.hash"), json!("yescrypt"));
+    assert_eq!(ok(&facts, "sshd.access_lists"), json!([]));
+}
+
+#[test]
 fn the_servers_cis_specs_read_the_facts_this_agent_reports() {
     // spec/rules/ubuntu_2604_stock_host_spec.rb and debian_13_stock_kernel_spec.rb evaluate the rules over these files, so
     // the two halves cannot drift: a reader that changes what a stock server reports has to change it here first.
-    // Of Debian 13, only the kernel's facts and the mounts were captured from a real host.
+    // Of Debian 13, only the kernel's facts, the mounts, PAM's and sudo's files were captured from a real host.
     let debian = |prefixes: &[&str]| {
-        collect(&FakeHost::debian13(), &server_manifest_parsed())
+        collect(&FakeHost::captured_auth(), &server_manifest_parsed())
             .into_iter()
             .filter(|(key, _)| prefixes.iter().any(|prefix| key.starts_with(prefix)))
             .collect()
@@ -412,6 +420,11 @@ fn the_servers_cis_specs_read_the_facts_this_agent_reports() {
             debian(&["sysctl", "kernel_module."]),
         ),
         ("debian-13-stock-mount-facts.json", debian(&["mount."])),
+        (
+            "debian-13-stock-auth-facts.json",
+            debian(&["pam.", "sshd.access_lists"]),
+        ),
+        ("debian-13-stock-sudo-facts.json", debian(&["sudo."])),
     ] {
         let actual = serde_json::to_string_pretty(&facts).unwrap() + "\n";
         let root = env!("CARGO_MANIFEST_DIR");

@@ -1,0 +1,11 @@
+# /etc/pam.d/common-auth
+auth	[success=1 default=ignore]	pam_unix.so nullok
+auth	requisite			pam_deny.so
+auth	required			pam_permit.so
+auth	optional			pam_cap.so 
+# /etc/pam.d/common-password
+password	[success=1 default=ignore]	pam_unix.so obscure yescrypt
+password	requisite			pam_deny.so
+password	required			pam_permit.so
+# /etc/security/faillock.conf
+# /etc/security/pwhistory.conf

@@ -81,7 +81,7 @@ fn every_fact_of_the_manifest_is_in_the_result_and_none_is_unsupported() {
         .filter(|(k, f)| f.state() == State::Unsupported && !ubuntu_only(k))
         .map(|(k, _)| k.as_str())
         .collect();
-    // Only a named key with no reader may be unsupported (none today: the published manifest has 172
+    // Only a named key with no reader may be unsupported (none today: the published manifest has 190
     // facts and every one has a reader).
     assert!(
         unsupported
@@ -136,6 +136,9 @@ fn a_stock_debian_13_host() {
     assert_eq!(ok(&facts, "mount.tmp.partition"), json!("separate"));
     assert_eq!(ok(&facts, "mount.tmp.noexec"), json!("not_set"));
     assert_eq!(ok(&facts, "mount.home.nodev"), json!("not_mounted"));
+    // PAM: no lockout.
+    assert_eq!(ok(&facts, "pam.faillock.state"), json!("not_used"));
+    assert_eq!(ok(&facts, "pam.unix.nullok"), json!("set"));
     // File attributes: owner and group by name, mode in octal.
     assert_eq!(
         ok(&facts, "file:/etc/shadow"),
@@ -265,7 +268,7 @@ fn each_source_is_read_once_per_collection() {
         "run /usr/bin/apt-config dump",
         "read /etc/login.defs",
         "read /etc/default/useradd",
-        "read /etc/pam.d/common-password",
+        "read /etc/pam.d/common-auth",
         "read /etc/security/pwquality.conf",
     ] {
         assert_eq!(
@@ -275,7 +278,10 @@ fn each_source_is_read_once_per_collection() {
         );
     }
     // /etc/passwd is read for the accounts and again, once, for the owner names.
-    assert_eq!(log.iter().filter(|e| *e == "read /etc/passwd").count(), 2);
+    // And common-password for pwquality's options and for the stack around them.
+    for twice in ["read /etc/passwd", "read /etc/pam.d/common-password"] {
+        assert_eq!(log.iter().filter(|e| *e == twice).count(), 2, "{twice}");
+    }
 }
 
 #[test]
@@ -288,7 +294,6 @@ fn sensitive_files_are_only_ever_statted() {
         "/etc/shadow-",
         "/etc/gshadow",
         "/etc/gshadow-",
-        "/etc/sudoers",
     ] {
         let touching: Vec<&String> = log
             .iter()

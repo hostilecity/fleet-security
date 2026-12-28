@@ -2,7 +2,7 @@ require "rails_helper"
 
 # The Ubuntu 26.04 LTS rules over what a real, stock 26.04 server reports (UB-FACTS, FR-S.7, FR-2.2): the facts the
 # agent's readers give for the fixtures UB-SPIKE captured from Ubuntu's own cloud image (not op-works' hardened image), and the
-# kernel's and the mounts from the VM test's captures of the same image (CIS-KERNEL, CIS-MOUNTS).
+# kernel's, the mounts, and PAM's and sudo's files from the VM test's captures of the same image (CIS-KERNEL, CIS-MOUNTS, CIS-AUTH).
 # The agent's facts/ubuntu_tests.rs writes and checks the file, so a reader and a rule cannot drift apart.
 RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   definitions = CisRules::RuleFile.parse(Rails.root.join("config/rules/ubuntu-26.04.yml").read).rules.map(&:definition)
@@ -28,6 +28,9 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
     tmp-noexec dev-shm-noexec home-partition home-nodev home-nosuid var-partition var-nodev var-nosuid
     var-tmp-partition var-tmp-nodev var-tmp-nosuid var-tmp-noexec var-log-partition var-log-nodev var-log-nosuid var-log-noexec
     var-log-audit-partition var-log-audit-nodev var-log-audit-nosuid var-log-audit-noexec
+    account-lockout account-lockout-attempts account-lockout-time account-lockout-root
+    password-history password-history-length password-history-root password-history-use-authtok
+    pam-unix-no-nullok pam-unix-use-authtok sudo-log-file sudo-no-nopasswd ssh-access-lists
   KEYS
   # The host states nothing: login.defs has no UMASK line, and libpam-pwquality is not installed.
   not_readable = keys(<<~KEYS)
@@ -47,7 +50,7 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   end
 
   it "passes the rest" do
-    expect(results.except(*failing, *not_readable).values.map(&:result).tally).to eq("pass" => 70)
+    expect(results.except(*failing, *not_readable).values.map(&:result).tally).to eq("pass" => 75)
   end
 
   it "passes the ufw service rule with ufw off, and the firewall rule beside it fails (cis-rules.md)" do

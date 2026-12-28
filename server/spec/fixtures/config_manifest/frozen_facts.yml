@@ -6,7 +6,7 @@
 # versions: how many facts each manifest version added. The number for a version that has been deployed never changes: a
 # fact added after it takes the next version, or hosts are not asked at once to report it. Two branches that each add
 # facts merge without a git conflict in the manifest, so this is what fails when both took the same version.
-versions: { 1: 89, 2: 9, 3: 1, 4: 47, 5: 26 }
+versions: { 1: 89, 2: 9, 3: 1, 4: 47, 5: 26, 6: 18 }
 facts:
   - { key: "auto_updates.enabled", type: boolean, since: 1 }
   - { key: "auto_updates.installed", type: boolean, since: 1 }
@@ -180,3 +180,21 @@ facts:
   - { key: "mount.var_tmp.noexec", type: string, since: 5, max_length: 32 }
   - { key: "mount.var_tmp.nosuid", type: string, since: 5, max_length: 32 }
   - { key: "mount.var_tmp.partition", type: string, since: 5, max_length: 32 }
+  - { key: "pam.faillock.deny", type: string, since: 6, max_length: 32 }
+  - { key: "pam.faillock.root_unlock_time", type: string, since: 6, max_length: 32 }
+  - { key: "pam.faillock.state", type: string, since: 6, max_length: 32 }
+  - { key: "pam.faillock.unlock_time", type: string, since: 6, max_length: 32 }
+  - { key: "pam.pwhistory.enforce_for_root", type: string, since: 6, max_length: 32 }
+  - { key: "pam.pwhistory.remember", type: string, since: 6, max_length: 32 }
+  - { key: "pam.pwhistory.state", type: string, since: 6, max_length: 32 }
+  - { key: "pam.pwhistory.use_authtok", type: string, since: 6, max_length: 32 }
+  - { key: "pam.unix.hash", type: string, since: 6, max_length: 32 }
+  - { key: "pam.unix.nullok", type: string, since: 6, max_length: 32 }
+  - { key: "pam.unix.remember", type: string, since: 6, max_length: 32 }
+  - { key: "pam.unix.use_authtok", type: string, since: 6, max_length: 32 }
+  - { key: "sshd.access_lists", type: string_list, since: 6, max_items: 4, item_max_length: 16, ordered: false }
+  - { key: "sudo.logfile", type: string, since: 6, max_length: 32 }
+  - { key: "sudo.no_authenticate_lines", type: integer, since: 6, minimum: 0, maximum: 1000000 }
+  - { key: "sudo.nopasswd_rules", type: integer, since: 6, minimum: 0, maximum: 1000000 }
+  - { key: "sudo.timestamp_timeout", type: string, since: 6, max_length: 32 }
+  - { key: "sudo.use_pty", type: string, since: 6, max_length: 32 }

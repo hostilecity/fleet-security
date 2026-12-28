@@ -74,7 +74,7 @@ docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml
 docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
 ```
 
-**See:** for Ubuntu, `Created: 145`, or `Created: 72` and `Unchanged: 73` if you had the ones from before the kernel and mount rules (#562, #563), or `Unchanged: 145`. If the preview could not show the other file's rules before, preview both again now and **Cancel**. **Evidence:** the command's output and both "left enabled" lines.
+**See:** for Ubuntu, `Created: 163`, or `Created: 90` and `Unchanged: 73` if you had the ones from before the kernel, mount and login rules (#562, #563, #564), or `Unchanged: 163`. If the preview could not show the other file's rules before, preview both again now and **Cancel**. **Evidence:** the command's output and both "left enabled" lines.
 **Otherwise:** the command names the problem, and nothing was imported.
 
 The op-works image uses nftables, not ufw. Disable `ubuntu-2604-firewall-ufw` and `ubuntu-2604-ufw-service` on their rule pages.
@@ -143,11 +143,11 @@ First ask for both reports and wait a few minutes.
 |---|---|
 | Fleet | "Ubuntu 26.04 LTS", without "Deviates from the baseline". The **Distribution** filter works |
 | Overview | "Ubuntu Pro: not attached." and "Matches the op-works baseline (as of …)." |
-| Configuration | "143 rules for other systems", more if you added some. Nothing "not readable" |
+| Configuration | "161 rules for other systems", more if you added some. Nothing "not readable" |
 | Packages | The count that `dpkg-query --show --showformat='${db:Status-Abbrev}\n' \| grep -c '^.i'` gives on A |
 | Vulnerabilities | Four buckets, Ubuntu's status beside the findings, no notice about the kernel |
 | Compliance, Risk | Both distributions. Compliance filters by it; Risk has a row for each |
-| A Debian host's Configuration | "145 rules for other systems", and the results of step 1 |
+| A Debian host's Configuration | "163 rules for other systems", and the results of step 1 |
 
 `compliance ID` for A: `ubuntu`, `26.04`, `true`, and no [baseline code](ubuntu-image.md#the-baseline). **Evidence:** the panel's text, both package counts, the pass line, the `compliance` output.
 **Otherwise:** the panel names what differs. Fix the image by [ubuntu-image.md](ubuntu-image.md), not the VM.
@@ -167,6 +167,11 @@ lsmod | grep -E '^(overlay|squashfs|udf|usb_storage|sctp) '; grep -rhE '^(instal
 
 **See:** each path that is listed as `separate` or `same_filesystem` under **Other** on **Configuration** (`mount.<path>.partition`), with its options as `set`; each that is not, as `not_mounted`. **Evidence:** the output and those facts. If the image has one partition, disable the 18 rules that [cis-rules.md](cis-rules.md#partitions-and-mount-options) lists.
 **Otherwise:** a different value is a bug: open an issue with both.
+
+**PAM and sudo, on the op-works image.** Only the cloud image was measured (#564). On A: `grep -hv '^#' /etc/pam.d/common-auth /etc/pam.d/common-password; ls -l /etc/alternatives/sudo; sudo cvtsudoers -f json 2> /dev/null | grep -cE 'use_pty|logfile|timestamp_timeout'`. Do not copy the rules themselves.
+
+**See:** `pam.faillock.state` and `pam.pwhistory.state` under **Other** on **Configuration** are `enforced` if the image has the modules, else `not_used`; the five `sudo.*` facts have values. **Evidence:** those facts, and `sudo faillock --user NAME` after one wrong password for a test account.
+**Otherwise:** `not_enforced` or a reason points at a line that does not do what it was meant to: compare it with [cis-rules.md](cis-rules.md#account-lockout-password-history-and-ssh-access) before you open an issue.
 
 ### 11. A finding opens, and an upgrade closes it
 

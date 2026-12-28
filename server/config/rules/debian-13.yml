@@ -1333,3 +1333,169 @@ rules:
     fact: "mount.var_log_audit.noexec"
     condition: { eq: "set" }
     remediation: "With it, a program there cannot be started, but an interpreter still runs a script. A mount inside /var/log/audit has options of its own, which this rule does not read. Add noexec to the options of /var/log/audit in /etc/fstab, then run mount -o remount /var/log/audit. If it reads not_mounted, /var/log/audit is not a mount of its own, and this rule does not count what the one above it has: see the rule for its partition."
+
+  # Account lockout, password history and who may log in over SSH (CIS-AUTH, FR-6.9)
+
+  - key: account-lockout
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.2"
+    title: "common-auth locks accounts except root after failures (a service can differ)"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.faillock.state"
+    condition: { eq: "enforced" }
+    remediation: "pam_faillock does this. It takes two profiles in /usr/share/pam-configs, then pam-auth-update: one with a high priority for the line that refuses a locked account (requisite pam_faillock.so preauth) and for account (required pam_faillock.so), one with priority 0 for the line that counts a failure ([default=die] pam_faillock.so authfail). docs/operations/cis-rules.md has both. If it reads not_enforced, a line is there, but it is skipped, comes too late or its result is ignored, or an option leaves accounts out: admin_group without even_deny_root, local_users_only, a fail_interval under a minute, a deny over 1000, lines that differ. Root has a rule of its own. A service whose own file in /etc/pam.d does not include common-auth is not covered. Keep a second session open while you change this."
+
+  - key: account-lockout-attempts
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.1"
+    title: "pam_faillock's deny is between 1 and 5"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.faillock.deny"
+    condition: { matches: "[1-5]" }
+    remediation: "Set deny = 5 or less, but not 0, in /etc/security/faillock.conf, and no other deny on the pam_faillock lines. It counts the failures within fail_interval, 15 minutes unless it is set, which the account-lockout rule reads. If it reads not_used, see that rule."
+
+  - key: account-lockout-time
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.1"
+    title: "pam_faillock's unlock_time is 900 seconds or more, or never"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.faillock.unlock_time"
+    condition: { matches: "never|9[0-9][0-9]|[1-9][0-9]{3,}" }
+    remediation: "Set unlock_time = 900 or more in /etc/security/faillock.conf. The default is 600, and the module ignores a value over 604800. With 0 or never, only an administrator unlocks the account (faillock --user NAME --reset), so anybody can lock others out for good. If it reads exempt, admin_group names accounts that are not locked at all."
+
+  - key: account-lockout-root
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.1.3"
+    title: "pam_faillock's even_deny_root is set, with 60 seconds or more for root"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.faillock.root_unlock_time"
+    condition: { matches: "never|[6-9][0-9]|[1-9][0-9]{2,}" }
+    remediation: "Set even_deny_root in /etc/security/faillock.conf, and root_unlock_time = 60 or more if root is to wait less than others. root_unlock_time alone does nothing in this system's PAM, although its manual says otherwise. This rule reads the options alone: root is locked only where the account-lockout rule passes too. Weigh it: failed passwords for root then lock the console as well."
+
+  - key: password-history
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.2"
+    title: "common-password refuses a user's remembered passwords (a service can differ)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.pwhistory.state"
+    condition: { eq: "enforced" }
+    remediation: "Add a profile to /usr/share/pam-configs with requisite pam_pwhistory.so and a priority above pam_unix's, then run pam-auth-update. docs/operations/cis-rules.md has it. Root can still set an old password: see the password-history-root rule. If it reads not_enforced, the line comes after pam_unix, is skipped, or is only required while pam_unix has no use_authtok: PAM then says the change failed, and stores the password all the same."
+
+  - key: password-history-length
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.3.1"
+    title: "pam_pwhistory's remember is 24 or more"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.pwhistory.remember"
+    condition: { matches: "2[4-9]|[3-9][0-9]|[1-9][0-9]{2,}" }
+    remediation: "Set remember = 24 or more in /etc/security/pwhistory.conf, and no other remember on the pam_pwhistory line. The default is 10. The module refuses one password fewer than the number. If it reads not_used, see the password-history rule."
+
+  - key: password-history-root
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.3"
+    title: "pam_pwhistory's enforce_for_root is set"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.pwhistory.enforce_for_root"
+    condition: { eq: "set" }
+    remediation: "Add enforce_for_root to /etc/security/pwhistory.conf. Without it, root can give any account a password it had before. If it reads not_used, see the password-history rule."
+
+  - key: password-history-use-authtok
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.3"
+    title: "pam_pwhistory's use_authtok is set"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.pwhistory.use_authtok"
+    condition: { eq: "set" }
+    remediation: "Give the pam_pwhistory line use_authtok when another module (pam_pwquality) asks for the new password before it. As the first module it must not have it: no password could then be changed. If it reads not_used, see the password-history rule."
+
+  - key: pam-unix-no-nullok
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.4.1"
+    title: "pam_unix has no nullok in common-auth and common-password"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.unix.nullok"
+    condition: { in: ["not_set", "not_used"] }
+    remediation: "Take nullok out of the pam_unix lines in /usr/share/pam-configs/unix, then run pam-auth-update. With it, an account that has no password is let in without one. First give every account that needs to log in a password, or lock it."
+
+  - key: pam-unix-hashing
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.4"
+    title: "pam_unix in common-password hashes new passwords with yescrypt or sha512"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.unix.hash"
+    condition: { in: ["yescrypt", "sha512"] }
+    remediation: "Put yescrypt on the pam_unix line of the Password sections in /usr/share/pam-configs/unix, then run pam-auth-update. A stored hash stays as it is until its password is changed. If it reads not_set, neither that line nor login.defs names a method, and pam_unix uses DES."
+
+  - key: pam-unix-no-remember
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.4"
+    title: "pam_unix has no remember option in common-password"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.unix.remember"
+    condition: { in: ["not_set", "not_used"] }
+    remediation: "Take remember= off the pam_unix line and let pam_pwhistory do this: see the password-history rule. Both write the same file, and pam_unix cuts it to its own length."
+
+  - key: pam-unix-use-authtok
+    reference: "CIS Debian Linux 13 v1.0.0 5.3.3.4"
+    title: "pam_unix's use_authtok is set in common-password"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "pam.unix.use_authtok"
+    condition: { eq: "set" }
+    remediation: "Install and enable a module that checks the new password first (libpam-pwquality, or a pam_pwhistory profile), and run pam-auth-update, which then writes use_authtok itself. Without one before it, pam_unix must not have it: no password could be changed."
+
+  - key: ssh-access-lists
+    reference: "CIS Debian Linux 13 v1.0.0 5.1"
+    title: "At least one of sshd's AllowUsers, AllowGroups, DenyUsers and DenyGroups is set"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "sshd.access_lists"
+    condition: { ne: [] }
+    remediation: "Set AllowGroups to the group of those who need SSH, in /etc/ssh/sshd_config or a file in sshd_config.d, then reload ssh. Check that you are in it before you close your session. This rule sees that a list is set, not whom it lets in: AllowUsers * passes."
+
+  # sudo (CIS-AUTH, ADR 0046): no other rule depends on these five
+
+  - key: sudo-use-pty
+    reference: "CIS Debian Linux 13 v1.0.0 5.2"
+    title: "use_pty is set in sudoers, for everybody"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "sudo.use_pty"
+    condition: { eq: "set" }
+    remediation: "Add the line Defaults use_pty to /etc/sudoers with visudo, and remove lines with !use_pty. If it reads exceptions, a line for some users, hosts or commands switches it off. Both sudo versions of today also do this when nothing is set, which this rule does not count."
+
+  - key: sudo-log-file
+    reference: "CIS Debian Linux 13 v1.0.0 5.2"
+    title: "logfile is set in sudoers for everybody, and this host's sudo has it"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "sudo.logfile"
+    condition: { eq: "set" }
+    remediation: "Add the line Defaults logfile=\"/var/log/sudo.log\" to /etc/sudoers with visudo. sudo also logs to the journal and syslog, whatever this rule says: disable the rule where that is what you keep."
+
+  - key: sudo-timeout
+    reference: "CIS Debian Linux 13 v1.0.0 5.2"
+    title: "timestamp_timeout in sudoers is at most 15 minutes for all, or not set"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "sudo.timestamp_timeout"
+    condition: { matches: "default|15|(1[0-4]|[0-9])([.][0-9]+)?" }
+    remediation: "Set Defaults timestamp_timeout=15 or less in /etc/sudoers with visudo, or remove the line. 0 asks each time. Lines for some users, hosts or commands count too: the longest is judged."
+
+  - key: sudo-no-nopasswd
+    reference: "CIS Debian Linux 13 v1.0.0 5.2"
+    title: "No rule in sudoers has NOPASSWD"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "sudo.nopasswd_rules"
+    condition: { eq: 0 }
+    remediation: "Take NOPASSWD out of the rules in /etc/sudoers and /etc/sudoers.d with visudo. The observed number is how many have it. cloud-init writes one for the first user of a cloud image (90-cloud-init-users): give that user a password first. Where automation needs one, keep it to exact commands and disable this rule."
+
+  - key: sudo-no-unauthenticated-defaults
+    reference: "CIS Debian Linux 13 v1.0.0 5.2"
+    title: "No Defaults line in sudoers has !authenticate"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "sudo.no_authenticate_lines"
+    condition: { eq: 0 }
+    remediation: "Remove !authenticate from the Defaults lines in /etc/sudoers and /etc/sudoers.d with visudo. The observed number is how many have it."

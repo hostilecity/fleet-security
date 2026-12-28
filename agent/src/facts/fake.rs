@@ -202,6 +202,16 @@ impl FakeHost {
         );
         host.with_kernel(|name| fixture(&format!("kernel/{name}")))
             .with_mounts(&fixture("mountinfo"))
+            .with_captured(&fixture("auth/files"))
+            .with_sudo(&fixture("sudo/files"))
+            .with_stat("/usr/bin/sudo", 0o4755, 0, 0)
+            // The capture's has no pwquality; [`FakeHost::captured_auth`] puts it back.
+            .with_file("/etc/pam.d/common-password", &fixture("common-password"))
+    }
+
+    /// [`FakeHost::debian13`] with every file of PAM as the stock cloud image has it.
+    pub fn captured_auth() -> Self {
+        Self::debian13().with_captured(&fixture("auth/files"))
     }
 
     /// A stock Ubuntu 26.04 LTS server, every value captured from Ubuntu's own cloud image (UB-SPIKE; not
@@ -282,6 +292,31 @@ impl FakeHost {
             )
             .with_kernel(|name| ubuntu_fixture(&format!("kernel/{name}")))
             .with_mounts(&ubuntu_fixture("mountinfo"))
+            .with_captured(&ubuntu_fixture("auth/files"))
+            .with_sudo(&ubuntu_fixture("sudo/files"))
+            .with_link("/usr/bin/sudo", "/etc/alternatives/sudo")
+            .with_link("/etc/alternatives/sudo", "/usr/lib/cargo/bin/sudo")
+    }
+
+    /// Files captured from a stock cloud image by the VM test: under a line "# PATH", what the file says without its comments.
+    fn with_captured(mut self, files: &[u8]) -> Self {
+        let files = format!("\n{}", String::from_utf8(files.to_vec()).unwrap());
+        for file in files.split("\n# ").skip(1) {
+            let (path, contents) = file.split_once('\n').unwrap_or((file, ""));
+            self = self.with_file(path.trim_end(), format!("{contents}\n").as_bytes());
+        }
+        self
+    }
+
+    /// sudo's files as scenario 317 prints them. The program itself is what each system's image has at `/usr/bin/sudo`.
+    fn with_sudo(self, files: &[u8]) -> Self {
+        self.with_captured(files)
+            .with_sudoers_d(&["90-cloud-init-users", "README"])
+    }
+
+    pub fn with_sudoers_d(self, names: &[&str]) -> Self {
+        self.with_dir("/etc/sudoers.d", names)
+            .with_stat("/etc/sudoers.d", 0o750, 0, 0)
     }
 
     /// Process 1's mount table, captured from a stock cloud image by the VM test's scenario 315, and an agent that is
@@ -563,6 +598,20 @@ impl Host for FakeHost {
             return Err(io::Error::other(format!("larger than {max_bytes} bytes")));
         }
         Ok(bytes.clone())
+    }
+
+    fn read_sudoers(&self, path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+        let bytes = self.read(path, max_bytes);
+        // Told apart in the log: only one reader may ask this.
+        if let Some(entry) = self.log.lock().unwrap().last_mut() {
+            *entry = entry.replacen("read ", "read-sudoers ", 1);
+        }
+        bytes
+    }
+
+    fn is_file(&self, path: &Path) -> io::Result<bool> {
+        let stat = self.stat(path);
+        stat.map(|_| self.files.contains_key(&*path.to_string_lossy()))
     }
 
     fn list(&self, dir: &Path, max_entries: usize) -> io::Result<Vec<String>> {

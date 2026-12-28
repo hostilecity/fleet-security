@@ -25,7 +25,7 @@ A report's value for a fact is checked against these rules by `ConfigManifest::F
 4. **Add a rule** that uses the fact, if one is wanted ([P2-CIS-RULES](../backlog/specs/p2-cis-rules.md)).
 5. Run `bin/ci` in `server/`. The manifest spec loads the manifest, checks every example against its own fact's rules, checks it against the published schema, and compares it with the frozen list.
 
-**One fact or a list?** A rule inspects one fact, and each fact has its own state and reason. So a set of settings that are checked one by one is one fact each (`sysctl.<name>`, `kernel_module.<name>`, `mount.<path>.<option>`, [ADR 0043](../decisions/0043-one-fact-per-kernel-setting.md)). A list suits a question about the set itself: is there any telnet server? Where "it does not exist" is an answer, use a string with a word for it (`not_present`), never a number that means it.
+**One fact or a list?** A rule inspects one fact, and each fact has its own state and reason. So a set of settings that are checked one by one is one fact each (`sysctl.<name>`, `kernel_module.<name>`, `mount.<path>.<option>`, `pam.<module>.<option>`, [ADR 0043](../decisions/0043-one-fact-per-kernel-setting.md)). A list suits a question about the set itself: is there any telnet server? Where "it does not exist" is an answer, use a string with a word for it (`not_present`), never a number that means it.
 
 ## What is never done
 

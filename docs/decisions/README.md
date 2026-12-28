@@ -46,5 +46,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0038](0038-fleet-security.md) | The project is called Fleet Security, its server is in `server/`, and the names production depends on stay (accepted by the owner 2026-12-22) | #500 |
 | [0040](0040-self-hosted-enterprise.md) | Direction: a best-in-class self-hosted enterprise product, its backlog and order (asked for by the owner 2026-12-27) | FR-6.1 to FR-6.18 |
 | [0043](0043-one-fact-per-kernel-setting.md) | One fact per kernel setting and per module, a module's state as one word, and built-in drivers told from the kernel's own configuration (proposed) | #562 |
+| [0046](0046-reading-sudoers.md) | The agent reads sudo's rule files, and reports two words, a number of minutes and two counts of them (proposed: **the owner decides**) | #564 |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.

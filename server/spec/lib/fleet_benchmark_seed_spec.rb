@@ -27,10 +27,10 @@ RSpec.describe FleetBenchmark::Seed do
   it "seeds exactly as before UB-SEED without a share" do
     seed
     # Every table's rows as the seed left them on ub-profile, before UB-SEED, with the same options; the CIS rows and
-    # the rules' audit entries since then are of 72 more rules (CIS-KERNEL, CIS-MOUNTS).
+    # the rules' audit entries since then are of 90 more rules (CIS-KERNEL, CIS-MOUNTS, CIS-AUTH).
     expect(row_counts).to eq(
-      "advisories" => 150, "advisory_imports" => 1, "advisory_packages" => 150, "agent_credentials" => 11, "audit_entries" => 229, "chunk_evaluations" => 64,
-      "chunk_matches" => 450, "cis_result_changes" => 176, "cis_results" => 1573, "cis_rule_count_hosts" => 11, "cis_rule_versions" => 143, "cis_rules" => 143,
+      "advisories" => 150, "advisory_imports" => 1, "advisory_packages" => 150, "agent_credentials" => 11, "audit_entries" => 247, "chunk_evaluations" => 64,
+      "chunk_matches" => 450, "cis_result_changes" => 194, "cis_results" => 1771, "cis_rule_count_hosts" => 11, "cis_rule_versions" => 161, "cis_rules" => 161,
       "config_report_receipts" => 133,
       "config_snapshots" => 34, "evaluation_runs" => 2, "host_compliance_summaries" => 11, "host_configs" => 11, "host_inventories" => 11, "host_liveness" => 11,
       "host_package_sets" => 11, "host_status_events" => 133, "host_vulnerability_evaluations" => 11, "hosts" => 11, "inventory_report_receipts" => 133,

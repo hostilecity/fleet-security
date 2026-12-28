@@ -1,0 +1,67 @@
+{
+  "pam.faillock.deny": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.faillock.root_unlock_time": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.faillock.state": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.faillock.unlock_time": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.enforce_for_root": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.remember": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.state": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.use_authtok": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.unix.hash": {
+    "state": "ok",
+    "value": "yescrypt",
+    "reason": null
+  },
+  "pam.unix.nullok": {
+    "state": "ok",
+    "value": "set",
+    "reason": null
+  },
+  "pam.unix.remember": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
+  "pam.unix.use_authtok": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
+  "sshd.access_lists": {
+    "state": "ok",
+    "value": [],
+    "reason": null
+  }
+}

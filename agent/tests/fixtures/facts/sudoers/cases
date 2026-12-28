@@ -1,0 +1,4103 @@
+Defaults:bob logfile="/var/log/s u.log"
+Defaults@h1 timestamp_timeout = 30,timestamp_timeout\
+ = 30,use_pty
+Defaults:"a b" timestamp_timeout="60", use_pty # note
+-> not_set not_set 60 none 0
+=
+Defaults@h1 !use_pty
+  
+Defaults: bob ! use_pty,mail_badpass
+Cmnd_Alias\
+X = /bin/ls, /bin/cat
+-> exceptions not_set default none 0
+=
+	Defaults!/bin/ls !logfile#note 
+	%#27 h1 = (root:adm)NOEXEC: /bin/grep ^a.*b$ # NOPASSWD: was here
+-> not_set exceptions default none 0
+=
+Host_Alias H = h1 : I = h2
+ # note
+  #1000 ALL = (root:adm)NOPASSWD:SETENV: sudoedit /etc/x
+-> not_set not_set default some 0
+=
+ # note
+Defaults:#1000 secure_path="/a:/b"#note
+-> not_set not_set default none 0
+=
+	Defaults:bob, \
+al logfile=/a#b 
+# 1000 ALL=NOPASSWD: ALL 
+	Defaults timestamp_timeout=-1
+-> not_set not_set never none 0
+=
+ 
+Defaults:!bob timestamp_timeout=5, logfile="/var/log/s \ 
+u.log"
+  +net ALL = (ALL) NOPASSWD: /bin/x "a#note
+-> not_set not_set default some 0
+=
+Defaults:%g !timestamp_timeout,badpass_message="a \" # b",logfile=/a#b 
+Defaults:bob use_pty
+	#Defaults use_pty # note
+	Defaults:"a b" logfile = /x#note
+-> not_set not_set default none 0
+=
+Defaults badpass_message="a \" # b" # note
+-> not_set not_set default none 0
+=
+  %admin h1 = (ALL) SETENV:NOPASSWD:ALL, (root:adm)NOPASSWD:SETENV: /bin/a \# b # NOPASSWD: was here
+bob ALL = (ALL) NOPASSWD:/bin/cat /etc/x, (root:adm)NOEXEC: /bin/a\
+\# b, (root:adm)NOEXEC: /bin/sh -c "a # b" # NOPASSWD: was here
+Cmnd_Alias X = /bin/ls, /bin/cat
+-> not_set not_set default some 0
+=
+	bob ALL = NOPASSWD: /bin/x "a, (ALL) /bin/ls # note
+	Cmnd_Alias X = /bin/ls, /bin/cat
+Defaults:!bob use_pty,logfile = /x,!timestamp_timeout\
+ # \
+-> not_set not_set default some 0
+=
+%#27 ALL = (ALL) NOPASSWD: ALL
+Defaults:bob, al logfile = /x,timestamp_timeout=-1 
+-> not_set not_set never some 0
+=
+	%admin ALL = NOPASSWD: sudoedit /etc/x, (ALL) NOEXEC: /bin/echo NOPASSWD\: \
+x, NOPASSWD : ALL # \ 
+Defaults:%g logfile="/var/log/s u.log",!use_pty # \
+-> exceptions not_set default some 0
+=
+Host_Alias H = h1 : I = \ 
+h2 
+"a b" h1 = NOPASSWD:/bin/cat /etc/x, (root:adm)/bin/echo NOPASSWD\:\
+x, /bin/sh -c "a # b"
+ALL\
+ h1 = (root:adm)ALL, (root:adm)SETENV:NOPASSWD:/bin/grep ^a.*b$, (ALL) NOPASSWD : /bin/x "a # note 
+Defaults!/bin/ls badpass_message="a \" # b" # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Cmnd_Alias X = /bin/ls, /bin/cat
+	Defaults:!bob ! use_pty,!logfile,logfile=/a#b # note
+Host_Alias H = h1 : I = h2 
+-> exceptions exceptions default none 0
+=
+"a b" h1 = (ALL) /bin/a \# b # NOPASSWD: was here
+# comment \ # note
+%admin h1 \ 
+= (ALL) PASSWD:/bin/a* # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+"a b" h1 = (root:adm)NOEXEC: /bin/sh -c "a # b", (root:adm)/bin/ls # note 
+-> not_set not_set default none 0
+=
+  #Defaults use_pty
+-> not_set not_set default none 0
+=
+Defaults:"a b" timestamp_timeout=-1 # NOPASSWD: was here
+Defaults:bob logfile=/a#b,!authenticate # NOPASSWD: was here
+Defaults!!/bin/ls passwd_tries=2#note 
+-> not_set not_set never none 0
+=
+Defaults:"a b" authenticate # NOPASSWD: was here
+Defaults: bob badpass_message="x, !use_pty"
+-> not_set not_set default none 0
+=
+
+Defaults!!/bin/ls badpass_message="x, !use_pty" # note 
+# \
+1000 ALL=NOPASSWD: ALL 
+-> not_set not_set default some 0
+=
+Defaults mail_badpass,!timestamp_timeout # \ 
+-> not_set not_set 0 none 0
+=
+Defaults:bob !logfile
+"a b" ALL = (ALL) \
+/bin/cat /etc/x, (root:adm)NOPASSWD:/bin/a \# b#note
+	Defaults:bob, al timestamp_timeout = 30
+Defaults timestamp_timeout="60", logfile = /x
+-> not_set exceptions 60 some 0
+=
+%#27 ALL = (ALL) NOEXEC: /bin/sh -c "a # b", (ALL) PASSWD:/bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+  Cmnd_Alias X = /bin/ls, /bin/cat # \ 
+-> not_set not_set default none 0
+=
+Defaults>root timestamp_timeout=2.5 
+#note
+-> not_set not_set default none 0
+=
+	#Defaults use_pty # NOPASSWD: was here
+  # 1000 ALL=NOPASSWD: ALL
+	bob, al h1 = (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x
+-> not_set not_set default some 0
+=
+!bob ALL = (ALL) SETENV:NOPASSWD:/bin/a \# b # NOPASSWD: was here
+	Defaults:%g authenticate
+-> not_set not_set default some 0
+=
+Defaults@h1 !timestamp_timeout,!use_pty
+-> exceptions not_set default none 0
+=
+  %admin ALL = \
+/bin/x "a, (root:adm)NOPASSWD:/bin/ls, (ALL) NOPASSWD : /bin/a* # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaultsx ALL = (root:adm)/bin/x "a#note
+Defaults@h1 mail_badpass
+#note
+  Defaults!!/bin/ls logfile = /x
+-> not_set not_set default none 0
+=
+  %#27 h1 = (ALL) /bin/a \# b # \
+-> not_set not_set default none 0
+=
+Defaults:!bob env_keep += "A use_pty B",authenticate#note
+Defaults@h1 logfile = /x,timestamp_timeout=2.5,!authenticate
+-> not_set not_set default none 1
+=
+Defaults:bob !timestamp_timeout, passwd_tries=2 # note 
+  +net ALL\
+= NOPASSWD:SETENV: /bin/a*, (root:adm)NOPASSWD: /bin/ls#note
+-> not_set not_set default some 0
+=
+  Defaults:%g mail_badpass,! use_pty,timestamp_timeout=2.5
+-> exceptions not_set default none 0
+=
++net ALL = /bin/sh -c "a # b", (root:adm)NOPASSWD:SETENV: sudoedit /etc/x, (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x
+  Defaults !use_pty,timestamp_timeout=-1,authenticate#note 
+Defaultsx h1 \ 
+= SETENV:NOPASSWD:/bin/cat /etc/x#note
+-> off not_set never some 0
+=
+  Cmnd_Alias X = /bin/ls, /bin/cat
+  #Defaults use_pty
+  Defaults>root use_pty
+Defaultsx ALL = (root:adm)NOEXEC: /bin/ls # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+Defaults:%g timestamp_timeout="60"
+Defaults:"a b" authenticate, \
+passwd_tries=2, !timestamp_timeout
+Defaults: bob !timestamp_timeout, badpass_message="x, !use_pty"#note 
+	Cmnd_Alias X = /bin/ls, /bin/cat
+-> not_set not_set 60 none 0
+=
+Defaults mail_badpass
+-> not_set not_set default none 0
+=
+  Defaults:"a b" timestamp_timeout="60" # \
+!bob ALL = (ALL) NOPASSWD : /bin/a*
+Defaults timestamp_timeout=-1 # NOPASSWD: was here
+  # 1000 ALL=NOPASSWD: ALL 
+-> not_set not_set never some 0
+=
+	!bob ALL = (root:adm)NOPASSWD:SETENV: /bin/grep ^a.*b$, PASSWD:/bin/x "a # NOPASSWD: was here 
+	Defaults:"a b" passwd_tries=2
+-> not_set not_set default some 0
+=
+%admin h1 = sudoedit /etc/x#note 
+-> not_set not_set default none 0
+=
+"a b" ALL = (ALL) PASSWD:ALL
+bob ALL = (root:adm)NOPASSWD:/bin/echo NOPASSWD\: x, (ALL) /bin/cat /etc/x, (ALL) SETENV:NOPASSWD:ALL # \
+#Defaults use_pty 
+     # \
+-> not_set not_set default some 0
+=
+Defaults@h1 ! use_pty
+	Defaults@h1 use_pty,timestamp_timeout=5,logfile=/var/log/sudo.log
+-> exceptions not_set default none 0
+=
+ALL h1 = (root:adm)PASSWD:/bin/grep ^a.*b$, NOPASSWD:SETENV: /bin/ls, NOEXEC: /bin/cat /etc/x # NOPASSWD: was here
+Defaults !logfile,timestamp_timeout=2.5 
+Defaults:bob, al !logfile
+#1000 ALL = (ALL) NOPASSWD: /bin/a* # \ 
+-> not_set off 2.5 some 0
+=
+Defaultsx h1 = (ALL) /bin/sh -c "a # b", (root:adm)NOPASSWD : ALL, (ALL) SETENV:NOPASSWD:ALL
+-> not_set not_set default none 0
+=
+Defaults!!/bin/ls authenticate # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+#1000 h1 = (root:adm)/bin/x "a, (root:adm)NOPASSWD : /bin/grep ^a.*b$ # note
+  Cmnd_Alias X = /bin/ls, /bin/cat
+-> not_set not_set default some 0
+=
+  Defaults logfile = /x#note
+Defaultsx h1 = (root:adm)ALL, (root:adm)/bin/ls # \
++net h1 = (root:adm)NOPASSWD:SETENV: /bin/echo NOPASSWD\: x, NOPASSWD:/bin/grep ^a.*b$, NOPASSWD: /bin/a \# b 
+-> not_set set default some 0
+=
+Defaults:"a b" !authenticate, !authenticate # NOPASSWD: was here
+-> not_set not_set default none 2
+=
+  Defaults:"a b" passwd_tries=2 # \
+Defaults:%g use_pty, timestamp_timeout=5 # \
+-> not_set not_set default none 0
+=
+ALL h1 = (ALL) /bin/cat /etc/x, (ALL) PASSWD:ALL
+	Defaults!/bin/ls timestamp_timeout=-1, use_pty
+-> not_set not_set never none 0
+=
+Defaults \ 
+use_pty,!env_reset # NOPASSWD: was here
+-> set not_set default none 0
+=
+bob, al ALL = (root:adm)NOPASSWD: /bin/cat /etc/x, (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x # note
+	#1000 h1 = (root:adm)SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (root:adm)NOPASSWD : /bin/sh -c "a # b"
+	+net h1\
+= SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (ALL) ALL
+-> not_set not_set default some 0
+=
+#1000 ALL = (ALL) SETENV:NOPASSWD:/bin/cat\
+ /etc/x, SETENV:NOPASSWD:sudoedit /etc/x # NOPASSWD: was here 
+Defaults logfile=/var/log/sudo.log, logfile="/var/log/s u.log" # \
+-> not_set set default some 0
+=
+%#27 h1 = NOEXEC: /bin/a \# b, (ALL) NOEXEC: /bin/x "a, (ALL) NOPASSWD : /bin/sh -c "a # b" # \
+Defaults:"a b" timestamp_timeout="60" # \
+-> not_set not_set 60 some 0
+=
+#Defaults use_pty#note
+Defaults>root timestamp_timeout=2.5, logfile=/a#b
+	bob, al ALL = (ALL) SETENV:NOPASSWD:/bin/a \# b 
+-> not_set not_set default some 0
+=
++net ALL = (root:adm)NOPASSWD: /bin/a \# b, NOPASSWD:SETENV: /bin/cat /etc/x, NOPASSWD:/bin/cat /etc/x 
+-> not_set not_set default some 0
+=
+!bob h1 = (ALL) /bin/echo NOPASSWD\: x, (root:adm)NOPASSWD:SETENV: /bin/ls # NOPASSWD: was here
+"a b" ALL\
+= (root:adm)ALL
+  Defaults:#1000 !timestamp_timeout#note
+Defaults>root ! use_pty # \
+-> exceptions not_set default some 0
+=
+  Defaults:"a b" timestamp_timeout = 30,mail_badpass,! use_pty # \
+-> exceptions not_set 30 none 0
+=
+Defaults@h1 timestamp_timeout=2.5
+Defaults>root !env_reset, timestamp_timeout=5, !timestamp_timeout # note 
+	Defaults:#1000 env_reset 
+-> not_set not_set default none 0
+=
+	Defaults \
+mail_badpass
+  Defaults:"a b" timestamp_timeout=-1#note
+Defaults:bob, al logfile=/a#b,timestamp_timeout="60", 
+-> not_set not_set never none 0
+=
+#1000 h1 = (root:adm)PASSWD:sudoedit /etc/x, (ALL) NOPASSWD : /bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+"a b"\
+ h1 = PASSWD:/bin/ls # \ 
+-> not_set not_set default none 0
+=
+	"a b" h1 = (ALL) NOEXEC: /bin/ls, (root:adm)/bin/a \# b, NOPASSWD:SETENV: /bin/grep ^a.*b$#note
+Defaults:%g use_pty # NOPASSWD: was here
+	Defaults timestamp_timeout=2.5
+  #1000 h1 = (ALL) /bin/cat /etc/x, NOPASSWD : /bin/sh -c "a # b"
+-> not_set not_set 2.5 some 0
+=
+Defaults:"a b" !logfile # note
+Defaults:!bob !env_reset,!env_reset # \ 
+-> not_set exceptions default none 0
+=
+  bob, al h1 = PASSWD:/bin/ls#note 
+-> not_set not_set default none 0
+=
+  # 1000 ALL=NOPASSWD: ALL # \ 
+\
+	ALL ALL = (root:adm)NOEXEC: ALL, (ALL) NOPASSWD: /bin/x "a # \
+-> not_set not_set default some 0
+=
+%#27 ALL = SETENV:NOPASSWD:/bin/a*#note
+Defaults!!/bin/ls \
+badpass_message="x, !use_pty" # note
+-> not_set not_set default some 0
+=
+Defaults:%g use_pty # note 
+  Defaults badpass_message="a \" # b"#note 
+  Defaults@h1 \
+logfile=/a#b
+-> not_set not_set default none 0
+=
+#Defaults use_pty # note
+Defaults: bob !timestamp_timeout, logfile="/var/log/s u.log", !timestamp_timeout
+-> not_set not_set default none 0
+=
+	   
+Defaultsx ALL = (root:adm)/bin/grep ^a.*b$
+  Defaults:"a b" timestamp_timeout = 30,!logfile,timestamp_timeout = 30
+Defaults>root timestamp_timeout="60" 
+-> not_set exceptions 60 none 0
+=
+  Defaults:!bob logfile="/var/log/s u.log"
+Defaults badpass_message="a \" # b"
+-> not_set not_set default none 0
+=
+Defaults@h1 !env_reset # \ 
+	Defaults>root passwd_tries=2
+-> not_set not_set default none 0
+=
+Defaults: bob timestamp_timeout=5\
+# \ 
+-> not_set not_set default none 0
+=
+  Defaults logfile="/var/log/s \
+u.log" # note
+-> not_set set default none 0
+=
+  Defaults:bob logfile="/var/log/s u.log", timestamp_timeout="60", timestamp_timeout=2.5
+  Defaults:!bob !timestamp_timeout\
+# \
+-> not_set not_set 60 none 0
+=
+Defaults:"a b" !authenticate, use_pty, timestamp_timeout="60"#note
+	Defaults!/bin/ls logfile=/a#b
+-> not_set not_set 60 none 1
+=
+Defaults ! use_pty,passwd_tries=2,use_pty # note
+bob, al h1 = (ALL) NOPASSWD: /bin/ls, (root:adm)PASSWD:/bin/a \# b, /bin/sh -c "a # b"
+Defaults logfile =\
+/x
+-> set set default some 0
+=
+Defaults@h1 ! use_pty, badpass_message="a \" # b", use_pty # NOPASSWD: was here
+  "a b" h1 = sudoedit /etc/x, NOEXEC: /bin/a \# b, NOEXEC: ALL 
+  %admin ALL = (ALL) NOPASSWD:/bin/sh -c "a # b", NOPASSWD:SETENV: /bin/sh -c "a # b" # NOPASSWD: was here
+#1000 h1 = (ALL) NOPASSWD:SETENV: sudoedit /etc/x # NOPASSWD: was here
+-> exceptions not_set default some 0
+=
+	Cmnd_Alias X = /bin/ls, /bin/cat 
+-> not_set not_set default none 0
+=
+Defaults timestamp_timeout=5
+Defaults>root logfile=/var/log/sudo.log
+-> not_set not_set 5 none 0
+=
+"a b" ALL = (root:adm)NOPASSWD : /bin/grep ^a.*b$ 
+Defaults@h1 logfile=/a#b#note
+-> not_set not_set default some 0
+=
+Defaults\
+ timestamp_timeout=-1, env_reset#note
+-> not_set not_set never none 0
+=
+Defaultsx ALL = (ALL) NOPASSWD:SETENV: sudoedit /etc/x, NOPASSWD:SETENV: /bin/echo NOPASSWD\: x # note
+Defaults@h1 timestamp_timeout=2.5, env_reset # \ 
+-> not_set not_set default some 0
+=
+Defaults !logfile
+-> not_set off default none 0
+=
+Defaults:%g timestamp_timeout = 30,badpass_message="x, !use_pty",!use_pty
+	Defaults@h1 logfile = /x # \
+Defaults!!/bin/ls timestamp_timeout=-1
+-> exceptions not_set never none 0
+=
+Defaults:!bob timestamp_timeout=-1, env_keep += "A use_pty B"
+Defaults>root env_reset # note
+  Defaults:%g !authenticate, secure_path="/a:/b" 
+	Defaults:#1000 timestamp_timeout=5, use_pty
+-> not_set not_set never none 1
+=
+Host_Alias H = h1 : I = h2
+	# comment \ # note
+Defaults timestamp_timeout=-1 # NOPASSWD: was here
+Defaults!/bin/ls badpass_message="x, !use_pty" 
+-> not_set not_set never none 0
+=
+	Defaults!!/bin/ls secure_path="/a:/b",!use_pty,timestamp_timeout=5
+-> exceptions not_set default none 0
+=
+Defaults:"a b" !env_reset,!authenticate
+-> not_set not_set default none 1
+=
+	bob, al h1 = (ALL) NOPASSWD:SETENV: /bin/ls, (root:adm)NOPASSWD : /bin/sh -c "a # b", (ALL) SETENV:NOPASSWD:/bin/ls # note
+-> not_set not_set default some 0
+=
+Defaults:bob \
+!logfile, ! use_pty # NOPASSWD: was here 
+bob, al ALL =\
+ (root:adm)NOEXEC: /bin/x "a, (root:adm)/bin/a \# b
+  #Defaults use_pty
+-> exceptions exceptions default none 0
+=
+
+	%admin ALL = (root:adm)NOPASSWD:ALL, NOPASSWD:/bin/x "a, (ALL) PASSWD:/bin/a*
+	%admin h1 = NOEXEC: /bin/grep ^a.*b$, (root:adm)NOPASSWD:/bin/a*, sudoedit /etc/x
+-> not_set not_set default some 0
+=
+Defaultsx h1 = (root:adm)PASSWD:/bin/x "a, NOEXEC:\
+/bin/sh -c "a # b", (ALL) NOPASSWD: /bin/echo NOPASSWD\: x 
+!bob h1 = (ALL) NOPASSWD:SETENV: sudoedit /etc/x 
+-> not_set not_set default some 0
+=
+Defaults!!/bin/ls\
+ badpass_message="x, !use_pty"
+# 1000 ALL=NOPASSWD: ALL
+-> not_set not_set default none 0
+=
+Defaults timestamp_timeout=-1, !authenticate#note 
+-> not_set not_set never none 1
+=
+# 1000 ALL=NOPASSWD: ALL # \ 
+Defaults:#1000 !use_pty
+-> exceptions not_set default none 0
+=
+bob h1 = (root:adm)SETENV:NOPASSWD:ALL, (root:adm)NOPASSWD: /bin/ls # note
+-> not_set not_set default some 0
+=
+	 \ 
+ 
+-> not_set not_set default none 0
+=
+	Cmnd_Alias X = /bin/ls,\
+/bin/cat
+-> not_set not_set default none 0
+=
+Defaults@h1 ! use_pty # NOPASSWD: was here
+-> exceptions not_set default none 0
+=
+ALL h1 = NOEXEC: /bin/echo NOPASSWD\: x, SETENV:NOPASSWD:/bin/a \# b # \
+bob ALL = (root:adm)SETENV:NOPASSWD:/bin/echo NOPASSWD\: x
+Defaults timestamp_timeout=-1
+-> not_set not_set never some 0
+=
+Defaults>root timestamp_timeout = 30
+	#1000 ALL = NOPASSWD: /bin/sh -c "a # b", (ALL) /bin/cat /etc/x, (root:adm)NOPASSWD: /bin/a \# b
+#Defaults use_pty
+	%#27 ALL = (root:adm)NOPASSWD: /bin/x "a
+-> not_set not_set 30 some 0
+=
+%admin h1\
+ = (root:adm)NOPASSWD:/bin/ls, (root:adm)ALL, (ALL) NOPASSWD : /bin/echo NOPASSWD\: x
+Defaults:%g timestamp_timeout=-1#note
+-> not_set not_set never some 0
+=
+	ALL ALL = (root:adm)/bin/sh \
+-c "a # b", (root:adm)NOPASSWD:/bin/echo NOPASSWD\: x
+-> not_set not_set default none 0
+=
+%#27 h1 = (root:adm)/bin/ls, NOPASSWD: /bin/ls, (ALL) NOPASSWD:/bin/a \# b#note
+-> not_set not_set default some 0
+=
+Defaults:!bob !timestamp_timeout 
+#1000 ALL = NOEXEC: /bin/a \# b, (root:adm)/bin/echo NOPASSWD\: x # \
+  Defaults:bob badpass_message="a \" # b" 
+-> not_set not_set default none 0
+=
+#note
+  !bob h1 = (root:adm)NOEXEC: /bin/sh -c\
+ "a # b", (root:adm)NOPASSWD : /bin/a \# b 
+-> not_set not_set default none 0
+=
+Defaults passwd_tries=2 # note
+Defaults!/bin/ls secure_path="/a:/b" # \
+-> not_set not_set default none 0
+=
+%#27 h1 = (root:adm)sudoedit /etc/x, PASSWD:/bin/ls
+Defaults@h1 !logfile#note
+-> not_set exceptions default none 0
+=
+bob h1 = (ALL) SETENV:NOPASSWD:sudoedit /etc/x, NOPASSWD:SETENV: /bin/sh -c "a # b", (ALL) PASSWD:bad#note
+-> not_set not_set default some 0
+=
+  User_Alias NOPASSWD = bob#note
+	Defaults!!/bin/ls timestamp_timeout="60"
+-> not_set not_set 60 none 0
+=
+	Defaults:bob, al timestamp_timeout=2.5 # note
+  Defaults!/bin/ls mail_badpass#note 
+-> not_set not_set default none 0
+=
+Host_Alias H = h1 : I = h2
+# 1000 ALL=NOPASSWD: ALL
+  bob, al h1\
+ = (root:adm)sudoedit /etc/x 
+Defaults: bob timestamp_timeout=-1
+-> not_set not_set never none 0
+=
+Host_Alias H = h1 : I = h2
+  Defaults:bob, al use_pty
+Cmnd_Alias X = /bin/ls, /bin/cat # \
+%admin h1 = SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (ALL) NOPASSWD:SETENV: /bin/cat /etc/x # note
+-> not_set not_set default some 0
+=
+Defaults:"a b" badpass_message="x, !use_pty"
+-> not_set not_set default none 0
+=
+bob, al \ 
+h1 = (ALL) NOPASSWD:/bin/x "a, (ALL) NOPASSWD: /bin/a* # note
+  Defaults !use_pty#note
+bob, al h1 = (root:adm)NOPASSWD: /bin/a*
+Defaults timestamp_timeout="60",timestamp_timeout=2.5
+-> off not_set 2.5 some 0
+=
+"a b" ALL = (ALL) NOPASSWD : /bin/a*, NOPASSWD:/bin/a \# b
+	Defaults logfile=/a#b # NOPASSWD: was here
+-> not_set set default some 0
+=
+	%admin h1 = (root:adm)NOPASSWD: /bin/a \# b#note
+	Defaults logfile="/var/log/s u.log"#note
+-> not_set set default some 0
+=
+Defaultsx h1 = (root:adm)NOPASSWD:SETENV: /bin/a \# b, (ALL) \
+/bin/grep ^a.*b$, (ALL) NOPASSWD: ALL # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults!/bin/ls !env_reset # note 
+-> not_set not_set default none 0
+=
+  User_Alias NOPASSWD = bob#note
+ALL h1 = /bin/cat /etc/x, (ALL) PASSWD:sudoedit /etc/x
+Defaultsx ALL = (root:adm)SETENV:NOPASSWD:/bin/ls
+  Defaults timestamp_timeout = 30 
+-> not_set not_set 30 some 0
+=
+bob, al h1 = (ALL) NOPASSWD : /bin/echo NOPASSWD\: x
+	
+-> not_set not_set default some 0
+=
+Defaults !logfile,badpass_message="x, !use_pty",use_pty#note
+-> set off default none 0
+=
+
+-> not_set not_set default none 0
+=
+"a b" ALL = NOPASSWD:/bin/sh -c "a # b",\
+ sudoedit /etc/x
+Defaults@h1 logfile=/a#b
+Defaultsx ALL = NOEXEC: /bin/x "a 
+"a b" h1 =\
+(ALL) /bin/grep ^a.*b$
+-> not_set not_set default some 0
+=
+# 1000 ALL=NOPASSWD: ALL
+Defaultsx ALL = (root:adm)NOPASSWD: ALL, NOPASSWD : /bin/a*, (root:adm)NOPASSWD : /bin/x "a
+Defaults:bob, al timestamp_timeout=5, logfile=/a#b\
+# \
+-> not_set not_set default some 0
+=
+	#1000 ALL = (root:adm)NOPASSWD: /bin/ls, \
+(root:adm)NOPASSWD: /bin/ls
+-> not_set not_set default some 0
+=
+Defaultsx h1 = SETENV:NOPASSWD:/bin/x "a, /bin/sh -c "a # b", (root:adm)SETENV:NOPASSWD:ALL
+  Defaults ! use_pty
+	# comment \ # note
+-> off not_set default some 0
+=
+  #note
++net ALL = NOPASSWD:SETENV: /bin/a*
++net ALL = NOPASSWD : ALL#note
+Defaults:"a b" passwd_tries=2
+-> not_set not_set default some 0
+=
+	Defaults use_pty,!use_pty # \
+-> off not_set default none 0
+=
+#Defaults use_pty # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+%#27 ALL = sudoedit /etc/x, /bin/ls#note
+	!bob h1 = NOEXEC: /bin/echo NOPASSWD\: x
+	Defaults>root logfile="/var/log/s u.log", timestamp_timeout=-1, !authenticate
+	#Defaults use_pty
+-> not_set not_set never none 1
+=
+	%admin ALL = (ALL) NOPASSWD: /bin/sh -c "a \
+# b", NOPASSWD : /bin/ls, (root:adm)NOPASSWD:/bin/x "a # note 
+  # 1000 ALL=NOPASSWD: ALL\
+ # \
+  Defaults:!bob !use_pty
+  #1000 ALL = (root:adm)NOPASSWD:/bin/x "a, (root:adm)/bin/a \# b
+-> exceptions not_set default some 0
+=
+Defaults passwd_tries=2
+bob ALL = (ALL) sudoedit /etc/x, (ALL) /bin/sh -c "a # b", (ALL) SETENV:NOPASSWD:/bin/x "a 
+Defaults logfile=/var/log/sudo.log#note
+Defaults@h1 !use_pty 
+-> exceptions set default none 0
+=
+User_Alias NOPASSWD = bob # NOPASSWD: was here
+	Defaults:bob badpass_message="a \" # b" 
+bob \
+h1 = (ALL) NOPASSWD:/bin/echo NOPASSWD\: x
+-> not_set not_set default some 0
+=
+	Cmnd_Alias X = /bin/ls, /bin/cat # note 
+-> not_set not_set default none 0
+=
+	Defaults:bob, al env_reset 
+-> not_set not_set default none 0
+=
+	Defaults !logfile
+Defaults:#1000 !env_reset, !use_pty\
+, env_keep += "A use_pty B" # note
+Defaults:!bob badpass_message="a \" # b"#note
+Defaults:!bob logfile="/var/log/s u.log" # \
+-> exceptions off default none 0
+=
+	Defaults:bob badpass_message="x, !use_pty",!env_reset,timestamp_timeout="60"
+	Defaults:#1000 mail_badpass, passwd_tries=2#note
+-> not_set not_set 60 none 0
+=
+Defaults@h1 mail_badpass
+  Defaults !env_reset,mail_badpass
+  Defaults:"a b" !authenticate
+  bob, al ALL = (ALL) NOPASSWD:/bin/grep ^a.*b$, NOEXEC: /bin/a \# b 
+-> not_set not_set default some 1
+=
+	Defaults:#1000 timestamp_timeout="60" # \ 
+%#27 h1 = (ALL)\
+NOPASSWD:/bin/grep ^a.*b$ # note
+-> not_set not_set 60 some 0
+=
+  Defaults:!bob timestamp_timeout = 30, mail_badpass, env_reset#note 
+  Defaults!!/bin/ls mail_badpass # NOPASSWD: was here
+Defaults!!/bin/ls passwd_tries=2, !logfile, passwd_tries=2 # note
+-> not_set exceptions 30 none 0
+=
++net h1 = (root:adm)SETENV:NOPASSWD:/bin/a* 
+bob ALL = (ALL) /bin/sh -c "a # b", (root:adm)SETENV:NOPASSWD:/bin/grep ^a.*b$, (root:adm)NOPASSWD:sudoedit /etc/x
+-> not_set not_set default some 0
+=
+	Defaults:!bob authenticate,authenticate,logfile = /x # NOPASSWD: was here
+ # note
+-> not_set not_set default none 0
+=
+bob, al ALL = sudoedit /etc/x, (ALL) NOEXEC: /bin/echo NOPASSWD\: x, SETENV:NOPASSWD:/bin/sh -c "a # b" 
+Defaults>root mail_badpass
+-> not_set not_set default some 0
+=
+  Cmnd_Alias X = /bin/ls, /bin/cat
+-> not_set not_set default none 0
+=
+	Defaults timestamp_timeout=2.5
+Defaults>root logfile=/var/log/sudo.log#note
+	bob ALL = (ALL) NOPASSWD:/bin/cat /etc/x # note
+  "a b" h1 = NOPASSWD: /bin/a*, (ALL) SETENV:NOPASSWD:/bin/x "a, (root:adm)NOPASSWD : /bin/grep ^a.*b$
+-> not_set not_set 2.5 some 0
+=
+Defaults passwd_tries=2,logfile=/a#b,badpass_message="a \" # b"
++net h1 = (root:adm)/bin/cat /etc/x, (root:adm)/bin/grep ^a.*b$, /bin/a \# b # NOPASSWD: was here
+-> not_set set default none 0
+=
+	%#27 ALL = (root:adm)PASSWD:/bin/a*, sudoedit /etc/x # note 
+%#27 h1 = (root:adm)NOPASSWD: sudoedit /etc/x, (ALL) /bin/ls
+  #Defaults use_pty # \
+	Defaults:bob, al !use_pty,logfile=/a#b,env_keep += "A use_pty B" # NOPASSWD: was here
+-> exceptions not_set default some 0
+=
+  %#27 \
+ALL = (ALL) /bin/a*
+bob h1 = (root:adm)/bin/cat /etc/x # note
+	Defaults@h1 !timestamp_timeout, badpass_message="x, !use_pty"
+-> not_set not_set default none 0
+=
+Defaults ! use_pty, timestamp_timeout = 30, timestamp_timeout=2.5 # NOPASSWD: was here
+-> off not_set 2.5 none 0
+=
+%admin h1 = NOEXEC: /bin/a*, (root:adm)NOEXEC: sudoedit /etc/x, (root:adm)PASSWD:/bin/ls#note
+-> not_set not_set default none 0
+=
+Defaults!/bin/ls timestamp_timeout=-1
+Defaults:bob timestamp_timeout = 30
+-> not_set not_set never none 0
+=
+	%admin ALL = SETENV:NOPASSWD:/bin/cat /etc/x, \ 
+(ALL) SETENV:NOPASSWD:/bin/a \# b # note
+-> not_set not_set default some 0
+=
+bob h1 = (ALL) SETENV:NOPASSWD:sudoedit /etc/x, SETENV:NOPASSWD:ALL, (root:adm)ALL
+bob, al ALL = NOPASSWD:SETENV: /bin/x "a # \ 
+Defaults \ 
+authenticate
+"a b" ALL = \
+/bin/echo NOPASSWD\: x, NOPASSWD:SETENV: /bin/ls
+-> not_set not_set default some 0
+=
+#Defaults use_pty # note
+Defaults timestamp_timeout=-1
+-> not_set not_set never none 0
+=
+Defaults: bob authenticate, badpass_message="a \" #\
+b", use_pty # note
+	!bob ALL = (ALL) NOEXEC: /bin/a \# b # note
+-> not_set not_set default none 0
+=
+Defaultsx ALL = (ALL) sudoedit /etc/x, (ALL) NOEXEC: /bin/x "a#note
+Defaults logfile=/var/log/sudo.log
+Defaults:%g !timestamp_timeout,logfile = /x
+-> not_set set default none 0
+=
+  %#27 ALL = (ALL) NOPASSWD:/bin/sh -c "a # b", (ALL) /bin/grep ^a.*b$, (ALL) /bin/grep ^a.*b$ # \
+-> not_set not_set default some 0
+=
+%admin ALL = (root:adm)NOPASSWD:SETENV: /bin/grep ^a.*b$, NOEXEC: /bin/ls, NOEXEC: /bin/echo NOPASSWD\: x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults mail_badpass 
+-> not_set not_set default none 0
+=
+  Defaults timestamp_timeout="60", ! use_pty, env_keep += \
+"A use_pty B"
+Defaults:#1000 logfile = /x
+-> off not_set 60 none 0
+=
+%#27 h1 = (ALL) NOEXEC: /bin/cat /etc/x, (root:adm)/bin/a*, (ALL) NOPASSWD:/bin/ls#note
+Cmnd_Alias X = /bin/ls, /bin/cat # \ 
+-> not_set not_set default some 0
+=
+	+net h1 = /bin/grep ^a.*b$, NOPASSWD : /bin/a \# b
+bob, al h1 = NOPASSWD : ALL
+Defaults logfile = /x
+-> not_set set default some 0
+=
+#1000 h1 = /bin/sh -c "a # b", (ALL) NOPASSWD:SETENV: ALL, nopasswd:/bin/echo NOPASSWD\: x
+Defaults:!bob badpass_message="a \" # b"
+Defaults>root logfile = /x
+-> not_set not_set default none 0
+=
+  bob, al ALL \ 
+= (root:adm)/bin/a \# b, (root:adm)NOPASSWD: /bin/x "a
+-> not_set not_set default some 0
+=
+Cmnd_Alias X = /bin/ls, /bin/cat # note 
+# 1000 ALL=NOPASSWD: ALL
+	%admin h1 = PASSWD:/bin/cat /etc/x, (root:adm)/bin/x "a, NOPASSWD : /bin/x "a#note
+-> not_set not_set default some 0
+=
+Cmnd_Alias X = /bin/ls, /bin/cat # NOPASSWD: was here 
+Host_Alias H \
+= h1 : I = h2 # note 
+-> not_set not_set default none 0
+=
+Defaults>root badpass_message="x, !use_pty", logfile="/var/log/s u.log", timestamp_timeout=5 # NOPASSWD: was here
+  Defaults@h1 timestamp_timeout = 30 # \
+  Defaults: bob env_reset,authenticate # \
+-> not_set not_set 30 none 0
+=
++net h1 = (root:adm)sudoedit /etc/x
+# 1000 ALL=NOPASSWD: ALL # NOPASSWD: was here
+ALL h1 = (root:adm)NOEXEC: /bi\
+n/echo NOPASSWD\: x # \ 
+Defaults!!/bin/ls badpass_message="x, !use_pty",env_keep += "A use_pty B"#note
+-> not_set not_set default none 0
+=
+  Defaults:"a b" use_pty, authenticate, badpass_message="a \" # b" # note 
++net h1 = (ALL) NOPASSWD:sudoedit /etc/x # \
+# 1000 ALL=NOPASSWD: ALL # note
+-> not_set not_set default some 0
+=
+#Defaults use_pty
+Defaults>root env_reset
+Defaults:#1000 logfile=/a#b # \
+Defaults!!/bin/ls use_pty
+-> not_set not_set default none 0
+=
+  Defaults:#1000 !timestamp_timeout 
+"a b" h1 = (root:adm)PASSWD:/bin/cat /etc/x, NOEXEC: /bin/sh -c "a # b"#note
+Defaults>root passwd_tries=2 # note
+-> not_set not_set default none 0
+=
++net h1 = (ALL) sudoedit /etc/x, (ALL) NOPASSWD: ALL # note
+-> not_set not_set default some 0
+=
+Defaults authenticate
+%#27 ALL = (root:adm)NOPASSWD : /bin/sh -c "a # b", (root:adm)NOEXEC: /bin/a \# b # \
+Defaults !logfile # \
+Defaults:"a b" use_pty, logfile="/var/log/s u.log", env_keep += "A use_pty B" 
+-> not_set off default some 0
+=
+Defaults:!bob passwd_tries=2 # NOPASSWD: was here
+  Defaults badpass_message="a \" # b", logfile = /x, !timestamp_timeout # note
+Defaults:bob badpass_message="a \" #\
+b"
+-> not_set set 0 none 0
+=
+  Cmnd_Alias X = /bin/ls, /bin/cat # note
+bob, al h1 = NOPASSWD:/bin/grep ^a.*b$, (ALL) PASSWD:ALL # NOPASSWD: was here
+!bob ALL = NOPASSWD:ALL
+	+net ALL = (root:adm)NOPASSWD : /bin/sh -c "a # b" # \
+-> not_set not_set default some 0
+=
+Defaults>root !logfile
+	Defaults@h1 timestamp_timeout = 30 # NOPASSWD: was here
+Defaults:"a b" timestamp_timeout=2.5, logfile=/var/log/sudo.log # note
+-> not_set exceptions 30 none 0
+=
+bob, al h1 = NOPASSWD: /bin/sh -c "a # b", (ALL) SETENV:NOPASSWD:/bin/ls, (root:adm)NOPASSWD : /bin/cat /etc/x
+-> not_set not_set default some 0
+=
+	bob, al ALL = (ALL) NOEXEC: /bin/a*, (ALL) SETENV:NOPASSWD:/bin/x "a, (root:adm)PASSWD:/bin/a \# b # note 
+Cmnd_Alias X = /bin/ls, /bin/cat # \
+Defaults !use_pty,!authenticate,!timestamp_timeout # NOPASSWD: was here
+-> off not_set 0 some 1
+=
+Defaults:%g !timestamp_timeout, badpass_message="a \" # b", env_reset#note
+-> not_set not_set default none 0
+=
+# comment \ # \
+-> not_set not_set default none 0
+=
+	Defaults: bob env_reset,timestamp_timeout="60" # NOPASSWD: was here
+"a b" ALL = (ALL) NOPASSWD : ALL, (ALL) /bin/echo NOPASSWD\: x
+-> not_set not_set 60 some 0
+=
+Defaults \ 
+env_reset,authenticate,! use_pty
+Defaults:bob, al logfile=/var/log/sudo.log
+#1000 ALL = (root:adm)PASSWD:/bin/cat /etc/x, (root:adm)PASSWD:/bin/a*, (ALL) /bin/cat /etc/x
+-> off not_set default none 0
+=
+  Cmnd_Alias X = /bin/ls, /bin/cat
+bob ALL = (root:adm)NOPASSWD: /bin/cat /etc/x, /bin/grep ^a.*b$ # note
+  Defaults@h1 env_keep += "A use_pty B",secure_path="/a:/b"
+-> not_set not_set default some 0
+=
+Defaults:bob, al !use_pty,timestamp_timeout=2.5 
+-> exceptions not_set default none 0
+=
+  Defaults:bob, al !timestamp_timeout
+Defaults:!bob !logfile
+-> not_set exceptions default none 0
+=
+  %#27 h1 = (root:adm)NOPASSWD : ALL
+  +net ALL = (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (ALL) /bin/x "a # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Defaults@h1 logfile=/a#b,secure_path="/a:/b" # note
+!bob ALL = SETENV:NOPASSWD:/bin/a \# b#note
+  # 1000 ALL=NOPASSWD: ALL # note
+bob, al h1 = NOEXEC:\
+/bin/a*, NOEXEC: /bin/a* # \ 
+-> not_set not_set default some 0
+=
++net ALL = (ALL) NOPASSWD: /bin/grep ^a.*b$, (ALL) NOPASSWD: ALL 
+bob ALL = (root:adm)SETENV:NOPASSWD:sudoedit /etc/x, NOEXEC: /bin/ls#note 
+-> not_set not_set default some 0
+=
+!bob ALL = SETENV:NOPASSWD:/bin/cat /etc/x,\
+NOPASSWD: /bin/cat /etc/x # \
+-> not_set not_set default some 0
+=
+Defaults:bob\
+ timestamp_timeout="60" 
+	%admin h1 = /bin/a \# b, (ALL) NOPASSWD:/bin/x "a, (ALL) NOPASSWD : /bin/a \# b # NOPASSWD: was here 
+-> not_set not_set 60 some 0
+=
+!bob h1 = (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x, (root:adm)NOPASSWD : /bin/ls, NOPASSWD:SETENV: sudoedit /etc/x # note
+Defaults: bob timestamp_timeout=2.5, timestamp_timeout=5, logfile=/a#b # note
+-> not_set not_set default some 0
+=
+	%admin h1 = (ALL) PASSWD:ALL, NOPASSWD : /bin/a \# b, (ALL) NOPASSWD: /bin/echo NOPASSWD\: x#note
+-> not_set not_set default some 0
+=
+Defaults mail_badpass
+-> not_set not_set default none 0
+=
+	+net ALL = (ALL) SETENV:NOPASSWD:/bin/cat /etc/x, (root:adm)NOPASSWD: /bin/grep ^a.*b$#note
+	%#27 ALL = sudoedit /etc/x, /bin/a \# b, (ALL) NOPASSWD : /bin/grep ^a.*b$
+Defaults:%g authenticate # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Host_Alias H = h1 : I = h2 # note
+Defaults:bob, al !use_pty,!env_reset # \
+-> exceptions not_set default none 0
+=
+  Defaults!!/bin/ls env_keep += "A use_pty B",!use_pty,logfile=/var/log/sudo.log
+	Defaults !env_reset, ! use_pty # \
+  !bob h1 = (ALL) NOPASSWD:SETENV: /bin/cat /etc/x, (ALL) SETENV:NOPASSWD:/bin/a \# b, NOPASSWD: /bin/grep ^a.*b$ # \ 
+-> off not_set default some 0
+=
+	Defaults>root \
+passwd_tries=2,timestamp_timeout=2.5,!env_reset#note
+  Defaults:"a\
+ b" logfile=/a#b 
+	Defaults:%g logfile=/a#b # NOPASSWD: was here
+  Defaults!/bin/ls env_keep += "A use_pty B",timestamp_timeout=2.5,!use_pty 
+-> exceptions not_set default none 0
+=
+Defaults:!bob env_reset, !authenticate, !use_pty
+-> exceptions not_set default none 1
+=
+Defaults:#1000 logfile=/var/log/sudo.log # NOPASSWD: was here
+Defaults!/bin/ls !use_pty
+-> exceptions not_set default none 0
+=
+  %#27 ALL = (root:adm)NOPASSWD: sudoedit /etc/x # \
+-> not_set not_set default some 0
+=
+	Defaults!!/bin/ls timestamp_timeout=5
+	Defaults@h1 env_reset,logfile="/var/log/s u.log",!env_reset
+# comment \
+-> not_set not_set default none 0
+=
+Defaultsx ALL = (root:adm)PASSWD:/bin/a \# b, (ALL) SETENV:NOPASSWD:/bin/ls, SETENV:NOPASSWD:sudoedit /etc/x # note
+%#27 h1 = (root:adm)SETENV:NOPASSWD:/bin/sh -c "a # b"
+	Defaults:bob, al badpass_message="x, !use_pty", mail_badpass, badpass_message="a \" # b"
+-> not_set not_set default some 0
+=
+%admin h1 =\
+ NOPASSWD:SETENV: /bin/a*, NOPASSWD: /bin/sh -c "a # b", PASSWD:sudoedit /etc/x
+Defaults:bob !timestamp_timeout # note
+-> not_set not_set default some 0
+=
+	Defaults secure_path="/a:/b",use_pty,badpass_message="a \" # b" 
+-> set not_set default none 0
+=
+  %admin ALL = (ALL) NOEXEC: /bin/echo NOPASSWD\: x 
+  "a b" h1 = (ALL) \
+NOPASSWD: ALL 
+-> not_set not_set default some 0
+=
+bob, al h1 = NOPASSWD: /bin/a*, sudoedit /etc/x, NOPASSWD:SETENV: /bin/cat /etc/x 
+	Defaults>root logfile=/a#b
+	Defaults:!bob env_keep += "A use_pty B",timestamp_timeout=-1
+  Defaults:bob use_pty, !authenticate#note
+-> not_set not_set never some 1
+=
+	%#27 ALL = (root:adm)NOEXEC: ALL # \
+-> not_set not_set default none 0
+=
+Defaults!/bin/ls env_reset # \
+Defaults !logfile 
+-> not_set off default none 0
+=
+Defaults!!/bin/ls\
+ env_reset 
+  "a b" h1 = (ALL) PASSWD:/bin/x \
+"a, (ALL) /bin/x "a
+  #Defaults use_pty # NOPASSWD: was here 
+-> not_set not_set default none 0
+=
+%admin h1 = (ALL) NOPASSWD: /bin/cat /etc/x, (ALL) /bin/sh -c "a # b", (root:adm)SETENV:NOPASSWD:/bin/a \# b # note
+-> not_set not_set default some 0
+=
+  Defaults use_pty#note
+-> set not_set default none 0
+=
+  # comment \ # NOPASSWD: was here
+Defaults:!bob use_pty,timestamp_timeout = 30,secure_path="/a:/b" # note
+Defaults!/bin/ls badpass_message="a \" # b", mail_badpass # note
+-> not_set not_set 30 none 0
+=
+Defaults:!bob \
+mail_badpass
+Defaultsx h1 = NOPASSWD:SETENV: /bin/sh -c "a # b", (ALL) ALL, (ALL) ALL # \
+"a b" h1 = /bin/grep ^a.*b$, NOPASSWD:/bin/ls
+-> not_set not_set default some 0
+=
+  bob ALL = (ALL) PASSWD:sudoedit /etc/x
+-> not_set not_set default none 0
+=
+	User_Alias NOPASSWD = bob
+  Defaults:%g timestamp_timeout="60" 
+-> not_set not_set 60 none 0
+=
+%admin ALL = ALL, (ALL) /bin/echo NOPASSWD\: x
+-> not_set not_set default none 0
+=
+bob, al h1 = (root:adm)SETENV:NOPASSWD:/bin/cat /etc/x, (ALL) SETENV:NOPASSWD:sudoedit /etc/x, NOEXEC: /bin/echo NOPASSWD\: x#note
+# 1000 ALL=NOPASSWD: ALL # \
+  +net h1 = (root:adm)NOPASSWD:/bin/grep ^a.*b$, (ALL) SETENV:NOPASSWD:/bin/x "a # note 
+Defaults: bob logfile=/a#b, ! use_pty, logfile="/var/log/s u.log"
+-> not_set not_set default some 0
+=
+User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+	Defaults timestamp_timeout=2.5,env_keep += "A use_pty B" # \ 
+  Defaults!!/bin/ls badpass_message="x, !use_pty" # \
+#Defaults use_pty
+-> not_set not_set 2.5 none 0
+=
+  User_Alias NOPASSWD =\
+bob # NOPASSWD: was here
+!bob h1 = (root:adm)NOPASSWD:sudoedit /etc/x, (ALL) PASSWD:/bin/x "a, (root:adm)NOPASSWD : /bin/grep ^a.*b$
+#1000 ALL = (ALL) NOPASSWD: sudoedit /etc/x, NOPASSWD:/bin/cat /etc/x, SETENV:NOPASSWD:/bin/ls
+	 \ 
+  # \ 
+-> not_set not_set default some 0
+=
+	"a b" ALL = (ALL) NOPASSWD:SETENV: /bin/sh -c "a # b", PASSWD:/bin/grep ^a.*b$ # note
+!bob h1 = SETENV:NOPASSWD:sudoedit /etc/x, (ALL) /bin/sh -c "a # b"
+	Defaults:bob, al logfile="/var/log/s u.log", !use_pty, authenticate 
+  Defaults !authenticate, ! use_pty 
+-> off not_set default some 1
+=
+Defaults!!/bin/ls secure_path="/a:/b", badpass_message="x, !use_pty" # NOPASSWD: was here
+Defaults:"a b" logfile=/a#b,logfile=/a#b,authenticate 
+Defaults>root !use_pty 
+  Defaults:!bob authenticate # NOPASSWD: was here
+-> exceptions not_set default none 0
+=
+Defaults badpass_message="a \" # b"
+-> not_set not_set default none 0
+=
+	Defaults!!/bin/ls badpass_message="x, !use_pty",! use_pty
+-> exceptions not_set default none 0
+=
+  Defaults: bob\
+ mail_badpass, ! use_pty # \ 
+Defaults !logfile
+-> exceptions off default none 0
+=
+!bob ALL = /bin/cat /etc/x
+"a b" h1 = NOPASSWD:/bin/x "a, (ALL) NOPASSWD:sudoedit /etc/x, (ALL) NOPASSWD : /bin/a \# b
+#1000 ALL = (ALL) /bin/ls # note 
+-> not_set not_set default some 0
+=
+  Defaults:bob authenticate # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+Defaults ! use_pty
+Defaults ! use_pty,timestamp_timeout="60",timestamp_timeout = 30 # NOPASSWD: was here
+-> off not_set 30 none 0
+=
+Defaults: bob ! use_pty
+	Defaults:%g\
+ !authenticate 
+	#1000 h1 = NOPASSWD:/bin/grep ^a.*b$, NOEXEC: /bin/sh -c "a # b", NOPASSWD:SETENV: /bin/cat /etc/x
+!bob h1 = (root:adm)/bin/a* # NOPASSWD: was here 
+-> exceptions not_set default some 1
+=
++net h1 \
+= (root:adm)NOPASSWD:/bin/grep ^a.*b$#note
+-> not_set not_set default some 0
+=
+Defaults:%g !authenticate,timestamp_timeout=2.5,!env_reset
+# comment \
+!bob h1 = (ALL) NOPASSWD:/bin/ls, NOEXEC: sudoedit /etc/x # \
+  User_Alias NOPASSWD = bob # note
+-> not_set not_set default some 1
+=
+Defaults badpass_message="x, !use_pty", !env_reset, timestamp_timeout = 30
+!bob h1 = /bin/a*
+Defaults: bob logfile="/var/log/s u.log"
+bob, al ALL = (root:adm)NOPASSWD:SETENV: /bin/x "a # note
+-> not_set not_set 30 some 0
+=
+Defaultsx h1 = SETENV:NOPASSWD:ALL # NOPASSWD: was here
+ALL ALL = (root:adm)SETENV:NOPASSWD:/bin/a\
+ \# b
+-> not_set not_set default some 0
+=
+Defaults:#1000 timestamp_timeout="60" # NOPASSWD: was here 
+-> not_set not_set 60 none 0
+=
+Defaults!/bin/ls env_keep += "A use_pty B", timestamp_timeout=-1 # NOPASSWD: was here 
+	Cmnd_Alias X = /bin/ls,\
+ /bin/cat # \ 
+-> not_set not_set never none 0
+=
+	Defaults:bob, al authenticate \
+# note
+Defaults>root authenticate,logfile=/var/log/sudo.log,timestamp_timeout="60" # \
+-> not_set not_set 60 none 0
+=
+#Defaults use_pty 
+-> not_set not_set default none 0
+=
+Defaults:bob timestamp_timeout=5
+Defaults:!bob !authenticate
+-> not_set not_set default none 1
+=
+Defaults badpass_message="x, !use_pty",use_pty,env_keep += "A use_pty B" # \
+Defaults mail_badpass # note 
+	Defaults:bob\
+ !logfile
+%#27 h1 = (ALL) NOPASSWD :\
+ /bin/echo NOPASSWD\: x, (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x
+-> set exceptions default some 0
+=
+	Defaults:bob\
+ ! use_pty
+	Defaults timestamp_timeout=-1, badpass_message="x, !use_pty" # NOPASSWD: was here
+-> exceptions not_set never none 0
+=
+	Defaults!/bin/ls mail_badpass 
+-> not_set not_set default none 0
+=
+	# comment \
+Defaults:"a b" env_keep += "A use_pty B" # NOPASSWD: was here
+Defaults:"a b" badpass_message="x, !use_pty"
+-> not_set not_set default none 0
+=
+	Defaults!!/bin/ls\
+ timestamp_timeout=2.5 
+-> not_set not_set default none 0
+=
+  Defaults!!/bin/ls !env_reset,badpass_message="x, !use_pty" # note
+	Defaults env_reset,timestamp_timeout="60" # note
+bob, al h1 = (ALL) /bin/ls # \
+-> not_set not_set 60 none 0
+=
+Defaults:bob use_pty
+"a b" ALL = (ALL) SETENV:NOPASSWD:/bin/sh -c "a # b", NOEXEC: /bin/a \# b, NOEXEC: /bin/sh -c "a # b"#note
+-> not_set not_set default some 0
+=
+!bob ALL = (root:adm)ALL, (ALL) NOPASSWD : /bin/x\
+"a 
+	bob, al h1 = (root:adm)NOEXEC: /bin/grep ^a.*b$#note 
+-> not_set not_set default some 0
+=
+Defaults@h1 mail_badpass
+-> not_set not_set default none 0
+=
+Defaults:#1000 use_pty#note
+-> not_set not_set default none 0
+=
+Defaults!!/bin/ls env_keep += "A use_pty B"#note
+Defaults use_pty
+Defaults:"a\
+ b" timestamp_timeout=5,timestamp_timeout="60",!use_pty # \
+Defaults timestamp_timeout = 30, \ 
+timestamp_timeout="60" # NOPASSWD: was here
+-> exceptions not_set 60 none 0
+=
+ALL h1 = NOPASSWD:/bin/ls # note
+  Defaults env_keep += "A use_pty B" # NOPASSWD: was here
+# 1000 ALL=NOPASSWD: ALL
+-> not_set not_set default some 0
+=
+Defaults use_pty # \
+%#27 ALL = (root:adm)/bin/grep ^a.*b$#note 
+	Defaults:%g badpass_message="a \" # b" # note
+-> set not_set default none 0
+=
++net h1 = (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Defaults mail_badpass#note 
+-> not_set not_set default none 0
+=
+  Defaults logfile=/var/log/sudo.log, !env_reset
+Defaults use_pty # note
+Defaults logfile=/var/log/sudo.log,timestamp_timeout = 30,! use_pty#note
+	Defaults@h1 !logfile # \
+-> off exceptions 30 none 0
+=
++net h1 = (ALL) NOEXEC: /bin/cat /etc/x, /bin/echo NOPASSWD\: x, (ALL) NOPASSWD : /bin/grep ^a.*b$ # \
+-> not_set not_set default some 0
+=
+  Defaults:bob logfile = /x, logfile = /x, timestamp_timeout=-1
+  +net h1 = (root:adm)SETENV:NOPASSWD:ALL, (ALL) NOPASSWD:SETENV: /bin/a*, (ALL) NOPASSWD:/bin/ls
+-> not_set not_set never some 0
+=
++net h1 = (ALL) NOPASSWD: ALL, SETENV:NOPASSWD:/bin/cat /etc/x, (ALL) SETENV:NOPASSWD:ALL
+-> not_set not_set default some 0
+=
+!bob h1 = NOPASSWD:SETENV: /bin/x "a, (root:adm)NOPASSWD : /bin/a*, (ALL) NOPASSWD:SETENV: /bin/x "a
+-> not_set not_set default some 0
+=
+Defaults>root !logfile # \
+Defaults:bob env_keep += "A use_pty B",!authenticate
+  Defaults: bob badpass_message="x,\
+!use_pty"#note
+"a b" ALL = (ALL) NOPASSWD:ALL
+-> not_set exceptions default some 1
+=
+	bob h1 = (root:adm)/bin/sh -c "a # b", NOPASSWD:SETENV: /bin/x "a
+-> not_set not_set default none 0
+=
+Defaults!!/bin/ls logfile = /x
+Defaults env_reset # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+Defaults:bob, al use_pty,mail_badpass,timestamp_timeout=-1 # \
+ALL h1 = (ALL) PASSWD:/bin/echo NOPASSWD\: x # note
+-> not_set not_set never none 0
+=
+User_Alias NOPASSWD = bob
+  Defaults: bob ! use_pty # note
+Defaults:"a b"\
+ timestamp_timeout = 30, !authenticate, logfile = /x
+-> exceptions not_set 30 none 1
+=
+bob, al h1 = (ALL) NOEXEC: /bin/x "a, (root:adm)PASSWD:/bin/grep ^a.*b$, (root:adm)NOPASSWD:sudoedit /etc/x # note
+Defaults@h1 logfile = /x
+  #note
+%admin h1 = SETENV:NOPASSWD:/bin/a*, /bin/sh -c "a # b", (root:adm)PASSWD:/bin/a \# b # note 
+-> not_set not_set default some 0
+=
+	Defaults:bob timestamp_timeout = 30
+Defaults:bob, al !authenticate,timestamp_timeout=5,logfile=/var/log/sudo.log
+-> not_set not_set 30 none 1
+=
+  #note
+-> not_set not_set default none 0
+=
+bob, al ALL = (root:adm)ALL
+Defaults !authenticate,!use_pty,badpass_message="a \" # b"#note
+-> off not_set default none 1
+=
+%#27 ALL = (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x 
+Defaults:#1000 env_keep += "A use_pty B"#note
+	Defaults: bob timestamp_timeout = 30, timestamp_timeout=2.5 # \
+-> not_set not_set 30 some 0
+=
+Defaults>root passwd_tries=2,!logfile
+Defaults:bob logfile=/a#b,badpass_message="x, !use_pty"
+bob, al h1 = (root:adm)PASSWD:/bin/a \# b, NOPASSWD:/bin/ls # \ 
+    #note 
+-> not_set exceptions default some 0
+=
+	Defaults:%g timestamp_timeout="60" # \ 
+\ 
+-> not_set not_set 60 none 0
+=
+# comment \
+Defaultsx\
+ ALL = (ALL) SETENV:NOPASSWD:ALL, (ALL) NOPASSWD:/bin/a \# b, (ALL) PASSWD:sudoedit /etc/x # \ 
+# comment \ # \
+  User_Alias NOPASSWD = bob
+-> not_set not_set default some 0
+=
+	ALL h1 = NOPASSWD: /bin/x "a
++net h1 = (ALL) \ 
+NOPASSWD: /bin/grep ^a.*b$ 
+Defaultsx ALL = (ALL) /bin/a*, SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (root:adm)NOEXEC: ALL # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults:#1000 !logfile,logfile = /x,passwd_tries=2
+-> not_set exceptions default none 0
+=
+  %#27 h1 = (ALL) /bin/ls#note
+Defaults:bob secure_path="/a:/b" # note
+-> not_set not_set default none 0
+=
+Defaults env_reset,passwd_tries=2
+  +net h1 = (ALL) NOEXEC: /bin/sh -c "a\
+# b"
+"a b" ALL = (ALL) NOPASSWD:/bin/a*, NOPASSWD:SETENV: ALL#note
+  # 1000 ALL=NOPASSWD: ALL # note
+-> not_set not_set default some 0
+=
+	Defaults: bob env_reset, logfile=/a#b 
+
+Defaults!/bin/ls env_reset#note
+Host_Alias H = h1 : I = h2 # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+Defaults: bob !env_reset#note 
+Defaultsx h1 = NOPASSWD: sudoedit /etc/x, (root:adm)SETENV:NOPASSWD:ALL, (ALL) NOPASSWD : sudoedit /etc/x
+  Defaults:"a b" !use_pty # note
+	!bob h1 = (ALL) NOPASSWD:SETENV: sudoedit /etc/x, NOPASSWD:/bin/grep ^a.*b$
+-> exceptions not_set default some 0
+=
+!bob ALL = (ALL) PASSWD:/bin/grep ^a.*b$, /bin/x "a # \
+%admin h1 = (root:adm)NOEXEC: sudoedit /etc/x, (root:adm)NOPASSWD:/bin/ls, (root:adm)/bin/a \# b # note 
+  Defaults:!bob timestamp_timeout=5 
+-> not_set not_set default some 0
+=
+Defaults:#1000 logfile=/a#b # note
+  Defaults:#1000 timestamp_timeout=5 
+-> not_set not_set default none 0
+=
++net h1 = (root:adm)/bin/cat /etc/x, (ALL) PASSWD:sudoedit /etc/x 
+	Defaults:#1000 use_pty,badpass_message="x, !use_pty"
+	%#27 h1 = (root:adm)/bin/cat /etc/x#note
+	Defaults:bob, al badpass_message="a \" # b", secure_path="/a:/b", secure_path="/a:/b" 
+-> not_set not_set default none 0
+=
+	Defaults !authenticate # NOPASSWD: was here
+Defaults:"a b" badpass_message="a \" # b"
+Defaultsx ALL = (root:adm)NOPASSWD: /bin/x "a, (root:adm)NOPASSWD:SETENV: /bin/cat /etc/x, (ALL) PASSWD:/bin/a*
+Defaultsx h1 = (root:adm)sudoedit /etc/x, (ALL) /bin/x "a, PASSWD:ALL # NOPASSWD: was here
+-> not_set not_set default some 1
+=
+	Defaults timestamp_timeout=5,!env_reset # note
+	"a b" ALL = (ALL) NOPASSWD:SETENV: /bin/x "a, PASSWD:/bin/grep ^a.*b$, (ALL) PASSWD:/bin/a* 
+"a b" h1 = (ALL) NOPASSWD : /bin/sh -c "a # b"
+%#27 h1 = (ALL) NOEXEC: sudoedit /etc/x # \
+-> not_set not_set 5 some 0
+=
+  Defaults:bob, al env_reset # \ 
+-> not_set not_set default none 0
+=
+Defaults:!bob badpass_message="x, !use_pty", \
+logfile=/a#b
+%#27 ALL = (root:adm)NOPASSWD:sudoedit /etc/x 
+-> not_set not_set default some 0
+=
+bob, al ALL = (root:adm)NOPASSWD:SETENV: /bin/a \# b, /bin/grep ^a.*b$
+Defaults:bob, al timestamp_timeout = 30 
+-> not_set not_set 30 some 0
+=
+	bob, al ALL = (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, SETENV:NOPASSWD:ALL
+Defaultsx ALL = (root:adm)NOPASSWD:sudoedit /etc/x, NOPASSWD :\
+ /bin/cat /etc/x, (root:adm)NOPASSWD: /bin/grep ^a.*b$ # \ 
+Defaults:"a b" ! use_pty 
+-> exceptions not_set default some 0
+=
+  Defaults: bob logfile=/var/log/sudo.log,use_pty
+-> not_set not_set default none 0
+=
+Defaults:!bob badpass_message="x, !use_pty" 
+#1000 h1 = (root:adm)NOPASSWD : /bin/a*, PASSWD:/bin/ls,\
+NOPASSWD:ALL
+  Defaults:"a b" !timestamp_timeout # note
+	Host_Alias H = h1 : I = h2 # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults env_reset # note 
+-> not_set not_set default none 0
+=
+  Defaults: bob !env_reset, logfile=/a#b#note
+Defaults:!bob badpass_message="a \" # b", logfile="/var/log/s u.log" # \
+	# 1000 ALL=NOPASSWD: ALL 
+-> not_set not_set default none 0
+=
+#Defaults use_pty # \
+Defaults logfile=/a#b # NOPASSWD: was here 
+  bob, al h1 = NOPASSWD:SETENV: /bin/cat /etc/x, (root:adm)/bin/sh -c "a # b", (root:adm)PASSWD:sudoedit /etc/x # NOPASSWD: was here
+#1000 ALL = /bin/grep ^a.*b$, NOPASSWD:/bin/ls 
+-> not_set set default some 0
+=
+bob, al h1 = NOPASSWD: /bin/a*, (ALL) /bin/cat /etc/x 
+bob ALL = SETENV:NOPASSWD:/bin/sh -c "a # b", (ALL) /bin/a \# b#note
+-> not_set not_set default some 0
+=
+bob h1 = (root:adm)/bin/grep ^a.*b$, (root:adm)NOPASSWD: /bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults:!bob !timestamp_timeout,env_reset # note
+#1000 ALL = PASSWD:/bin/cat /etc/x
+  #1000 h1 = (root:adm)SETENV:NOPASSWD:/bin/a \# b, NOEXEC: /bin/x "a, (ALL) /bin/sh -c "a # b"
+Defaults:#1000 ! use_pty # note
+-> exceptions not_set default some 0
+=
+#Defaults use_pty # note
+Defaults:#1000 badpass_message="a \" # b"
+
+  %admin h1 = (root:adm)SETENV:NOPASSWD:/bin/a*, SETENV:NOPASSWD:ALL # note
+-> not_set not_set default some 0
+=
+Defaults:bob timestamp_timeout=2.5,timestamp_timeout=2.5,timestamp_timeout = 30 # \
+-> not_set not_set 30 none 0
+=
+"a b" h1 = (root:adm)PASSWD:/bin/ls, (root:adm)NOPASSWD:/bin/ls, (root:adm)NOPASSWD:sudoedit /etc/x # \ 
+bob ALL = NOEXEC: /bin/x "a, (ALL) /bin/x "a, (root:adm)/bin/sh -c "a # b"
+bob, al h1 = (ALL) NOPASSWD: ALL, (root:adm)NOPASSWD: /bin/a \# b
+Defaults!!/bin/ls logfile=/var/log/sudo.log 
+-> not_set not_set default some 0
+=
+  Defaults:#1000 !logfile # NOPASSWD: was here
+-> not_set exceptions default none 0
+=
+# comment \
+bob h1 = (ALL) \ 
+NOEXEC: sudoedit /etc/x, (root:adm)NOPASSWD:ALL
+-> not_set not_set default some 0
+=
+  Host_Alias H = h1 : I = h2#note
+User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+Defaults !logfile, !logfile # NOPASSWD: was here
+-> not_set off default none 0
+=
+Defaults:#1000 timestamp_timeout=5, logfile=/var/log/sudo.log 
+Defaults!!/bin/ls !logfile # \
+  Defaults!/bin/ls env_reset,logfile=/a#b,timestamp_timeout=5 # note
+-> not_set exceptions default none 0
+=
+Defaults:#1000 badpass_message="a \" # b"
+-> not_set not_set default none 0
+=
+bob h1 = (root:adm)/bin/sh -c "a # b", NOPASSWD:/bin/sh -c "a # b", (ALL) PASSWD:/bin/x "a
+Defaults:%g use_pty # \
+-> not_set not_set default none 0
+=
+Defaults:!bob logfile=/a#b,logfile=/var/log/sudo.log,!logfile # \
+  Defaults:bob, \
+al !timestamp_timeout 
+-> not_set not_set default none 0
+=
+Defaults \
+!env_reset
+Defaults timestamp_timeout=2.5, secure_path="/a:/b", use_pty
+-> set not_set 2.5 none 0
+=
+  Defaults:bob, al badpass_message="x, !use_pty"
+User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+  Defaults@h1 logfile=/var/log/sudo.log 
+  Defaults mail_badpass
++net h1 = NOPASSWD:/bin/cat /etc/x # \ 
+\
+-> not_set not_set default some 0
+=
+ALL ALL = NOPASSWD:/bin/sh -c "a # b"
+Defaults !logfile # note
+-> not_set off default some 0
+=
+%admin ALL = (ALL) /bin/cat /etc/x
+Defaults timestamp_timeout=2.5, timestamp_timeout = 30
+"a b\
+" ALL = NOPASSWD : /bin/echo NOPASSWD\: x, (root:adm)NOPASSWD: ALL
+Defaults:"a b" badpass_message="a \" # b"
+-> not_set not_set 30 some 0
+=
+Host_Alias H = h1 : I = h2 
+
+Defaults: bob logfile=/var/log/sudo.log
+-> not_set not_set default none 0
+=
+  ALL ALL = NOEXEC: sudoedit \ 
+/etc/x#note
+#note 
+-> not_set not_set default none 0
+=
+Defaults@h1 timestamp_timeout=-1 # note
+-> not_set not_set never none 0
+=
+Defaults!/bin/ls !use_pty, \ 
+!authenticate
+-> exceptions not_set default none 1
+=
+bob ALL = (ALL) NOPASSWD:SETENV: /bin/a*, (ALL) /bin/grep ^a.*b$ # NOPASSWD: was here 
+-> not_set not_set default some 0
+=
+Defaultsx h1 = PASSWD:/bin/echo NOPASSWD\: x, (ALL) NOPASSWD:/bin/echo \ 
+NOPASSWD\: x, NOPASSWD:SETENV: /bin/ls
+  %#27 h1 = (root:adm)NOPASSWD:/bin/grep ^a.*b$, (ALL) /bin/sh -c "a # b"
+    
+-> not_set not_set default some 0
+=
+#1000 h1 = (ALL) NOPASSWD:SETENV: ALL, (ALL) SETENV:NOPASSWD:/bin/grep ^a.*b$, (root:adm)NOPASSWD:SETENV: /bin/sh -c "a # b" # \
+Defaults:!bob !use_pty,logfile = /x
+-> exceptions not_set default some 0
+=
+  #1000 ALL = /bin/a*, (root:adm)NOEXEC: ALL#note
+-> not_set not_set default none 0
+=
+User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+  # comment\
+ \
+  bob, al h1 = (root:adm)/bin/sh -c "a # b", (root:adm)NOEXEC: /bin/a*, (ALL) NOPASSWD:/bin/sh -c "a # b" # \
+  Defaults timestamp_timeout=5
+  Defaults logfile\
+= /x,timestamp_timeout=5
+-> not_set set 5 none 0
+=
+Defaults timestamp_timeout = 30#note
+Defaults: bob env_reset,use_pty
+	Defaults:bob, al badpass_message="x, !use_pty" 
+-> not_set not_set 30 none 0
+=
+Host_Alias H = h1 : I = h2 # NOPASSWD: was here
+Defaults: bob timestamp_timeout="60", !authenticate, logfile="/var/log/s u.log"
+Defaults:bob, al timestamp_timeout = 30
+-> not_set not_set 60 none 1
+=
+#Defaults use_pty # \ 
+  #Defaults use_pty # note
+	#1000 ALL = (ALL) NOPASSWD: sudoedit /etc/x, (root:adm)NOPASSWD:/bin/a*, sudoedit /etc/x 
+-> not_set not_set default some 0
+=
+Defaults>root timestamp_timeout=2.5#note
+-> not_set not_set default none 0
+=
+ \
+ 
+!bob h1 = PASSWD:sudoedit /etc/x, (root:adm)NOPASSWD:/bin/sh -c "a # b" # \ 
+Defaults: bob authenticate, use_pty, ! use_pty # NOPASSWD: was here
+-> exceptions not_set default some 0
+=
+%#27 h1 = SETENV:NOPASSWD:ALL # \
+Defaults passwd_tries=2 # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults!/bin/ls !authenticate 
+-> not_set not_set default none 1
+=
+  "a b" h1 = (root:adm)NOPASSWD:sudoedit /etc/x, (root:adm)ALL, (root:adm)NOPASSWD: ALL # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+bob, al h1 = (ALL) NOPASSWD : /bin/x "a # note
+  Defaults:#1000 mail_badpass
+Defaults authenticate
+-> not_set not_set default some 0
+=
+  Defaults@h1 timestamp_timeout=2.5, timestamp_timeout = 30, ! use_pty
+Defaults:bob \
+env_keep += "A use_pty B"
+-> exceptions not_set 30 none 0
+=
+	Defaults:"a b" !authenticate 
+-> not_set not_set default none 1
+=
+	Defaults>root badpass_message="a \" # b"#note
+	Defaults:bob env_keep\
++= "A use_pty B"#note
+	Defaults secure_path="/a:/b"
+  !bob ALL = NOPASSWD : /bin/sh -c "a # b", SETENV:NOPASSWD:/bin/ls, SETENV:NOPASSWD:/bin/a* # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+  
+Defaults secure_path="/a:/b",badpass_message="x, !use_pty",!logfile # note
+-> not_set off default none 0
+=
+ALL h1 = (ALL) NOPASSWD : sudoedit /etc/x, NOPASSWD:sudoedit /etc/x # NOPASSWD: was here 
+Defaults@h1 \ 
+authenticate, env_reset # NOPASSWD: was here
+# comment \ # \
+-> not_set not_set default some 0
+=
+Defaults!/bin/ls !authenticate,timestamp_timeout=-1 # NOPASSWD: was here
+Defaults!!/bin/ls timestamp_timeout="60", secure_path="/a:/b", timestamp_timeout=5 # NOPASSWD: was here
+Defaults logfile=/a#b, !use_pty
+Defaults: bob !authenticate,!authenticate
+-> not_set set never none 3
+=
+	# comment \
+	ALL h1 = NOPASSWD: /bin/a*, (ALL) SETENV:NOPASSWD:ALL
+-> not_set not_set default some 0
+=
+Defaults@h1 secure_path="/a:/b", logfile=/var/log/sudo.log
+-> not_set not_set default none 0
+=
+	Defaults:bob !authenticate # note
+-> not_set not_set default none 1
+=
+Defaults:"a b" !logfile
+Defaults!/bin/ls logfile=/var/log/sudo.log
+  
+-> not_set exceptions default none 0
+=
+	Defaults logfile="/var/log/s u.log" 
+	Defaults:#1000 logfile = /x
+-> not_set set default none 0
+=
+bob, al ALL = (ALL) SETENV:NOPASSWD:/bin/grep ^a.*b$, (ALL) NOPASSWD:/bin/grep ^a.*b$, (root:adm)NOPASSWD:/bin/ls # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults:bob, al timestamp_timeout=-1,!env_reset,timestamp_timeout=-1 # note
+-> not_set not_set never none 0
+=
+%admin ALL = NOPASSWD: /bin/ls
+-> not_set not_set default some 0
+=
+Defaults:bob, al mail_badpass,logfile="/var/log/s \
+u.log",timestamp_timeout=-1#note
+  Defaults:#1000 logfile = /x
+Defaults:bob, al env_keep += "A use_pty B" # note
+-> not_set not_set never none 0
+=
+!bob h1 = (root:adm)NOPASSWD:SETENV: /bin/a \# b, (root:adm)NOPASSWD:/bin/a*, (ALL) NOPASSWD:/bin/echo NOPASSWD\: x # note
+Defaults:"a b" !logfile,secure_path="/a:/b",!env_reset # NOPASSWD: was here 
+-> not_set exceptions default some 0
+=
+	Defaults:%g !logfile
+-> not_set exceptions default none 0
+=
+Cmnd_Alias X = /bin/ls, /bin/cat \
+# note
+#Defaults use_pty # note
+	Defaults@h1\
+ logfile = /x # \
+bob h1 = PASSWD:/bin/x "a # note
+-> not_set not_set default none 0
+=
+ALL h1 = (root:adm)NOPASSWD:/bin/a \# b
+Defaults!!/bin/ls !authenticate
+Defaults:%g logfile = /x
+-> not_set not_set default some 1
+=
+Defaults: bob badpass_message="a \" # b", timestamp_timeout=-1
+Defaults:!bob env_reset#note
+-> not_set not_set never none 0
+=
+  bob ALL = \ 
+(root:adm)SETENV:NOPASSWD:/bin/a* # note
+-> not_set not_set default some 0
+=
+Defaults:bob timestamp_timeout="60" 
+-> not_set not_set 60 none 0
+=
+Defaults timestamp_timeout=5#note
+!bob ALL = (ALL) NOPASSWD:sudoedit /etc/x
+-> not_set not_set 5 some 0
+=
+Defaults secure_path="/a:/b" # \
+Defaultsx h1 = (ALL) NOPASSWD: ALL, NOEXEC: /bin/echo NOPASSWD\: x, SETENV:NOPASSWD:/bin/echo NOPASSWD\: \
+x
++net ALL = NOEXEC: /bin/grep ^a.*b$ # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Defaults@h1 secure_path="/a:/b"#note
+	!bob h1 = /bin/a \# b # note
+-> not_set not_set default none 0
+=
+	Defaults!/bin/ls timestamp_timeout="60" # note
+Defaults:%g use_pty 
+-> not_set not_set 60 none 0
+=
+Defaults:bob !logfile
+	Defaults>root authenticate
+-> not_set exceptions default none 0
+=
+%#27 ALL = SETENV:NOPASSWD:/bin/sh -c "a # b", /bin/ls#note
+-> not_set not_set default some 0
+=
+	Defaults>root !authenticate
+bob, al ALL = (root:adm)NOPASSWD:SETENV: sudoedit /etc/x, /bin/grep ^a.*b$
+Defaults:%g use_pty # NOPASSWD: was here
+-> not_set not_set default some 1
+=
+Defaults@h1 secure_path="/a:/b"
+	Defaults:#1000 !logfile 
+#1000 h1 = NOPASSWD :\
+ /bin/x "a#note 
+-> not_set exceptions default some 0
+=
+   # note
+Defaults:%g ! use_pty
+Defaults!/bin/ls env_reset # note
+-> exceptions not_set default none 0
+=
+%admin ALL = NOPASSWD : /bin/x "a
+
+"a b" ALL = (ALL) NOPASSWD:/bin/echo NOPASSWD\: x, NOPASSWD:SETENV: /bin/grep ^a.*b$, NOPASSWD:SETENV: /bin/ls # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+ALL ALL = ALL # NOPASSWD: was here 
+ALL h1 = NOPASSWD: /bin/sh -c "a # b", (ALL) NOPASSWD: /bin/ls
+Host_Alias H = h1 : I = h2 # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaults:bob, al ! use_pty,logfile="/var/log/s\
+u.log" 
+-> exceptions not_set default none 0
+=
+Defaultsx h1 = (root:adm)NOPASSWD: ALL # note
+-> not_set not_set default some 0
+=
+# 1000 ALL=NOPASSWD: ALL
+-> not_set not_set default none 0
+=
+  Defaults:%g ! use_pty, mail_badpass, badpass_message="x, !use_pty" # note
+	Defaults!!/bin/ls\
+ logfile="/var/log/s u.log"
+-> exceptions not_set default none 0
+=
+Defaults>root timestamp_timeout = 30
+bob, al ALL = sudoedit /etc/x, NOEXEC: /bin/grep ^a.*b$, PASSWD:/bin/grep ^a.*b$#note
+-> not_set not_set 30 none 0
+=
+Defaults!!/bin/ls timestamp_timeout=2.5
+-> not_set not_set default none 0
+=
+Defaults!!/bin/ls !use_pty # note
+Defaults:#1000 badpass_message="a\
+ \" # b"
+	Defaults:"a b" env_reset#note
+  Defaults timestamp_timeout=-1, !env_reset # note
+-> exceptions not_set never none 0
+=
+Defaults:!bob \
+logfile=/var/log/sudo.log, secure_path="/a:/b"
+  Defaults \ 
+!logfile # NOPASSWD: was here 
+-> not_set off default none 0
+=
+  Defaults:%g env_keep += "A use_pty B",passwd_tries=2,!authenticate 
+  Defaults:bob, al logfile=/a#b
+Defaultsx ALL = (root:adm)NOPASSWD:SETENV: /bin/a \# b, NOPASSWD:SETENV: /bin/ls, (root:adm)PASSWD:/bin/ls
+-> not_set not_set default some 1
+=
+	Defaults ! use_pty 
+-> off not_set default none 0
+=
+	!bob ALL \ 
+= (root:adm)NOPASSWD:sudoedit /etc/x, sudoedit /etc/x
+-> not_set not_set default some 0
+=
+Defaults:bob, al timestamp_timeout=5,timestamp_timeout=-1,badpass_message="a \" # b" # note
+User_Alias NOPASSWD = bob # note
+  #1000 h1 = (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, NOPASSWD: /bin/sh -c "a # b", (root:adm)NOPASSWD : /bin/ls
+Defaults: bob timestamp_timeout=-1, !timestamp_timeout, logfile="/var/log/s u.log"#note 
+-> not_set not_set never some 0
+=
+"a b" ALL = (ALL) NOPASSWD:/bin/ls, PASSWD:/bin/a* # note 
+-> not_set not_set default some 0
+=
+ # \
+  Defaults logfile=/a#b
+bob h1 = (ALL) NOPASSWD:SETENV: /bin/ls, /bin/a \# b#note
+-> not_set set default some 0
+=
+Defaults:bob env_reset, !timestamp_timeout#note
+-> not_set not_set default none 0
+=
+#1000 ALL = (ALL) /bin/a* # \
+-> not_set not_set default none 0
+=
+	!bob h1 = (ALL) /bin/cat /etc/x, (root:adm)NOPASSWD: sudoedit /etc/x#note
+  #1000 h1 = NOPASSWD:/bin/sh -c "a # b", (root:adm)/bin/sh -c "a # b", (root:adm)SETENV:NOPASSWD:/bin/a \# b # note 
+-> not_set not_set default some 0
+=
+Defaults:#1000 secure_path="/a:/b" 
+# comment \ # NOPASSWD: was here
+Defaults!!/bin/ls timestamp_timeout="60"
+	Defaults:#1000 env_reset#note
+-> not_set not_set 60 none 0
+=
+#Defaults use_pty # NOPASSWD: was here
+Defaults !logfile,timestamp_timeout = 30,secure_path="/a:/b" 
+Defaults badpass_message="x, !use_pty" # NOPASSWD: was here
+-> not_set off 30 none 0
+=
+!bob ALL = (ALL) NOPASSWD:/bin/ls, (ALL) NOPASSWD: /bin/x "a
+	%admin \ 
+ALL = SETENV:NOPASSWD:/bin/cat /etc/x#note
+-> not_set not_set default some 0
+=
+  !bob ALL = (root:adm)PASSWD:ALL#note
+#Defaults use_pty 
+  Defaults:%g timestamp_timeout = 30,\
+ !authenticate, !timestamp_timeout#note
+-> not_set not_set 30 none 1
+=
+Defaults>root timestamp_timeout=5
+-> not_set not_set default none 0
+=
+%#27 ALL = /bin/grep ^a.*b$
+bob h1 = NOEXEC: /bin/cat /etc/x, (root:adm)NOPASSWD:sudoedit /etc/x, (ALL) NOEXEC: /bin/ls
+Defaults env_reset,timestamp_timeout="60",!logfile \
+# \
+Defaults!!/bin/ls use_pty#note
+-> not_set off 60 some 0
+=
+User_Alias NOPASSWD\
+ = bob # NOPASSWD: was here
+Defaults mail_badpass#note
+-> not_set not_set default none 0
+=
+Defaults:!bob mail_badpass
+-> not_set not_set default none 0
+=
+User_Alias NOPASSWD = bob#note
+Defaults authenticate # \
+Defaults timestamp_timeout=5 # note
+-> not_set not_set 5 none 0
+=
+  %admin ALL = (ALL) NOPASSWD : /bin/cat /etc/x # \
+  %admin h1 = (ALL) /bin/cat /etc/x#note
+-> not_set not_set default some 0
+=
+  Defaults:"a b" logfile=/var/log/sudo.log,!env_reset,logfile="/var/log/s u.log"#note 
+  ALL ALL = PASSWD:sudoedit /etc/x # \
+-> not_set not_set default none 0
+=
+bob, al ALL = (ALL) NOPASSWD: ALL, NOEXEC: /bin/a*, (ALL) SETENV:NOPASSWD:/bin/a \# b
+Defaults:#1000 logfile=/var/log/sudo.log, !timestamp_timeout, passwd_tries=2 
+  %admin h1 = NOPASSWD : /bin/ls, NOEXEC: /bin/a*
+-> not_set not_set default some 0
+=
+Defaults: bob use_pty,logfile=/var/log/sudo.log,badpass_message="a \" # b" 
+	!bob h1 = sudoedit /etc/x # note
+	bob, al ALL = (ALL) NOPASSWD:SETENV: /bin/grep ^a.*b$, (root:adm)/bin/ls#note 
+-> not_set not_set default some 0
+=
+	+net ALL = (ALL) NOPASSWD : sudoedit /etc/x 
+-> not_set not_set default some 0
+=
+User_Alias NOPASSWD = bob
+   # \ 
+-> not_set not_set default none 0
+=
+Defaults:bob logfile=/a#b,badpass_message="x, !use_pty",logfile=rel # NOPASSWD: was here
+Host_Alias H = h1 : I = h2 # \
+-> not_set not_set default none 0
+=
+	!bob ALL = (root:adm)NOPASSWD: sudoedit /etc/x, NOPASSWD : /bin/cat /etc/x, (ALL) NOPASSWD:/bin/echo NOPASSWD\: x 
+-> not_set not_set default some 0
+=
+	Defaults:#1000 logfile="/var/log/s u.log" # \ 
+	Defaults:bob, al timestamp_timeout=-1 # \
+-> not_set not_set never none 0
+=
+Defaults:"a \ 
+b" timestamp_timeout = 30,!authenticate 
+-> not_set not_set 30 none 1
+=
+Defaults !logfile,logfile=/a#b # \
+!bob ALL = (root:adm)NOPASSWD:/bin/a \# b
+-> not_set set default some 0
+=
+ 
+Defaults passwd_tries=2 # note
+-> not_set not_set default none 0
+=
+Defaults badpass_message="x, !use_pty", mail_badpass, !env_reset # NOPASSWD: was here
+  Cmnd_Alias X = /bin/ls, /bin/cat # note
+-> not_set not_set default none 0
+=
+  
+	# 1000 ALL=NOPASSWD: ALL # \
+#1000 h1 = (root:adm)PASSWD:/bin/grep ^a.*b$, /bin/x "a, (root:adm)PASSWD:/bin/echo NOPASSWD\: x # \
+-> not_set not_set default none 0
+=
+Defaults !timestamp_timeout
+	Defaults timestamp_timeout=-1 
+-> not_set not_set never none 0
+=
+  %admin h1 = NOPASSWD:SETENV: /bin/grep ^a.*b$, NOPASSWD: sudoedit /etc/x
+Defaults:%g logfile="/var/log/s \
+u.log"
+-> not_set not_set default some 0
+=
+  Host_Alias H = h1 : I = h2 # NOPASSWD: was here
+Defaults!/bin/ls !use_pty,logfile="/var/log/s u.log",logfile="/var/log/s u.log" # NOPASSWD: was here 
+Defaults@h1 logfile=/var/log/sudo.log
+  %admin h1 = (ALL) SETENV:NOPASSWD:/bin/sh -c "a # b", NOPASSWD : /bin/a \# b, (ALL) PASSWD:/bin/cat /etc/x
+-> exceptions not_set default some 0
+=
+Defaults!!/bin/ls env_reset
+  Defaults!/bin/ls timestamp_timeout=-1#note
+-> not_set not_set never none 0
+=
+Defaults:%g mail_badpass#note
+Defaults:"a b" !env_reset,\
+timestamp_timeout="60", !logfile
+-> not_set exceptions 60 none 0
+=
+   
+-> not_set not_set default none 0
+=
+	Defaults:%g env_keep\
+ += "A use_pty B" 
+-> not_set not_set default none 0
+=
+Defaults timestamp_timeout = 30 # \
+Defaults:"a b" logfile="/var/log/s u.log", !logfile, \
+secure_path="/a:/b" # NOPASSWD: was here
+-> not_set exceptions 30 none 0
+=
+#1000 ALL = (ALL) NOEXEC: /bin/a \# b, (root:adm)PASSWD:/bin/sh -c "a # b", /bin/x "a#note
+  "a b" ALL = (ALL) ALL, /bin/sh -c "a # b", (root:adm)ALL # \
+Defaultsx ALL = (root:adm)PASSWD:/bin/cat /etc/x, (ALL) NOEXEC: ALL, (ALL) /bin/cat /etc/x
+Defaults badpass_message="a \" # b"#note
+-> not_set not_set default none 0
+=
+bob, al ALL = /bin/cat /etc/x
+-> not_set not_set default none 0
+=
+bob ALL = PASSWD:ALL, (root:adm)NOPASSWD:SETENV: /bin/a \# b, PASSWD:/bin/cat /etc/x # NOPASSWD: was here
+Host_Alias H = h1 : I = h2 # \
+Defaults:"a b" use_pty
+  Cmnd_Alias X = /bin/ls, /bin/cat
+-> not_set not_set default some 0
+=
+Defaults use_pty, timestamp_timeout=2.5 # note 
+-> set not_set 2.5 none 0
+=
++net ALL = /bin/cat /etc/x, (root:adm)NOPASSWD:SETENV: /bin/ls # \
+-> not_set not_set default some 0
+=
+	bob, al h1 = (root:adm)NOPASSWD : /bin/grep ^a.*b$, (root:adm)NOPASSWD : /bin/grep ^a.*b$, NOPASSWD:ALL
+	Defaults:#1000 authenticate 
+-> not_set not_set default some 0
+=
+#1000 h1 = (root:adm)NOPASSWD: /bin/a*, (ALL) NOEXEC: /bin/echo NOPASSWD\: x # note
+-> not_set not_set default some 0
+=
+	Defaults!!/bin/ls logfile=/a#b,authenticate,timestamp_timeout=5 # \
+-> not_set not_set default none 0
+=
+Cmnd_Alias X = /bin/ls, /bin/cat
+Defaults:bob timestamp_timeout =\
+ 30 # \
+bob ALL = (ALL) NOPASSWD: /bin/grep ^a.*b$
+-> not_set not_set 30 some 0
+=
+%admin h1 = (root:adm)NOEXEC: /bin/x "a, (root:adm)NOPASSWD : /bin/sh -c "a # b" # NOPASSWD: was here 
+-> not_set not_set default some 0
+=
+Host_Alias H = h1 : I = h2
+ALL h1 = (ALL) NOEXEC: /bin/ls 
+  Defaults:bob, al logfile=/var/log/sudo.log # NOPASSWD: was here 
+	Defaults logfile=/var/log/sudo.log,badpass_message="a \" # b" # \
+-> not_set set default none 0
+=
+Defaults: bob passwd_tries=2 # \ 
+-> not_set not_set default none 0
+=
+%admin h1 = (root:adm)NOPASSWD: /bin/cat \
+/etc/x, PASSWD:/bin/echo NOPASSWD\: x 
+	Defaults env_reset,timestamp_timeout=5 # \
+%admin ALL = (root:adm)NOPASSWD:SETENV: /bin/grep ^a.*b$, (root:adm)SETENV:NOPASSWD:sudoedit /etc/x, NOEXEC: /bin/ls # \ 
+-> not_set not_set 5 some 0
+=
+Defaults passwd_tries=2,env_keep += "A use_pty B",badpass_message="a \" # b"
+-> not_set not_set default none 0
+=
+  Defaults:!bob \
+authenticate
+-> not_set not_set default none 0
+=
+  Defaults:"a b" timestamp_timeout = 30 # \
+  #1000 h1 = (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x, PASSWD:/bin/ls, SETENV:NOPASSWD:/bin/grep ^a.*b$
+	# comment \ 
+-> not_set not_set 30 some 0
+=
+	Defaults logfile = /x, timestamp_timeout=2.5, authenticate
+
+  Defaults:bob, al use_pty, !timestamp_timeout#note
+  Defaults:%g timestamp_timeout="60"
+-> not_set set 60 none 0
+=
+%admin ALL = (ALL) /bin/sh -c "a # b", (root:adm)NOPASSWD:/bin/a \# b, /bin/cat /etc/x
+	Defaults>root passwd_tries=2 # note
+-> not_set not_set default none 0
+=
+"a b" h1 = (root:adm)NOEXEC: /bin/a*, (root:adm)/bin/echo NOPASSWD\: x # NOPASSWD: was here
+  Defaults>root timestamp_timeout=5
+	Defaults:bob, al !env_reset#note
+-> not_set not_set default none 0
+=
+	Defaults timestamp_timeout = 30,timestamp_timeout=2.5,logfile = /x
+Defaults@h1 timestamp_timeout=5,logfile=/a#b,timestamp_timeout=2.5 
+	!bob h1 = NOPASSWD : /bin/cat /etc/x, SETENV:NOPASSWD:/bin/grep ^a.*b$
+-> not_set set 5 some 0
+=
+Defaults:bob, al use_pty # \ 
+-> not_set not_set default none 0
+=
+#Defaults use_pty # note
+  
+   # \
+# comment \
+-> not_set not_set default none 0
+=
+Defaults:!bob !logfile # note
+	Defaults>root \ 
+!logfile
+	# 1000 ALL=NOPASSWD: ALL
+-> not_set exceptions default none 0
+=
+ALL ALL = (root:adm)PASSWD:/bin/grep ^a.*b$, (ALL) NOPASSWD:SETENV: /bin/echo NOPASSWD\: x, NOPASSWD : /bin/echo NOPASSWD\: x # note
+Defaults:#1000 passwd_tries=2, logfile=/var/log/sudo.log, logfile=/var/log/sudo.log # NOPASSWD: was here
+Defaults env_reset,mail_badpass
+-> not_set not_set default some 0
+=
+Defaults!/bin/ls secure_path="/a:/b" # note
+  bob, al ALL = SETENV:NOPASSWD:/bin/a*, NOPASSWD:sudoedit /etc/x 
+-> not_set not_set default some 0
+=
+	bob, al ALL = (ALL) /bin/cat /etc/x, NOPASSWD:/bin/a*
+-> not_set not_set default some 0
+=
+#Defaults use_pty # NOPASSWD: was here
+bob ALL = NOPASSWD:SETENV: /bin/grep ^a.*b$
+Defaults mail_badpass # NOPASSWD: was here
+Defaults!/bin/ls !use_pty
+-> exceptions not_set default some 0
+=
+%#27 h1 = (ALL) SETENV:NOPASSWD:sudoedit /etc/x
+	Defaults !timestamp_timeout#note
+  Defaults>root \ 
+timestamp_timeout=2.5
+-> not_set not_set 2.5 some 0
+=
+Defaults env_reset 
+Defaults passwd_tries=2 # \
+Defaults badpass_message="x, !use_pty" # note
+  Defaults:bob, \
+al logfile=/a#b, timestamp_timeout=5, env_reset
+-> not_set not_set default none 0
+=
+  Defaults:bob secure_path="/a:/b",!env_reset
+	Defaults!!/bin/ls timestamp_timeout=5 # NOPASSWD: was here
+	Defaults>root use_pty
+	Defaults>root env_keep += "A use_pty B" 
+-> not_set not_set default none 0
+=
+Defaults:bob badpass_message="a \" # b", use_pty # \
+  Defaults!/bin/ls \ 
+logfile=/var/log/sudo.log
+-> not_set not_set default none 0
+=
+	Defaults:bob, al logfile = /x, logfile=/var/log/sudo.log#note
+-> not_set not_set default none 0
+=
+Defaults !env_reset,logfile = /x,env_reset 
+  #note 
+  bob, al ALL = SETENV:NOPASSWD:/bin/a \# b, /bin/grep ^a.*b$
+-> not_set set default some 0
+=
+# 1000 ALL=NOPASSWD: ALL 
+  Defaults: bob logfile = /x, env_reset, timestamp_timeout = 30#note
+	# \
+1000 ALL=NOPASSWD: ALL # \
+-> not_set not_set 30 some 0
+=
+	bob, al h1 = \ 
+(ALL) PASSWD:/bin/ls, (ALL) NOPASSWD : /bin/x "a # NOPASSWD: was here
+Defaults timestamp_timeout=-1
+!bob ALL = (root:adm)NOPASSWD:/bin/echo NOPASSWD\: x#note 
+-> not_set not_set never some 0
+=
+	Defaults secure_path="/a:/b" # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+  %#27 h1 = (root:adm)ALL, (root:adm)NOPASSWD : /bin/cat /etc/x, (root:adm)NOPASSWD:SETENV: ALL # \
+ALL h1 = NOPASSWD: sudoedit /etc/x 
+  User_Alias NOPASSWD = bob # note
+Defaults logfile=/a#b
+-> not_set set default some 0
+=
+Cmnd_Alias X = /bin/ls, /bin/cat
+  bob ALL = NOPASSWD: /bin/ls, /bin/cat /etc/x
+-> not_set not_set default some 0
+=
+	Defaults logfile=/a#b
+  bob,\
+al ALL = (root:adm)NOPASSWD: ALL
+  
+# comment \ # \
+-> not_set set default some 0
+=
+Defaults logfile = /x#note 
+Defaults:%g\
+ passwd_tries=2 # NOPASSWD: was here
+-> not_set set default none 0
+=
+  #note
+  !bob ALL = (root:adm)NOPASSWD : /bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+!bob h1 = (ALL) NOPASSWD: /bin/a*
+-> not_set not_set default some 0
+=
+Defaults:#1000 !env_reset
+	   
+-> not_set not_set default none 0
+=
+  Defaults!!/bin/ls env_keep += "A use_pty B" # \
+-> not_set not_set default none 0
+=
+Defaults!/bin/ls logfile = /x, env_keep += "A use_pty B", !logfile
+-> not_set exceptions default none 0
+=
+bob, al ALL = (ALL) /bin/grep ^a.*b$ 
+-> not_set not_set default none 0
+=
+%admin ALL = (root:adm)PASSWD:/bin/x "a, (root:adm)PASSWD:/bin/cat /etc/x, NOPASSWD:/bin/a* 
+Defaults!!/bin/ls timestamp_timeout=2.5, logfile="/var/log/s u.log" # NOPASSWD: was here
+  bob, al h1 = /bin/a \# b
+!bob h1 = (root:adm)NOEXEC: /bin/echo \
+NOPASSWD\: x, (root:adm)NOPASSWD:/bin/echo NOPASSWD\: x#note
+-> not_set not_set default some 0
+=
+Defaults@h1 logfile=/a#b,timestamp_timeout=-1
+Defaults:"a b" passwd_tries=2,!env_reset,!timestamp_timeout # NOPASSWD: was here 
+User_Alias NOPASSWD = bob
+	Defaults!/bin/ls !env_reset,use_pty # note
+-> not_set not_set default none 0
+=
+Defaults: bob use_pty
+  Defaults:"a b" use_pty,timestamp_timeout=5,badpass_message="a \"\
+ # b"#note
+Defaults badpass_message="x, !use_pty"#note 
+-> not_set not_set default none 0
+=
+	   
+Host_Alias H = h1 : I = h2 # \ 
+-> not_set not_set default none 0
+=
+Defaultsx ALL = (root:adm)NOEXEC: /bin/echo NOPASSWD\: x
+Defaults: bob badpass_message="a \" # b" # NOPASSWD: was here
+Defaults:%g badpass_message="x, !use_pty", timestamp_timeout=-1#note
+Defaults use_pty
+-> set not_set never none 0
+=
+	Defaults:"a b" logfile="/var/log/s u.log",badpass_message="x, !use_pty",!use_pty # \
+	bob, al h1 = (ALL) NOPASSWD:/bin/ls
+  
+#Defaults use_pty 
+-> exceptions not_set default some 0
+=
+#Defaults use_pty # \
+User_Alias NOPASSWD = bob
+Defaultsx h1 = /bin/a \# b # NOPASSWD: was here
+Defaults@h1 !timestamp_timeout,logfile = /x,authenticate # note
+-> not_set not_set default none 0
+=
+	Defaults: bob !env_reset,timestamp_timeout=2.5,!authenticate
+-> not_set not_set default none 1
+=
+Defaults!!/bin/ls env_reset
+-> not_set not_set default none 0
+=
+Defaults:#1000 !use_pty
+!bob h1 = (ALL) PASSWD:/bin/echo NOPASSWD\: x, (root:adm)NOPASSWD:SETENV: ALL 
+	"a b" ALL = (ALL) NOPASSWD : /bin/cat /etc/x, (root:adm)NOPASSWD : /bin/a \# b, NOPASSWD:/bin/a \# b
+-> exceptions not_set default some 0
+=
+Defaults !timestamp_timeout
+-> not_set not_set 0 none 0
+=
+#1000 ALL = PASSWD:/bin/a \# b, NOPASSWD : /bin/cat /etc/x, (root:adm)NOEXEC: ALL # \
+-> not_set not_set default some 0
+=
+	Defaults!/bin/ls use_pty
+ALL ALL = (root:adm)NOPASSWD:SETENV: /bin/grep ^a.*b$, PASSWD:/bin/cat /etc/x
+ALL h1 = (ALL) SETENV:NOPASSWD:ALL, (root:adm)NOPASSWD: /bin/sh -c "a # b" # \
+	Defaults:"a b" badpass_message="a \" # b", timestamp_timeout=2.5, badpass_message="a \" # b"
+-> not_set not_set default some 0
+=
+Defaults>root ! use_pty#note
+  !bob h1 = (ALL) NOPASSWD:/bin/grep ^a.*b$
+-> exceptions not_set default some 0
+=
+#1000 h1 = SETENV:NOPASSWD:/bin/x "a, (root:adm)PASSWD:/bin/echo NOPASSWD\: x, (root:adm)NOPASSWD:sudoedit /etc/x # NOPASSWD: was here
+Defaults: bob logfile=/var/log/sudo.log 
+-> not_set not_set default some 0
+=
+bob ALL = PASSWD:ALL
+-> not_set not_set default none 0
+=
+!bob h1 = (ALL) NOPASSWD: /bin/grep ^a.*b$
+!bob ALL = /bin/sh -c "a # b" # NOPASSWD: was here 
+%#27 h1 = (ALL) /bin/a \# b, NOEXEC: ALL # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+  # 1000 ALL=NOPASSWD: ALL # note
+	bob h1 = (ALL) /bin/echo NOPASSWD\: x, (root:adm)PASSWD:/bin/a \# b, (root:adm)SETENV:NOPASSWD:/bin/x "a#note
+  
+-> not_set not_set default some 0
+=
+%admin ALL =\
+ (ALL) NOPASSWD:/bin/echo NOPASSWD\: x, (root:adm)SETENV:NOPASSWD:sudoedit /etc/x
+-> not_set not_set default some 0
+=
+Defaults:bob, al !use_pty, use_pty, logfile=/var/log/sudo.log # NOPASSWD: was here
+Defaults@h1 logfile = /x # NOPASSWD: was here
+Defaults:"a b" badpass_message="a \" # b"
+#1000 ALL = (ALL) /bin/x "a, (root:adm)NOPASSWD:SETENV: /bin/sh -c "a # b" # note 
+-> exceptions not_set default some 0
+=
+Defaults env_keep += "A use_pty B"
+Defaults:%g logfile=/var/log/sudo.log,!timestamp_timeout
+-> not_set not_set default none 0
+=
+  Defaults timestamp_timeout=2.5 # \
+User_Alias NOPASSWD = bob
+	Defaults !env_reset,use_pty # \
+Defaults:%g !use_pty 
+-> exceptions not_set 2.5 none 0
+=
+Host_Alias H = h1 : I = h2 
+%#27 h1 = (root:adm)SETENV:NOPASSWD:ALL, (root:adm)NOPASSWD:\
+/bin/a \# b, (ALL) PASSWD:/bin/x "a
+	Defaults:bob timestamp_timeout = 30,timestamp_timeout=2.5,authenticate # NOPASSWD: was here 
+Defaults logfile = /x#note
+-> not_set set 30 some 0
+=
+Defaults!/bin/ls logfile=/a#b # note
+  %admin h1 = (root:adm)PASSWD:/bin/grep ^a.*b$, (ALL) SETENV:NOPASSWD:/bin/x "a, (root:adm)SETENV:NOPASSWD:/bin/sh -c "a # b" 
+-> not_set not_set default some 0
+=
+	Defaults:!bob badpass_message="a \" # b" 
+Defaults:!bob !env_reset, logfile = /x, timestamp_timeout = 30 # NOPASSWD: was here
+-> not_set not_set 30 none 0
+=
+  # comment \#note
+-> not_set not_set default none 0
+=
+	ALL ALL = PASSWD:/bin/ls # NOPASSWD: was here
+# comment \ # note
+-> not_set not_set default none 0
+=
+Defaults:bob, al timestamp_timeout=2.5, secure_path="/a:/b", env_keep += "A\
+ use_pty B"
+  
+  %admin h1\
+ = PASSWD:/bin/cat /etc/x
+Defaults:!bob use_pty,logfile = /x,! use_pty # NOPASSWD: was here
+-> exceptions not_set default none 0
+=
+ 
+-> not_set not_set default none 0
+=
+  Defaults!/bin/ls badpass_message="a \" # b",!logfile # note
+-> not_set exceptions default none 0
+=
+  Defaults!/bin/ls badpass_message="a \" # b"
+Defaults:#1000\
+ secure_path="/a:/b",timestamp_timeout=5 # \
+-> not_set not_set default none 0
+=
+  Defaults:%g \ 
+logfile="/var/log/s u.log" # note 
+%admin ALL = (root:adm)NOPASSWD: /bin/sh -c "a # b", (root:adm)SETENV:NOPASSWD:/bin/sh -c "a # b" # NOPASSWD: was here
+  # 1000 ALL=NOPASSWD: ALL # NOPASSWD: was here
+  # comment \ # \
+-> not_set not_set default some 0
+=
+Defaults:!bob timestamp_timeout = 30
+-> not_set not_set 30 none 0
+=
+	  #note
+	ALL ALL = (ALL) /bin/a \# b, (ALL) NOPASSWD:SETENV: /bin/ls, NOPASSWD : /bin/x "a#note
+  Defaults: bob timestamp_timeout=5 # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+Defaultsx ALL = SETENV:NOPASSWD:/bin/ls, (ALL) sudoedit /etc/x 
+Host_Alias H = h1 : I = h2
+	Defaults !env_reset
+	# 1000 ALL=NOPASSWD: ALL # \
+-> not_set not_set default some 0
+=
+Defaultsx h1 = (ALL) NOPASSWD:/bin/x "a, SETENV:NOPASSWD:/bin/grep ^a.*b$, (root:adm)NOPASSWD: /bin/x "a # note
+Defaults badpass_message="a \" # b",use_pty,!logfile # NOPASSWD: was here
+Defaultsx ALL = (ALL) NOPASSWD: /bin/cat /etc/x # NOPASSWD: was here
+-> set off default some 0
+=
+	  
+	"a b" ALL = NOEXEC: /bin/echo NOPASSWD\: x, SETENV:NOPASSWD:/bin/a*, (ALL) NOPASSWD: /bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Defaults:#1000 secure_path="/a:/b"
+  %#27 h1 = /bin/sh -c "a # b", (root:adm)NOPASSWD:SETENV: /bin/a*, NOEXEC: /bin/x "a # \
+Defaultsx h1 = (ALL) NOEXEC: /bin/a \# b
+Defaults!!/bin/ls !env_reset,use_pty#note 
+-> not_set not_set default none 0
+=
+  Defaults:%g use_pty,authenticate,passwd_tries=2 # note
+  Defaults:bob, al timestamp_timeout=5, use_pty, !timestamp_timeout # note
+-> not_set not_set default none 0
+=
+Defaults:!bob badpass_message="x, !use_pty"
+	"a b" h1 = /bin/cat /etc/x # note
+bob ALL = NOPASSWD:SETENV: sudoedit /etc/x, PASSWD:sudoedit /etc/x # \
+ # note
+-> not_set not_set default some 0
+=
+	Defaults@h1 !env_reset
+	Defaults: bob !env_reset
+  Defaults:bob logfile = /x
+-> not_set not_set default none 0
+=
+  Defaults:!bob timestamp_timeout=2.5 # \
+  Defaults:bob, al logfile=/a#b, authenticate, badpass_message="a \" # b" 
+Defaults:"a b" timestamp_timeout=2.5,\
+logfile = /x, use_pty # note
+  Defaults>root authenticate, timestamp_timeout=2.5, logfile = /x # \
+-> not_set not_set default none 0
+=
+	#1000 h1 = NOPASSWD:SETENV: /bin/sh -c "a # b"
+-> not_set not_set default some 0
+=
+!bob h1 = (root:adm)/bin/sh -c "a # b", (root:adm)NOPASSWD: ALL
+-> not_set not_set default none 0
+=
+  +net h1 = (ALL) ALL
+-> not_set not_set default none 0
+=
+bob, al ALL = (root:adm)SETENV:NOPASSWD:/bin/a*, /bin/echo NOPASSWD\: x, (root:adm)/bin/x "a # \
+Defaults:%g !env_reset,env_keep += "A use_pty B"
+	Defaults!!/bin/ls timestamp_timeout = 30 # note 
+-> not_set not_set 30 some 0
+=
+  Defaults:#1000 passwd_tries=2,env_keep += "A use_pty B",timestamp_timeout="60"
+-> not_set not_set 60 none 0
+=
++net h1 = (root:adm)NOPASSWD:/bin/a*, (ALL) NOPASSWD: /bin/a* # note
+bob, al h1 = (ALL) NOPASSWD:SETENV: /bin/ls 
+  #1000 h1 \ 
+= NOPASSWD:SETENV: /bin/sh -c "a # b", (root:adm)NOPASSWD:sudoedit /etc/x # \
+Defaults>root !env_reset, timestamp_timeout=2.5 # note
+-> not_set not_set default some 0
+=
+Defaults:!bob !authenticate,!logfile,timestamp_timeout="60"
+-> not_set exceptions 60 none 1
+=
+Defaults:bob, al !env_reset # note
+-> not_set not_set default none 0
+=
+%#27 h1 = (ALL) NOEXEC: /bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+%admin h1 = (ALL) PASSWD:/bin/a \# b
+-> not_set not_set default none 0
+=
+	Defaults@h1 use_pty 
+Defaults: bob env_reset, logfile=/a#b, badpass_message="a \" # b"
+-> not_set not_set default none 0
+=
+	User_Alias NOPASSWD = bob
+	#1000 h1 = /bin/ls, NOPASSWD : /bin/sh -c "a # b", nopasswd:/bin/x "a
+#note
+Defaults:"a b" !logfile
+-> not_set exceptions default some 0
+=
+	Host_Alias H = h1 : I = h2
+#Defaults use_pty
+#1000 h1 = (ALL) SETENV:NOPASSWD:ALL, (root:adm)NOPASSWD:/bin/grep ^a.*b$#note
+-> not_set not_set default some 0
+=
+bob, al h1 = NOPASSWD :\
+/bin/echo NOPASSWD\: x
+bob, al ALL = (root:adm)SETENV:NOPASSWD:sudoedit /etc/x # NOPASSWD: was here
+Defaults !logfile, timestamp_timeout=5 # \
+-> not_set off 5 some 0
+=
+Defaults!!/bin/ls use_pty#note
+Defaults logfile = /x, timestamp_timeout="60", logfile=/var/log/sudo.log # NOPASSWD: was here
+-> not_set set 60 none 0
+=
+Defaults: bob \
+env_reset
+-> not_set not_set default none 0
+=
+Host_Alias H = h1 : I = h2 
+-> not_set not_set default none 0
+=
+	# 1000 ALL=NOPASSWD: ALL # \ 
+  Defaults:#1000 timestamp_timeout=2.5,!logfile,authenticate 
+Defaults!!/bin/ls env_keep += "A use_pty B",logfile=/a#b
+Defaults secure_path="/a:/b"#note
+-> not_set exceptions default none 0
+=
+Defaults!/bin/ls timestamp_timeout="60"
+  Defaults:%g timestamp_timeout=-1 # \
+-> not_set not_set never none 0
+=
+	Defaults:!bob badpass_message="a \" # b" # NOPASSWD: was here
+Defaults:!bob timestamp_timeout=5, use_pty, env_reset
+#1000 ALL = SETENV:NOPASSWD:/bin/grep \
+^a.*b$
+-> not_set not_set default some 0
+=
+  Defaults:bob, al logfile=/var/log/sudo.log
+Defaultsx h1 = (root:adm)/bin/cat /etc/x, PASSWD:ALL, (root:adm)NOPASSWD:/bin/a \# b # note 
+Defaults:%g logfile=/a#b
+-> not_set not_set default some 0
+=
+  +net h1 =\
+(root:adm)NOPASSWD: /bin/echo NOPASSWD\: x, (root:adm)sudoedit /etc/x
+  %#27 ALL = NOPASSWD:SETENV: sudoedit /etc/x, NOPASSWD:/bin/a* 
+Defaults@h1 passwd_tries=2,logfile=/var/log/sudo.log
+	Defaults timestamp_timeout=5, ! use_pty # NOPASSWD: was here
+-> off not_set 5 some 0
+=
+	Defaults timestamp_timeout="60"
+-> not_set not_set 60 none 0
+=
+bob, \
+al ALL = (ALL) NOPASSWD : /bin/ls, NOPASSWD:sudoedit /etc/x
+  "a b" ALL = /bin/a*
+	Defaults:%g badpass_message="x, !use_pty", timestamp_timeout=5, timestamp_timeout=5 # note
+bob, al ALL = NOEXEC: /bin/ls#note
+-> not_set not_set default some 0
+=
+Defaults:bob timestamp_timeout =\
+30 
+Defaults!/bin/ls timestamp_timeout=-1, timestamp_timeout=-1
+#Defaults use_pty # \
+Defaults env_keep += "A use_pty \
+B" # note
+-> not_set not_set never none 0
+=
+Defaults!!/bin/ls ! use_pty, env_reset
+	Cmnd_Alias X = /bin/ls, /bin/cat # \
+-> exceptions not_set default none 0
+=
+Defaults env_reset,logfile=/var/log/sudo.log,timestamp_timeout=2.5
+-> not_set set 2.5 none 0
+=
+User_Alias NOPASSWD \
+= bob
+  Defaults:!bob !use_pty # NOPASSWD: was here
+Defaults !logfile # \
+	Defaults \ 
+logfile="/var/log/s u.log", !logfile, !logfile#note 
+-> exceptions off default none 0
+=
+  Defaults: bob timestamp_timeout="60",!use_pty,!logfile
+-> exceptions exceptions 60 none 0
+=
+	Defaults>root use_pty # NOPASSWD: was here
+Defaults:bob authenticate#note
+	%#27 h1 =\
+ (ALL) NOPASSWD:SETENV: /bin/a \# b
+-> not_set not_set default some 0
+=
+	Defaults:%g authenticate # note
+-> not_set not_set default none 0
+=
+	Host_Alias H = h1 : I = h2#note
+	 # note 
+-> not_set not_set default none 0
+=
+	#1000 ALL = NOPASSWD: /bin/a \# b#note
+	Defaults:bob, al\
+ timestamp_timeout = 30
+bob h1 = NOEXEC: /bin/cat /etc/x, (root:adm)NOPASSWD: /bin/a \# b, /bin/a \# b # \ 
+Defaults: bob passwd_tries=2 # \
+-> not_set not_set 30 some 0
+=
+  #1000 h1 = (root:adm)NOPASSWD:ALL # NOPASSWD: was here 
+-> not_set not_set default some 0
+=
+  ALL h1 = (root:adm)NOPASSWD: /bin/a \# b # NOPASSWD: was here
+Defaults!/bin/ls env_reset # NOPASSWD: was here
+	+net ALL = (root:adm)NOPASSWD : /bin/a*, NOPASSWD : sudoedit /etc/x, (ALL) NOPASSWD: /bin/sh -c "a # b" # \
+-> not_set not_set default some 0
+=
+%admin ALL = SETENV:NOPASSWD:/bin/sh -c "a # b"#note
+-> not_set not_set default some 0
+=
+"a b" h1 = /bin/grep ^a.*b$
+Defaults@h1 \
+!timestamp_timeout
+-> not_set not_set default none 0
+=
+	Defaults logfile = /x,timestamp_timeout=5
+-> not_set set 5 none 0
+=
+	%#27 ALL = NOPASSWD:sudoedit /etc/x, (root:adm)/bin/cat /etc/x, (ALL) SETENV:NOPASSWD:/bin/cat /etc/x # note
+%#27 h1 = (ALL) NOPASSWD : /bin/a \# b, NOPASSWD: /bin/echo NOPASSWD\: x, (root:adm)sudoedit /etc/x # \
+Defaults:%g secure_path="/a:/b" 
+Defaults!!/bin/ls env_keep += "A use_pty B"
+-> not_set not_set default some 0
+=
+Defaults:"a b" secure_path="/a:/b" # \
+Host_Alias H = h1 : I = h2 
+-> not_set not_set default none 0
+=
+	Defaults!!/bin/ls badpass_message="x, !use_pty" 
+	Defaults: bob \ 
+authenticate # note 
+Defaults timestamp_timeout=-1 # NOPASSWD: was here
+	Defaults@h1 secure_path="/a:/b" \ 
+# note
+-> not_set not_set never none 0
+=
+Defaults:"a b" timestamp_timeout=2.5,!env_reset
+"a b" ALL = NOPASSWD:/bin/sh -c "a # b"
+	Defaults:#1000 timestamp_timeout =\
+30
+-> not_set not_set 30 some 0
+=
+%admin ALL = (root:adm)NOEXEC: ALL # \
+-> not_set not_set default none 0
+=
+	Defaults: \ 
+bob timestamp_timeout="60" 
+-> not_set not_set 60 none 0
+=
+  Defaults:%g timestamp_timeout=2.5
+-> not_set not_set default none 0
+=
+Defaults:#1000 use_pty 
+  User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+	Defaults passwd_tries=2
+-> not_set not_set default none 0
+=
+  Defaults!!/bin/ls timestamp_timeout="60" # note
+  bob h1 = NOPASSWD : sudoedit /etc/x#note
+-> not_set not_set 60 some 0
+=
+%#27 ALL = NOPASSWD:SETENV: /bin/grep ^a.*b$, (ALL) /bin/cat /etc/x, (root:adm)/bin/a \# b
+-> not_set not_set default some 0
+=
+bob ALL = NOEXEC: /bin/echo NOPASSWD\: x
+  Defaults logfile="/var/log/s u.log", use_pty, !authenticate
+-> set set default none 1
+=
+  Defaults:#1000 passwd_tries=2#note 
+-> not_set not_set default none 0
+=
+bob h1 = (root:adm)NOPASSWD:SETENV: /bin/grep ^a.*b$ # \
+-> not_set not_set default some 0
+=
+Defaults@h1 timestamp_timeout="60" # \
+# comment \ # NOPASSWD: was here
+	Defaults secure_path="/a:/b" 
+Defaults:#1000 badpass_message="a \"\
+ # b"
+-> not_set not_set 60 none 0
+=
+	#1000 h1 = (root:adm)NOPASSWD:ALL # NOPASSWD: was here
+Defaults:bob env_keep += "A use_pty B" # \
+-> not_set not_set default some 0
+=
+	# comment \ 
+	# 1000 ALL=NOPASSWD: ALL
+-> not_set not_set default none 0
+=
+	+net ALL = (ALL) NOEXEC: /bin/grep ^a.*b$, (ALL) SETENV:NOPASSWD:/bin/grep ^a.*b$
+#1000 h1 = (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x#note
+-> not_set not_set default some 0
+=
+%admin h1 = (root:adm)SETENV:NOPASSWD:/bin/a \# b, (root:adm)PASSWD:/bin/a*, SETENV:NOPASSWD:sudoedit /etc/x # note
+Defaults@h1 logfile = /x, env_reset, env_reset 
+	Defaults !timestamp_timeout, badpass_message="x, !use_pty", ! use_pty
+-> off not_set 0 some 0
+=
+  bob,\
+al h1 = (ALL) NOEXEC: /bin/ls # note 
+Defaults@h1 badpass_message="a \" # b",use_pty,logfile="/var/log/s u.log"
+-> not_set not_set default none 0
+=
+Defaults mail_badpass, authenticate#note 
+Defaults>root logfile=/var/log/sudo.log
+-> not_set not_set default none 0
+=
+"a b" h1 = NOPASSWD : /bin/a \# b # note
+	Defaults:bob use_pty,!logfile
+-> not_set exceptions default some 0
+=
+	#1000 ALL = NOEXEC: sudoedit /etc/x#note
+-> not_set not_set default none 0
+=
+Defaults timestamp_timeout=5,env_reset,mail_badpass # note
+	Defaults:"a b" env_keep += "A use_pty B",passwd_tries=2
+-> not_set not_set 5 none 0
+=
+Defaults mail_badpass # note
+-> not_set not_set default none 0
+=
+	Defaults:%g secure_path="/a:/b",use_pty # \
+-> not_set not_set default none 0
+=
+Defaults:bob, al env_keep += "A use_pty B", use_pty # \
+-> not_set not_set default none 0
+=
+	Defaults>root timestamp_timeout="60",badpass_message="x, !use_pty",env_reset 
+	Defaults:"a b" timestamp_timeout=5
+Defaults:"a b" logfile=/a#b, env_reset, use_pty
+-> not_set not_set 60 none 0
+=
+  Defaults:bob, al use_pty 
+-> not_set not_set default none 0
+=
+  Defaults:bob !timestamp_timeout # \ 
+	Defaults>root use_pty,timestamp_timeout=5#note 
+-> not_set not_set default none 0
+=
+  Defaults:bob !authenticate,passwd_tries=2,! use_pty
+Defaults logfile=/var/log/sudo.log # NOPASSWD: was here
+-> exceptions set default none 1
+=
+Defaultsx ALL = (ALL) NOPASSWD:/bin/grep ^a.*b$, (ALL) NOEXEC: /bin/a* # note
+-> not_set not_set default some 0
+=
+	+net ALL = (ALL) NOEXEC: /bin/echo NOPASSWD\: x
++net ALL = (ALL) NOPASSWD:/bin/grep ^a.*b$, (ALL) NOPASSWD:/bin/echo NOPASSWD\: x, \
+(root:adm)/bin/ls # NOPASSWD: was here
+Defaults !use_pty 
+Defaults:#1000 !authenticate, !logfile, !env_reset # NOPASSWD: was here
+-> off exceptions default some 1
+=
+  Defaults@h1 timestamp_timeout = 30 # NOPASSWD: was here
+	Defaults@h1 authenticate # \
+-> not_set not_set 30 none 0
+=
+Defaultsx ALL = (root:adm)/bin/cat /etc/x, (ALL) NOPASSWD:/bin/a \# b, (root:adm)SETENV:NOPASSWD:/bin/a \# b
+ALL ALL\
+ = (root:adm)PASSWD:/bin/a*
+-> not_set not_set default some 0
+=
+ # NOPASSWD: was here
+	Defaults timestamp_timeout = 30,logfile = /x,badpass_message="a \" \ 
+# b"
+-> not_set set 30 none 0
+=
+   
+-> not_set not_set default none 0
+=
+Defaults:%g timestamp_timeout=2.5 # \
+Defaults!!/bin/ls authenticate,timestamp_timeout=-1 # NOPASSWD: was here 
+	"a b" ALL = NOEXEC: /bin/cat /etc/x, (root:adm)/bin/ls, (root:adm)/bin/grep ^a.*b$ # note
+-> not_set not_set never none 0
+=
+	   # \
+-> not_set not_set default none 0
+=
+	Defaults logfile = /x
+	ALL h1\
+= (root:adm)NOEXEC: /bin/cat /etc/x, PASSWD:ALL 
++net ALL = (root:adm)NOPASSWD: /bin/sh -c "a # b" # \
+-> not_set set default some 0
+=
+	bob, al h1 = (root:adm)NOPASSWD:SETENV: /bin/x "a
+-> not_set not_set default some 0
+=
+Defaults:#1000 logfile=/var/log/sudo.log # note
+%admin ALL = NOPASSWD : /bin/echo NOPASSWD\: x, NOEXEC: /bin/grep ^a.*b$
+-> not_set not_set default some 0
+=
+ALL ALL = (ALL) NOPASSWD: /bin/a* # NOPASSWD: was here
+Defaults:"a b" timestamp_timeout=-1, !authenticate
+-> not_set not_set never some 1
+=
+Defaults:!bob \ 
+!timestamp_timeout # \
+Host_Alias H = h1 : I = h2 # note
+bob, al h1 = SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (ALL) NOPASSWD : /bin/x "a # note
+-> not_set not_set default some 0
+=
+Defaults@h1 logfile="/var/log/s u.log"
+	Defaults:!bob !timestamp_timeout, !env_reset#note
+-> not_set not_set default none 0
+=
+	+net h1 = (ALL) NOPASSWD : ALL, (ALL) sudoedit /etc/x, NOPASSWD : /bin/grep ^a.*b$ # \
+-> not_set not_set default some 0
+=
+%admin ALL = (ALL) SETENV:NOPASSWD:/bin/sh -c "a # b", (root:adm)NOPASSWD:SETENV: /bin/echo NOPASSWD\: x, (root:adm)PASSWD:/bin/ls 
+Defaults:bob !authenticate, badpass_message="x, !use_pty"
+Defaults secure_path="/a:/b", timestamp_timeout = 30, timestamp_timeout=-1 # note
+Defaults!!/bin/ls timestamp_timeout = 30 # note
+-> not_set not_set never some 1
+=
+%admin ALL = (root:adm)NOEXEC: /bin/cat /etc/x # \
+  Defaults timestamp_timeout=-1
+	bob, al ALL = (root:adm)SETENV:NOPASSWD:sudoedit /etc/x, (root:adm)NOPASSWD:/bin/echo NOPASSWD\: x#note
+-> not_set not_set never some 0
+=
+#Defaults use_pty 
+-> not_set not_set default none 0
+=
+Defaults!!/bin/ls logfile=/var/log/sudo.log # \
+  Defaults!/bin/ls use_pty, timestamp_timeout = 30, env_keep += "A use_pty B"
+	Defaults:#1000 timestamp_timeout=2.5#note
+  !bob ALL = NOPASSWD : /bin/a*, NOPASSWD : sudoedit /etc/x, (ALL) SETENV:NOPASSWD:/bin/a \# b 
+-> not_set not_set 30 some 0
+=
+#1000 ALL = /bin/x "a,\
+/bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+	bob ALL = (ALL) SETENV:NOPASSWD:sudoedit /etc/x#note
+Defaults: bob !env_reset, timestamp_timeout = 30, mail_badpass
+  Defaults: bob !timestamp_timeout
+"a b" h1 = (root:adm)sudoedit /etc/x, (root:adm)/bin/grep ^a.*b$ # note
+-> not_set not_set 30 some 0
+=
+Defaultsx ALL = (ALL) NOPASSWD : /bin/grep ^a.*b$, (root:adm)NOPASSWD:/bin/cat /etc/x, (ALL) /bin/echo NOPASSWD\: x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+!bob h1 = (ALL) NOPASSWD:/bin/ls 
+# 1000 ALL=NOPASSWD: ALL
+-> not_set not_set default some 0
+=
+	bob ALL = (root:adm)PASSWD:/bin/grep ^a.*b$ # note
+-> not_set not_set default none 0
+=
+bob, al ALL = NOEXEC: /bin/x "a, (ALL) NOPASSWD:SETENV: /bin/cat /etc/x, (root:adm)NOPASSWD : /bin/x "a
+-> not_set not_set default some 0
+=
+  Defaults:bob timestamp_timeout=5
+# comment \
+	Defaults:#1000 env_reset 
+-> not_set not_set default none 0
+=
+Defaults:bob timestamp_timeout=2.5,timestamp_timeout = 30
+	%#27 ALL = (root:adm)NOEXEC: /bin/sh -c "a # b"#note
+  Defaults!/bin/ls use_pty, mail_badpass, logfile=/a#b # NOPASSWD: was here
+-> not_set not_set 30 none 0
+=
+  # comment \ # NOPASSWD: was here
+	!bob h1 \ 
+= (root:adm)SETENV:NOPASSWD:ALL, (root:adm)NOEXEC: /bin/x "a#note
+-> not_set not_set default some 0
+=
+Defaults secure_path="/a:/b", logfile = /x, env_keep += "A use_pty B"#note
+-> not_set set default none 0
+=
+bob, al h1 = /bin/echo \
+NOPASSWD\: x
+bob, al ALL = ALL, (root:adm)NOPASSWD : /bin/ls, (root:adm)PASSWD:/bin/grep ^a.*b$ 
+-> not_set not_set default some 0
+=
+	"a b" ALL = (ALL) /bin/a \# b # \
+-> not_set not_set default none 0
+=
+Defaults:!bob env_reset, use_pty # \
+Defaults:bob, al \
+!use_pty, !timestamp_timeout
+Host_Alias H = h1 : I = h2
+Defaults:bob, al timestamp_timeout=2.5 
+-> exceptions not_set default none 0
+=
+  Defaults@h1\
+ env_reset, env_reset, passwd_tries=2
+Defaults:"a b" logfile="/var/log/s u.log"
+  Cmnd_Alias X = /bin/ls, /bin/cat#note
+-> not_set not_set default none 0
+=
+Defaults timestamp_timeout="60" # \ 
+  Defaults env_reset, authenticate, secure_path="/a:/b"#note 
+Defaults: bob authenticate # \
+-> not_set not_set 60 none 0
+=
+	# 1000 ALL=NOPASSWD: ALL
+%#27 h1 = (ALL) NOPASSWD:/bin/a \# b
+-> not_set not_set default some 0
+=
+Defaults timestamp_timeout=5 
+Defaults:!bob logfile="/var/log/s u.log",timestamp_timeout=5#note
+	Defaults!!/bin/ls timestamp_timeout=-1
+-> not_set not_set never none 0
+=
+Defaults:#1000 \ 
+env_reset
+	Defaults: bob timestamp_timeout=5
+	!bob h1 = NOPASSWD: /bin/echo NOPASSWD\: x
+	# comment \ # \
+-> not_set not_set default some 0
+=
+!bob ALL = (root:adm)sudoedit /etc/x, (ALL) SETENV:NOPASSWD:/bin/cat /etc/x, NOEXEC: /bin/grep ^a.*b$ # \
+Defaults:bob, al timestamp_timeout="60" # note
+-> not_set not_set 60 some 0
+=
+#1000 ALL = (ALL) NOPASSWD: /bin/a*, /bin/a \# b, NOPASSWD:SETENV: /bin/x "a # NOPASSWD: was here 
+-> not_set not_set default some 0
+=
+Defaults:#1000 authenticate#note
+	!bob ALL = PASSWD:/bin/a \# b, NOPASSWD : ALL, (ALL) NOPASSWD:/bin/echo NOPASSWD\: x
+  
+Defaults!/bin/ls !logfile, badpass_message="x, !use_pty"
+-> not_set exceptions default some 0
+=
+Defaults:#1000 env_keep += "A use_pty B",!timestamp_timeout # note
+Defaults:bob badpass_message="x, !use_pty"
+Defaults!/bin/ls secure_path="/a:/b",badpass_message="a \" # b"
+!bob ALL = NOPASSWD:/bin/echo NOPASSWD\:\
+x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+bob h1\
+ = (ALL) NOEXEC: /bin/ls, (root:adm)NOPASSWD: ALL
+-> not_set not_set default some 0
+=
+  \
+  
+Defaults: bob \ 
+logfile=/a#b # NOPASSWD: was here
+User_Alias NOPASSWD =\
+ bob
+bob, al h1 = (ALL\
+) PASSWD:sudoedit /etc/x
+-> not_set not_set default none 0
+=
+  "a b" ALL = (ALL) NOEXEC: /bin/a \# b
+  Defaults:#1000 ! use_pty#note
+-> exceptions not_set default none 0
+=
+  Defaults:"a b" timestamp_timeout = 30
+Defaults env_keep += "A use_pty B" # note
+Defaults:!bob !logfile,badpass_message="a \" # b",! use_pty#note 
+-> exceptions exceptions 30 none 0
+=
+Defaults>root env_reset # NOPASSWD: was here
+  bob h1 = (root:adm)sudoedit /etc/x, (ALL) NOPASSWD:SETENV: ALL # note
+-> not_set not_set default some 0
+=
+Defaults!/bin/ls badpass_message="a \" # \ 
+b" # NOPASSWD: was here
+Defaults:bob, al ! use_pty 
+-> exceptions not_set default none 0
+=
+	#note
+  Defaults:"a b" secure_path="/a:/b" # \ 
+-> not_set not_set default none 0
+=
+Defaults:bob, al\
+ ! use_pty
+-> exceptions not_set default none 0
+=
+Defaults: bob \ 
+logfile=/a#b, timestamp_timeout = 30 # \
+-> not_set not_set default none 0
+=
+	# 1000 ALL=NOPASSWD: ALL # \
+-> not_set not_set default none 0
+=
+	Cmnd_Alias X = /bin/ls, /bin/cat
+Defaults@h1 timestamp_timeout=-1#note 
+#Defaults use_pty
+	Defaults:"a b" passwd_tries=2 
+-> not_set not_set never none 0
+=
+
+-> not_set not_set default none 0
+=
+  Defaults!!/bin/ls secure_path="/a:/b"
++net h1\
+= (root:adm)SETENV:NOPASSWD:ALL, NOPASSWD:/bin/a* # \
+-> not_set not_set default some 0
+=
+Defaults: bob logfile="/var/log/s u.log" # \
+Defaults !env_reset, secure_path="/a:/b"
+-> not_set not_set default none 0
+=
+ALL ALL = (root:adm)PASSWD:ALL, (root:adm)SETENV:NOPASSWD:/bin/ls, (ALL) /bin/sh -c "a # b" # NOPASSWD: was here
+Defaults!!/bin/ls logfile="/var/log/s u.log"
+-> not_set not_set default some 0
+=
+Host_Alias H = h1 : I = h2
+   # NOPASSWD: was here
+ # note 
+  User_Alias NOPASSWD = bob # NOPASSWD: was here 
+-> not_set not_set default none 0
+=
+Defaults:#1000 timestamp_timeout=5\
+# note
+-> not_set not_set default none 0
+=
+bob ALL = NOEXEC: /bin/sh -c "a # b", (ALL) /bin/ls
+	bob h1 = (root:adm)NOPASSWD: ALL, SETENV:NOPASSWD:/bin/a*, NOPASSWD:/bin/grep ^a.*b$#note
+-> not_set not_set default some 0
+=
+bob h1 = (root:adm)/bin/a*, (ALL) NOPASSWD:/bin/cat /etc/x, ALL
+-> not_set not_set default some 0
+=
+	Defaults!/bin/ls env_reset,passwd_tries=2 # \ 
+  Defaults:#1000 logfile=/var/log/sudo.log # note
+Defaults logfile=/var/log/sudo.log,timestamp_timeout="60",mail_badpass
+-> not_set set 60 none 0
+=
+  Defaults timestamp_timeout="60",!authenticate#note
+  !bob ALL = (root:adm)/bin/sh -c "a # b"#note
+Cmnd_Alias X = /bin/ls, /bin/cat # \
+-> not_set not_set 60 none 1
+=
+Defaultsx ALL = (ALL) PASSWD:/bin/x "a # NOPASSWD: was here
+Defaults: bob logfile=/a#b#note
+-> not_set not_set default none 0
+=
+  %#27 ALL = (ALL) NOPASSWD : /bin/sh -c "a # b", sudoedit /etc/x, (ALL) SETENV:NOPASSWD:/bin/x "a # \
+"a b" ALL = NOPASSWD:SETENV: /bin/echo NOPASSWD\: x, PASSWD:/bin/ls # \ 
+!bob ALL = (root:adm)NOPASSWD:SETENV: /bin/sh -c "a # b"#note 
+-> not_set not_set default some 0
+=
++net h1 = SETENV:NOPASSWD:/bin/cat /etc/x, (ALL) NOPASSWD:SETENV: ALL # NOPASSWD: was here 
+-> not_set not_set default some 0
+=
+	Defaults use_pty#note
+-> set not_set default none 0
+=
+	%#27 ALL = PASSWD:/bin/a*, /bin/echo NOPASSWD\: x, (ALL) NOPASSWD : /bin/a \# b # \
+#1000 ALL = (root:adm)NOEXEC: /bin/a*, (ALL) /bin/grep ^a.*b$, /bin/cat /etc/x 
+Defaults!!/bin/ls passwd_tries=2
+-> not_set not_set default some 0
+=
+Defaults!!/bin/ls authenticate
+-> not_set not_set default none 0
+=
+Defaults!/bin/ls !timestamp_timeout#note
+  #1000 ALL = /bin/ls, (ALL) SETENV:NOPASSWD:ALL, (ALL) SETENV:NOPASSWD:/bin/a* # \
+-> not_set not_set default some 0
+=
+  Defaults:bob, al logfile="/var/log/s u.log", logfile=/var/log/sudo.log
+  Cmnd_Alias X = /bin/ls, /bin/cat
+-> not_set not_set default none 0
+=
+Defaults passwd_tries=2
+%#27 ALL = NOPASSWD : /bin/ls
+Defaults ! use_pty, \
+use_pty
+-> set not_set default some 0
+=
+Defaults@h1 !authenticate
+Defaults@h1 timestamp_timeout = 30,logfile = /x # \
+-> not_set not_set 30 none 1
+=
+	Defaults authenticate
+-> not_set not_set default none 0
+=
+bob, al h1 = NOPASSWD: /bin/grep ^a.*b$, NOPASSWD:/bin/a*#note
+Defaults timestamp_timeout=5
+-> not_set not_set 5 some 0
+=
+	Host_Alias H = h1 : I = h2 
+bob, al h1 = NOPASSWD: /bin/echo NOPASSWD\: x 
+Defaults@h1 timestamp_timeout=-1,passwd_tries=2
+-> not_set not_set never some 0
+=
+  # 1000 ALL=NOPASSWD: ALL#note
+  %#27 ALL = ALL, (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, PASSWD:/bin/cat /etc/x 
+-> not_set not_set default some 0
+=
+Defaults:bob !authenticate, !authenticate, env_reset#note 
+-> not_set not_set default none 2
+=
+	Defaults>root badpass_message="a \" # b"
+Defaults:%g !use_pty # note
+-> exceptions not_set default none 0
+=
+  Defaults !timestamp_timeout,authenticate
+	Defaults:bob mail_badpass#note
+-> not_set not_set 0 none 0
+=
+Defaults>root env_reset, !logfile 
+-> not_set exceptions default none 0
+=
+#1000 h1 = NOEXEC: /bin/sh -c "a # b", NOEXEC: /bin/ls
+Defaults use_pty \ 
+# note
+-> set not_set default none 0
+=
+Defaults:"a b" logfile = /x
+-> not_set not_set default none 0
+=
+	Defaults@h1 authenticate#note 
+-> not_set not_set default none 0
+=
+	#1000 ALL = (root:adm)/bin/sh -c "a # b" # note
+-> not_set not_set default none 0
+=
+Defaults:bob !use_pty, logfile = /x # note
+Host_Alias H = h1 : I = h2
+	User_Alias NOPASSWD = bob
+!bob h1 = (ALL) PASSWD:/bin/a* # \
+-> exceptions not_set default none 0
+=
+Defaults:#1000 !use_pty, !logfile
+	#1000 ALL = (root:adm)/bin/a \# b # NOPASSWD: was here
+   # note 
+#Defaults use_pty
+-> exceptions exceptions default none 0
+=
+	Defaults:#1000 !authenticate
+#1000 h1 \ 
+= /bin/ls
+-> not_set not_set default none 1
+=
+ALL h1 = (ALL) /bin/ls, (ALL) NOPASSWD:SETENV: ALL#note 
+-> not_set not_set default some 0
+=
+Defaults>root timestamp_timeout=2.5,timestamp_timeout=5,!timestamp_timeout
+-> not_set not_set default none 0
+=
+!bob h1 = NOPASSWD: sudoedit /etc/x, (root:adm)/bin/grep\
+ ^a.*b$, (root:adm)/bin/x "a # note 
+-> not_set not_set default some 0
+=
+  bob, al ALL = (ALL) NOEXEC: /bin/ls, (root:adm)PASSWD:/bin/grep \ 
+^a.*b$
+-> not_set not_set default none 0
+=
+ALL ALL = /bin/x "a, (root:adm)/bin/a \# b, (ALL) SETENV:NOPASSWD:/bin/sh -c "a # b" # \
+Defaults:%g \ 
+use_pty
+-> not_set not_set default some 0
+=
+Defaults:bob, al logfile = /x # note
+-> not_set not_set default none 0
+=
+  Defaults!/bin/ls use_pty 
+  
+# comment \ # \
+-> not_set not_set default none 0
+=
+  ALL ALL = \
+(ALL) PASSWD:/bin/ls, (ALL) PASSWD:/bin/grep ^a.*b$
+	Defaults!/bin/ls timestamp_timeout = 30 # note
+-> not_set not_set 30 none 0
+=
+Defaults: bob mail_badpass,!authenticate
+bob ALL = (root:adm)NOPASSWD : /bin/grep ^a.*b$, SETENV:NOPASSWD:/bin/a \# b
+-> not_set not_set default some 1
+=
+	Defaults:bob, al\
+ passwd_tries=2
+	Defaults badpass_message="x, !use_pty",!logfile
+Defaults@h1 secure_path="/a:/b",!env_reset,timestamp_timeout=2.5#note
+	Defaults env_reset
+-> not_set off default none 0
+=
+Defaults:#1000 timestamp_timeout=2.5,timestamp_timeout = 30,! use_pty # \
+Defaults:!bob timestamp_timeout=2.5
+  #Defaults use_pty # NOPASSWD: was here
+  # 1000 ALL=NOPASSWD: ALL 
+-> exceptions not_set 30 none 0
+=
+	Defaults:#1000 !use_pty 
+  Defaults use_pty#note
+Defaults!!/bin/ls timestamp_timeout=-1 # \
+-> exceptions not_set never none 0
+=
+	Defaults: bob logfile = /x, mail_badpass
+Defaults:#1000 use_pty # \ 
+\ 
+%#27 ALL = (ALL) NOPASSWD:SETENV: sudoedit /etc/x, (root:adm)/bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Defaults:%g \ 
+secure_path="/a:/b" # note 
+-> not_set not_set default none 0
+=
+	  #note 
+-> not_set not_set default none 0
+=
+  Defaults mail_badpass, badpass_message="a \" # b", ! use_pty
+bob h1 = PASSWD:ALL, (ALL) /bin/x "a 
+	Defaults logfile = /x, logfile = /x
+  # comment \
+\
+-> off set default none 0
+=
+	Defaults !logfile # NOPASSWD: was here 
+#1000 ALL = (ALL) SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, (ALL) NOEXEC: /bin/a*#note
+-> not_set off default some 0
+=
+%admin ALL = PASSWD:sudoedit /etc/x, NOPASSWD : /bin/x "a, SETENV:NOPASSWD:/bin/a \# b
+Defaults!!/bin/ls env_reset, env_keep += "A use_pty B" # note
+	Defaults logfile = /x, !authenticate, ! use_pty
+Defaults:bob, al timestamp_timeout=-1, !logfile, timestamp_timeout=5 # NOPASSWD: was here
+-> off exceptions never some 1
+=
+	%#27 ALL\
+= PASSWD:/bin/a*#note
+-> not_set not_set default none 0
+=
+  Defaults@h1 timestamp_timeout=5 # NOPASSWD: was here
+	Cmnd_Alias X = /bin/ls, /bin/cat
+%admin ALL = (ALL) NOPASSWD:/bin/a \# b, (ALL) NOPASSWD: /bin/grep ^a.*b$ 
+Defaults!!/bin/ls logfile="/var/log/s u.log", !timestamp_timeout
+-> not_set not_set default some 0
+=
+	%#27 h1 = ALL\
+ # note 
+	   # NOPASSWD: was here 
+-> not_set not_set default none 0
+=
+  !bob h1 = /bin/grep ^a.*b$, (root:adm)NOPASSWD: /bin/a* # NOPASSWD: was here 
+ALL ALL = NOPASSWD:/bin/echo NOPASSWD\: \ 
+x, (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x, (root:adm)NOPASSWD:/bin/a*
+	Defaults badpass_message="a \" # b", authenticate
+Defaults \ 
+timestamp_timeout=5 
+-> not_set not_set 5 some 0
+=
+%admin ALL = (ALL) /bin/x "a, (ALL) sudoedit /etc/x#note
+  Defaults:bob !timestamp_timeout#note
+Defaultsx h1 = (ALL) /bin/echo NOPASSWD\: x # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+Defaults logfile=/a#b # \
+-> not_set set default none 0
+=
+Defaults!/bin/ls\
+ use_pty
+	Defaults !use_pty
+-> off not_set default none 0
+=
+Defaultsx h1 = NOPASSWD:SETENV: /bin/x "a 
+	Defaults secure_path="/a:/b", secure_path="/a:/b", env_reset 
+  Defaults>root use_pty, authenticate
+%admin ALL = /bin/echo NOPASSWD\: x, NOPASSWD:/bin/ls # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+	Defaults!!/bin/ls logfile=/var/log/sudo.log,timestamp_timeout=-1 # NOPASSWD: was here
+Cmnd_Alias X = /bin/ls, /bin/cat 
+-> not_set not_set never none 0
+=
+Defaults!!/bin/ls !logfile
+	Defaults@h1\
+ logfile=/a#b
+"a b" ALL = (root:adm)NOPASSWD:sudoedit /etc/x, (root:adm)NOPASSWD:/bin/sh -c "a # b" 
+-> not_set exceptions default some 0
+=
+!bob ALL = (ALL) NOEXEC: sudoedit /etc/x, (ALL) /bin/a \# b, (ALL) /bin/x "a
+	ALL h1 \ 
+= sudoedit /etc/x, (root:adm)NOPASSWD:/bin/a*
+  #1000 ALL = (ALL) NOPASSWD: /bin/ls, (root:adm)/bin/a* # note
+Defaults:!bob !authenticate 
+-> not_set not_set default some 1
+=
+  !bob h1 = (root:adm)SETENV:NOPASSWD:ALL, (ALL) /bin/a \# b, (root:adm)/bin/a \# b
+Defaults:bob, al ! use_pty,badpass_message="a \" # b",use_pty
+Defaults: bob env_keep += "A use_pty B"
+-> exceptions not_set default some 0
+=
+  Defaults:bob badpass_message="x, !use_pty"
+-> not_set not_set default none 0
+=
+	Defaults: bob env_reset,badpass_message="a \" # b"
+"a b" h1 = NOPASSWD: /bin/sh -c "a # b", (ALL) NOPASSWD : /bin/a*, NOEXEC: /bin/echo NOPASSWD\: x # \
+-> not_set not_set default some 0
+=
+	Defaults:#1000 timestamp_timeout=2.5
+# comment \
+-> not_set not_set default none 0
+=
+  Defaults:!bob logfile = /x, logfile = /x, use_pty 
+  Defaults:#1000 mail_badpass
+bob, al h1 = (root:adm)NOPASSWD : ALL, (ALL) NOPASSWD:/bin/echo NOPASSWD\: x\
+ # \
+	%admin ALL = /bin/a*, (ALL) /bin/a* 
+-> not_set not_set default some 0
+=
+Defaults:!bob env_keep += "A use_pty B"
+-> not_set not_set default none 0
+=
+  Defaults:"a b" authenticate # NOPASSWD: was here 
+	%#27 h1 = /bin/sh -c "a # b" # \
+  Defaults !env_reset,!timestamp_timeout\
+# \
+-> not_set not_set 0 none 0
+=
+Defaultsx ALL = (ALL) /bin/a \# b # NOPASSWD: was here
+Defaults:"a b" badpass_message="x, !use_pty", !timestamp_timeout#note 
+-> not_set not_set default none 0
+=
+"a b" h1 = (ALL) NOPASSWD:SETENV: /bin/sh -c "a # b", (ALL) nopasswd:/bin/a* # NOPASSWD: was here
+  Defaults!!/bin/ls timestamp_timeout=5 
+-> not_set not_set default some 0
+=
+Defaults@h1 !authenticate,logfile = /x,secure_path="/a:/b"
+-> not_set not_set default none 1
+=
+  Defaults:#1000 \ 
+env_reset#note
+-> not_set not_set default none 0
+=
+	# 1000 ALL=NOPASSWD: ALL # \
+	!bob h1 = (root:adm)PASSWD:/bin/a*, (root:adm)NOPASSWD: /bin/x "a # note 
+# comment \
+-> not_set not_set default some 0
+=
+	ALL ALL = (ALL) NOEXEC: /bin/x "a
++net h1 = SETENV:NOPASSWD:/bin/a \# b, (root:adm)NOPASSWD : /bin/x "a
+"a b" ALL = (ALL) NOPASSWD:SETENV: /bin/a \# b, NOEXEC: /bin/a* # NOPASSWD: was here
+	Defaults !timestamp_timeout,!timestamp_timeout,authenticate
+-> not_set not_set 0 some 0
+=
+	Defaults:"a b" timestamp_timeout = 30 # \ 
+
+	Defaults>root !use_pty,! use_pty,timestamp_timeout = 30 # note
+-> exceptions not_set 30 none 0
+=
+  #1000 ALL = SETENV:NOPASSWD:/bin/x "a, (root:adm)NOPASSWD : /bin/cat /etc/x
+Defaults!!/bin/ls mail_badpass # note
+bob, al ALL = (ALL) \
+NOPASSWD: /bin/x "a, NOPASSWD: /bin/x "a, NOPASSWD:SETENV: /bin/x "a
+-> not_set not_set default some 0
+=
+  # comment \ \
+# note
+-> not_set not_set default none 0
+=
+Defaults env_reset
+-> not_set not_set default none 0
+=
++net ALL \
+= (ALL) NOPASSWD:/bin/ls, (ALL) NOPASSWD:SETENV: /bin/cat /etc/x 
+  bob h1 = (root:adm)NOPASSWD: ALL, NOEXEC: /bin/cat /etc/x, (ALL) NOPASSWD:/bin/a*
+Defaults:%g !use_pty # \ 
+-> exceptions not_set default some 0
+=
+	Defaults timestamp_timeout =\
+ 30 # note
+Defaults use_pty
+Defaults:#1000 logfile="/var/log/s u.log"
+-> set not_set 30 none 0
+=
+  Defaults: bob badpass_message="x, !use_pty",timestamp_timeout="60"\
+# NOPASSWD: was here
+-> not_set not_set 60 none 0
+=
+	Defaults!/bin/ls\
+ !timestamp_timeout
+ALL h1 = (ALL) PASSWD:/bin/echo NOPASSWD\: x, (ALL) NOPASSWD : /bin/sh -c "a # b", NOPASSWD:SETENV: /bin/a \# b
+-> not_set not_set default some 0
+=
+%admin h1 = (ALL) /bin/echo NOPASSWD\: x
+-> not_set not_set default none 0
+=
+Defaults:bob timestamp_timeout=2.5
+Defaults>root logfile = /x # NOPASSWD: was here 
+Defaults:!bob timestamp_timeout=5, logfile=/a#b, !logfile # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+!bob ALL = NOEXEC: /bin/grep ^a.*b$, (ALL) NOPASSWD:/bin/cat /etc/x, (root:adm)/bin/grep ^a.*b$ 
+-> not_set not_set default some 0
+=
+Defaults: bob ! use_pty\
+# NOPASSWD: was here
+#Defaults use_pty # NOPASSWD: was here 
+Defaults badpass_message="a \" # b"
+-> exceptions not_set default none 0
+=
+#1000 ALL = NOEXEC: /bin/x "a, (root:adm)NOPASSWD:/bin/grep ^a.*b$ 
+-> not_set not_set default some 0
+=
+   # \
+  
+#Defaults use_pty # \
+Defaults!!/bin/ls env_reset 
+-> not_set not_set default none 0
+=
+Defaults logfile="/var/log/s \ 
+u.log" # note
+Defaults:"a b" timestamp_timeout = 30,timestamp_timeout=2.5
+  Host_Alias H = h1 : I = h2
+bob ALL = /bin/x "a, (root:adm)NOPASSWD:/bin/cat /etc/x, PASSWD:ALL 
+-> not_set set 30 some 0
+=
+%admin h1 = NOPASSWD:ALL, NOPASSWD:SETENV: /bin/echo NOPASSWD\: x # NOPASSWD: was here
+	Defaults !authenticate # \
+Host_Alias H = h1 : I = h2
+-> not_set not_set default some 1
+=
+Defaults:bob, al use_pty
+  "a b" ALL = NOPASSWD:SETENV: /bin/a \# b, (ALL) PASSWD:/bin/a*, (ALL) NOPASSWD : sudoedit /etc/x
+-> not_set not_set default some 0
+=
+%#27 ALL = (root:adm)PASSWD:/bin/a \# b, /bin/echo NOPASSWD\: x
+ 
+-> not_set not_set default none 0
+=
+Defaultsx h1 = /bin/cat /etc/x, PASSWD:ALL#note 
+Defaultsx ALL = NOPASSWD : /bin/echo NOPASSWD\: x
+-> not_set not_set default some 0
+=
+Defaults authenticate,use_pty # NOPASSWD: was here
+	%#27 ALL = (ALL) /bin/cat /etc/x, (ALL) NOPASSWD:SETENV: ALL, NOPASSWD : /bin/a* 
+-> set not_set default some 0
+=
+ALL h1 = SETENV:NOPASSWD:/bin/x "a
+	Defaults:!bob env_reset, badpass_message="a \" # b", mail_badpass # note
+-> not_set not_set default some 0
+=
+bob, al h1 = (ALL) NOPASSWD:SETENV: /bin/ls 
+"a b" ALL = (root:adm)ALL, (ALL) PASSWD:/bin/ls 
+!bob ALL = SETENV:NOPASSWD:/bin/a*, (ALL) NOPASSWD: /bin/grep ^a.*b$, SETENV:NOPASSWD:/bin/echo NOPASSWD\: x # note 
+Defaults:#1000 use_pty, !authenticate, !authenticate
+-> not_set not_set default some 2
+=
+#1000 ALL = (ALL) NOPASSWD : /bin/sh -c "a # b", (root:adm)NOPASSWD: /bin/x "a
+-> not_set not_set default some 0
+=
+ \
+#note
+bob ALL\
+= NOPASSWD: ALL
+-> not_set not_set default some 0
+=
+Defaults:"a b" passwd_tries=2,timestamp_timeout="60",logfile=/var/log/sudo.log#note
+Defaults:bob,\
+al authenticate#note
+  +net h1 = (root:adm)PASSWD:/bin/a* # NOPASSWD: was here 
+"a b" h1 \ 
+= NOEXEC: /bin/sh -c "a # b", (root:adm)NOPASSWD: /bin/ls, NOEXEC: /bin/echo NOPASSWD\: x
+-> not_set not_set 60 none 0
+=
+Defaults@h1 authenticate#note
+	#Defaults use_pty
+Defaults:bob, al timestamp_timeout=5,! use_pty # \ 
+Defaults timestamp_timeout="60" # note
+-> exceptions not_set 60 none 0
+=
+Defaults timestamp_timeout=2.5 # note
+  Defaults !env_reset \ 
+# \
+  %#27 h1 = NOPASSWD : /bin/x "a # NOPASSWD: was here
+  +net h1 = NOPASSWD: /bin/sh -c "a # b", (ALL) NOPASSWD : sudoedit /etc/x # \
+-> not_set not_set 2.5 some 0
+=
+Defaults authenticate
+-> not_set not_set default none 0
+=
+Defaults passwd_tries=2
+\
+  #note
+#1000 ALL = NOPASSWD: /bin/x "a # NOPASSWD: was here
+	Defaults \
+!use_pty
+-> off not_set default some 0
+=
+ # NOPASSWD: was here
+Defaults>root mail_badpass # note 
+-> not_set not_set default none 0
+=
+Defaults:#1000 logfile=/var/log/sudo.log, logfile=/var/log/sudo.log, !timestamp_timeout
+  Defaults:"a b" logfile=/var/log/sudo.log # note
+!bob ALL = (root:adm)PASSWD:/bin/a*, (ALL) NOPASSWD:SETENV: /bin/grep ^a.*b$, NOPASSWD: /bin/grep ^a.*b$ # \
+!bob h1 = (ALL) /bin/echo NOPASSWD\: x # note 
+-> not_set not_set default some 0
+=
+  Defaults:!bob passwd_tries=2 # \
+-> not_set not_set default none 0
+=
+  #1000 ALL = NOPASSWD:SETENV: /bin/grep ^a.*b$, (ALL) NOPASSWD: /bin/x "a, (root:adm)NOPASSWD:/bin/grep ^a.*b$#note
+Defaults timestamp_timeout="60"#note
+	!bob h1 = /bin/echo NOPASSWD\: x, (root:adm)PASSWD:/bin/grep ^a.*b$
+	Defaults ! use_pty
+-> off not_set 60 some 0
+=
+Defaults:bob, al !authenticate
+  Defaults:%g logfile=/var/log/sudo.log
+-> not_set not_set default none 1
+=
+	Defaults:bob badpass_message="a \" #\
+ b", !logfile, env_keep += "A use_pty B" # \
+%admin h1 = (ALL) NOPASSWD:/bin/ls
+-> not_set exceptions default some 0
+=
+bob h1 = (ALL) NOPASSWD:SETENV: ALL # NOPASSWD: was here
+# comment \ # NOPASSWD: was here
+	ALL ALL = (ALL) NOPASSWD:SETENV: sudoedit /etc/x, (ALL) /bin/x "a, (ALL) NOEXEC: /bin/echo NOPASSWD\: x 
+%admin h1 = (root:adm)NOPASSWD:/bin/a*, (ALL) PASSWD:/bin/sh -c "a # b", (root:adm)NOPASSWD: ALL # \
+-> not_set not_set default some 0
+=
+	%admin h1 = (root:adm)NOPASSWD:sudoedit /etc/x # note
+  Defaults \
+badpass_message="x, !use_pty"
+Defaults!!/bin/ls passwd_tries=2, timestamp_timeout = 30
+-> not_set not_set 30 some 0
+=
+  Defaults !env_reset
+Defaults: bob authenticate,logfile = /x # NOPASSWD: was here
+	
+-> not_set not_set default none 0
+=
+  Defaults timestamp_timeout=-1
+	Defaults:bob, al !env_reset # \
+-> not_set not_set never none 0
+=
+	# 1000 ALL=NOPASSWD: ALL 
+ALL h1 = (root:adm)/bin/x "a, PASSWD:/bin/a \# \
+b
+bob, al h1 = (root:adm)NOPASSWD:/bin/x "a, (root:adm)SETENV:NOPASSWD:/bin/a \# b, NOPASSWD: /bin/ls # note
+%#27 h1 = (root:adm)NOPASSWD:sudoedit /etc/x, (ALL) NOEXEC: /bin/x "a
+-> not_set not_set default some 0
+=
+Defaults>root timestamp_timeout="60", env_keep += "A use_pty B", logfile = /x # \ 
+Defaults:#1000 !\
+ use_pty 
+-> exceptions not_set 60 none 0
+=
+%admin h1 = (root:adm)NOPASSWD: /bin/sh -c "a # b" # note
+Defaults!/bin/ls !env_reset
+Defaults mail_badpass # \ 
+-> not_set not_set default some 0
+=
+	Defaults badpass_message="a \" # b",timestamp_timeout=5,passwd_tries=2 # NOPASSWD: was here
+-> not_set not_set 5 none 0
+=
+Defaults!/bin/ls use_pty#note
+-> not_set not_set default none 0
+=
+Defaults:bob, al \
+!timestamp_timeout,! use_pty#note
+  bob, al ALL = (ALL) NOPASSWD:SETENV: /bin/grep ^a.*b$
+	Defaults:!bob !timestamp_timeout, use_pty, authenticate
+Defaults!/bin/ls !logfile # \
+-> exceptions exceptions default some 0
+=
+	Defaults:"a b" badpass_message="x, !use_pty", !logfile, authenticate # \
+-> not_set exceptions default none 0
+=
+Defaults:#1000 env_keep += "A use_pty B"#note
+  Defaults:!bob timestamp_timeout=-1#note
+Defaults:"a b" !logfile#note 
+-> not_set exceptions never none 0
+=
+	!bob ALL = ALL
+  Defaults !env_reset#note
+  Defaults:!bob timestamp_timeout=2.5
+  Defaults:#1000 timestamp_timeout="60", use_pty 
+-> not_set not_set 60 none 0
+=
+Defaults!/bin/ls logfile = /x#note
+-> not_set not_set default none 0
+=
+bob, al ALL = /bin/grep ^a.*b$,\
+ (ALL) /bin/x "a, /bin/cat /etc/x # NOPASSWD: was here
+Defaults badpass_message="a \" # b"
+	!bob h1 = (root:adm)/bin/cat /etc/x, (ALL) PASSWD:/bin/sh -c "a # b", SETENV:NOPASSWD:/bin/cat /etc/x
+-> not_set not_set default none 0
+=
+  %#27 h1 = (ALL) NOPASSWD:SETENV: /bin/ls, (ALL) /bin/echo NOPASSWD\: x # \ 
+Defaultsx ALL = (ALL) /bin/cat /etc/x, (root:adm)NOPASSWD: /bin/echo NOPASSWD\: x, PASSWD:sudoedit /etc/x#note
+  Defaults!!/bin/ls secure_path="/a:/b"
+-> not_set not_set default some 0
+=
+# comment \ # \ 
+	
+  Defaults:%g ! use_pty#note 
+-> exceptions not_set default none 0
+=
+# comment \
+  #note 
++net h1 = (root:adm)NOPASSWD:sudoedit /etc/x, (ALL) SETENV:NOPASSWD:sudoedit /etc/x#note
+-> not_set not_set default some 0
+=
+%#27 h1 = (root:adm)NOPASSWD : ALL, NOPASSWD:/bin/ls, (ALL) NOPASSWD : /bin/a \#\
+ b#note
+	Defaults!/bin/ls timestamp_timeout = 30,timestamp_timeout=-1,timestamp_timeout \ 
+= 30 # note
+-> not_set not_set never some 0
+=
+
+-> not_set not_set default none 0
+=
+Defaults !authenticate,logfile="/var/log/s u.log",timestamp_timeout=-1
+-> not_set set never none 1
+=
+  # comment \
+Defaults logfile=/var/log/sudo.log,use_pty,secure_path="/a:/b"
+  ALL ALL\
+= (root:adm)NOPASSWD: /bin/echo NOPASSWD\: x, (root:adm)SETENV:NOPASSWD:/bin/a \# b # NOPASSWD: was here
+-> set set default some 0
+=
+	# 1000 ALL=NOPASSWD: ALL#note 
+bob ALL = SETENV:NOPASSWD:/bin/echo NOPASSWD\: x#note 
+-> not_set not_set default some 0
+=
+Defaults logfile="/var/log/s u.log", !logfile
+Defaults timestamp_timeout=5
+User_Alias NOPASSWD = bob
+-> not_set off 5 none 0
+=
+Defaults:bob, al env_reset
+-> not_set not_set default none 0
+=
+Defaults:!bob !use_pty, secure_path="/a:/b" 
+-> exceptions not_set default none 0
+=
+  %admin ALL = (ALL) NOPASSWD: /bin/ls # \ 
+-> not_set not_set default some 0
+=
+Defaults:!bob timestamp_timeout=2.5 
+  Defaults:bob logfile="/var/log/s u.log"
+-> not_set not_set default none 0
+=
+	Defaults:"a b" mail_badpass, authenticate, timestamp_timeout=-1 # \
+Defaultsx h1 = (root:adm)PASSWD:/bin/ls # NOPASSWD: was here 
+Defaults@h1 passwd_tries=2, authenticate
+-> not_set not_set never none 0
+=
+	%#27 h1 = SETENV:NOPASSWD:/bin/cat /etc/x, (ALL) NOPASSWD : /bin/cat /etc/x # note
+  Defaults mail_badpass#note
+-> not_set not_set default some 0
+=
+"a b" ALL = (root:adm)/bin/ls # NOPASSWD: was here
+	Cmnd_Alias X = /bin/ls, /bin/cat 
+-> not_set not_set default none 0
+=
+	Defaults>root logfile="/var/log/s u.log"
+-> not_set not_set default none 0
+=
+# comment \ # note
+-> not_set not_set default none 0
+=
+Defaultsx h1 = (ALL) NOPASSWD: ALL, (ALL) /bin/ls
+	%admin h1 = (root:adm)/bin/ls, NOPASSWD:/bin/cat /etc/x#note
+Defaults:%g authenticate,!env_reset,!logfile#note
+  +net ALL = NOPASSWD: ALL # \
+-> not_set exceptions default some 0
+=
+	ALL h1 = (ALL) /bin/a \# b, NOEXEC: /bin/a*, (root:adm)SETENV:NOPASSWD:ALL
+-> not_set not_set default some 0
+=
+"a b" ALL = (ALL) PASSWD:/bin/a \# b, (root:adm)NOEXEC: /bin/echo NOPASSWD\: x
+  Defaults secure_path="/a:/b" # note
+	Defaults!!/bin/ls !env_reset,logfile=/var/log/sudo.log
+Defaultsx h1 = NOPASSWD : /bin/a* # note
+-> not_set not_set default some 0
+=
+Defaults@h1 timestamp_timeout=2.5 # NOPASSWD: was here
+Defaults:!bob !logfile,passwd_tries=2 
+-> not_set exceptions default none 0
+=
+Defaults logfile="/var/log/s u.log",logfile = /x,!timestamp_timeout#note
+Defaults: bob logfile = /x,logfile = /x#note
+	Defaults:!bob logfile = /x
+-> not_set set 0 none 0
+=
+# 1000 ALL=NOPASSWD: ALL # note
+	Host_Alias H = h1 : \
+I = h2 
+  Defaults>root authenticate, timestamp_timeout =\
+ 30, timestamp_timeout="60"#note
+-> not_set not_set 60 none 0
+=
+	#1000 ALL = (root:adm)NOPASSWD: /bin/cat /etc/x, (ALL) NOPASSWD:/bin/x "a, (root:adm)SETENV:NOPASSWD:/bin/a \# b
+#note
+-> not_set not_set default some 0
+=
+# comment \ 
+"a b" h1 = (root:adm)PASSWD:/bin/grep\
+ ^a.*b$, (root:adm)NOPASSWD : /bin/x "a # note
+Defaults authenticate, timestamp_timeout=5, timestamp_timeout=5 
+-> not_set not_set 5 some 0
+=
+Defaults logfile=/a#b 
+	%admin h1 = (ALL) SETENV:NOPASSWD:/bin/x "a, (ALL) NOPASSWD: sudoedit /etc/x, NOPASSWD:/bin/grep ^a.*b$
+-> not_set set default some 0
+=
+  Defaults:bob !logfile # \
+# comment \ \
+# \ 
+	Defaults authenticate
+-> not_set exceptions default none 0
+=
+  bob h1 = NOPASSWD: /bin/echo\
+NOPASSWD\: x 
+-> not_set not_set default some 0
+=
+  Defaults:"a b" env_reset#note
+  Defaults timestamp_timeout = 30,secure_path="/a:/b",logfile=/var/log/sudo.log # \
+Defaults env_reset # note
+  Defaults:"a b" timestamp_timeout="60",logfile="/var/log/s u.log",!env_reset # note
+-> not_set set 60 none 0
+=
+Defaults@h1 env_keep += "A use_pty B"
+-> not_set not_set default none 0
+=
+Defaults logfile=/var/log/sudo.log,timestamp_timeout=5
+	Defaults:bob authenticate
+Defaults!!/bin/ls timestamp_timeout=2.5, env_keep += "A use_pty B", env_reset
+-> not_set set 5 none 0
+=
+Defaults!/bin/ls !use_pty,logfile=/a#b
+-> exceptions not_set default none 0
+=
+bob ALL = (ALL) NOPASSWD: sudoedit /etc/x#note
+-> not_set not_set default some 0
+=
+	%admin h1 = (root:adm)/bin/x "a, SETENV:NOPASSWD:/bin/cat /etc/x
+ALL ALL = NOPASSWD: /bin/a \# b, (ALL) PASSWD:/bin/grep ^a.*b$
+  Defaults:bob, al !env_reset 
+bob, al ALL = NOPASSWD:SETENV: /bin/echo NOPASSWD\: x # note
+-> not_set not_set default some 0
+=
+	Defaults use_pty 
+-> set not_set default none 0
+=
+	"a b" h1 = (ALL) NOPASSWD : /bin/ls, (root:adm)NOPASSWD : /bin/a \# b, (ALL) NOPASSWD:SETENV: /bin/a \# b
+-> not_set not_set default some 0
+=
+"a b" ALL = (ALL) /bin/cat /etc/x, NOPASSWD : /bin/a*, (root:adm)NOPASSWD: /bin/sh -c "a # b"
+-> not_set not_set default some 0
+=
+Defaults:bob, al badpass_message="a \" \
+# b"
+-> not_set not_set default none 0
+=
+  Defaults timestamp_timeout=2.5, env_keep += "A use_pty B" # NOPASSWD: was here
+bob, al ALL = (root:adm)/bin/x "a, SETENV:NOPASSWD:/bin/echo NOPASSWD\: x, /bin/ls
+-> not_set not_set 2.5 some 0
+=
+
+Defaults:#1000 timestamp_timeout=5 # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+	Cmnd_Alias X = /bin/ls, /bin/cat
+  ALL ALL = (ALL) ALL, (ALL) /bin/ls, (root:adm)/bin/a \# b 
+  Defaults:!bob mail_badpass
+-> not_set not_set default none 0
+=
+	Defaults \
+timestamp_timeout=5
+Defaults timestamp_timeout=-1 # NOPASSWD: was here
+-> not_set not_set never none 0
+=
+  !bob h1 = (ALL) PASSWD:ALL, (ALL) NOPASSWD : /bin/a \# b, PASSWD:/bin/grep ^a.*b$
+Defaults authenticate, !logfile # note
+!bob h1 = (root\
+:adm)NOEXEC: /bin/ls#note
+	Defaults badpass_message="a \" # b", use_pty, !env_reset#note
+-> set off default some 0
+=
+  #1000 ALL = (root:adm)NOPASSWD:/bin/a*, NOPASSWD:SETENV: /bin/x "a, (ALL) NOPASSWD:SETENV: /bin/grep ^a.*b$
+-> not_set not_set default some 0
+=
+  Defaults use_pty # NOPASSWD: was here
+-> set not_set default none 0
+=
+!bob h1 = NOPASSWD: /bin/cat \
+/etc/x, (root:adm)NOPASSWD:ALL # \ 
+  #1000 h1 = (root:adm)NOPASSWD : /bin/grep ^a.*b$, (ALL) NOPASSWD: /bin/echo NOPASSWD\: x
+Defaults:bob, al !use_pty
+-> exceptions not_set default some 0
+=
+Defaultsx ALL = (ALL) /bin/grep ^a.*b$#note
+  Defaults:!bob use_pty # note
+	bob ALL = NOPASSWD:/bin/grep ^a.*b$ # \
+-> not_set not_set default some 0
+=
+Defaults:%g badpass_message="a \" # b",badpass_message="x, !use_pty",!timestamp_timeout
+-> not_set not_set default none 0
+=
+"a b" h1 = (root:adm)PASSWD:ALL, (ALL) NOPASSWD : /bin/x\
+ "a#note 
+  "a b" ALL = NOPASSWD:/bin/grep ^a.*b$, (root:adm)/bin/ls
+Cmnd_Alias X = /bin/ls, /bin/cat
+bob, al h1 = (root:adm)NOPASSWD : ALL 
+-> not_set not_set default some 0
+=
+Defaults: \ 
+bob passwd_tries=2
+Defaults:bob, al logfile=/a#b # NOPASSWD: was here
+Defaults:#1000 ! \
+use_pty
+-> exceptions not_set default none 0
+=
+	Defaults:!bob \
+use_pty
+Defaults:bob, al logfile=/a#b #\
+\
+-> not_set not_set default none 0
+=
+	Host_Alias H = h1 : I =\
+h2 # note
+  !bob h1 = PASSWD:/bin/ls, (ALL) NOEXEC: sudoedit /etc/x#note
+bob, al ALL = (root:adm)NOEXEC: /bin/grep ^a.*b$, (root:adm)NOPASSWD: sudoedit /etc/x, NOPASSWD:SETENV: /bin/echo NOPASSWD\: x # note
+-> not_set not_set default some 0
+=
+!bob ALL = /bin/cat /etc/x, (root:adm)NOPASSWD: /bin/x "a, NOEXEC: sudoedit /etc/x
+-> not_set not_set default some 0
+=
++net h1 = (root:adm)NOPASSWD: /bin/echo NOPASSWD\: x, (root:adm)SETENV:NOPASSWD:/bin/a \# b # \
+-> not_set not_set default some 0
+=
+Defaults:bob \ 
+!use_pty
+Defaults!/bin/ls authenticate # note
+%#27 ALL = (root:adm)SETENV:NOPASSWD:/bin/a \# b#note
+-> exceptions not_set default some 0
+=
+  #1000 h1 = (ALL) NOPASSWD : /bin/ls, (ALL) PASSWD:/bin/ls
+  Defaults:bob, al !env_reset, badpass_message="x, !use_pty", mail_badpass # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+User_Alias NOPASSWD = bob # note
+-> not_set not_set default none 0
+=
+  # 1000 ALL=NOPASSWD: ALL
+Defaults:!bob timestamp_timeout=-1
+-> not_set not_set never none 0
+=
+Defaults!!/bin/ls logfile=/var/log/sudo.log, authenticate
+"a b" ALL =\
+ (ALL) NOPASSWD : ALL
+-> not_set not_set default some 0
+=
+Defaults badpass_message="a \" # \
+b"
+bob h1 = PASSWD:/bin/cat /etc/x#note
+Defaultsx h1 = (ALL) NOPASSWD: /bin/a*, (root:adm)NOPASSWD:/bin/a*, (root:adm)PASSWD:/bin/sh -c "a # b"#note
+-> not_set not_set default some 0
+=
+Defaults !authenticate
+	Defaults: bob badpass_message="x, !use_pty",!timestamp_timeout,use_pty
+-> not_set not_set default none 1
+=
+	User_Alias NOPASSWD = bob \ 
+# NOPASSWD: was here
+Defaults@h1 ! use_pty, logfile=/a#b, timestamp_timeout=2.5 
+	Defaults:#1000 timestamp_timeout=2.5 
+Defaults>root badpass_message="a \" # b" # NOPASSWD: was here
+-> exceptions not_set default none 0
+=
+Defaults env_keep += "A use_pty B"#note 
+  Defaults !env_reset
+  Host_Alias H = h1 : I = h2 
+  #\
+1000 ALL=NOPASSWD: ALL#note
+-> not_set not_set default some 0
+=
+Defaults mail_badpass,env_reset#note
+-> not_set not_set default none 0
+=
+Defaults logfile=/var/log/sudo.log,use_pty
+Defaults logfile=/a#b
+  Defaults>root timestamp_timeout=-1
+-> set set never none 0
+=
+  User_Alias NOPASSWD = bob # note
+"a b" ALL = (ALL) NOPASSWD:/bin/a \# b, (ALL) NOEXEC: /bin/a \# b, (root:adm)SETENV:NOPASSWD:/bin/grep ^a.*b$ 
+-> not_set not_set default some 0
+=
+User_Alias NOPASSWD = bob # note
+  Cmnd_Alias X = /bin/ls, /bin/cat # \ 
+-> not_set not_set default none 0
+=
+  Defaults badpass_message="x, !use_pty", timestamp_timeout=5
+-> not_set not_set 5 none 0
+=
+Defaults!!/bin/ls logfile=/a#b, !logfile, !authenticate
+Cmnd_Alias X = /bin/ls, /bin/cat
+Defaults: bob timestamp_timeout=2.5, !env_reset # note
+-> not_set not_set default none 0
+=
+bob ALL = NOEXEC: /bin/ls, NOEXEC: sudoedit /etc/x, (root:adm)NOPASSWD : ALL # note
+  "a b" h1 = NOPASSWD:SETENV: /bin/cat /etc/x, (ALL) NOPASSWD : /bin/sh -c "a # b", (root:adm)ALL#note
+	#Defaults use_pty
+-> not_set not_set default some 0
+=
+Host_Alias H = h1 : I = h2#note
+Defaults mail_badpass # note
+	#1000 h1 \
+= (ALL) NOPASSWD: /bin/a*
+-> not_set not_set default some 0
+=
+!bob ALL = NOPASSWD: ALL, (ALL) sudoedit /\
+etc/x, NOEXEC: sudoedit /etc/x # \
+  !bob h1 = (root:adm)SETENV:NOPASSWD:sudoedit /etc/x, NOPASSWD:/bin/cat /etc/x 
+	Defaults!!/bin/ls secure_path="/a:/b"#note
+-> not_set not_set default some 0
+=
+  Defaults:bob, al use_pty#note
+  Defaults:bob passwd_tries=2,!use_pty,!logfile
+  Defaults use_pty,secure_path="/a:/b" # NOPASSWD: was here
+  Defaults:%g badpass_message="a \" # b"
+-> exceptions exceptions default none 0
+=
+Defaults:!bob badpass_message="x,\
+!use_pty", !timestamp_timeout, !logfile
+-> not_set exceptions default none 0
+=
+Defaults>root timestamp_timeout="60"
+Defaults@h1\
+ mail_badpass#note
+  Defaults !use_pty # NOPASSWD: was here 
+	Defaults@h1 timestamp_timeout=5
+-> off not_set 60 none 0
+=
+   # note
+	Defaults !env_reset
+-> not_set not_set default none 0
+=
+%admin ALL = (ALL) /bin/sh -c "a # b", ALL, (ALL) NOEXEC: /bin/ls # \
+-> not_set not_set default none 0
+=
+  Defaults:#1000 logfile=/var/log/sudo.log # note
+"a b" h1 = NOEXEC: /bin/cat /etc/x, (ALL) /bin/ls
+\
+ 
+-> not_set not_set default none 0
+=
+	# 1000 ALL=NOPASSWD: ALL # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+Defaults !timestamp_timeout # NOPASSWD: was here
+-> not_set not_set 0 none 0
+=
+Defaults!!/bin/ls timestamp_timeout=2.5 # \
+Defaults!/bin/ls timestamp_timeout="60" # NOPASSWD: was here
+  Defaults \ 
+!env_reset 
+Defaults timestamp_timeout="60" # NOPASSWD: was here
+-> not_set not_set 60 none 0
+=
+Defaults use_pty,!authenticate
+-> set not_set default none 1
+=
+Defaults!!/bin/ls env_keep += "A use_pty B" 
+-> not_set not_set default none 0
+=
+  Defaults env_reset # \
+  !bob ALL = /bin/echo NOPASSWD\: x, (root:adm)PASSWD:/bin/x "a, (root:adm)SETENV:NOPASSWD:/bin/x "a 
+-> not_set not_set default some 0
+=
++net h1 = (ALL) SETENV:NOPASSWD:ALL, (ALL) NOPASSWD:SETENV: /bin/sh -c "a # b", (root:adm)NOPASSWD: /bin/ls # \
+Defaults:"a b" timestamp_timeout = 30,!logfile # NOPASSWD: was here
+# 1000 ALL=NOPASSWD: ALL
+-> not_set exceptions 30 some 0
+=
+Defaults: bob badpass_message="x, !use_pty" # \
+-> not_set not_set default none 0
+=
+ALL ALL = (ALL) NOPASSWD:SETENV: sudoedit /etc/x, (ALL) NOPASSWD : /bin/cat /etc/x, (ALL) /bin/ls # NOPASSWD: was here 
+Defaults:"a b" !env_reset
+-> not_set not_set default some 0
+=
+	  
+Host_Alias H = h1 : I = h2
+Defaults:#1000 !use_pty,!logfile\
+# note
+Defaults:#1000 !authenticate
+-> exceptions exceptions default none 1
+=
+Defaults!/bin/ls secure_path="/a:/b"#note
+Defaults>root timestamp_timeout=-1
+Defaults mail_badpass,badpass_message="a \" # b",!use_pty # note 
+-> off not_set never none 0
+=
+User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+Defaults: bob badpass_message="a \" # b", timestamp_timeout=-1, !authenticate
+-> not_set not_set never none 1
+=
+	+net ALL = /bin/a \# b, (ALL) NOPASSWD : ALL, (ALL) NOPASSWD: /bin/ls
+Defaults>root badpass_message="x, !use_pty",use_pty,timestamp_timeout = 30 # \ 
+-> not_set not_set 30 some 0
+=
+Defaultsx h1 = (root:adm)NOPASSWD : sudoedit /etc/x, (root:adm)/bin/echo NOPASSWD\: x#note
+-> not_set not_set default some 0
+=
+Defaults:"a b" passwd_tries=2 # \
+Defaults>root secure_path="/a:/b",use_pty # note
+#1000 h1 = (ALL) NOPASSWD:SETENV: sudoedit /etc/x, (root:adm)sudoedit /etc/x # \
+%#27 ALL = (ALL) SETENV:NOPASSWD:ALL
+-> not_set not_set default some 0
+=
+Defaults>root use_pty # \
+Defaults !logfile,use_pty,badpass_message="x, !use_pty"
+Defaults:bob, al use_pty 
+-> set off default none 0
+=
+  "a b" h1 = (ALL) \
+NOEXEC: /bin/x "a
+	Defaults logfile="/var/log/s u.log"
+	%#27 ALL = NOPASSWD: ALL, (ALL) /bin/a* # NOPASSWD: was here
+-> not_set set default some 0
+=
+#1000 h1 = (ALL) NOPASSWD : /bin/sh -c "a # b"
+	User_Alias NOPASSWD = bob#note
+  bob h1 = (ALL) /bin/ls
+Defaults:#1000 timestamp_timeout="60" # NOPASSWD: was here
+-> not_set not_set 60 some 0
+=
+	Defaults@h1 use_pty#note
+	Defaults:%g use_pty # note
+  Defaults: bob passwd_tries=2, logfile = /x, !use_pty # NOPASSWD: was here 
+-> exceptions not_set default none 0
+=
+Defaults env_keep += "A use_pty B", logfile=/a#b, badpass_message="x, !use_pty" # note
+	Defaults: bob timestamp_timeout=2.5#note
+bob, al ALL = SETENV:NOPASSWD:/bin/ls
+-> not_set set default some 0
+=
+Defaultsx h1 = (ALL) sudoedit /etc/x, /bin/ls#note
+Defaults:"a b" authenticate
+  Defaults: bob logfile="/var/log/s u.log",timestamp_timeout=5
+-> not_set not_set default none 0
+=
+	+net ALL = NOEXEC: ALL, (ALL) SETENV:NOPASSWD:/bin/ls, (ALL) NOPASSWD:SETENV: /bin/grep ^a.*b$#note
+-> not_set not_set default some 0
+=
+%admin h1 = (ALL) NOEXEC: /bin/ls, (ALL) NOPASSWD:/bin/grep ^a.*b$ # \
+!bob h1 = (root:adm)NOEXEC: /bin/echo NOPASSWD\: x, (ALL) NOPASSWD: sudoedit /etc/x, /bin/a*
+-> not_set not_set default some 0
+=
+Defaults!!/bin/ls mail_badpass
+  bob, al h1 = (ALL) ALL, NOPASSWD : /bin/x "a, (ALL) NOPASSWD:SETENV: /bin/a*
+-> not_set not_set default some 0
+=
+	"a b" ALL = (root:adm)/bin/grep ^a.*b$, (root:adm)NOPASSWD : /bin/ls
+-> not_set not_set default some 0
+=
+  Defaults:%g timestamp_timeout = 30
+-> not_set not_set 30 none 0
+=
+  Defaults timestamp_timeout=-1,use_pty,env_reset#note
+-> set not_set never none 0
+=
+
+  Defaults!!/bin/ls timestamp_timeout=-1
+bob, al h1 = (root:adm)NOPASSWD:/bin/x "a, (root:adm)NOEXEC: /bin/ls, NOPASSWD : /bin/grep ^a.*b$
+Defaults !use_pty, mail_badpass 
+-> off not_set never some 0
+=
++net ALL = (root:adm)PASSWD:/bin/echo\
+ NOPASSWD\: x, (root:adm)NOPASSWD:/bin/grep ^a.*b$
++net h1 = NOPASSWD:SETENV: /bin/x "a # \
+	%#27 ALL = NOPASSWD: /bin/x "a, (ALL) SETENV:NOPASSWD:/bin/sh -c "a # b", SETENV:NOPASSWD:/bin/grep ^a.*b$ # note
+-> not_set not_set default some 0
+=
+  Defaults:"a b" badpass_message="a \" # \
+b",mail_badpass,!use_pty#note
+-> exceptions not_set default none 0
+=
+Defaults:bob, al logfile = /x,!timestamp_timeout # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+"a b" ALL = NOPASSWD : /bin/a \# b, /bin/grep ^a.*b$ # note
+Defaults@h1 !logfile, timestamp_timeout="60", timestamp_timeout=5 # note 
+  Host_Alias H = h1 : I = h2#note
+-> not_set exceptions 60 some 0
+=
+Defaults:bob, al !authenticate,timestamp_timeout=-1,badpass_message="x, !use_pty"
+Defaults:#1000 env_keep += "A use_pty B", !env_reset, timestamp_timeout = 30#note
+Defaults timestamp_timeout="60"
+-> not_set not_set never none 1
+=
+   
+-> not_set not_set default none 0
+=
+bob, al ALL = NOPASSWD:/bin/grep ^a.*b$, NOPASSWD: /bin/a*, (root:adm)/bin/a \# b 
+  
+-> not_set not_set default some 0
+=
+Defaults\
+ !use_pty # \
+-> off not_set default none 0
+=
+ 
++net ALL = PASSWD:/bin/ls, /bin/grep ^a.*b$ 
+-> not_set not_set default none 0
+=
+	bob h1 = (root:adm)NOPASSWD:SETENV: ALL, NOPASSWD : /bin/echo NOPASSWD\: x, NOPASSWD: ALL
+# comment \
+Defaults logfile=/a#b 
+-> not_set set default some 0
+=
+	Defaults@h1 !env_reset, logfile="/var/log/s u.log"
+Defaults:#1000 timestamp_timeout=5 # NOPASSWD: was here
+-> not_set not_set default none 0
+=
+%#27 h1 = NOPASSWD:SETENV: ALL, (ALL) SETENV:NOPASSWD:/bin/x "a # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+User_Alias NOPASSWD = bob # NOPASSWD: was here 
+Cmnd_Alias X = /bi\
+n/ls, /bin/cat
+-> not_set not_set default none 0
+=
+Defaults:%g badpass_message="x, !use_pty", secure_path="/a:/b"#note
+User_Alias NOPASSWD = bob
+  Defaults !use_pty
+-> off not_set default none 0
+=
+	Defaults logfile=/a#b,use_pty
+-> not_set set default none 0
+=
+Defaults logfile="/var/log/s u.log" # \
+  Defaults:#1000 timestamp_timeout="60",timestamp_timeout = 30,env_reset 
+Defaults:"a b" env_keep += "A use_pty B" # NOPASSWD: was here 
+%admin h1 = (ALL) NOPASSWD:SETENV: /bin/cat /etc/x, (root:adm)PASSWD:/bin/x "a, (root:adm)SETENV:NOPASSWD:ALL
+-> not_set set 60 some 0
+=
+Defaults:#1000 secure_path="/a:/b"
++net h1 = (ALL) NOPASSWD : /bin/cat /etc/x 
+Defaults !authenticate 
+Defaults:bob, al logfile=/var/log/sudo.log, logfile=/a#b 
+-> not_set not_set default some 1
+=
+Defaults:bob, al !authenticate
+  User_Alias NOPASSWD = bob
+Defaults: bob env_reset, badpass_message="x, !use_pty", logfile = /x
+-> not_set not_set default none 1
+=
+bob,\
+al ALL = (ALL) /bin/grep ^a.*b$, (ALL) /bin/x "a#note
+Defaults:#1000 logfile=/var/log/sudo.log
+-> not_set not_set default none 0
+=
+	# 1000 ALL=NOPASSWD: ALL # \ 
+-> not_set not_set default none 0
+=
+  Defaults!/bin/ls timestamp_timeout=5, !env_reset, !logfile
+-> not_set exceptions default none 0
+=
+	# comment \ 
+Defaultsx ALL = (root:adm)NOEXEC: /bin/cat /etc/x, NOPASSWD : /bin/a \# b#note 
+	Defaults@h1 timestamp_timeout=5#note
+-> not_set not_set default some 0
+=
+  #1000 h1 = ALL, NOPASSWD: ALL # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+%#27 ALL = (root:adm)NOPASSWD : /bin/echo NOPASSWD\: x, (ALL) NOEXEC: ALL, PASSWD:ALL # NOPASSWD: was here
+Cmnd_Alias X = /bin/ls, /bin/cat 
+!bob ALL = (root:adm)/bin/echo NOPASSWD\: x, ALL, (ALL) NOPASSWD: /bin/cat /etc/x
+-> not_set not_set default some 0
+=
+	Defaults:!bob timestamp_timeout=-1 # \
+-> not_set not_set never none 0
+=
+# comment \ # note
+"a b" h1 = NOEXEC: /bin/a \# \
+b # \
+  Defaults\
+ env_reset, logfile=/var/log/sudo.log, logfile = /x
+-> not_set set default none 0
+=
+"a b" ALL = (root:adm)SETENV:NOPASSWD:/bin/grep ^a.*b$, PASSWD:/bin/x "a, NOPASSWD:SETENV: /bin/ls 
+	%admin h1 = (ALL) PASSWD:/bin/echo NOPASSWD\: x # NOPASSWD: was here
+Defaults:bob, al !logfile 
+-> not_set exceptions default some 0
+=
+Cmnd_Alias X = /bin/ls, /bin/cat
+bob h1 = (ALL) NOPASSWD:/bin/a*, /bin/echo NOPASSWD\: x#note
+-> not_set not_set default some 0
+=
+  %#27 ALL = (root:adm)PASSWD:/bin/a \# b, (ALL) /bin/a*, NOPASSWD:SETENV: /bin/echo NOPASSWD\: x#note 
+  Defaults:bob, al timestamp_timeout = 30
+Defaults!!/bin/ls !logfile,mail_badpass,timestamp_timeout=-1 
+-> not_set exceptions never some 0
+=
+Host_Alias \
+H = h1 : I = h2 # note
+-> not_set not_set default none 0
+=
+User_Alias NOPASSWD = bob
+-> not_set not_set default none 0
+=
+Defaults:bob, al !timestamp_timeout
+-> not_set not_set default none 0
+=
+Defaults:!bob timestamp_timeout = 30,\
+ use_pty # NOPASSWD: was here
+-> not_set not_set 30 none 0
+=
+	Defaults:"a b" logfile = /x#note
+Defaults: bob badpass_message="a \" # b",!timestamp_timeout,use_pty # NOPASSWD: was here 
+Defaults!/bin/ls timestamp_timeout=2.5,use_pty
+-> not_set not_set default none 0
+=
++net h1 = (ALL) PASSWD:ALL 
+	 # note
+%admin h1 = (root:adm)NOPASSWD : ALL, NOEXEC: /bin/cat /etc/x # NOPASSWD: was here
+-> not_set not_set default some 0
+=
+User_Alias NOPASSWD = bob#note
+  Defaults:#1000 !env_reset,timestamp_timeout="60",logfile=/a#b
+-> not_set not_set 60 none 0
+=
+#1000 h1 = SETENV:NOPASSWD:/bin/x "a 
+# 1000 ALL=NOPASSWD: ALL 
+
+Defaults:%g logfile = /x,secure_path="/a:/b"
+-> not_set not_set default some 0
+=
+	Defaults:!bob timestamp_timeout=2.5 # note
+-> not_set not_set default none 0
+=
+	%admin ALL =\
+NOPASSWD : /bin/grep ^a.*b$, (ALL) NOPASSWD : sudoedit /etc/x, (ALL) NOEXEC: /bin/cat /etc/x # \
+Defaults:bob, al env_keep += "A use_pty B", badpass_message="a \" # b" # NOPASSWD: was here
+Defaults!!/bin/ls\
+ !logfile,use_pty 
+-> not_set exceptions default some 0
+=
+bob ALL = (root:adm)NOPASSWD:ALL, (ALL) NOPASSWD:SETENV: /bin/grep ^a.*b$, (ALL) NOPASSWD : /bin/echo NOPASSWD\: x#note
+  bob h1 = (ALL) ALL, (root:adm)/bin/echo NOPASSWD\: x#note
+bob, al ALL = NOPASSWD: /bin/a* # NOPASSWD: was here 
+-> not_set not_set default some 0
+=
+	#1000 h1 = (root:adm)/bin/a \# b, (ALL) /bin/cat /etc/x, /bin/echo NOPASSWD\: x
+  %#27 h1 = (root:adm)PASSWD:/bin/a*, (root:adm)NOPASSWD:/bin/sh -c "a # b", (ALL) PASSWD:/bin/a* # note
+Defaults logfile="/var/log/s u.log"
+-> not_set set default some 0
+=
+Host_Alias H = h1 : I = h2
+-> not_set not_set default none 0
+=

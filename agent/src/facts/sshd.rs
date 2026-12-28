@@ -25,7 +25,7 @@
 //! The command is exactly `sshd -T`, or `sshd -G`: a fixed program path (`/usr/sbin/sshd`, `/sbin/sshd`), the
 //! single fixed argument, no `-f`, no `-C`, no shell, ten seconds and 1 MiB at most. Without `-C`
 //! the global values are printed; `Match` blocks, which need a connection to evaluate, are not
-//! applied. Only the keywords in [`FACTS`] are taken from the output; nothing else sshd prints (host
+//! applied. Only the keywords in [`FACTS`] are taken from the output, and whether those in [`ACCESS`] are there; nothing else sshd prints (host
 //! key paths, `AuthorizedKeysFile`, and so on) is kept.
 //!
 //! # Options outside the configuration files (#491)
@@ -99,9 +99,17 @@ const FACTS: &[(&str, FactType, Kind)] = &[
     ("sshd.kexalgorithms", FactType::StringList, Kind::List),
 ];
 
+/// Which of [`ACCESS`] are set. The names in them are not kept.
+const ACCESS_LISTS: &str = "sshd.access_lists";
+/// The settings that limit who may log in. sshd prints a line for each name in one, and none for one that is not set.
+const ACCESS: &[&str] = &["allowgroups", "allowusers", "denygroups", "denyusers"];
+
 /// The manifest keys this reader answers, with their types.
 pub fn keys() -> impl Iterator<Item = (&'static str, FactType)> {
-    FACTS.iter().map(|(key, ty, _)| (*key, ty.clone()))
+    FACTS
+        .iter()
+        .map(|(key, ty, _)| (*key, ty.clone()))
+        .chain([(ACCESS_LISTS, FactType::StringList)])
 }
 
 /// Runs `sshd -T` (or `sshd -G`, see the module documentation) and converts the output; every key is
@@ -141,13 +149,12 @@ fn no_run_directory(error: &RunError) -> bool {
 }
 
 fn unreadable(reason: &str) -> HashMap<&'static str, Outcome> {
-    FACTS
-        .iter()
-        .map(|(key, _, _)| (*key, Outcome::Unreadable(reason.to_owned())))
+    keys()
+        .map(|(key, _)| (key, Outcome::Unreadable(reason.to_owned())))
         .collect()
 }
 
-/// Converts the output of `sshd -T` into the facts of [`FACTS`].
+/// Converts the output of `sshd -T` into the facts.
 #[cfg(test)]
 pub fn convert(output: &[u8]) -> HashMap<&'static str, Outcome> {
     convert_from(WHAT, output)
@@ -159,6 +166,10 @@ fn convert_from(what: &str, output: &[u8]) -> HashMap<&'static str, Outcome> {
         Ok(parsed) => parsed,
         Err(reason) => return unreadable(&format!("cannot read the output of {what}: {reason}")),
     };
+    let set: Vec<_> = ACCESS
+        .iter()
+        .filter(|name| parsed.contains_key(**name))
+        .collect();
     FACTS
         .iter()
         .map(|(key, _, kind)| {
@@ -175,6 +186,7 @@ fn convert_from(what: &str, output: &[u8]) -> HashMap<&'static str, Outcome> {
             };
             (*key, outcome)
         })
+        .chain([(ACCESS_LISTS, Outcome::Ok(json!(set)))])
         .collect()
 }
 
@@ -265,7 +277,7 @@ mod tests {
     #[test]
     fn stock_debian_13_values() {
         let facts = convert(STOCK);
-        assert_eq!(facts.len(), FACTS.len());
+        assert_eq!(facts.len(), keys().count());
         assert_eq!(
             ok(&facts, "sshd.permitrootlogin"),
             json!("prohibit-password")
@@ -372,10 +384,30 @@ mod tests {
     }
 
     #[test]
+    fn access_lists_are_named_and_the_names_in_them_are_not() {
+        assert_eq!(ok(&convert(STOCK), "sshd.access_lists"), json!([]));
+        // As OpenSSH 10.0 and 10.2 print them (the VM test's scenario 316): a line for each name.
+        let facts = convert(
+            b"port 22\ndenyusers mallory\nallowusers alice\nallowusers bob\nallowtcpforwarding yes\n",
+        );
+        assert_eq!(
+            ok(&facts, "sshd.access_lists"),
+            json!(["allowusers", "denyusers"])
+        );
+        let text = format!("{facts:?}");
+        assert!(
+            !["alice", "bob", "mallory"]
+                .iter()
+                .any(|name| text.contains(name)),
+            "{text}"
+        );
+    }
+
+    #[test]
     fn output_that_is_not_text_makes_every_fact_unreadable() {
         for output in [&b""[..], &b"\xff\xfe\x00"[..], &b"  \n\n"[..]] {
             let facts = convert(output);
-            assert_eq!(facts.len(), FACTS.len());
+            assert_eq!(facts.len(), keys().count());
             assert!(facts.values().all(|o| matches!(o, Outcome::Unreadable(_))));
         }
     }
