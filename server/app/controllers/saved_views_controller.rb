@@ -11,7 +11,7 @@ class SavedViewsController < ApplicationController
   end
 
   def update
-    return redirect_to hosts_path(@view.params), notice: "View renamed to “#{@view.name}”." if @view.update(name: params[:name].to_s)
+    return redirect_to hosts_path(@view.list_params), notice: "View renamed to “#{@view.name}”." if @view.rename(params[:name].to_s)
 
     render :edit, status: :unprocessable_content
   end

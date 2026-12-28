@@ -129,8 +129,7 @@ module FleetListHelper
     safe_join([ tag.span("Not known", class: "muted"), fleet_line("Last package report #{seen_ago(row.packages_received_at)}", keep: true) ])
   end
 
-  # alone: the Exposure column, which dates the same figures, is not shown.
-  def fleet_list_work(host, row, fleet, scores, alone: false)
+  def fleet_list_work(row, scores)
     return tag.span("Not tracked", class: "muted") unless row
     return tag.span("Not known", class: "muted") unless row.vulns_evaluated?
 
@@ -139,8 +138,7 @@ module FleetListHelper
     return fleet_not_known(row) if figures.work_items.zero? && scores_stale?(figures, scores[:badges])
 
     reboot = reboot_unknown_words(figures, row.reboot_unknown)
-    from = fleet_figures_from(host, row, fleet, scores) if alone
-    qualifiers = [ reboot, *VulnerabilityExposure.qualifiers(signals: [], tracker: row_tracker(row, scores[:sources])).map(&:upcase_first), ("As of #{short_age(from, now: fleet.now)} ago" if from) ].compact
+    qualifiers = [ reboot, *VulnerabilityExposure.qualifiers(signals: [], tracker: row_tracker(row, scores[:sources])).map(&:upcase_first) ].compact
     first = if figures.work_items.positive? then tag.b(pluralize(number_with_delimiter(figures.work_items), "item"))
     else tag.span(reboot ? "Not known" : "Nothing to install", class: "muted")
     end
@@ -179,6 +177,38 @@ module FleetListHelper
     flagged = LikelyTerminated.host?(host, cutoff:)
     age = safe_join([ short_age(seen, now: fleet.now), tag.span(" ago", class: "visually-hidden"), (safe_join([ ", ", tag.b("likely terminated", class: "nowrap") ]) if flagged) ].compact) if seen && host.enrollment_state == "active"
     safe_join([ status_lamp(host), fleet_line(age, keep: flagged || fleet.silent?(host)), recovery_badge(host) ].compact)
+  end
+
+  # What the columns not shown would say to qualify the others: a caveat never goes with its column (review of #637, S2). Under the
+  # host's name, in the columns' order.
+  def fleet_caveats(host, row, fleet, scores, shown:, cutoff:)
+    hidden = FleetLayout::COLUMNS.keys - shown
+    lines = []
+    lines.concat(fleet_exposure_caveats(host, row, fleet, scores)) if row && hidden.include?("exposure")
+    lines << reboot_unknown_words(row.scores, row.reboot_unknown) if row&.vulns_evaluated? && row.scores.scored? && hidden.include?("work")
+    lines << ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending? && hidden.include?("cis")
+    lines << (off_profile?(host) ? "Not in the fleet profile" : baseline_line(host)) if hidden.include?("distribution")
+    lines.concat(fleet_agent_caveats(host, fleet, cutoff)) if hidden.include?("agent")
+    safe_join(lines.compact.map { |line| fleet_line(line, keep: true) })
+  end
+
+  # The tier itself is not one: the operator chose not to see it.
+  def fleet_exposure_caveats(host, row, fleet, scores)
+    return fleet_not_evaluated_lines(host, row).each_with_index.map { |line, i| i.zero? ? "Not evaluated: #{line.sub(/\A(?:Re-enrolled|Waiting|No|Its|Not)\b/, &:downcase_first)}" : line } unless row.vulns_evaluated?
+
+    figures = row.scores
+    return [ "Not triaged yet" ] unless figures.scored?
+
+    from = fleet_figures_from(host, row, fleet, scores)
+    count = figures.vuln_attention
+    attention = "#{pluralize(number_with_delimiter(count), 'finding')} #{from ? 'needed' : (count == 1 ? 'needs' : 'need')} attention" if count.positive?
+    age = "#{short_age(from, now: fleet.now)} ago" if from
+    [ (attention || age) && [ attention || "As of", age ].compact.join(" "), *row_qualifiers(row, scores[:sources]).map(&:upcase_first) ].compact
+  end
+
+  def fleet_agent_caveats(host, fleet, cutoff)
+    silent = "Silent for #{short_age(host.last_seen_at, now: fleet.now)}#{', likely terminated' if LikelyTerminated.host?(host, cutoff:)}" if fleet.silent?(host)
+    [ silent, ("Agent recovering" if host.recovering?) ]
   end
 
   # Whether the update task can run on the host now, as the server and the agent would judge it: its agent takes the task, is not in

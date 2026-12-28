@@ -130,6 +130,13 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     expect(text("#row_host_#{host.id}")).to include("1 failing when last evaluated", line)
   end
 
+  it "says so under the host's name on the fleet list when the CIS column is not shown (review of #637, S2)" do
+    config(host, "yes")
+    FleetLayout.update!(operator, columns: %w[exposure])
+    get hosts_path
+    expect(fleet_cell(host, "name")).to include(line)
+  end
+
   it "says on the rule's page only what is not of the latest report, when a rule change evaluated one rule on it" do
     config(host, "yes")
     CisEvaluation.evaluate!([ host.id ], rule_ids: [ rules.first.id ])

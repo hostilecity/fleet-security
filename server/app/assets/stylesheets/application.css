@@ -1241,7 +1241,9 @@ tr.group-row:hover { background: none; }
 .fleet .pick label[hidden] { display: none; }
 .fleet .sub { display: block; font-weight: 400; font-size: var(--text-xs); color: var(--text-muted); }
 .fleet .sub.mono { overflow-wrap: anywhere; }
-.fleet:not(.stack) > tbody > tr > .c-name:has(> .name:first-child) { min-width: 14rem; max-width: 24rem; overflow-wrap: anywhere; }
+/* A hostname can be selected with a mouse, above the row's link. */
+@media (hover: hover) and (pointer: fine) { .fleet .sub.mono { position: relative; z-index: 1; width: fit-content; max-width: 100%; } }
+.fleet:not(.stack) > tbody > tr > .c-name:has(> .who:first-child) { min-width: 14rem; max-width: 24rem; overflow-wrap: anywhere; }
 .fleet :is(.c-work b, .c-distribution, .c-reports) { white-space: nowrap; }
 .fleet .c-distribution .sub { white-space: normal; }
 .fleet .c-work > .muted { white-space: nowrap; }
@@ -1252,15 +1254,21 @@ tr.group-row:hover { background: none; }
 .group-row .in { display: flex; align-items: baseline; gap: var(--s1) var(--s4); flex-wrap: wrap; }
 .group-row .in a { margin-left: auto; margin-right: var(--s3); }
 .group-row .in .muted { font-size: var(--text-xs); }
-/* Compact: one line a host. A line that qualifies a figure stays. */
-.main:has(#density_compact:checked) .fleet { --row: 0.25rem; }
-.main:has(#density_compact:checked) .fleet :is(th, td) { padding-right: var(--s3); }
-.main:has(#density_compact:checked) .fleet .sub { display: inline; }
-.main:has(#density_compact:checked) .fleet :is(.c-agent, .c-exposure) .sub { white-space: nowrap; }
-.main:has(#density_compact:checked) .fleet .c-exposure { min-width: 16rem; }
-.main:has(#density_compact:checked) .fleet .c-name :is(.name, .sub) { display: inline-block; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
-.main:has(#density_compact:checked) .fleet :is(.name, .tier, .lamp, .not-eval) { margin-right: 0.625rem; }
-.main:has(#density_compact:checked) .fleet :is(.c-exposure, .c-work, .c-cis) .sub:not(.keep), .main:has(#density_compact:checked) .fleet .extra { display: none; }
+/* Compact: one line a host, the end of a long hostname cut off. A line that qualifies a figure stays, under it where there is no room beside it. Phones have one layout. */
+@container main (min-width: 42.5625rem) {
+  .main:has(#density_compact:checked) .fleet { --row: 0.25rem; }
+  .main:has(#density_compact:checked) .fleet :is(th, td) { padding-right: var(--s3); }
+  .main:has(#density_compact:checked) .fleet .sub { display: inline; }
+  .main:has(#density_compact:checked) .fleet :is(.c-agent, .c-exposure) .sub { white-space: nowrap; }
+  .main:has(#density_compact:checked) .fleet .c-exposure { min-width: 16rem; }
+  .main:has(#density_compact:checked) .fleet .who { display: flex; align-items: baseline; width: clamp(11rem, 24.5cqi, 30rem); white-space: nowrap; }
+  .main:has(#density_compact:checked) .fleet .who > * { overflow: hidden; text-overflow: ellipsis; }
+  .main:has(#density_compact:checked) .fleet .who > .name { flex: 0 1 auto; max-width: 70%; }
+  .main:has(#density_compact:checked) .fleet .who > .sub { flex: 1 1 0; min-width: 0; }
+  .main:has(#density_compact:checked) .fleet .c-name > .sub { display: block; }
+  .main:has(#density_compact:checked) .fleet :is(.name, .tier, .lamp, .not-eval) { margin-right: 0.625rem; }
+  .main:has(#density_compact:checked) .fleet :is(.c-exposure, .c-work, .c-cis) .sub:not(.keep), .main:has(#density_compact:checked) .fleet .extra { display: none; }
+}
 
 .bulk { display: none; position: sticky; bottom: var(--s4); z-index: 5; align-items: center; gap: var(--s2) var(--s3); flex-wrap: wrap; margin-top: var(--s4); padding: 0.625rem 0.75rem 0.625rem 1.125rem; border-radius: var(--radius-panel); background: var(--panel); color: var(--panel-text); box-shadow: var(--shadow-float), inset 0 0 0 1px var(--panel-line); }
 .picks:has(tbody .pick input:checked) .bulk { display: flex; }
@@ -1322,6 +1330,8 @@ tr.group-row:hover { background: none; }
 }
 @container main (max-width: 54.4375rem) {
   .fleet :is(.c-cis, .c-tags, .c-version, .c-reports) { display: none; }
+  .main:has(#density_compact:checked) .fleet .c-exposure { min-width: 12.25rem; }
+  .main:has(#density_compact:checked) .fleet .c-agent .sub { white-space: normal; }
   .no-room:is(.for-cis, .for-tags, .for-version, .for-reports) { display: inline; }
 }
 /* Phones: the host table is a list. */
@@ -1333,7 +1343,7 @@ tr.group-row:hover { background: none; }
   .fleet thead { display: none; }
   .fleet tbody tr { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 var(--s2); padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
   .fleet tbody tr.group-row { display: block; padding: 0; }
-  .fleet:not(.stack) > tbody > tr > :is(th, td):is(*, .c-name:has(> .name:first-child)) { width: auto; min-width: 0; max-width: none; border: 0; padding: 0; vertical-align: top; }
+  .fleet:not(.stack) > tbody > tr > :is(th, td):is(*, .c-name:has(> .who:first-child)) { width: auto; min-width: 0; max-width: none; border: 0; padding: 0; vertical-align: top; }
   .fleet:not(.stack) > tbody > .group-row > th:first-child:first-child:first-child { display: block; padding: var(--s2) var(--s3); }
   .fleet:not(.stack) > tbody > tr > .pick:first-child { padding-top: 0.25rem; }
   .fleet .c-name { grid-area: 1 / 2; }

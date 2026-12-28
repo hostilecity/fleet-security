@@ -22,7 +22,7 @@ class HostsController < ApplicationController
     @counts = FleetList.view_counts(terminated_before: @terminated_cutoff, now: @fleet.now) # the views' tabs, and what the notes say
     @total = @fleet.total(@counts)
     @saved_views = current_operator.saved_views.on(FleetLayout::PAGE).to_a
-    @current_view = @saved_views.find { |view| view.query == @fleet.view_query }
+    @current_view = @saved_views.find { |view| view.shown_by?(@fleet, asked: params[:view]) }
     @tags = FleetList.tags
     @awaiting_approval = OnboardingRequest.awaiting.count
     @compliance = FleetCompliance.rows_for(@hosts.select { |host| host.enrollment_state == "active" }) # only active hosts are tracked

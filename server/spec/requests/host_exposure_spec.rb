@@ -93,9 +93,9 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(words(page.at_css("#progress_withheld"))).to start_with("Withheld: its last package report is older than 3 days")
     get "/hosts"
     expect([ fleet_cell(host, "exposure"), fleet_cell(host, "work") ]).to eq([ "Fixes waiting As of 5 days ago", "1 item 1 update" ])
-    FleetLayout.update!(operator, columns: %w[work]) # without the Exposure column, the date is beside the work
+    FleetLayout.update!(operator, columns: %w[work]) # without the Exposure column, the date is under the host's name
     get "/hosts"
-    expect(fleet_cell(host, "work")).to eq("1 item 1 update As of 5 days ago")
+    expect([ fleet_cell(host, "work"), fleet_cell(host, "name") ]).to match([ "1 item 1 update", include("As of 5 days ago") ])
     Setting.update_vulnerability_badges!(actor: Audit::SYSTEM, report_max_age: "7")
     get tab
     expect(words(page.at_css("#progress_text"))).to start_with("0 of 1 work item done")

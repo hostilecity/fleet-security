@@ -18,7 +18,7 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       save("  Web   hosts ", form.at_css("input[name=query]")["value"])
       expect(response).to redirect_to("/hosts?sort=name&status=awaiting&tag=web")
       follow_redirect!
-      expect(tabs.last).to eq([ "Web hosts", "/hosts?sort=name&status=awaiting&tag=web", "page" ])
+      expect(tabs.last).to eq([ "Web hosts", "/hosts?sort=name&status=awaiting&tag=web&view=#{SavedView.sole.id}", "page" ])
       expect(page.css("#save_view")).to be_empty # it is a view already: rename or delete it
       expect(SavedView.sole).to have_attributes(operator_id: operator.id, page: "hosts", query: "sort=name&status=awaiting&tag=web")
       get "/hosts", params: { tag: "web", status: "awaiting", sort: "name" } # the same list, whatever the order
@@ -36,7 +36,7 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       get "/hosts", params: { tag: "web" }
       expect(page.at_css(".pop-body form[action='/hosts/views/#{view.id}'] input[name=name]")["value"]).to eq("Web hosts")
       patch "/hosts/views/#{view.id}", params: { name: "Front ends" }
-      expect(response).to redirect_to("/hosts?tag=web")
+      expect(response).to redirect_to("/hosts?tag=web&view=#{view.id}")
       expect(view.reload.name).to eq("Front ends")
 
       theirs = SavedView.save_for(other_operator, page: "hosts", name: "Theirs", query: "tag=db")
@@ -73,6 +73,41 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       expect(page.at_css("h1").text).to eq("Rename view")
     end
 
+    # Review of #637, S4: a value stored by an earlier release, or a parameter, may stop being one.
+    it "can still be renamed and deleted once the list no longer writes what it stored" do
+      view = SavedView.save_for(operator, page: "hosts", name: "Old", query: "tag=web")
+      view.update_columns(query: "distribution=ubuntu-24.04&foo=1&sort=name")
+      get "/hosts"
+      expect(tabs.map(&:last)).to eq([ "page", "/hosts?exposure=act_first", "/hosts?work=reboot", "/hosts?silent=or_not_evaluated", "/hosts?distribution=ubuntu-24.04&foo=1&sort=name&view=#{view.id}" ])
+      get tabs.last.last
+      expect(tabs.last.last).to eq("page")
+      expect(tabs.first).to eq([ "All hosts", "/hosts" ])
+      expect(page.css(".pop-body form[action='/hosts/views/#{view.id}']").size).to eq(2) # rename and delete
+      patch "/hosts/layout", params: { density: "compact", query: page.at_css("#density input[name=query]")["value"] }
+      expect(response).to redirect_to("/hosts?sort=name&view=#{view.id}")
+      get "/hosts", params: { sort: "name", view: view.id, tag: "web" } # another list by now
+      expect(tabs.flatten).not_to include("page")
+      get "/hosts", params: { sort: "status", view: SavedView.save_for(other_operator, page: "hosts", name: "Theirs", query: "sort=status").id }
+      expect(tabs.flatten).to include("page").and(not_include("Theirs"))
+      delete "/hosts/views/#{view.id}"
+      expect(operator.saved_views).to be_empty
+    end
+
+    # Review of #637, S5 and N1.
+    it "refuses a name that does not show and a list too long to keep, and takes direction marks out of a name" do
+      save("a\u0000b", "tag=web")
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(response.body).to include("Name is invalid")
+      { [ "\u200B\u2060", "tag=web" ] => "Name can't be blank", [ "\u3164", "tag=web" ] => "Name can't be blank",
+        [ "Long", "tag=#{'x' * 2_000}" ] => "This list's filters are too long to keep." }.each do |(name, query), reason|
+        save(name, query)
+        expect(response).to have_http_status(:unprocessable_content), reason
+        expect(page.css("#view_refused, #view_name_error").map { |node| words(node) }).to eq([ reason ])
+      end
+      save("\u202Edesaved\u2069 \u05D0", "tag=web")
+      expect(SavedView.sole.name).to eq("desaved \u05D0")
+    end
+
     it "keeps at most 50 for each operator" do
       stub_const("SavedView::MAX_PER_OPERATOR", 1)
       save("One", "tag=web")
@@ -85,7 +120,7 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       save("Gone", "terminated=likely")
       Setting.update_likely_terminated_days!(0, actor: Audit::SYSTEM)
       get "/hosts", params: { terminated: "likely" }
-      expect(tabs.last).to eq([ "Gone", "/hosts?terminated=likely", "page" ])
+      expect(tabs.last).to eq([ "Gone", "/hosts?terminated=likely&view=#{SavedView.sole.id}", "page" ])
       expect(page.at_css("#terminated_off")).to be_present
     end
   end
@@ -110,6 +145,35 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       get "/hosts"
       expect(page.css("thead th").map { |th| words(th) }.drop(1)).to eq(%w[Host])
       expect(operator.reload.list_layouts).to eq("hosts" => { "density" => "comfortable", "columns" => [] })
+    end
+
+    # Review of #637, S2.
+    it "move what qualifies a host under its name when the column that says it is not shown" do
+      silent, noisy, outside = %w[Silent Noisy Outside].map { |name| enrolled_host(name:).first }
+      travel_to(16.days.ago) { record_heartbeat(silent) }
+      [ noisy, outside ].each { |host| record_heartbeat(host) }
+      Liveness.evaluate!
+      [ silent, noisy ].each { |host| package_set!(host) && vulns_evaluated!(host) && findings!(host, "high", rule: "N4") }
+      HostPackageSet.where(host: silent).update_all(received_at: 16.days.ago)
+      HostApplicability.create!(host: noisy, reboot_unknown_reason: "permission denied")
+      noisy.update_columns(agent_recovery_since: Time.current)
+      record_inventory(outside, os: { "id" => "ubuntu", "version_id" => "26.10" })
+      under = ->(host) { fleet_cell(host, "name").delete_prefix("#{host.name} #{host.hostname}").strip }
+      show = ->(*columns) { FleetLayout.update!(operator, columns:) && get("/hosts") }
+
+      show.(*FleetLayout::DEFAULT_COLUMNS)
+      expect([ silent, noisy, outside ].map(&under)).to eq([ "", "", "" ]) # each is in its own column
+      show.("cis")
+      expect(under.(silent)).to start_with("1 finding needed attention 16 days ago Not checked against KEV, EPSS, or Debian's tracker").and end_with("Baseline not known Silent for 16 days, likely terminated")
+      expect(under.(noisy)).to start_with("1 finding needs attention Not checked against").and end_with("Reboot required: Not known Baseline not known Agent recovering")
+      expect(under.(outside)).to start_with("Not evaluated: ").and end_with("Not in the fleet profile")
+      show.(*(FleetLayout::DEFAULT_COLUMNS - %w[exposure]))
+      expect(fleet_cell(noisy, "work")).to start_with("Not known Reboot required: Not known")
+      expect(under.(noisy)).to start_with("1 finding needs attention").and(not_include("Reboot"))
+      findings!(noisy, "low") # not triaged yet
+      show.("cis")
+      expect(under.(noisy)).to start_with("Not triaged yet")
+      expect(under.(web)).to start_with("Not evaluated: waiting for its first report")
     end
 
     it "ignores what is stored and no longer a choice" do

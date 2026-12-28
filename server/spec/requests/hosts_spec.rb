@@ -72,6 +72,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
           [ "Remove filter: Agent: Online", { "q" => "server", "tag" => "media", "sort" => "status", "dir" => "desc" } ],
           [ "Remove filter: Tag: media", { "q" => "server", "status" => "online", "sort" => "status", "dir" => "desc" } ]
         ])
+        expect([ page.at_css("form.search")["role"], page.at_css("form#filters")["aria-label"] ]).to eq([ "search", "Filters" ]) # review of #637, S1
         # The search keeps the filters, and the filters the search.
         expect(page.css("form.search input[type=hidden]").to_h { |i| [ i["name"], i["value"] ] }).to eq("status" => "online", "tag" => "media", "sort" => "status", "dir" => "desc")
         expect(page.css("#filters input[type=hidden]").to_h { |i| [ i["name"], i["value"] ] }).to eq("q" => "server")

@@ -7,7 +7,7 @@
     <% FleetList::VIEWS.each do |key, (name, params)| %>
       <%= link_to safe_join([ name, tag.span(number_with_delimiter(@counts.public_send(key)), class: "n") ]), hosts_path(params), "aria-current": ("page" if @current_view.nil? && @fleet.built_in_view == key) %>
     <% end %>
-    <% @saved_views.each do |view| %><%= link_to view.name, hosts_path(view.params), "aria-current": ("page" if view == @current_view), id: dom_id(view, :tab) %><% end %>
+    <% @saved_views.each do |view| %><%= link_to view.name, hosts_path(view.list_params), "aria-current": ("page" if view == @current_view), id: dom_id(view, :tab) %><% end %>
   </nav>
   <% if @current_view %>
     <%= tag.details class: "pop right", id: dom_id(@current_view, :edit), data: floating do %>

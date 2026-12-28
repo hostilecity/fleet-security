@@ -7,5 +7,5 @@
     <%= text_field_tag :name, view.name, id: "view_name", maxlength: 60, required: true, autocomplete: "off", "aria-invalid": ("true" if view.errors[:name].any?), "aria-describedby": ("view_name_error" if view.errors[:name].any?) %>
     <% if view.errors[:name].any? %><p class="error-text" id="view_name_error"><%= view.errors.full_messages_for(:name).to_sentence %></p><% end %>
   </div>
-  <div class="actions"><button class="btn" type="submit"><%= button %></button><%= link_to "Cancel", hosts_path(view.query.present? ? view.params : {}), class: "btn quiet" %></div>
+  <div class="actions"><button class="btn" type="submit"><%= button %></button><%= link_to "Cancel", hosts_path(view.persisted? ? view.list_params : FleetList.new(FleetList.parse(view.query)).list_params), class: "btn quiet" %></div>
 <% end %>

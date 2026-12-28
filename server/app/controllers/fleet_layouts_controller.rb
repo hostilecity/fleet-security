@@ -4,6 +4,6 @@ class FleetLayoutsController < ApplicationController
   def update
     FleetLayout.update!(current_operator, density: params[:density].presence&.to_s, columns: (Array(params[:columns]).map(&:to_s) if params.key?(:columns)))
     list = FleetList.parse(params[:query])
-    redirect_to hosts_path(FleetList.new(list).list_params.merge(KeysetPage.cursor(list))), status: :see_other
+    redirect_to hosts_path(FleetList.new(list).list_params.merge(KeysetPage.cursor(list), { view: list[:view] }.compact)), status: :see_other
   end
 end

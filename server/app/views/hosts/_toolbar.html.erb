@@ -3,15 +3,15 @@
 <% floating = { controller: "keep-open floating", action: "turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave" } %>
 <% edits = { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } %>
 <% saves = { controller: "submit-on-change", action: "change->submit-on-change#changed turbo:before-morph-attribute->submit-on-change#protect turbo:submit-end->submit-on-change#sent" } %>
-<% here = @fleet.list_params.merge(KeysetPage.cursor(params)).to_query %>
+<% here = @fleet.list_params.merge(KeysetPage.cursor(params), { view: @current_view&.id }.compact).to_query %>
 <div class="toolbar">
-  <%= form_with url: hosts_path, method: :get, class: "search", role: "search", data: { turbo_action: "replace", **edits } do %>
+  <%= form_with url: hosts_path, method: :get, class: "search", html: { role: "search" }, data: { turbo_action: "replace", **edits } do %>
     <%= icon(:search) %><label class="visually-hidden" for="q">Search hosts</label><%= search_field_tag :q, @fleet.q, placeholder: "Name or hostname", maxlength: 100 %>
     <% @fleet.list_params.except(:q).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
   <% end %>
   <%= tag.details class: "pop", id: "filter", data: floating do %>
     <summary class="btn quiet"><%= icon(:filter) %>Filter</summary>
-    <%= form_with url: hosts_path, method: :get, class: "pop-body filters", id: "filters", "aria-label": "Filters", data: edits do %>
+    <%= form_with url: hosts_path, method: :get, class: "pop-body filters", id: "filters", html: { "aria-label": "Filters" }, data: edits do %>
       <% fleet_carried(@fleet).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
       <label>Exposure<%= select_tag :exposure, options_for_select(FleetList::EXPOSURE_FILTERS.map { |key, (label, _)| [ label, key ] }, @fleet.exposure), include_blank: "Any" %></label>
       <label>Agent<%= select_tag :status, fleet_agent_options(@fleet, @terminated_after), include_blank: "Any" %></label>
