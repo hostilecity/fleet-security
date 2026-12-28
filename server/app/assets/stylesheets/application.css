@@ -757,6 +757,11 @@ ol.next, ul.log { margin: 0; padding: 0; list-style: none; }
 .next .why { color: var(--text-muted); font-size: var(--text-sm); }
 .next .why .tier { margin-right: 0.375rem; }
 .next .btn { white-space: nowrap; }
+.how-to { margin-top: var(--s1); font-size: var(--text-sm); }
+.how-to summary { width: fit-content; }
+.next li:has(.how-to[open]) .btn { align-self: start; }
+.next .how-to :is(p, pre) { margin: var(--s2) 0 0; }
+.how-to pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ranking { position: relative; font-size: var(--text-sm); }
 .ranking summary { list-style: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .ranking summary::-webkit-details-marker { display: none; }
@@ -1070,16 +1075,22 @@ ol.rank .line { display: block; font-size: var(--text-xs); color: var(--text-mut
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
 /* The marks are backgrounds, which printing leaves out and forced colours replace. They are drawn in both: a mark's shape says
    what its word says, and must not leave a gap or read as another shape. */
-:is(.lamp, .sev, .tier, .bk, .none-open, .not-eval, .overdue, .matches, .notice)::before, .brand-lamp, .bar-stack, .bar-stack span, .meter, .meter span { print-color-adjust: exact; forced-color-adjust: none; }
+:is(.lamp, .sev, .tier, .bk, .none-open, .not-eval, .overdue, .matches, .notice)::before, .lamps :is(a, i)::before, .instrument-key i, .tier-label::before, .brand-lamp, .bar-stack, .bar-stack span, .meter, .meter span { print-color-adjust: exact; forced-color-adjust: none; }
 @media (forced-colors: active) {
   .lamp::before { color: CanvasText !important; }
   :is(.sev, .tier, .bk, .none-open, .not-eval, .overdue, .matches, .notice)::before, .meter span { background: CanvasText !important; }
   .meter, .bar-stack { border: 1px solid CanvasText; }
   .meter { background: Canvas; }
+  /* A host's lamp: a disc, a thick ring while it is silent, a thin one while it is not evaluated. The mark over each group says its tier with its name. */
+  .instrument { border: 1px solid CanvasText; }
+  :is(.lamps :is(a, i), .tier-label)::before, .instrument-key i { background: CanvasText !important; box-shadow: none !important; }
+  .tier-col.tn .lamps :is(a, i)::before, .instrument-key .unlit { background: Canvas !important; border: 1px solid CanvasText; }
+  .tier-col .lamps .silent::before, .instrument-key .silent { background: Canvas !important; border: 3px solid CanvasText; }
 }
 @media print {
   .rail, .plain-head, .crumbs, .flow, .actions, .filters, .picker, .bulk-bar, .pick, .skip-link, form:not(:has(table)) { display: none; }
   h1, h2, h3 { break-after: avoid; }
   .app { display: block; background: none; }
+  .instrument { --panel-text: var(--text); --panel-muted: var(--text-muted); background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
   .codes, .token, .terminal, pre.code, pre.output { background: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
 }

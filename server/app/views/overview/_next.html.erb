@@ -1,8 +1,8 @@
 <%# Do next (FleetNextActions): the published order is one press away, and each action says what it does and how many hosts it is for. %>
 <section aria-labelledby="next_h" id="next">
   <div class="group-head"><h2 id="next_h">Do next</h2>
-    <details class="ranking" id="ranking" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary>How this is ranked</summary>
-      <div class="floating"><ol><li>Known exploited, with a fix</li><li>Reboot to finish an update</li><li>The update that clears the most findings</li><li>Hosts silent for over a day</li><li>Data out of date</li></ol>
+    <details class="ranking" id="ranking" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary>How this is ranked</summary>
+      <div class="floating"><ol><li>Known exploited, with a fix first</li><li>Reboot to finish an update</li><li>The update that clears the most findings</li><li>Hosts silent for over a day</li><li>Data out of date</li></ol>
         <% if actions.built_at %><p>Packages are ranked once a day, last at <%= utc(actions.built_at) %>.</p><% end %></div></details></div>
   <% if actions.any? %>
     <ol class="next">
@@ -13,13 +13,15 @@
             <div><p class="what"><%= title %></p><p class="why"><%= reason %></p></div><%= link_to "Open data sources", data_sources_path, class: "btn quiet" %>
           <% else %>
             <div><p class="what"><%= action_title(action) %></p>
-              <p class="why"><% if action.known_exploited %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(action_reasons(action, overview, actions.limit), " ") %></p></div>
+              <p class="why"><% if action.known_exploited %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(action_reasons(action, overview, actions.limit), " ") %></p>
+              <% if action.left_out.positive? %><%= render "overview/enable_updates", id: "enable_updates_#{i + 1}" %><% end %></div>
             <%= action_link(action) %>
           <% end %></li>
       <% end %>
     </ol>
-  <% elsif overview.scored.zero? %>
-    <p id="next_none">Nothing is known to do yet: no host is evaluated.</p>
+    <% if actions.unranked? %><p id="next_unranked" class="small muted">Updates are not ranked yet.</p><% end %>
+  <% elsif (open = still_open(overview, freshness, awaiting)).any? %>
+    <p id="next_none"><%= no_action_lead(overview) %> Still open: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.</p>
   <% else %>
     <p id="next_none">Nothing to do now on <%= pluralize(number_with_delimiter(overview.scored), "evaluated host") %>.</p>
   <% end %>

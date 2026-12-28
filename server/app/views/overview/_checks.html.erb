@@ -7,9 +7,9 @@
     <div class="figure-line"><span class="figure"><%= checks_percent(totals.cis_pass_rate) %></span> <span class="muted">of checks pass.<% if (rate = totals.cis_pass_rate_with_exceptions) %> <%= checks_percent(rate) %> with exceptions.<% end %></span></div>
     <dl class="kv">
       <% FleetOverview::CIS_SEVERITIES.each do |severity| %>
-        <dt><%= link_to compliance_path(cis: severity) do %><span class="sev <%= severity %>"><%= severity.capitalize %></span> failing<% end %></dt><dd><%= number_with_delimiter(totals.cis_failing(severity)) %></dd>
+        <dt><%= link_to compliance_path(cis: severity) do %><span class="sev <%= severity %>"><%= severity.capitalize %></span> checks failing<% end %></dt><dd><%= number_with_delimiter(totals.cis_failing(severity)) %></dd>
       <% end %>
-      <dt><span class="sev unknown">Not readable</span></dt><dd><%= number_with_delimiter(totals.cis_not_readable) %></dd>
+      <dt><span class="sev unknown">Checks not readable</span></dt><dd><%= number_with_delimiter(totals.cis_not_readable) %></dd>
       <% if (rest = totals.hosts - totals.cis_hosts).positive? %><dt><%= link_to "Hosts not evaluated", compliance_path(status: "not_evaluated") %></dt><dd><%= number_with_delimiter(rest) %></dd><% end %>
     </dl>
   <% end %>

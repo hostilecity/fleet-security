@@ -45,7 +45,7 @@ class FleetActivity
       FROM (SELECT f.host_id, f.first_seen_at FROM added JOIN vulnerability_findings f ON f.advisory_id = added.id AND f.first_seen_at >= :since
              WHERE (SELECT n FROM size) <= #{ADVISORIES_MAX} LIMIT #{FINDINGS_MAX + 1}) o
   SQL
-  # The newest import that added entries, and the CVEs dated yesterday or later that active hosts have an open finding of: a row for
+  # The newest import that added entries, and the CVEs dated yesterday or later that active hosts have an open finding of, but not an ignorable one: a row for
   # each, and one with no CVE for the hosts that have any of them.
   LISTED = <<~SQL.squish.freeze
     SELECT i.finished_at, l.cve_id, l.hosts
@@ -56,7 +56,7 @@ class FleetActivity
           FROM (SELECT cve_id FROM kev_entries WHERE date_added >= :listed_since AND i.finished_at IS NOT NULL ORDER BY date_added DESC, cve_id LIMIT #{LISTED_MAX}) k
           CROSS JOIN LATERAL unnest(ARRAY[''] || ARRAY[:prefixes]::text[]) AS prefix
           JOIN advisories a ON a.advisory_id = prefix || k.cve_id OR a.aliases @> ARRAY[(prefix || k.cve_id)::varchar]
-          JOIN vulnerability_findings f ON f.advisory_id = a.id AND f.state <> 'resolved'
+          JOIN vulnerability_findings f ON f.advisory_id = a.id AND f.state <> 'resolved' AND f.bucket IS DISTINCT FROM #{VulnerabilityTriage::BUCKETS.fetch('ignorable')}
           JOIN host_compliance_summaries s ON s.host_id = f.host_id AND s.enrollment_state = 'active'
          GROUP BY GROUPING SETS ((k.cve_id), ()) HAVING count(*) > 0) l
      ORDER BY l.cve_id NULLS LAST

@@ -130,10 +130,14 @@ class FleetList
   TERMINATED_FILTERS = %w[likely].freeze
 
   # UX-OVERVIEW (#541), from the overview's actions. fix: the hosts with a fix waiting in one source package, for the findings the quick
-  # wins count (rules F1 and F2). silent: active hosts not heard from for over a day, whatever their status is called (the thresholds
+  # wins count (rules F1 and F2), or, with EXPLOITED for its name, which no source package can have, the known exploited hosts with such a
+  # finding known exploited, whatever its package. silent: active hosts not heard from for over a day, whatever their status is called (the thresholds
   # are settings); an online host was heard from within a day at most, so only the others' heartbeats are read
   # (STATUS_RANKS: 1 is stale, 2 offline).
   FIX_FORMAT = /\A[A-Za-z0-9][A-Za-z0-9+._-]{0,127}\z/
+  EXPLOITED = "known_exploited".freeze
+  EXPLOITED_FIX = "#{SCORED} AND summaries.exposure_tier = 4 AND EXISTS (SELECT 1 FROM vulnerability_findings f WHERE f.host_id = summaries.host_id " \
+                  "AND f.state IN ('open', 'reopened') AND f.kev AND f.bucket_rule IN (:rules))".freeze
   SILENT_FILTERS = %w[day].freeze
   SILENT_AFTER = 1.day
   SILENT = "#{ACTIVE} AND summaries.status_rank IN (1, 2) " \
@@ -162,6 +166,8 @@ class FleetList
     @cursor = KeysetPage.cursor(params)
   end
 
+  def exploited_fix? = fix == EXPLOITED
+
   def self.base_scope = Host.in_fleet.joins(FleetCompliance::SUMMARIES).joins(LIVENESS).where(IN_FLEET).select(*COLUMNS)
 
   # The fleet in the filters, unordered.
@@ -182,7 +188,8 @@ class FleetList
     scope = scope.where(VULN_FILTERS.fetch(vulns).last) if vulns
     scope = scope.where(FRESH_REPORT, Time.current - Setting.vulnerability_badges[:report_max_age]).where(REBOOT_KNOWN) if vulns == "nothing_to_install"
     scope = scope.where(LikelyTerminated::FILTER_SQL, cutoff: @terminated_cutoff) if terminated
-    scope = scope.where(VulnerabilityQuickWins::HOSTS_WAITING, source: fix, profiles: VulnerabilityQuickWins::PROFILES) if fix
+    scope = scope.where(EXPLOITED_FIX, rules: [ VulnerabilityQuickWins::F1, VulnerabilityQuickWins::F2 ]) if exploited_fix?
+    scope = scope.where(VulnerabilityQuickWins::HOSTS_WAITING, source: fix, profiles: VulnerabilityQuickWins::PROFILES) if fix && !exploited_fix?
     scope = scope.where(SILENT, silent_since: SILENT_AFTER.ago) if silent
     scope
   end

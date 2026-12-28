@@ -38,7 +38,7 @@
 <% end %>
 <% if @fleet.fix || @fleet.silent %>
   <%# UX-OVERVIEW (#541): the two filters that have no field here, set by the overview's links. %>
-  <p class="applied" id="linked_filters"><span>Only hosts <% if @fleet.fix %>with a fix waiting in <span class="mono"><%= @fleet.fix %></span><% end %><%= " and " if @fleet.fix && @fleet.silent %><%= "silent for over a day" if @fleet.silent %>.</span>
+  <p class="applied" id="linked_filters"><span>Only hosts <% if @fleet.fix %><% if @fleet.exploited_fix? %>with an update for a known exploited flaw<% else %>with a fix waiting in <span class="mono"><%= @fleet.fix %></span><% end %><% end %><%= " and " if @fleet.fix && @fleet.silent %><%= "silent for over a day" if @fleet.silent %>.</span>
     <%= link_to "Show the other hosts too", hosts_path(@fleet.list_params.except(:fix, :silent)) %></p>
 <% end %>
 <% if @fleet.kept_findings_filter? && @compliance_totals.vulns_not_evaluated.positive? %>
@@ -79,7 +79,7 @@
   </div>
 <% elsif @hosts.empty? %>
   <div class="sheet empty">
-    <p><strong>No hosts match <%= [ (@fleet.q && %("#{@fleet.q}")), (@fleet.tag && %(tag "#{@fleet.tag}")), (@fleet.status && "status #{FleetList::STATUSES[@fleet.status]}"), (@fleet.distribution && %(distribution "#{FleetDistributions.name(@fleet.distribution)}")), (@fleet.baseline && %(baseline "#{FleetList::BASELINE_FILTERS.fetch(@fleet.baseline)}")), (@fleet.recovery && "recovery mode not set up"), (@fleet.restarts && "restarted #{FleetList.restart_filter_label.downcase}"), (@fleet.terminated && "likely terminated"), (@fleet.silent && "silent for over a day"), (@fleet.fix && "a fix waiting in #{@fleet.fix}"), (@fleet.vulns && %(vulnerabilities "#{FleetList::VULN_FILTERS.dig(@fleet.vulns, 0)}")) ].compact.to_sentence(two_words_connector: " with ", last_word_connector: ", and ") %>.</strong></p>
+    <p><strong>No hosts match <%= [ (@fleet.q && %("#{@fleet.q}")), (@fleet.tag && %(tag "#{@fleet.tag}")), (@fleet.status && "status #{FleetList::STATUSES[@fleet.status]}"), (@fleet.distribution && %(distribution "#{FleetDistributions.name(@fleet.distribution)}")), (@fleet.baseline && %(baseline "#{FleetList::BASELINE_FILTERS.fetch(@fleet.baseline)}")), (@fleet.recovery && "recovery mode not set up"), (@fleet.restarts && "restarted #{FleetList.restart_filter_label.downcase}"), (@fleet.terminated && "likely terminated"), (@fleet.silent && "silent for over a day"), (@fleet.fix && (@fleet.exploited_fix? ? "an update for a known exploited flaw" : "a fix waiting in #{@fleet.fix}")), (@fleet.vulns && %(vulnerabilities "#{FleetList::VULN_FILTERS.dig(@fleet.vulns, 0)}")) ].compact.to_sentence(two_words_connector: " with ", last_word_connector: ", and ") %>.</strong></p>
     <p><%= link_to "Clear the search and filters", hosts_path %></p>
   </div>
 <% elsif @fleet.terminated %>

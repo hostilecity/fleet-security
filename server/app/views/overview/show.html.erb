@@ -13,7 +13,7 @@
 <% else %>
   <%= render "overview/panel", overview: @overview, actions: @actions, activity: @activity, freshness: @data_freshness %>
   <div class="columns">
-    <%= render "overview/next", actions: @actions, overview: @overview, freshness: @data_freshness %>
+    <%= render "overview/next", actions: @actions, overview: @overview, freshness: @data_freshness, awaiting: @awaiting_approval %>
     <%= render "overview/activity", activity: @activity, overview: @overview %>
   </div>
   <div class="columns">

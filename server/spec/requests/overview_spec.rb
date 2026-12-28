@@ -9,10 +9,12 @@ RSpec.describe "Overview", :signed_in, type: :request do
   def words(selector) = page.at_css(selector)&.text&.squish
   def text(node) = node.text.squish
 
-  # An active host heard from just now; rule and more: a finding that gives it its tier.
-  def scored(name, tier: 0, seen: nil)
+  # An active host heard from just now, whose VM has updates enabled unless updates is false; tier: with a finding that gives it that.
+  def scored(name, tier: 0, seen: nil, updates: true)
     host = enrolled_host(name:).first
     record_heartbeat(host)
+    types = [ "refresh_reports", ("apply_package_updates" if updates) ].compact
+    host.update_columns(task_catalog_version: TaskCatalog.current.version, task_types_supported: TaskCatalog.current.types, task_types_enabled: types, task_capabilities_reported_at: now)
     package_set!(host)
     vulns_evaluated!(host)
     case tier
@@ -118,6 +120,26 @@ RSpec.describe "Overview", :signed_in, type: :request do
       expect(page.css("tr[id^=row_host_] td:first-child a:first-child").map(&:text)).to eq(%w[Lab Untriaged]) # the last list
     end
 
+    it "says when the hosts with no tier are evaluated and wait for their triage" do
+      findings!(scored("Untriaged"), "critical", kev: true)
+      get "/"
+      expect(words("#panel_h")).to eq("None of 1 host is triaged yet")
+      expect(groups.last).to eq([ "1", "Not triaged yet" ])
+      expect(words(".instrument-key")).to include("Not triaged yet")
+      enrolled_host(name: "Lab")
+      get "/"
+      expect(groups.last).to eq([ "2", "Not evaluated or triaged" ])
+    end
+
+    it "says beside its sentence that a re-check against CISA's list failed" do
+      current_data!
+      scored("Web")
+      # beside the sentence, not only in the key below
+      EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "failed", finished_at: now)
+      get "/"
+      expect(words(".instrument-head p")).to eq("CISA’s list: re-check failed, may read lower until it is retried")
+    end
+
     it "gives every host a lamp up to 200, as a shortcut for a pointer only, with its name and its silence on it" do
       fleet_of(4 => 1, 1 => 23, nil => 1)
       scored("Old", tier: 1, seen: now - 27.hours)
@@ -128,6 +150,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       expect(page.css("#panel .lamps a").map { |a| a["tabindex"] }.uniq).to eq([ "-1" ])
       silent = page.at_css("#panel_1 .lamps li:last-child a")
       expect([ silent["class"], silent["data-host"] ]).to eq([ "silent", "Old, silent for 27 hours" ])
+      expect(page.css("#panel .tier-label").map { |link| text(link) }).to eq([ "1 Known exploited", "0 Exposed, no fix", "0 Fixes waiting", "24 Low 1 silent", "0 Minimal", "1 Not evaluated" ])
     end
 
     it "lights a lamp for many hosts above 200, rounded up so one is never lost, and says how many are silent" do
@@ -231,7 +254,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       expect(Rack::Utils.parse_nested_query(URI(links[2]["href"]).query).dig("target", "host_ids")).to match_array(others.map { |host| host.id.to_s })
       expect([ links[1], links[3] ].map { |link| listed(link) }).to eq([ 1, 1 ])
       get "/"
-      expect(page.css("#ranking li").map { |li| text(li) }).to eq([ "Known exploited, with a fix", "Reboot to finish an update", "The update that clears the most findings", "Hosts silent for over a day", "Data out of date" ])
+      expect(page.css("#ranking li").map { |li| text(li) }).to eq([ "Known exploited, with a fix first", "Reboot to finish an update", "The update that clears the most findings", "Hosts silent for over a day", "Data out of date" ])
     end
 
     it "says so on the panel when CISA's newest list is why hosts are in the first group, and not when one was there before" do
@@ -282,12 +305,189 @@ RSpec.describe "Overview", :signed_in, type: :request do
       expect(actions).to eq([ [ "Install the new kernel on 1 host", "Has fixes for 2 findings, more than any other update. Done on the host: no task installs new packages.", "Show 1 host" ] ])
     end
 
+    def resolve!(findings) = findings.update_all(state: "resolved", resolution: "fixed", resolved_at: now, bucket: nil, bucket_rule: nil, kev: nil)
+    def passes!(host) = cis_results!(host, { compliance_rules(1).values.flatten.first => "pass" })
+
+    # Above one update's limit of 2: this many hosts with a known exploited flaw, in this rule.
+    def exploited!(count, rule: "F1", source: "samba")
+      allow(TaskSettings).to receive(:max_hosts_per_batch).and_return(2)
+      KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date - 20)
+      Array.new(count) do |i|
+        scored("NAS #{i}").tap do |host|
+          findings!(host, "high", rule:, kev: true, source:).each { |finding| finding.advisory.update!(aliases: %w[CVE-2026-1001]) }
+          VulnerabilityFinding.where(last_ecosystem: nil).update_all(last_ecosystem: "Debian:13")
+        end
+      end
+    end
+
     it "leaves out an update that hosts have taken since the quick wins were built, and says when nothing is left" do
       host = scored("Web", tier: 2)
+      passes!(host)
       VulnerabilityQuickWins.build!
-      VulnerabilityFinding.where(host_id: host.id).update_all(state: "resolved", resolution: "fixed", resolved_at: now, bucket: nil, bucket_rule: nil, kev: nil)
+      resolve!(VulnerabilityFinding.where(host_id: host.id))
       get "/"
       expect(words("#next_none")).to eq("Nothing to do now on 1 evaluated host.")
+    end
+
+    describe "with no update to name" do
+      it "never says there is nothing to do while something is open or not known, and links to each" do
+        host = scored("Web")
+        passes!(host)
+        findings!(host, "high", "medium", rule: "N5")
+        get "/"
+        expect(words("#next_none")).to eq("No update to suggest. Still open: 2 findings that need attention.")
+        expect(listed(page.at_css("#next_none a"))).to eq(1)
+
+        VulnerabilityFinding.update_all(bucket: VulnerabilityTriage::BUCKETS["low_risk"], bucket_rule: VulnerabilityTriage::RULE_IDS["L5"])
+        HostComplianceSummary.update_all(cis_failed: 1, cis_high: 1, cis_not_readable: 3)
+        enrolled_host(name: "Lab")
+        start_onboarding
+        get "/"
+        expect(words("#next_none")).to eq("No update to suggest. Still open: 1 VM waiting for approval, 1 host not evaluated or triaged, 1 failing CIS check, 3 CIS checks not readable and 1 host without CIS results.")
+      end
+
+      it "says that low risk and ignorable findings are open when nothing else is" do
+        host = scored("Web")
+        passes!(host)
+        findings!(host, "low", rule: "L5")
+        findings!(host, "low", rule: "I5")
+        get "/"
+        expect(words("#next_none")).to eq("No update to suggest. Still open: 2 findings of low risk or ignorable.")
+      end
+
+      it "says that updates are not ranked while the quick wins are not built, also below other actions" do
+        host = scored("Web", tier: 2)
+        passes!(host)
+        get "/"
+        expect(words("#next_none")).to eq("Updates are not ranked yet. Still open: 1 finding with a fix.")
+        scored("Old", seen: now - 2.days)
+        get "/"
+        expect(actions.map(&:first)).to eq([ "Check 1 host silent for over a day" ])
+        expect(words("#next_unranked")).to eq("Updates are not ranked yet.")
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions.map(&:first)).to include("Update all packages on 1 host")
+        expect(page.at_css("#next_unranked")).to be_nil
+      end
+
+      it "names a known exploited flaw that has no fix, with its hosts, and one under a control as still open" do
+        host = scored("NAS")
+        findings!(host, "high", rule: "N1", kev: true)
+        get "/"
+        expect(words("#panel_h")).to eq("1 of 1 evaluated host has a known exploited flaw")
+        expect(actions).to eq([ [ "1 host has a known exploited flaw", "Known exploited No fix yet: decide, or put a control in place.", "Show 1 host" ] ])
+        expect(listed(page.at_css("#next .btn"))).to eq(1)
+        VulnerabilityFinding.update_all(bucket: VulnerabilityTriage::BUCKETS["low_risk"], bucket_rule: VulnerabilityTriage::RULE_IDS["O1"])
+        get "/"
+        expect(words("#next_none")).to start_with("No update to suggest. Still open: 1 host with a known exploited flaw")
+      end
+    end
+
+    it "looks further down the quick wins when hosts have taken the first, and does not call a smaller one the largest" do
+      host = scored("Web")
+      sources = %w[bind9 curl dpkg expat file glibc]
+      sources.each_with_index { |source, i| findings!(host, *([ "low" ] * (9 - i)), rule: "F1", source:) }
+      VulnerabilityFinding.update_all(last_ecosystem: "Debian:13")
+      VulnerabilityQuickWins.build!
+      resolve!(VulnerabilityFinding.where(last_source: sources.first(3)))
+      get "/"
+      expect(actions).to eq([ [ "Update all packages on 1 host", "Has fixes for 6 findings in expat, more than any other package.", "Update 1 host" ] ])
+      few = findings!(host, "low", rule: "F1", source: "bind9") # one of the first three again, with fewer than those not looked at
+      few.each { |finding| finding.update_columns(last_ecosystem: "Debian:13") }
+      get "/"
+      expect(actions.first.second).to eq("Has fixes for 6 findings in expat, more than any other package.")
+    end
+
+    describe "hosts that cannot take the update task" do
+      it "are left out of the update, and counted beside it" do
+        ready = scored("Ready", tier: 2)
+        scored("Off", tier: 2, updates: false)
+        scored("Silent", tier: 2, seen: now - 23.days)
+        VulnerabilityQuickWins.build!
+        get "/"
+        title, why, button = actions.first
+        expect([ title, button ]).to eq([ "Update all packages on 1 host", "Update 1 host" ])
+        expect(why).to eq("Has the fix for 1 finding in openssl. 1 more is silent. 1 more cannot take updates from here.")
+        ids = Rack::Utils.parse_nested_query(URI(page.at_css("#next .btn")["href"]).query).dig("target", "host_ids").map(&:to_i)
+        expect(ids).to eq([ ready.id ])
+        preview = TaskBatches.preview({ "type" => "apply_package_updates", "parameters" => {}, "target" => { "host_ids" => ids } })
+        expect([ preview.targeted_ids, preview.excluded ]).to eq([ ids, [] ])
+      end
+
+      it "are listed when none can, with how to enable updates on the VM on the page" do
+        2.times { |i| scored("Web #{i}", tier: 2, updates: false) }
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions).to eq([ [ "Update the 2 hosts with an old openssl", "Has fixes for 2 findings, more than any other package. None can take updates from here.", "Show 2 hosts" ] ])
+        expect(page.css("a[href*=apply_package_updates]")).to be_empty
+        expect(words("#next details.how-to summary")).to eq("How to enable updates")
+        expect(words("#next details.how-to")).to include('enabled = ["refresh_reports", "apply_package_updates"]')
+        expect(listed(page.at_css("#next .btn"))).to eq(2)
+      end
+
+      it "are listed for a known exploited flaw too, only those that an update fixes" do
+        scored("NAS", tier: 4, updates: false)
+        findings!(scored("Proxy"), "high", rule: "N1", kev: true)
+        get "/"
+        expect(actions.first.values_at(0, 2)).to eq([ "Update all packages on 1 host", "Show 1 host" ])
+        expect(actions.first.second).to end_with("in samba. It cannot take updates from here.")
+        expect(listed(page.at_css("#next .btn"))).to eq(1)
+        expect(words("#linked_filters")).to eq("Only hosts with an update for a known exploited flaw. Show the other hosts too")
+        get "/hosts", params: { fix: "known_exploited", q: "nowhere" }
+        expect(response.body).to include("an update for a known exploited flaw")
+        Host.find_by(name: "NAS").update_columns(task_types_enabled: %w[apply_package_updates])
+        get "/"
+        expect(actions.first.last).to eq("Update 1 host")
+      end
+
+      it "do not hide the few that can among more hosts than one update takes" do
+        allow(TaskSettings).to receive(:max_hosts_per_batch).and_return(2)
+        3.times { |i| scored("Web #{i}", tier: 2, updates: i.zero?) }
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions.first).to eq([ "Update all packages on 1 host", "Has the fix for 1 finding in openssl. 2 more cannot take updates from here.", "Update 1 host" ])
+        Host.update_all(task_types_enabled: [])
+        get "/"
+        expect(actions.first).to eq([ "Update the 3 hosts with an old openssl", "Has fixes for 3 findings, more than any other package. None can take updates from here.", "Show 3 hosts" ])
+      end
+    end
+
+    describe "with more known exploited hosts than one update takes" do
+      it "says so first while the update that fixes it is not ranked, and names it once it is" do
+        3.times { |i| scored("Web #{i}", tier: 2) }
+        VulnerabilityQuickWins.build! # before CISA's list
+        exploited!(3)
+        get "/"
+        expect(actions.first).to eq([ "3 hosts have a known exploited flaw", "Known exploited The update that fixes it is not ranked yet.", "Show 3 hosts" ])
+        expect(listed(page.at_css("#next .btn"))).to eq(3)
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions.first.first).to eq("Update the 3 hosts with an old samba")
+        EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "finished", shown_changed: true, finished_at: 1.minute.from_now)
+        get "/" # listed again since: samba may not be the package most of them wait for
+        expect(actions.first.first(2)).to eq([ "3 hosts have a known exploited flaw", "Known exploited The update that fixes it is not ranked yet." ])
+      end
+
+      it "says so first when it has no fix" do
+        exploited!(3, rule: "N1")
+        get "/"
+        expect(actions.first.first(2)).to eq([ "3 hosts have a known exploited flaw", "Known exploited No fix yet: decide, or put a control in place." ])
+      end
+
+      it "keeps the mark and the place of a reboot or a new kernel that fixes it" do
+        %w[K1 K2].zip([ "Reboot 3 hosts to finish their updates", "Install the new kernel on 3 hosts" ]).each do |rule, title|
+          VulnerabilityFinding.delete_all
+          KevEntry.delete_all
+          Host.where("name LIKE 'NAS%'").update_all(enrollment_state: "retired", name: Arel.sql("'Old ' || id"))
+          exploited!(3, rule:, source: "linux")
+          3.times { |i| findings!(Host.find_by(name: "NAS #{i}"), "low", "low", rule: "F1", source: "openssl") }
+          VulnerabilityFinding.where(last_ecosystem: nil).update_all(last_ecosystem: "Debian:13")
+          VulnerabilityQuickWins.build!
+          get "/"
+          expect(actions.first.first).to eq(title)
+          expect(actions.first.second).to start_with("Known exploited")
+        end
+      end
     end
   end
 
@@ -354,6 +554,16 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
   end
 
+  it "leaves a CVE that is only ignorable here out of what CISA listed, as the panel does" do
+    current_data!
+    findings!(scored("Web"), "high", rule: "I5", kev: true).first.advisory.update!(aliases: %w[CVE-2026-1001])
+    KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date)
+    signal!("kev", now - 5.minutes, counts: { "added" => 1 })
+    get "/"
+    expect(words("#panel_h")).to eq("None of 1 evaluated host has a known exploited flaw to act on")
+    expect(words("#activity")).not_to include("CISA listed")
+  end
+
   it "says only that a first import came, not what its many advisories opened" do
     stub_const("FleetActivity::ADVISORIES", FleetActivity::ADVISORIES.sub("LIMIT 2001", "LIMIT 2").sub("<= 2000", "<= 1"))
     stub_const("FleetActivity::ADVISORIES_MAX", 1)
@@ -406,7 +616,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       HostComplianceSummary.where(host_id: host.id).update_all(cis_excepted_high: 1)
       get "/"
       expect(words(".figure-line")).to eq("25% of checks pass. 50% with exceptions.")
-      expect(page.css("#checks dt").map { |dt| text(dt) }).to eq([ "Critical failing", "High failing", "Medium failing", "Low failing", "Not readable", "Hosts not evaluated" ])
+      expect(page.css("#checks dt").map { |dt| text(dt) }).to eq([ "Critical checks failing", "High checks failing", "Medium checks failing", "Low checks failing", "Checks not readable", "Hosts not evaluated" ])
       expect(page.css("#checks dd").map { |dd| text(dd) }).to eq(%w[0 1 1 0 1 1])
       HostComplianceSummary.where(host_id: host.id).update_all(cis_passed: 9_999, cis_failed: 1, cis_not_readable: 0)
       get "/"
