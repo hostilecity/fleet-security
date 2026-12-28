@@ -2,7 +2,7 @@
 
 The agent sends a configuration report ([FR-2.1](../backlog/specs/p2-agent-facts.md), `POST /api/v1/reports/config`) to the server: the value of each configuration fact in the server's manifest ([config-facts.md](config-facts.md)), or the reason it could not give one. This page says what the agent reads for each fact, how to see what it reported, and what the states mean.
 
-The agent runs as root under the systemd sandbox ([`agent/contrib/README.md`](../../agent/contrib/README.md)): it can read configuration files, but it has no network administration capability, writes nothing outside its state directory, and never reads password hashes, private keys, or file contents beyond the settings listed here. A configuration file that is a symlink to a secret file (such as a drop-in linked to `/etc/shadow`) is refused rather than opened, and that fact is `unreadable`.
+The agent runs as root under the systemd sandbox ([`agent/contrib/README.md`](../../agent/contrib/README.md)): it can read configuration files, but it has no network administration capability, writes nothing outside its state directory, and does not itself open password hashes, private keys, or files beyond those listed here. One program it runs does: `sshd -T` loads the private SSH host keys to check them, as sshd does when it starts. The agent takes only the settings below from its output. A configuration file that is a symlink to a secret file (such as a drop-in linked to `/etc/shadow`) is refused rather than opened, and that fact is `unreadable`.
 
 ## When it reports
 

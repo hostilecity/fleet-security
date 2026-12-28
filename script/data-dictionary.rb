@@ -87,8 +87,7 @@ module DataDictionary
       collect(field, path, rows)
     end
     # allOf holds conditions (if, then, else), which restrict fields and are not in the tables. It must not add one.
-    hidden = conditional_fields(schema.fetch("allOf", [])) - schema.fetch("properties", {}).keys
-    raise Unknown, "#{at}: allOf declares #{hidden.join(', ')}, which properties does not" if hidden.any?
+    schema.fetch("allOf", []).each { |condition| restricts_only(condition, schema, at) }
 
     entries = schema["additionalProperties"]
     collect(entries, "#{at}.<key>", rows) if entries.is_a?(Hash)
@@ -97,8 +96,18 @@ module DataDictionary
     schema.fetch("anyOf", []).each { |alternative| collect(alternative, at, rows) }
   end
 
-  def conditional_fields(conditions)
-    conditions.flat_map { |condition| condition.values_at("if", "then", "else").compact.flat_map { |part| part.fetch("properties", {}).keys } }.uniq
+  # Stops at a field that `condition` declares, at any depth, and `schema` does not.
+  def restricts_only(condition, schema, at)
+    condition.fetch("properties", {}).each do |name, part|
+      field = schema.fetch("properties", {})[name]
+      raise Unknown, "#{at}: allOf declares #{name}, which properties does not" unless field
+
+      restricts_only(part, field, "#{at}.#{name}")
+    end
+    restricts_only(condition["items"], schema.fetch("items", {}), "#{at}[]") if condition["items"]
+    (condition.values_at("if", "then", "else", "not").compact + condition.fetch("allOf", []) + condition.fetch("anyOf", [])).each do |part|
+      restricts_only(part, schema, at)
+    end
   end
 
   def type(field, path)
@@ -172,7 +181,12 @@ module DataDictionary
     raise "unexpected rows: #{rows}" unless rows == [ [ "`a`", "list of object or null", "optional", "2,000 entries", "" ], [ "`a[].b`", "string or null", "always", "always `x`", "" ] ]
 
     [ { "oneOf" => [] }, { "properties" => { "a" => { "$ref" => "#/x" } } }, { "properties" => { "a" => {} } },
-      { "allOf" => [ { "then" => { "properties" => { "a" => { "type" => "null" } } } } ] } ].each do |schema|
+      { "allOf" => [ { "then" => { "properties" => { "a" => { "type" => "null" } } } } ] },
+      { "allOf" => [ { "properties" => { "a" => { "type" => "null" } } } ] },
+      { "properties" => { "a" => { "type" => "object" } },
+        "allOf" => [ { "then" => { "properties" => { "a" => { "properties" => { "b" => { "type" => "null" } } } } } } ] },
+      { "properties" => { "a" => { "type" => "array", "items" => { "type" => "object" } } },
+        "allOf" => [ { "then" => { "properties" => { "a" => { "items" => { "properties" => { "b" => {} } } } } } } ] } ].each do |schema|
       collect(schema, "", [])
     rescue Unknown
       next

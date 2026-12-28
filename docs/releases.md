@@ -92,10 +92,10 @@ This is the check the install page's commands make on a new VM ([install-agent.m
 
 ## Building a release again
 
-The same commit, version, toolchain and C compiler give the same bytes. The release workflow signs nothing unless two separate runners agree, and Agent CI builds twice on every change to the agent. To check for yourself that a release came from its source, on Ubuntu 24.04 (the system of the release runners) with [rustup](https://rustup.rs/):
+The same commit, version, toolchain and C compiler give the same bytes. The release workflow signs nothing unless two separate runners agree, and Agent CI builds twice on every change to the agent. To check for yourself that a release came from its source, on Ubuntu 24.04 (the system of the release runners) with [rustup](https://rustup.rs/). `1.2.0` stands for the version you check; put its number in both places:
 
 ```sh
-sudo apt-get install -y musl-tools
+sudo apt-get update && sudo apt-get install -y git musl-tools
 git clone --branch agent-v1.2.0 https://github.com/hostilecity/fleet-security
 cd fleet-security/agent
 rustup toolchain install && rustup target add x86_64-unknown-linux-musl
@@ -177,6 +177,8 @@ Nothing is committed and nothing needs building locally: a release is started fr
    - **Rebuild** builds the same commit, with the same version, again on a separate runner, and writes the manifest and the bill of materials it expects for its own binary. Its summary shows that manifest.
 3. **Sign** first requires the build and the rebuild to have produced byte-identical binaries, and the manifest to sign to be byte for byte the one the rebuild expects, so a tampered build would have to compromise two runners identically. The build job's own outputs are not enough for this: a tampered build job could report the honest SHA-256 and still upload a manifest naming another binary. It then waits for approval: in **Actions**, open the run, compare the summary (version, size, SHA-256) with what you meant to release, and approve the `release` environment. The job sees only the manifest, writes the key to a private temporary file for the one `minisign -S` command, and deletes it.
 4. **Publish** first checks that the binary and the bill of materials are the ones the rebuild made, before it runs anything from the build job's files, and writes `SHA256SUMS` itself. It then verifies the signature twice, with the new binary's own `verify-release` and with minisign against `current.pub`, checks the manifest names the release's version and the binary both builds made, and records build provenance for the binary and the bill of materials. Only then does it create the tag `agent-v<version>` on the run's commit and the GitHub release, so every `agent-v*` tag names a published, signed release.
+
+The bill of materials is compared only in **Publish**, after the approval. If the two builds wrote different ones, nothing is published and the approval is used up: fix the cause and start again.
 
 A failed run publishes nothing and creates no tag; fix the cause and run the workflow again, or re-run the failed jobs (a re-run releases the same commit as before, even if `main` has moved on). If publishing stopped part way, after the release was created, delete that release and its tag before running again. A published release is never replaced: release a new version instead.
 

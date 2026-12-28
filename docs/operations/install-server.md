@@ -348,7 +348,8 @@ The server is up but empty. In this order:
 - **This repository is public, and the runner is self-hosted.** A pull request from a fork runs its own workflows and could ask for `runs-on: self-hosted`, which would run code on your LAN.
   - In **Settings > Actions > General**, require approval for fork pull request workflows from **all outside collaborators**.
   - If the repository belongs to an organisation, put the runner in a runner group limited to this repository and to `.github/workflows/cd.yml` on `main`.
-  - The production secrets are out of a fork's reach, because only `main` may use the environment.
+  - Only `main` may use the environment, so a fork's own workflow is not given the production secrets. That does not make running it safe: the runner is kept between jobs, and code that ran on it once could stay and take the secrets of the next deployment. The approval above is what stops it.
+- **Every push to `main` deploys, with no further approval.** Whoever can push or merge there, the owner's GitHub account above all, controls the server, its secrets and its database.
 
 ## Uninstall
 
