@@ -1297,6 +1297,90 @@
           }
         }
       }
+    },
+    "/hosts/{id}/sbom": {
+      "get": {
+        "operationId": "getHostSbom",
+        "summary": "Export a host's installed packages as an SBOM",
+        "description": "Scope: `sbom:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "sbom:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": false,
+            "description": "The document's format.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "cyclonedx",
+                "spdx"
+              ],
+              "default": "cyclonedx"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Export a host's installed packages as an SBOM",
+            "content": {
+              "application/vnd.cyclonedx+json; version=1.6": {
+                "schema": {
+                  "type": "object",
+                  "description": "A CycloneDX 1.6 document."
+                }
+              },
+              "application/spdx+json": {
+                "schema": {
+                  "type": "object",
+                  "description": "An SPDX 2.3 document."
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3367,6 +3451,18 @@
                 "description": "Only on 409 host_exists: the id of the host that is not retired and has the hostname.",
                 "type": "integer",
                 "minimum": 1
+              },
+              "reason": {
+                "description": "Only on 409 sbom_unavailable: why the server does not know what the host has installed.",
+                "type": "string",
+                "enum": [
+                  "reenrolled",
+                  "no_package_report",
+                  "unsupported_package_manager",
+                  "package_database_unreadable",
+                  "no_packages_reported",
+                  "distribution_unknown"
+                ]
               }
             }
           }

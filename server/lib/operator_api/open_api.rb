@@ -28,7 +28,8 @@ module OperatorApi
       "503" => "overloaded: try again after Retry-After."
     }.freeze
 
-    # An operation as written here. query: { name => [description, JSON schema] }, required: the names that must be sent.
+    # An operation as written here. response: the answer's schema, or { media type => description } for a document of another
+    # standard, which has none here. query: { name => [description, JSON schema] }, required: the names that must be sent.
     Operation = Data.define(:id, :summary, :response, :status, :query, :required, :errors) do
       def initialize(id:, summary:, response:, status: "200", query: {}, required: [], errors: []) = super
     end
@@ -98,9 +99,15 @@ module OperatorApi
         "security" => [ { "serviceCredential" => [ endpoint.scope ] } ],
         "parameters" => [ *path_parameters(endpoint), *query_parameters(declared) ],
         "requestBody" => (endpoint.body && { "required" => true, "content" => json_content(endpoint.body) }),
-        "responses" => { declared.status => { "description" => schema(declared.response).fetch("title"), "content" => json_content(declared.response) },
+        "responses" => { declared.status => answer(declared),
                          **errors.index_with { |status| { "$ref" => "#/components/responses/error-#{status}" } } }
       }.compact_blank
+    end
+
+    def answer(declared)
+      return { "description" => schema(declared.response).fetch("title"), "content" => json_content(declared.response) } if declared.response.is_a?(String)
+
+      { "description" => declared.summary, "content" => declared.response.transform_values { |description| { "schema" => { "type" => "object", "description" => description } } } }
     end
 
     def path_parameters(endpoint)
@@ -160,6 +167,11 @@ module OperatorApi
         "packages#index" => Operation.new(
           id: "listHostPackages", summary: "List a host's installed packages", response: "host-packages.response", errors: %w[404 409 422],
           query: { "name" => text.("The binary package's name."), "source" => text.("The source package's name."), "architecture" => text.("The package's architecture."), **paging }
+        ),
+        "sboms#show" => Operation.new(
+          id: "getHostSbom", summary: "Export a host's installed packages as an SBOM", errors: %w[404 409 422],
+          response: { Sbom::Cyclonedx::MEDIA_TYPE => "A CycloneDX 1.6 document.", Sbom::Spdx::MEDIA_TYPE => "An SPDX 2.3 document." },
+          query: { "format" => choice.("The document's format.", Sbom::FORMATS.keys).then { |description, schema| [ description, schema.merge("default" => "cyclonedx") ] } }
         ),
         "cis_results#index" => Operation.new(
           id: "listHostCisResults", summary: "List a host's result for each CIS-aligned rule", response: "cis-results.response", errors: %w[404 422],

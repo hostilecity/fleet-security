@@ -25,6 +25,15 @@ RSpec.describe ScopedLockTimeout do
     expect(lock_timeout).to eq("0")
   end
 
+  it "bounds each statement instead when asked to, and gives that setting back too (#580)" do
+    c.execute("SET LOCAL statement_timeout = '7s'")
+    inside = described_class.within(c, "150ms", setting: "statement_timeout") { |connection| connection.select_rows("SELECT current_setting('statement_timeout'), current_setting('lock_timeout')") }
+    expect(inside).to eq([ %w[150ms 0] ])
+    expect { described_class.within(c, "50ms", setting: "statement_timeout") { |connection| connection.select_value("SELECT pg_sleep(5)") } }.to raise_error(ActiveRecord::QueryCanceled)
+    expect(c.select_value("SHOW statement_timeout")).to eq("7s")
+    expect { described_class.within(c, "1s", setting: "work_mem") { nil } }.to raise_error(ArgumentError)
+  end
+
   context "outside a transaction, as in production" do
     self.use_transactional_tests = false
 

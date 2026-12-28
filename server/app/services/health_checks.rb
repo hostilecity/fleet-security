@@ -36,7 +36,14 @@ module HealthChecks
   module_function
 
   # { check => "ok", "warning" or "failing" }.
-  def run = CHECKS.transform_values { |check| STATES.fetch(state(check)) }
+  def run = CHECKS.keys.index_with { |name| result(name) }
+
+  # One check's word. A block is given the check to call, to run it in something of its own (FleetMetrics' time limit): what
+  # that raises counts as the check's own error.
+  def result(name, &around)
+    check = CHECKS.fetch(name)
+    STATES.fetch(state(around ? -> { around.call(check) } : check))
+  end
 
   # true, :warning, or false (anything else a check returns counts as true or false).
   def state(check)

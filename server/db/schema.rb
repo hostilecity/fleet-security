@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_550001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -1212,7 +1212,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_550001) do
     t.index ["lineage_id"], name: "index_service_credentials_one_live_per_lineage", unique: true, where: "(revoked_at IS NULL)"
     t.index ["replaced_from_id"], name: "index_service_credentials_on_replaced_from_id", unique: true
     t.check_constraint "(replaced_from_id IS NULL) = (lineage_id = id)", name: "service_credentials_lineage_root"
-    t.check_constraint "cardinality(scopes) > 0 AND scopes <@ ARRAY['hosts:preregister'::character varying, 'hosts:read'::character varying, 'compliance:read'::character varying, 'findings:read'::character varying, 'packages:read'::character varying, 'metrics:read'::character varying, 'hosts:reenroll'::character varying, 'hosts:retire'::character varying]", name: "service_credentials_scopes_valid"
+    t.check_constraint "cardinality(scopes) > 0 AND scopes <@ ARRAY['hosts:preregister'::character varying, 'hosts:read'::character varying, 'compliance:read'::character varying, 'findings:read'::character varying, 'packages:read'::character varying, 'metrics:read'::character varying, 'sbom:read'::character varying, 'hosts:reenroll'::character varying, 'hosts:retire'::character varying]", name: "service_credentials_scopes_valid"
     t.check_constraint "key_id::text ~~ 'svc\\_%'::text", name: "service_credentials_key_id_prefix"
     t.check_constraint "replaced_from_id IS NULL OR replaced_from_id < id", name: "service_credentials_replaced_from_earlier"
   end

@@ -75,6 +75,8 @@ Rails.application.routes.draw do
         get "hosts/:id/findings", to: "findings#host", format: false
         get "hosts/:id/packages", to: "packages#index", format: false
         get "hosts/:id/cis-results", to: "cis_results#index", format: false
+        # SBOM-EXPORT (#570): the installed packages as a CycloneDX or SPDX document.
+        get "hosts/:id/sbom", to: "sboms#show", format: false
       end
       # API-FINDINGS: the fleet's findings and what changed since, and the answer for one CVE. Any text up to 64 characters
       # reaches the CVE action, which says what an id looks like.

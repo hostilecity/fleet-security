@@ -14,7 +14,7 @@
 class ServiceCredential < ApplicationRecord
   # No scope implies another (ADR 0033). hosts:reenroll is the high-risk one: it can take over the identity of the
   # credential's own active hosts if it leaks.
-  SCOPES = %w[hosts:preregister hosts:read compliance:read findings:read packages:read metrics:read hosts:reenroll hosts:retire].freeze
+  SCOPES = %w[hosts:preregister hosts:read compliance:read findings:read packages:read sbom:read metrics:read hosts:reenroll hosts:retire].freeze
   HIGH_RISK_SCOPES = %w[hosts:reenroll].freeze
   # The only expiries accepted, chosen at creation (owner, 2026-12-04). nil: never expires.
   EXPIRIES = { "90d" => 90.days, "1y" => 1.year, "never" => nil }.freeze

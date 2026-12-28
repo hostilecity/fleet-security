@@ -8,3 +8,10 @@ Third-party data
   https://creativecommons.org/licenses/by-sa/4.0/). They stay under CC BY-SA 4.0. Their source,
   attribution and the changes made are in server/spec/fixtures/ubuntu/README.md. They are test data
   only and are not part of the server image (/spec/ is in server/.dockerignore).
+
+- server/spec/fixtures/sbom/: published schemas and tests, copied unchanged, each folder under its own
+  licence (the LICENSE file in it). cyclonedx/: CycloneDX, Copyright OWASP Foundation, Apache License 2.0.
+  spdx/: the SPDX 2.3 schema, Copyright Linux Foundation and its Contributors, Creative Commons
+  Attribution 3.0 Unported (CC BY 3.0, https://creativecommons.org/licenses/by/3.0/). purl/: package URL
+  tests, Copyright the purl authors, MIT. Their sources are in server/spec/fixtures/sbom/README.md. They
+  are test data only and are not part of the server image.
