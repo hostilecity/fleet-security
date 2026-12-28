@@ -9,7 +9,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Scope
 
 - **Slice 1 (built):** tables, engine, summaries, expiry, audit, the operator API and rake tasks.
-- **Slice 2 (next, on the new shell, #539; mockups approved by the owner on 2026-12-27, #594):** the Exceptions page and form, the marks on Compliance, Checks and the host, and "due" in the menu.
+- **Slice 2 (built, on the new shell, #539; mockups approved by the owner on 2026-12-27, #594):** the Compliance page, the Exceptions page and form, the marks on the rule's and the host's pages, and the number due in the menu.
 
 ## Rules and edge cases
 
@@ -40,7 +40,27 @@ The decisions and their reasons are in [ADR 0044](../../decisions/0044-cis-excep
 | Command line | `bin/rails cis_exceptions:record`, `list`, `change`, `replace`, `end` |
 | Audit | `rule.exception_recorded`, `_changed`, `_ended`, `_expired`, `_suspended`, on the rule |
 
-**For slice 2.** The mockups' numbers come from: the pass rate with exceptions, `(passed + excepted) / counted`, as sums of the summaries' columns (`FleetCompliance` does not read them yet, so no page pays for them); "N excepted" by check, `counts_by_rule`; a list's hosts, `counts_by_exception` (`nil` is "being counted"); the hosts a new one would cover, `CisExceptions.failing_hosts`; "due", `CisException.due`. "Extend" is `change!` within the limit, and `replace!` past it; "Review" is `replace!` or `end!`.
+## As built (slice 2, #550)
+
+From the mockups `compliance.html`, `exceptions.html` and `exception-new.html` in `docs/mockups/enterprise/`.
+
+| Page | What it shows | Where |
+|---|---|---|
+| `/compliance` | The pass rate, with exceptions beside it; failures by severity; the 8 worst failing checks; the 6 hosts with the lowest pass rates | `ComplianceController#index`, `FleetCompliance.cis_totals`, `FailingChecks` |
+| `/compliance/hosts` | The list of hosts with its filters, as it was, with excepted and not readable beside the failures | `ComplianceController#hosts`, `FleetCompliance` |
+| `/compliance/exceptions` | Current (those that need a decision first) and Ended, 50 a page by keyset, or one rule's with `?rule=` | `CisExceptionList` |
+| `/compliance/exceptions/new` | The form. `rule`, `tag` and `host_id` fill it in from where it was opened | `CisExceptionForm` |
+| `/compliance/exceptions/effect` | What the choices would cover, as the form changes. It writes nothing and is never sent the reason | `effect_controller.js` |
+| `/compliance/exceptions/:id` | Change, renew or end one | `CisExceptions.save!` |
+
+- **Old links.** `/compliance` with the list's filters redirects to `/compliance/hosts` with the same ones.
+- **One form for "Change", "Extend" and "Review".** `CisExceptions.save!` changes the exception while the last day is within its limit and it is not suspended. Otherwise it makes a new one in its place, which needs the second factor like any other past 10 in 15 minutes.
+- **A host is typed**, by its name or hostname. When several hosts have the name, the form says so and saves nothing, unless it was opened from the host's page.
+- **"of N"** beside a failing check is the hosts it can fail on: those where it passed, failed or was not readable. By check counts hosts in the fleet, as the rules list does. The totals count active hosts.
+- **Silent hosts** are active hosts not seen for 24 hours. They stay in the counts as last known, and the page says how many.
+- **While exceptions are counted again**, the Compliance page says so and a list's number reads "Counting", never 0.
+- **Cost.** The Compliance page runs 15 statements and the hosts list 11, whatever the size of the fleet. The menu's number is one more on every page, an index count of the exceptions that have not ended.
+- **Left to others:** "N excepted" on the host's overview and the fleet list (UX-HOST, UX-FLEET), and exporting (EXPORT-CSV).
 
 ## Measured
 
@@ -64,7 +84,7 @@ The first version took 7 s for each 1,000 hosts, because the planner chose a nes
 - `spec/services/cis_exceptions_spec.rb`: tags, expiry, suspension, the guard, and the counts against a count made again in Ruby over a random fleet and history.
 - `spec/services/cis_exceptions_concurrency_spec.rb`: a tag that changes while an exception is made, a severity raised meanwhile, two requests at once, two replacements by one operator.
 - `spec/requests/api/operator/cis_exceptions_spec.rb`, `spec/tasks/cis_exceptions_rake_spec.rb`.
-- Slice 2: the statement count of the Compliance page.
+- `spec/requests/cis_exceptions_spec.rb` (the pages, the form, the marks), `spec/requests/compliance_spec.rb` (both rates, the lists, the statement counts), `spec/requests/hostile_input_spec.rb`.
 
 ## Open questions
 

@@ -328,7 +328,7 @@ Phase 2 starts only after Phase 1 is accepted.
 ### FR-2.5 Dashboard — Phase 2 additions
 
 - Host detail gains three views: configuration (latest facts, CIS results, snapshot diff), packages (current set, snapshot diff), and vulnerabilities (open and resolved findings).
-- A fleet compliance view lists every host with its CIS pass rate and open CIS failures by severity, in pages of 100 with Previous and Next (#193). It shows CIS-aligned checks only (owner decision 2026-12-03, #335): open vulnerability findings by severity and by triage bucket are on the Findings page and the fleet list (FR-2.6).
+- A fleet compliance view leads with the fleet's pass rate, the failures by severity, the failing checks worst first and the hosts with the lowest pass rates (#550, mockup approved 2026-12-27). A page behind it lists every host with its CIS pass rate and open CIS failures by severity, in pages of 100 with Previous and Next (#193). Both show CIS-aligned checks only (owner decision 2026-12-03, #335): open vulnerability findings by severity and by triage bucket are on the Findings page and the fleet list (FR-2.6).
 - Rules are managed in the dashboard: list and filter, view versions, add one rule from a form and edit a rule, each with a preview of the hosts that would change result before saving, enable and disable, and import a file with a preview of what would change. Rules with several conditions are added by importing a file.
 - Advisory data is managed in the dashboard: sources per distribution (OSV and each distribution's triage source, with their freshness shown per distribution, DEC-36), last import, an upload, and a manual feed refresh that is limited to one every 5 minutes.
 
@@ -441,6 +441,7 @@ A CIS rule can be excepted for a host or tag with a reason and an expiry, audite
 - The pass rate with exceptions is `(passed + excepted) / (passed + failed + not readable)`, and is never given without the pass rate of FR-2.2.
 - The daily compliance totals keep the excepted failures beside the failures, so a trend can show both rates.
 - Raising a rule's severity suspends its exceptions until an operator decides again ([ADR 0044](decisions/0044-cis-exceptions.md)).
+- The dashboard lists exceptions with those that need a decision first, and adds, changes, renews and ends them. The form says which hosts an exception would cover before it is saved. The check is marked excepted, and still failing, on the host's page and the Compliance page.
 
 ### FR-6.7 Data out
 

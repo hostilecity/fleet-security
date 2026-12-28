@@ -1,4 +1,4 @@
-# Exceptions to CIS-aligned rules from a shell on the server (CIS-EXCEPTIONS #550, ADR 0044), until the dashboard has its pages.
+# Exceptions to CIS-aligned rules from a shell on the server (CIS-EXCEPTIONS #550, ADR 0044). The dashboard has the same under Exceptions.
 # Audited with the system actor and shown as made from the command line. No second factor: these need a shell on the server.
 namespace :cis_exceptions do
   desc "Except a rule on a host or a tag: RULE=key (HOST_ID=... | VM_HOSTNAME=... | TAG=...) UNTIL=YYYY-MM-DD REASON=\"...\""
