@@ -8,7 +8,11 @@
 # (ServiceCredentialsController): no-store, out of Turbo's cache, never in the flash or a redirect. The URL is never shown
 # again: only its host and port.
 class AlertDestinationsController < ApplicationController
+  include ConfirmsAlertChanges
+
   before_action :load_destination, except: %i[index new create]
+
+  rescue_from(ActiveRecord::RecordNotFound) { gone } # deleted while the request ran
 
   def index
     @destinations = AlertDestination.order(:name, :id).to_a
@@ -23,7 +27,7 @@ class AlertDestinationsController < ApplicationController
 
   def create
     @form = form_params
-    issued = Alerts::Setup.create_destination!(**@form, actor: current_operator, confirm: second_factor(fresh: true))
+    issued = Alerts::Setup.create_destination!(**@form, actor: current_operator, confirm: second_factor("change_alert_destination", fresh: true))
     return refuse_code(:new) if issued == Alerts::Setup::UNCONFIRMED
 
     show_secret(issued, created: true)
@@ -37,7 +41,7 @@ class AlertDestinationsController < ApplicationController
 
   def update
     @form = form_params
-    changed = Alerts::Setup.update_destination!(@destination, **@form, actor: current_operator, confirm: second_factor(fresh: true))
+    changed = Alerts::Setup.update_destination!(@destination, **@form, actor: current_operator, confirm: second_factor("change_alert_destination", fresh: true))
     return refuse_code(:edit) if changed == Alerts::Setup::UNCONFIRMED
 
     redirect_to alert_destinations_path, notice: changed ? "Destination changed: #{@destination.name}." : "Nothing was different, so nothing was changed."
@@ -66,12 +70,12 @@ class AlertDestinationsController < ApplicationController
   def resume = toggle(true)
 
   def replace_secret
-    issued = Alerts::Setup.replace_secret!(@destination, actor: current_operator, confirm: second_factor(fresh: true))
+    issued = Alerts::Setup.replace_secret!(@destination, actor: current_operator, confirm: second_factor("change_alert_destination", fresh: true))
     issued == Alerts::Setup::UNCONFIRMED ? refuse_code(:confirm) : show_secret(issued, created: false)
   end
 
   def delete
-    deleted = Alerts::Setup.delete_destination!(@destination, actor: current_operator, confirm: second_factor)
+    deleted = Alerts::Setup.delete_destination!(@destination, actor: current_operator, confirm: second_factor("change_alert_destination"))
     return refuse_code(:confirm) if deleted == Alerts::Setup::UNCONFIRMED
 
     redirect_to alert_destinations_path, notice: "Destination deleted: #{@destination.name}."
@@ -82,8 +86,12 @@ class AlertDestinationsController < ApplicationController
   private
 
   def load_destination
-    @destination = AlertDestination.find_by(id: params[:id])
-    redirect_to alert_destinations_path, alert: "That destination does not exist any more." unless @destination
+    @destination = AlertDestination.find_by(id: params[:id]) || gone
+  end
+
+  def gone
+    redirect_to alert_destinations_path, alert: "That destination does not exist any more."
+    nil
   end
 
   def form_params
@@ -91,18 +99,8 @@ class AlertDestinationsController < ApplicationController
     { name: text.(:name, AlertDestination::NAME_MAX * 2), url: text.(:webhook_url, Alerts::Webhook::URL_MAX + 1).strip }
   end
 
-  # The check Alerts::Setup runs in the change's transaction. It locks the operator and then the factor, in the order that
-  # setting up, replacing and resetting a factor do (SecondFactorsController), and both stay locked until the change commits.
-  def second_factor(fresh: false)
-    lambda do
-      current_operator.lock!
-      @second_factor_result = SecondFactors.step_up(operator_session: Current.operator_session, code: params[SecondFactorRequired::PARAM], purpose: "change_alert_destination", fresh:)
-      @second_factor_result.passed?
-    end
-  end
-
   def toggle(enabled)
-    done = Alerts::Setup.enable!(@destination, enabled, actor: current_operator, confirm: second_factor)
+    done = Alerts::Setup.enable!(@destination, enabled, actor: current_operator, confirm: second_factor("change_alert_destination"))
     return refuse_code(:confirm) if done == Alerts::Setup::UNCONFIRMED
 
     redirect_to alert_destinations_path, notice: "#{@destination.name} is #{enabled ? 'on' : 'paused'}."
@@ -113,12 +111,6 @@ class AlertDestinationsController < ApplicationController
     @issued = issued
     @created = created
     render :secret, status: (created ? :created : :ok)
-  end
-
-  # The same page again, with what was typed, and nothing done.
-  def refuse_code(view)
-    response.headers["Cache-Control"] = "no-store"
-    render view, status: (second_factor_result.status == :locked ? :too_many_requests : :forbidden)
   end
 
   def refuse(view, error)

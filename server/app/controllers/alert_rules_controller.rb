@@ -1,12 +1,21 @@
 # Alert rules (ALERT-UI #548, FR-6.5, ADR 0042; mockups alerts.html and alert-rule.html): the list with the ready-made rules,
 # a form to add or change one, pausing, and deleting. Alerts::Setup checks, writes and audits every change. A rule only picks
-# from destinations that exist, so it needs no second factor: adding and changing those does (AlertDestinationsController).
+# from destinations that exist, so adding and changing one needs no second factor. Pausing and deleting one silences alerts, as
+# pausing a destination does, so each has a page that asks for it (within the 5 minutes, without a new code).
 class AlertRulesController < ApplicationController
-  before_action :load_rule, only: %i[edit update pause resume confirm_delete delete]
+  include ConfirmsAlertChanges
+
+  before_action :load_rule, only: %i[edit update confirm_pause pause resume confirm_delete delete]
+  rescue_from(ActiveRecord::RecordNotFound) { gone } # deleted while the request ran
 
   def index
     @rules = AlertRule.includes(:alert_destination).order(:id).to_a
-    @last_sent = AlertDelivery.where(alert_rule_id: @rules.map(&:id)).group(:alert_rule_id).maximum(:delivered_at)
+    told = AlertDelivery.where(alert_rule_id: @rules.map(&:id))
+    @last_sent = told.group(:alert_rule_id).maximum(:delivered_at)
+    # The newest that arrived or did not, so a receiver that takes nothing never looks like a quiet fleet.
+    tried = Arel.sql("coalesce(last_attempt_at, created_at) DESC")
+    @newest = told.where("error IS NOT NULL OR state = 'delivered'").select("DISTINCT ON (alert_rule_id) id, alert_rule_id, state, error, last_attempt_at, created_at")
+                  .order(:alert_rule_id, tried, id: :desc).index_by(&:alert_rule_id)
     @offers = AlertRuleForm.offers(@rules)
   end
 
@@ -40,27 +49,37 @@ class AlertRulesController < ApplicationController
     refuse(:edit, e)
   end
 
-  def pause = toggle(false)
+  def confirm_pause = render(:confirm)
+  def confirm_delete = render(:confirm)
 
-  def resume = toggle(true)
+  def pause
+    done = Alerts::Setup.enable!(@rule, false, actor: current_operator, confirm: second_factor("silence_alert_rule"))
+    return refuse_code(:confirm) if done == Alerts::Setup::UNCONFIRMED
 
-  def confirm_delete; end
+    redirect_to alert_rule_path(@rule), notice: "#{@rule.name} is paused."
+  end
+
+  def resume
+    Alerts::Setup.enable!(@rule, true, actor: current_operator)
+    redirect_to alert_rule_path(@rule), notice: "#{@rule.name} is on."
+  end
 
   def delete
-    Alerts::Setup.delete_rule!(@rule, actor: current_operator)
+    deleted = Alerts::Setup.delete_rule!(@rule, actor: current_operator, confirm: second_factor("silence_alert_rule"))
+    return refuse_code(:confirm) if deleted == Alerts::Setup::UNCONFIRMED
+
     redirect_to alerts_path, notice: "Rule deleted: #{@rule.name}."
   end
 
   private
 
   def load_rule
-    @rule = AlertRule.includes(:alert_destination).find_by(id: params[:id])
-    redirect_to alerts_path, alert: "That rule does not exist any more." unless @rule
+    @rule = AlertRule.includes(:alert_destination).find_by(id: params[:id]) || gone
   end
 
-  def toggle(enabled)
-    Alerts::Setup.enable!(@rule, enabled, actor: current_operator)
-    redirect_to alert_rule_path(@rule), notice: "#{@rule.name} is #{enabled ? 'on' : 'paused'}."
+  def gone
+    redirect_to alerts_path, alert: "That rule does not exist any more."
+    nil
   end
 
   # A test to the destination chosen in the form. The form comes back as it was typed, with the result, and nothing is saved.

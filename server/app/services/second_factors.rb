@@ -30,7 +30,8 @@ module SecondFactors
     "revoke_service_credential" => "revoking a service credential",
     "replace_service_credential" => "replacing a service credential",
     # Where alerts go, and what they are signed with (ALERT-UI #548).
-    "change_alert_destination" => "changing an alert destination"
+    "change_alert_destination" => "changing an alert destination",
+    "silence_alert_rule" => "pausing or deleting an alert rule"
   }.freeze
 
   class NotEnrolled < StandardError; end

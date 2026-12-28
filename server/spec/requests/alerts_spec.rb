@@ -115,7 +115,7 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       end
       post "/alerts/rules", params: { name: "x", kinds: %w[host.offline], min_severity: "low", destination: destination.id }
       expect(response).to have_http_status(:unprocessable_content)
-      expect(words(page.at_css("#no_destination"))).to include("Add a destination first.")
+      expect(words(page.at_css("#destination_error"))).to eq("That destination was deleted.")
       expect([ AlertRule.count, audits.size ]).to eq([ 0, 0 ])
     end
 
@@ -135,8 +135,12 @@ RSpec.describe "Alerts", :signed_in, type: :request do
 
     it "pauses, resumes and deletes one, with a page before it is deleted" do
       rule = alert_rule
-      post "/alerts/rules/#{rule.id}/pause"
-      follow_redirect!
+      get "/alerts/rules/#{rule.id}/pause"
+      expect(page.at_css("h1").text).to eq("Pause Rule?")
+      post "/alerts/rules/#{rule.id}/pause", params: code
+      get "/alerts/rules/#{rule.id}/pause"
+      expect(words(page.at_css(".confirm"))).to include("It is already paused.")
+      get "/alerts/rules/#{rule.id}"
       expect(words(page.at_css("#paused"))).to include("What happens while a rule is paused is not sent later either.")
       post "/alerts/rules/#{rule.id}/resume"
       expect(rule.reload.paused_at).to be_nil
@@ -148,6 +152,41 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       get "/alerts/rules/#{rule.id}"
       follow_redirect!
       expect(flash_words).to eq("That rule does not exist any more.")
+    end
+
+    # It silences alerts, as pausing a destination does (review of #632).
+    it "asks for the second factor to pause or delete one, on the server, and accepts the open window; resuming needs none" do
+      rule = alert_rule
+      %w[pause delete].each do |change|
+        post "/alerts/rules/#{rule.id}/#{change}"
+        expect(response).to have_http_status(:forbidden), change
+        expect(page.at_css("#second_factor_code")).to be_present, change
+      end
+      expect([ rule.reload.paused_at, audits.size ]).to eq([ nil, 0 ])
+      5.times { post "/alerts/rules/#{rule.id}/delete", params: { second_factor_code: "000000" } }
+      expect(response).to have_http_status(:too_many_requests)
+      SecondFactor.update_all(locked_until: nil, failed_attempts: 0)
+      post "/alerts/rules/#{rule.id}/pause", params: code
+      expect(second_factor_audits.last.changeset).to include("purpose" => "silence_alert_rule")
+      travel 6.minutes
+      post "/alerts/rules/#{rule.id}/resume"
+      expect(rule.reload.paused_at).to be_nil
+    end
+
+    it "says when the newest message did not arrive, and when one last did" do
+      down, back, retried, unsent = Array.new(4) { alert_rule }
+      failed = delivery(destination: down.alert_destination, alert_rule: down, state: "failed")
+      at = failed.last_attempt_at.strftime("%H:%M")
+      delivery(destination: back.alert_destination, alert_rule: back, state: "failed", last_attempt_at: 1.hour.ago)
+      delivery(destination: back.alert_destination, alert_rule: back)
+      delivery(destination: retried.alert_destination, alert_rule: retried, delivered_at: Time.utc(2025, 12, 19), last_attempt_at: Time.utc(2025, 12, 19))
+      delivery(destination: retried.alert_destination, alert_rule: retried, state: "pending", attempts: 1, error: "HTTP 503", last_attempt_at: Time.current)
+      delivery(destination: unsent.alert_destination, alert_rule: unsent, state: "failed", attempts: 0, last_attempt_at: nil, error: "not delivered within 2 days")
+      get "/alerts"
+      expect(cells(down)[2]).to eq("FailedToday, #{at} UTC. Last arrived: Never")
+      expect(cells(back)[2]).to match(/\AToday, \d\d:\d\d UTC\z/)
+      expect(cells(retried)[2]).to match(/\ATrying againToday, .* UTC. Last arrived: 19 December 2025\z/)
+      expect(cells(unsent)[2]).to start_with("FailedToday")
     end
 
     it "gives a count only as far as it is known: without a rule that took everything all month, none is not 'None'" do
@@ -203,7 +242,7 @@ RSpec.describe "Alerts", :signed_in, type: :request do
         expect(page.at_css("#webhook_url")["value"]).to eq(url)
       end
       post "/alerts/destinations", params: create_params(name: "", webhook_url: "http://hooks.example.com")
-      expect(words(page.at_css("#webhook_url_error"))).to eq("The URL must start with https://")
+      expect(words(page.at_css("#webhook_url_error"))).to eq("The address must start with https://")
       expect(words(page.at_css("#destination_problems"))).to eq("Nothing was saved.There are 2 problems below.")
       expect([ AlertDestination.count, second_factor_audits.count ]).to eq([ 0, 0 ])
       resolve_alert_hosts_to("10.0.0.5")
@@ -268,6 +307,75 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       get "/alerts/destinations/#{destination.id}"
       follow_redirect!
       expect(flash_words).to eq("That destination does not exist any more.")
+    end
+
+    it "gives up a name look-up that takes too long, before a code is used" do
+      stub_const("Alerts::Setup::LOOKUP_TIMEOUT", 1)
+      allow(Alerts::AddressGuard).to receive(:lookup) { sleep 5 }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      post "/alerts/destinations", params: create_params
+      expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 3
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(words(page.at_css("#webhook_url_error"))).to start_with("The name hooks.example.com could not be looked up within 1 seconds.")
+      expect(second_factor_audits.count).to eq(0)
+    end
+
+    it "refuses a port that does not exist" do
+      post "/alerts/destinations", params: create_params(webhook_url: "https://hooks.example.com:99999/")
+      expect(words(page.at_css("#webhook_url_error"))).to eq("The address's port must be between 1 and 65535.")
+    end
+
+    it "stops at the limit, also when another operator adds the last one while the code is checked" do
+      stub_const("Alerts::Setup::MAX_DESTINATIONS", 1)
+      allow(SecondFactors).to receive(:step_up).and_wrap_original { |original, **options| original.call(**options).tap { alert_destination if options[:fresh] } }
+      post "/alerts/destinations", params: create_params
+      expect(words(page.at_css("#destination_problems"))).to eq("Nothing was saved.There can be at most 1 destinations.")
+      post "/alerts/destinations", params: create_params
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(AlertDestination.count).to eq(1)
+    end
+
+    it "sends one test at a time for the whole server, and one its server never finished holds up none" do
+      busy = delivery(destination: alert_destination(name: "Busy"), kind: "test", state: "sending", content: { rule: nil })
+      other = alert_destination
+      sent = stub_request(:post, url).to_return(status: 200)
+      post "/alerts/destinations/#{other.id}/test"
+      expect(sent).not_to have_been_requested
+      busy.update!(next_attempt_at: 1.second.ago)
+      post "/alerts/destinations/#{other.id}/test"
+      expect(sent).to have_been_requested.once
+    end
+
+    it "says so when one was deleted while the request ran" do
+      gone = alert_destination
+      allow(SecondFactors).to receive(:step_up).and_wrap_original { |original, **options| original.call(**options).tap { AlertDestination.delete_all } }
+      post "/alerts/destinations/#{gone.id}/pause", params: code
+      follow_redirect!
+      expect(flash_words).to eq("That destination does not exist any more.")
+      expect(second_factor_audits.last.action).to eq("second_factor.step_up_passed") # the code stays used
+      sent = delivery(destination: alert_destination, state: "failed")
+      allow_any_instance_of(AlertDestination).to receive(:lock!).and_raise(ActiveRecord::RecordNotFound)
+      post "/alerts/deliveries/#{sent.id}/send"
+      follow_redirect!
+      expect(flash_words).to eq("That delivery is not kept any more.")
+      rule = alert_rule
+      allow_any_instance_of(AlertRule).to receive(:lock!).and_raise(ActiveRecord::RecordNotFound)
+      post "/alerts/rules/#{rule.id}/resume"
+      follow_redirect!
+      expect(flash_words).to eq("That rule does not exist any more.")
+    end
+
+    # Review of #632: a refusal after the check passed must not give the code back, nor lose its audit entry.
+    it "uses up the code of a delete that is refused because a rule sends to it" do
+      used = alert_rule.alert_destination
+      free = alert_destination(name: "Free")
+      sent = code
+      post "/alerts/destinations/#{used.id}/delete", params: sent
+      expect(response).to redirect_to("/alerts/destinations/#{used.id}/delete")
+      expect(second_factor_audits.map(&:action)).to eq(%w[second_factor.step_up_passed])
+      post "/alerts/destinations/#{free.id}/replace-secret", params: sent
+      expect(response).to have_http_status(:forbidden)
+      expect(free.reload.secret).to eq("fleet_whs_test")
     end
 
     describe "the second factor" do
@@ -361,7 +469,7 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(result.call).to eq("The test message did not reach Hooks. Nothing accepts connections at that address and port.")
       expect(AlertDelivery.last.sent_by_operator).to eq(operator)
       AlertDelivery.last.update_columns(state: "sending", next_attempt_at: 1.minute.from_now)
-      expect(result.call).to eq("A test message to Hooks is still waiting for its answer.")
+      expect(result.call).to eq("Another test message is still waiting for its answer: try again in a few seconds.")
       expect(AlertDelivery.count).to eq(3)
       expect(audits.map(&:action)).to eq(%w[alert_destination.tested] * 3)
     end
@@ -398,6 +506,7 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       tomorrow = delivery(state: "pending", attempts: 7, error: "HTTP 503", last_attempt_at: Time.current, next_attempt_at: 15.hours.from_now)
       first = delivery(state: "pending", kind: "advisory_data.stale", content: { host_count: 0, subject_count: 2, subjects: [ { id: "signal:kev" }, { id: "advisories:Debian:13" } ] })
       rollout = delivery(kind: "rollout.halted", content: { subject_count: 1, subjects: [ { id: "1", version: "1.4.0" } ] }, sent_by_operator: operator)
+      checks = delivery(kind: "cis.failed", content: { host_count: 2, hosts: [ { name: "Web 01" }, { name: "Web 02" } ], subject_count: 1, subjects: [ { id: "ssh-root" } ] })
       job = delivery(kind: "job.failed", content: { subject_count: 1, subjects: [ { id: "KevRefreshJob" } ] })
       jobs = delivery(kind: "job.failed", content: { subject_count: 2 })
       test = delivery(kind: "test", content: { rule: nil })
@@ -406,10 +515,11 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(cells(many)).to eq([ "19 December 2025, 22:04", "6 hosts went offlineWeb tier: Web 01, Web 02, Web 03 and 3 more", "Hooks", "DeliveredAnswered 200 on try 2", "Send again" ])
       expect(cells(again)[1..]).to eq([ "Known exploited flaw on 2 hostsCVE-2026-1 and 1 more: Media server and File server", "Hooks", "Trying againAnswered 503. Try 3 of 8 at 09:50 UTC", "Send now" ])
       expect(cells(tomorrow)[3]).to eq("Trying againAnswered 503. Try 8 of 8 at 21 December, 00:20 UTC")
-      expect(cells(failed)[1..3]).to eq([ "3 checks fail on Web 07Web tier: No root login and 2 more", "Hooks", "FailedAnswered 503. Tried 8 times" ])
-      expect(cells(sending)[1..]).to eq([ "A check fails on Web 07Web tier: No root login", "Hooks", "SendingTry 1 of 8", "" ])
+      expect(cells(failed)[1..3]).to eq([ "3 checks failed on Web 07Web tier: No root login and 2 more", "Hooks", "FailedAnswered 503. Tried 8 times" ])
+      expect(cells(sending)[1..]).to eq([ "Check failed on Web 07: No root loginWeb tier", "Hooks", "SendingTry 1 of 8", "" ])
       expect(cells(first)[1..3]).to eq([ "Data is out of dateWeb tier: CISA KEV and Debian advisories", "Hooks", "WaitingFirst try at 09:20 UTC" ])
       expect(cells(rollout)[1]).to eq("An update rollout stoppedWeb tier: version 1.4.0, sent again by #{operator.display_name}")
+      expect(cells(checks)[1]).to eq("Check failed on 2 hosts: ssh-rootWeb tier: Web 01 and Web 02")
       expect(cells(job)[1]).to eq("A background job failedWeb tier")
       expect(cells(jobs)[1]).to eq("2 background jobs failedWeb tier")
       expect(cells(test)[1]).to eq("Test messageSent from the command line")
@@ -481,6 +591,46 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(again.reload.state).to eq("delivered") # ten days old, but asked for now
     end
 
+    # Review of #632: one job sends every alert, so copies must not hold up the real ones.
+    it "makes no second copy while one waits, and at most 20 an operator in 15 minutes" do
+      first = delivery
+      again = lambda do |id|
+        post "/alerts/deliveries/#{id}/send"
+        follow_redirect!
+        flash_words
+      end
+      expect(again.call(first.id)).to eq("It goes to Hooks within a minute.")
+      copy = AlertDelivery.last
+      expect(copy.resent_from).to eq(first)
+      expect(again.call(first.id)).to eq("This message is already waiting to be sent again.")
+      copy.update!(state: "failed", next_attempt_at: nil)
+      expect(again.call(copy.id)).to eq("It goes to Hooks within a minute.") # a copy of the copy counts for the first
+      expect(AlertDelivery.last.resent_from).to eq(first)
+      expect(again.call(first.id)).to eq("This message is already waiting to be sent again.")
+
+      stub_const("Alerts::Setup::MAX_RESENDS", 2)
+      other = delivery
+      expect(again.call(other.id)).to eq("You sent 2 messages again within 15 minutes: wait a little, so that new alerts are not held up.")
+      expect(AlertDelivery.count).to eq(4)
+      travel 16.minutes
+      expect(again.call(other.id)).to eq("It goes to Hooks within a minute.")
+      AlertDelivery.where(id: first.id).delete_all # retention
+      expect(copy.reload.resent_from_id).to be_nil
+    end
+
+    it "says that a message held for over 2 days is not sent any more, and sends it again as a new one" do
+      old = delivery(state: "pending", created_at: 4.days.ago)
+      @destination.update!(paused_at: 4.days.ago)
+      get "/alerts/deliveries"
+      expect(cells(old)[3..]).to eq([ "Not sentOver 2 days old, so it is not sent any more", "Send again" ])
+      @destination.update!(paused_at: nil)
+      post "/alerts/deliveries/#{old.id}/send"
+      expect(AlertDelivery.last).to have_attributes(resent_from: old, state: "pending", expired?: false)
+      stub_request(:post, url).to_return(status: 200)
+      Alerts::Deliver.run!
+      expect(AlertDelivery.order(:id).pluck(:state)).to eq(%w[failed delivered])
+    end
+
     it "moves the next try of one that waits to now, and refuses while it is being sent or its destination is paused" do
       waiting = delivery(state: "pending", attempts: 3, error: "HTTP 503", next_attempt_at: 3.hours.from_now)
       post "/alerts/deliveries/#{waiting.id}/send"
@@ -526,7 +676,7 @@ RSpec.describe "Alerts", :signed_in, type: :request do
     rule = alert_rule
     to = rule.alert_destination_id
     sent = delivery(destination: rule.alert_destination)
-    [ "/alerts", "/alerts/rules/new", "/alerts/rules/#{rule.id}", "/alerts/rules/#{rule.id}/delete", "/alerts/destinations", "/alerts/destinations/new", "/alerts/destinations/#{to}",
+    [ "/alerts", "/alerts/rules/new", "/alerts/rules/#{rule.id}", "/alerts/rules/#{rule.id}/delete", "/alerts/rules/#{rule.id}/pause", "/alerts/destinations", "/alerts/destinations/new", "/alerts/destinations/#{to}",
       "/alerts/destinations/#{to}/pause", "/alerts/destinations/#{to}/replace-secret", "/alerts/destinations/#{to}/delete", "/alerts/deliveries", "/alerts/deliveries/#{sent.id}" ].each do |path|
       get path
       expect(response).to have_http_status(:ok), path

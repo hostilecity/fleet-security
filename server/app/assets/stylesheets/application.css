@@ -747,6 +747,7 @@ table.alerts td.act .btn { margin: 0; }
   .pair, .pop-body { grid-template-columns: minmax(0, 1fr); }
   .toolbar .search { flex: 1 1 100%; }
   .table-wrap > table.alerts { min-width: 42rem; }
+  :is(#alert_rules, #alert_destinations) th:first-child { width: 13.5rem; min-width: 0; max-width: 13.5rem; } /* so the next column shows */
 }
 
 /* Agents: releases and rollouts */

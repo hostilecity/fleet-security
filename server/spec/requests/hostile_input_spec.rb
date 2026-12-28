@@ -532,7 +532,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         end
         Audit.record(actor: hostile_operator, action: Audit::Actions::ALERT_RULE_UPDATED, target: rule, changes: { "name" => [ text, text ], "kinds" => [ [ text ], [] ], "destination" => [ text, text ] })
         q = CGI.escape(text.first(100))
-        [ [ "/alerts", true ], [ "/alerts/rules/#{rule.id}", true ], [ "/alerts/rules/#{rule.id}/delete", true ], [ "/alerts/rules/new?ready=#{q}", true ],
+        [ [ "/alerts", true ], [ "/alerts/rules/#{rule.id}", true ], [ "/alerts/rules/#{rule.id}/delete", true ], [ "/alerts/rules/#{rule.id}/pause", true ], [ "/alerts/rules/new?ready=#{q}", true ],
           [ "/alerts/destinations", true ], [ "/alerts/destinations/new", false ], [ "/alerts/destinations/#{destination.id}", true ],
           *%w[pause resume replace-secret delete].map { |change| [ "/alerts/destinations/#{destination.id}/#{change}", true ] },
           [ "/alerts/deliveries", true ], [ "/alerts/deliveries?q=#{q}&result=#{q}&destination=#{q}&before=#{q}", true ], *sent.map { |delivery| [ "/alerts/deliveries/#{delivery.id}", true ] },
@@ -585,7 +585,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
                data_sources#show data_sources#confirm_refresh data_sources#import
                rules#index rules#show rules#new rules#edit rules#confirm_disable rules#confirm_enable rule_versions#show rule_imports#new rule_imports#show
                service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace
-               alert_rules#index alert_rules#new alert_rules#edit alert_rules#confirm_delete alert_destinations#index alert_destinations#new alert_destinations#edit
+               alert_rules#index alert_rules#new alert_rules#edit alert_rules#confirm_pause alert_rules#confirm_delete alert_destinations#index alert_destinations#new alert_destinations#edit
                alert_destinations#confirm_pause alert_destinations#confirm_resume alert_destinations#confirm_replace_secret alert_destinations#confirm_delete
                alert_deliveries#index alert_deliveries#show]
     views = Rails.application.routes.routes.filter_map do |route|

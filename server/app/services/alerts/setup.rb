@@ -4,10 +4,11 @@ module Alerts
   # returned once, by create_destination! and replace_secret!; its URL and secret are never logged or audited, only its host
   # and port.
   #
-  # confirm: the dashboard's second factor, for everything that changes a destination. It is called inside the change's
+  # confirm: the dashboard's second factor, for everything that changes a destination, and for pausing and deleting a rule. It is called inside the change's
   # transaction, before anything is written, and holds the operator's factor until the commit; only true goes on, and
   # anything else returns UNCONFIRMED with what the check itself wrote (a counted wrong code) kept. So no caller can write
-  # without a check that passed, whatever other requests do meanwhile. The rake tasks give none: they need a shell on the server.
+  # without a check that passed, whatever other requests do meanwhile. What is refused after a check that passed is returned from
+  # the block, not raised, and raised after the commit: a rollback would give the code back and lose its audit entry. The rake tasks give none: they need a shell on the server.
   module Setup
     # One thing that is wrong. field: which value (name, url, kinds, tags, min_severity), or base. kinds: the event kinds it is about.
     Problem = Data.define(:field, :message, :kinds) do
@@ -29,6 +30,11 @@ module Alerts
     MAX_DESTINATIONS = 20
     MAX_RULES = 50
     MAX_TAGS = 20
+    # Messages one operator can send again within RESEND_WINDOW. One job sends every alert, so a flood would delay the real ones.
+    MAX_RESENDS = 20
+    RESEND_WINDOW = 15.minutes
+    LOOKUP_TIMEOUT = 3 # seconds a name look-up may hold the web request that saves a destination
+    LOCK_KEY = "alerts.setup".freeze
     SECRET_PREFIX = "fleet_whs_".freeze
 
     # The secret is shown once.
@@ -43,11 +49,17 @@ module Alerts
     def create_destination!(name:, url:, actor:, confirm: nil)
       record = AlertDestination.new(name: name.to_s.squish)
       uri = destination_uri!(record, url)
-      raise Invalid, "there can be at most #{MAX_DESTINATIONS} destinations" if AlertDestination.count >= MAX_DESTINATIONS
+      full = -> { Invalid.new("there can be at most #{MAX_DESTINATIONS} destinations") if AlertDestination.count >= MAX_DESTINATIONS }
+      refusal = full.call
+      raise refusal if refusal # before a code is asked for, and again below, one at a time
 
       secret = new_secret
       record.assign_attributes(url: uri.to_s, secret:, address: Webhook.address(uri))
       confirmed(confirm) do
+        one_at_a_time!
+        refusal = full.call
+        next refusal if refusal
+
         save!(record, Audit::Actions::ALERT_DESTINATION_CREATED, actor, { "name" => record.name, "address" => record.address })
         Issued.new(record:, secret:)
       end
@@ -89,7 +101,7 @@ module Alerts
       confirmed(confirm) do
         destination.lock!
         rules = destination.alert_rules.order(:id).pluck(:name)
-        raise Invalid, "#{destination.name} is used by #{rules.to_sentence}: delete #{'that rule'.pluralize(rules.size)} first" if rules.any?
+        next Invalid.new("#{destination.name} is used by #{rules.to_sentence}: delete #{'that rule'.pluralize(rules.size)} first") if rules.any?
 
         AlertDelivery.where(alert_destination: destination).delete_all
         destination.destroy!
@@ -100,10 +112,13 @@ module Alerts
     def create_rule!(name:, destination:, kinds:, actor:, tags: [], min_severity: "low")
       record = AlertRule.new
       attributes = rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:)
-      raise Invalid, "there can be at most #{MAX_RULES} rules" if AlertRule.count >= MAX_RULES
-
       record.assign_attributes(attributes)
-      save!(record, Audit::Actions::ALERT_RULE_CREATED, actor, described(record))
+      AlertRule.transaction do
+        one_at_a_time!
+        raise Invalid, "there can be at most #{MAX_RULES} rules" if AlertRule.count >= MAX_RULES
+
+        save!(record, Audit::Actions::ALERT_RULE_CREATED, actor, described(record))
+      end
       record
     end
 
@@ -121,8 +136,9 @@ module Alerts
       end
     end
 
-    def delete_rule!(rule, actor:)
-      AlertRule.transaction do
+    def delete_rule!(rule, actor:, confirm: nil)
+      confirmed(confirm) do
+        rule.lock!
         rule.destroy!
         Audit.record(actor:, action: Audit::Actions::ALERT_RULE_DELETED, target: rule, changes: { "name" => rule.name })
       end
@@ -143,12 +159,14 @@ module Alerts
       end
     end
 
-    # Sends a test message and returns its delivery. Audited first: it makes the server call out. One at a time for each
-    # destination, since the sender waits for the answer.
+    # Sends a test message and returns its delivery. Audited first: it makes the server call out. One at a time for the
+    # whole server: the sender's web request waits for the answer, and there are few threads for them and the agents. One that
+    # its server never finished counts until Deliver takes it as lost.
     def test!(destination, actor:)
       delivery = AlertDestination.transaction do
+        one_at_a_time!
         destination.lock!
-        raise Invalid, "a test message to #{destination.name} is still waiting for its answer" if AlertDelivery.exists?(alert_destination: destination, kind: TEST, state: "sending")
+        raise Invalid, "another test message is still waiting for its answer: try again in a few seconds" if AlertDelivery.exists?(kind: TEST, state: "sending", next_attempt_at: Time.current..)
 
         Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_TESTED, target: destination, changes: { "name" => destination.name, "address" => destination.address })
         Deliver.new_test!(destination, sent_by: operator(actor))
@@ -158,30 +176,57 @@ module Alerts
 
     # Sends a message again (delivered or given up), or now rather than at its next try. Again is a new delivery with an id
     # of its own: the old one keeps what became of it, and a receiver that leaves out the ids it has handled takes the new
-    # one. A test is sent as a new test, at once. Returns the delivery to look at.
+    # one. Not while a copy of it waits, and at most MAX_RESENDS an operator in RESEND_WINDOW. A test is sent as a new test, at
+    # once. Returns the delivery to look at.
     def resend!(delivery, actor:)
       destination = delivery.alert_destination
       return test!(destination, actor:) if delivery.kind == TEST
 
       AlertDestination.transaction do
+        operator(actor)&.lock! # so requests at the same time are counted one after the other
         destination.lock! # before its deliveries, as delete_destination!
         delivery.lock!
         raise Invalid, "#{destination.name} is paused, so nothing is sent to it: resume it first" if destination.paused_at
         raise Invalid, "this message is being sent now" if delivery.state == "sending"
 
+        waiting = delivery.state == "pending" && !delivery.expired?
+        refuse_flood!(delivery, actor) unless waiting
+
         Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_RESENT, target: destination,
                      changes: { "name" => destination.name, "address" => destination.address, "delivery" => delivery.uid })
         now = Time.current
-        next delivery.tap { |waiting| waiting.update!(next_attempt_at: now) } if delivery.state == "pending"
+        next delivery.tap { |pending| pending.update!(next_attempt_at: now) } if waiting
 
         uid = SecureRandom.uuid
-        AlertDelivery.create!(uid:, kind: delivery.kind, alert_destination: destination, alert_rule_id: delivery.alert_rule_id, sent_by_operator: operator(actor),
+        AlertDelivery.create!(uid:, kind: delivery.kind, alert_destination: destination, alert_rule_id: delivery.alert_rule_id, resent_from_id: delivery.resent_from_id || delivery.id, sent_by_operator: operator(actor),
                               body: Message.renewed(delivery.body, uid:, now:), state: "pending", next_attempt_at: now, created_at: now)
       end
     end
 
     def confirmed(confirm)
-      AlertDestination.transaction { confirm.nil? || confirm.call == true ? yield : UNCONFIRMED }
+      gone = nil
+      result = AlertDestination.transaction do
+        next UNCONFIRMED unless confirm.nil? || confirm.call == true
+
+        yield
+      rescue ActiveRecord::RecordNotFound => e # deleted since the page was opened: found by its lock, before anything is written
+        gone = e
+      end
+      raise gone if gone
+      raise result if result.is_a?(Invalid)
+
+      result
+    end
+
+    # Held until the commit, by what counts first and writes after.
+    def one_at_a_time! = AlertDestination.connection.execute("SELECT pg_advisory_xact_lock(hashtext(#{AlertDestination.connection.quote(LOCK_KEY)}))")
+
+    def refuse_flood!(delivery, actor)
+      copies = AlertDelivery.where(resent_from_id: delivery.resent_from_id || delivery.id, state: %w[pending sending], created_at: Deliver::EXPIRES.ago..)
+      raise Invalid, "this message is already waiting to be sent again" if copies.exists?
+
+      sent = AlertDelivery.where(sent_by_operator: operator(actor), created_at: RESEND_WINDOW.ago..).where.not(kind: TEST).count
+      raise Invalid, "you sent #{MAX_RESENDS} messages again within #{RESEND_WINDOW.in_minutes.to_i} minutes: wait a little, so that new alerts are not held up" if sent >= MAX_RESENDS
     end
 
     # The checked URL, or every problem with it and the name. keep: a blank one is no change.
@@ -193,7 +238,13 @@ module Alerts
       raise Invalid, [ *problems, Problem.new(field: :url, message: e.message) ]
     end
 
-    def checked(url) = Webhook.parse(url).tap { |uri| AddressGuard.resolve(uri.hostname) }
+    def checked(url)
+      uri = Webhook.parse(url)
+      Timeout.timeout(LOOKUP_TIMEOUT) { AddressGuard.resolve(uri.hostname) }
+      uri
+    rescue Timeout::Error
+      raise AddressGuard::Unresolved, "#{uri.hostname} could not be looked up within #{LOOKUP_TIMEOUT} seconds"
+    end
 
     def name_problems(record)
       record.validate
@@ -274,6 +325,6 @@ module Alerts
       raise Invalid, [ Problem.new(field: :destination, message: "that destination was deleted") ]
     end
 
-    private_class_method :confirmed, :destination_uri!, :checked, :name_problems, :rule_attributes!, :kinds!, :tags!, :severity!, :invalid!, :described, :changed, :new_secret, :operator, :save!
+    private_class_method :confirmed, :one_at_a_time!, :refuse_flood!, :destination_uri!, :checked, :name_problems, :rule_attributes!, :kinds!, :tags!, :severity!, :invalid!, :described, :changed, :new_secret, :operator, :save!
   end
 end

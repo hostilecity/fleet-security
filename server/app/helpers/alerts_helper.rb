@@ -14,7 +14,7 @@ module AlertsHelper
   PREVIEWS = {
     Alerts::KNOWN_EXPLOITED => [ "Known exploited flaw on 2 hosts", "CVE-2026-90412: Web 03 and Web 09" ],
     Alerts::HOST_OFFLINE => [ "2 hosts went offline", "Web 03 and Web 09, since 09:12 UTC" ],
-    Alerts::CIS_FAILED => [ "A check fails on 2 hosts", "SSH does not let root log in: Web 03 and Web 09" ],
+    Alerts::CIS_FAILED => [ "Check failed on 2 hosts: SSH does not let root log in", "Web 03 and Web 09" ],
     Alerts::DATA_STALE => [ "Data is out of date", "CISA KEV, last updated 7 days ago" ],
     Alerts::ROLLOUT_HALTED => [ "An update rollout stopped", "Version 1.4.0: an update failed" ],
     Alerts::JOB_FAILED => [ "A background job failed", "It failed at 09:12 UTC" ]
@@ -56,8 +56,17 @@ module AlertsHelper
     tag.span("On", class: "lamp online")
   end
 
-  # Deliveries are kept for the retention window, so for an older rule "never" would be more than is known.
-  def alert_last_sent(rule, at)
+  # When a message last arrived. When the newest did not, that comes first. Deliveries are kept for the retention window, so
+  # for an older rule "never" would be more than is known.
+  def alert_last_sent(rule, at, newest)
+    if newest && newest.state != "delivered"
+      word, lamp = newest.state == "failed" ? %w[Failed offline] : [ "Trying again", "stale" ]
+      return safe_join([ tag.span(word, class: [ "lamp", lamp ]), tag.span(safe_join([ alert_time(newest.last_attempt_at || newest.created_at, zone: true), ". Last arrived: ", alert_arrived(rule, at) ]), class: "state-note") ])
+    end
+    alert_arrived(rule, at)
+  end
+
+  def alert_arrived(rule, at)
     return at.to_date == Time.current.utc.to_date ? alert_time(at, zone: true) : tag.time(alert_day(at), datetime: at.iso8601, title: utc(at)) if at
 
     window = Setting.retention_window
@@ -96,7 +105,7 @@ module AlertsHelper
     case delivery.kind
     when Alerts::KNOWN_EXPLOITED then "Known exploited #{'flaw'.pluralize(subjects)} on #{where}"
     when Alerts::HOST_OFFLINE then "#{where} went offline"
-    when Alerts::CIS_FAILED then subjects == 1 ? "A check fails on #{where}" : "#{number_with_delimiter(subjects)} checks fail on #{where}"
+    when Alerts::CIS_FAILED then subjects == 1 ? "Check failed on #{where}: #{alert_check(message)}" : "#{number_with_delimiter(subjects)} checks failed on #{where}"
     when Alerts::DATA_STALE then "Data is out of date"
     when Alerts::ROLLOUT_HALTED then "An update rollout stopped"
     when Alerts::JOB_FAILED then subjects == 1 ? "A background job failed" : "#{number_with_delimiter(subjects)} background jobs failed"
@@ -114,7 +123,9 @@ module AlertsHelper
     when Alerts::KNOWN_EXPLOITED
       flaws = Array(message["subjects"]).flat_map { |subject| subject["cves"].presence || [ subject["id"] ] }.uniq
       "#{flaws.first}#{" and #{flaws.size - 1} more" if flaws.size > 1}: #{hosts}"
-    when Alerts::CIS_FAILED then alert_names(message["subjects"], message["subject_count"], first: 1) { |subject| subject["title"] || subject["id"] }
+    when Alerts::CIS_FAILED
+      # One check is in the title, and so is one host.
+      message["subject_count"].to_i == 1 ? (hosts if message["host_count"].to_i > 1) : alert_names(message["subjects"], message["subject_count"], first: 1) { |subject| subject["title"] || subject["id"] }
     when Alerts::DATA_STALE then alert_names(message["subjects"], message["subject_count"]) { |subject| alert_source_name(subject["id"].to_s) }
     when Alerts::ROLLOUT_HALTED then alert_names(message["subjects"], message["subject_count"]) { |subject| "version #{subject['version']}" }
     when Alerts::HOST_OFFLINE then hosts if message["host_count"].to_i > 1 # one host is in the title
@@ -128,6 +139,8 @@ module AlertsHelper
   def alert_result(delivery)
     tries = delivery.attempts
     paused = delivery.alert_destination.paused_at
+    return [ "offline", "Not sent", "Over #{Alerts::Deliver::EXPIRES.in_days.to_i} days old, so it is not sent any more" ] if delivery.expired?
+
     case delivery.state
     when "delivered"
       seconds = delivery.delivered_at - delivery.last_attempt_at
@@ -166,6 +179,8 @@ module AlertsHelper
     case error.to_s
     when /\A(\S+) resolves to (\S+) \((.+)\), where/ then alert_refusal_words($1, $2, $3)
     when /\A(\S+) has no address/ then "No address was found for the name #{$1}"
+    when /\A(\S+) could not be looked up within (\d+) seconds/ then "The name #{$1} could not be looked up within #{$2} seconds"
+    when /\Athe URL('s port)? (.+)/ then "The address#{$1} #{$2}" # the form calls it an address
     when /\AHTTP (\d+): redirects/ then "Answered #{$1}, which sends the message on to another address. That is not followed: enter the final address"
     when /\AHTTP (\d+)/ then "Answered #{$1}"
     when /\Acould not connect in time/ then "No connection within #{Alerts::Webhook::CONNECT_TIMEOUT} seconds"
@@ -203,6 +218,8 @@ module AlertsHelper
     more = total.to_i - names.size
     more.positive? && names.any? ? "#{names.join(', ')} and #{number_with_delimiter(more)} more" : names.to_sentence
   end
+
+  def alert_check(message) = message.dig("subjects", 0, "title") || message.dig("subjects", 0, "id")
 
   # A stale source as Data sources names it.
   def alert_source_name(id)

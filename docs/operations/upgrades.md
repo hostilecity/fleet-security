@@ -25,7 +25,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 ## Alerts in the dashboard (#548)
 
-**No step.** Migration `20261228548001` adds an empty column to `alert_deliveries`. **Rolling back:** the older code ignores it.
+**No step.** Migrations `20261228548001` and `20261228548002` add two empty columns and a small index to `alert_deliveries`. **Rolling back:** the older code ignores them.
 
 ## Alerts (#547)
 

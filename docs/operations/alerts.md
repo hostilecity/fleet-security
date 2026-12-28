@@ -10,7 +10,7 @@ Writing the receiver: [docs/api/alerts/README.md](../api/alerts/README.md).
 2. **Send test**, and read the result.
 3. **Alerts > Rules > Add rule**, or turn on one of the ready-made ones.
 
-Everything that changes a destination needs the second factor: a new code each time to add or change one or to replace its secret, and at most every 5 minutes to pause, resume or delete one. Afterwards only the address's host and port are shown.
+Everything that changes a destination needs the second factor: a new code each time to add or change one or to replace its secret, and at most every 5 minutes to pause, resume or delete one. Pausing or deleting a rule needs it too. Afterwards only the address's host and port are shown.
 
 ### From a shell
 
@@ -62,7 +62,7 @@ A message that is not answered with a `2xx` within 10 seconds is tried 8 times o
 
 ## See and change
 
-In the dashboard, open a rule or a destination to change, pause or delete it. A destination can be deleted once no rule uses it. **Alerts > Deliveries** shows what was sent, where, the result and the next try. **Send now** tries a waiting message at once. **Send again** sends a finished one as a new message with a new id.
+In the dashboard, open a rule or a destination to change, pause or delete it. A destination can be deleted once no rule uses it. **Alerts > Deliveries** shows what was sent, where, the result and the next try. **Send now** tries a waiting message at once. **Send again** sends a finished one as a new message with a new id: not while a copy of it is waiting, and at most 20 in 15 minutes.
 
 On the server:
 

@@ -11,6 +11,11 @@ class AlertDelivery < ApplicationRecord
   belongs_to :alert_batch, optional: true # none for a test or a message sent again
   belongs_to :sent_by_operator, class_name: "Operator", optional: true # who sent a test, or a message again, from the dashboard
 
+  belongs_to :resent_from, class_name: "AlertDelivery", optional: true # the first message, for one sent again
+
+  # Too old to be sent (Alerts::Deliver gives it up unsent), though it may still be waiting.
+  def expired? = state == "pending" && created_at < Alerts::Deliver::EXPIRES.ago
+
   # The message as the receiver got it.
   def message = @message ||= JSON.parse(body)
 

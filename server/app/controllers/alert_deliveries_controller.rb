@@ -2,6 +2,7 @@
 # and when it is tried next, with a button that sends it now or again (Alerts::Setup.resend!, audited).
 class AlertDeliveriesController < ApplicationController
   before_action :load_delivery, only: %i[show resend]
+  rescue_from(ActiveRecord::RecordNotFound) { gone } # deleted while the request ran
 
   def index
     @list = AlertDeliveryList.new(params)
@@ -25,7 +26,11 @@ class AlertDeliveriesController < ApplicationController
   private
 
   def load_delivery
-    @delivery = AlertDelivery.includes(:alert_destination, :alert_rule, :sent_by_operator).find_by(id: params[:id])
-    redirect_to alert_deliveries_path, alert: "That delivery is not kept any more." unless @delivery
+    @delivery = AlertDelivery.includes(:alert_destination, :alert_rule, :sent_by_operator).find_by(id: params[:id]) || gone
+  end
+
+  def gone
+    redirect_to alert_deliveries_path, alert: "That delivery is not kept any more."
+    nil
   end
 end

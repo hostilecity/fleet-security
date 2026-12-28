@@ -13,7 +13,7 @@
         <tr id="<%= dom_id(rule) %>">
           <th scope="row"><%= link_to rule.name, alert_rule_path(rule) %><span class="state-note"><%= alert_rule_words(rule) %></span></th>
           <td><%= rule.alert_destination.name %></td>
-          <td><%= alert_last_sent(rule, @last_sent[rule.id]) %></td>
+          <td><%= alert_last_sent(rule, @last_sent[rule.id], @newest[rule.id]) %></td>
           <td><%= alert_rule_state(rule) %></td>
         </tr>
       <% end %>

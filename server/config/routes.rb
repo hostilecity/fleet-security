@@ -222,8 +222,8 @@ Rails.application.routes.draw do
     post "tasks/:id/cancel", to: "task_cancellations#task", as: :cancel_task, constraints: { id: /\d+/ }
     get "tasks/batches/:id/cancel", to: "task_cancellations#confirm_batch", constraints: { id: /\d+/ }
     post "tasks/batches/:id/cancel", to: "task_cancellations#batch", as: :cancel_task_batch, constraints: { id: /\d+/ }
-    # Alerts (ALERT-UI #548, FR-6.5): rules, destinations, and deliveries. A change is a CSRF-protected POST; deleting, and
-    # everything that changes a destination, has a page (GET) first. Changing a destination needs the second factor, and the
+    # Alerts (ALERT-UI #548, FR-6.5): rules, destinations, and deliveries. A change is a CSRF-protected POST; pausing or
+    # deleting a rule, and everything that changes a destination, has a page (GET) first and needs the second factor. The
     # POSTs that make a signing secret answer with it, shown once, never redirected.
     get "alerts", to: "alert_rules#index", as: :alerts
     scope "alerts/rules", controller: "alert_rules", constraints: { id: /\d{1,18}/ } do
@@ -231,7 +231,8 @@ Rails.application.routes.draw do
       post "", action: :create, as: :alert_rules
       get ":id", action: :edit, as: :alert_rule
       post ":id", action: :update
-      post ":id/pause", action: :pause, as: :pause_alert_rule
+      get ":id/pause", action: :confirm_pause, as: :pause_alert_rule
+      post ":id/pause", action: :pause
       post ":id/resume", action: :resume, as: :resume_alert_rule
       get ":id/delete", action: :confirm_delete, as: :delete_alert_rule
       post ":id/delete", action: :delete
