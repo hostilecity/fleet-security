@@ -5,7 +5,7 @@
 # server (docs/operations/install-server.md). Build it from server/ with the agent API schemas from docs/api and the
 # agent's compiled-in certificate authorities from agent/trust and its release public keys from agent/release-keys passed
 # in as named build contexts (read at runtime; P1-API-AUTH, ADR 0024, #181):
-# docker build --build-context api=../docs/api --build-context trust=../agent/trust --build-context release-keys=../agent/release-keys -t fleet-security .
+# docker build --target app --build-context api=../docs/api --build-context trust=../agent/trust --build-context release-keys=../agent/release-keys -t fleet-security .
 
 # For a containerized dev environment, see Dev Containers: https://guides.rubyonrails.org/getting_started_with_devcontainer.html
 
@@ -84,8 +84,9 @@ RUN SECRET_KEY_BASE_DUMMY=1 ./bin/rails assets:precompile
 
 
 
-# Final stage for app image
-FROM base
+# The app's image. Every build names this stage (--target app): without a target Docker builds the last one, which is the
+# load test's.
+FROM base AS app
 
 # Run as a non-root user that owns only what it writes at runtime (NFR-1): storage/ (the volume), tmp/ (bootsnap's and
 # Puma's files), and log/. The code and the gems belong to root, so a compromised app process cannot change what it
@@ -110,3 +111,21 @@ ENTRYPOINT ["/rails/bin/docker-entrypoint"]
 ENV PORT="3000"
 EXPOSE 3000 3443
 CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]
+
+# The load test's image (FR-S.8, ADR 0039), built only with FLEET_LOAD_TEST=true (ops/deploy/load-test.sh): the app's image
+# with PostgreSQL's server on top, for the copy a test makes. Debian would make a cluster of its own; a test makes its own.
+FROM app AS loadtest
+USER 0:0
+RUN apt-get update -qq && \
+    apt-get install --no-install-recommends -y postgresql-common && \
+    sed -ri 's/^#?(create_main_cluster) .*$/\1 = false/' /etc/postgresql-common/createcluster.conf && \
+    grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf && \
+    apt-get install --no-install-recommends -y postgresql && \
+    rm -rf /var/lib/apt/lists /var/cache/apt/archives && \
+    install -d -o 1000 -g 1000 /data
+# The contract's example reports, which simulated hosts send.
+COPY --from=api examples/v1 ./api-examples
+ENV FLEET_API_EXAMPLES_DIR="/rails/api-examples"
+USER 1000:1000
+ENTRYPOINT ["/rails/bin/load-test-supervisor"]
+CMD []

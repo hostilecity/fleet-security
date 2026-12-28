@@ -52,6 +52,28 @@ plugin :tmp_restart
 # Without it, a chunked body of any size is buffered to disk first (review of #74).
 http_content_length_limit 67_182_592
 
+# Load testing (FR-S.8, ADR 0039): the socket the load test's container checks in over, in a volume the deploy mounts
+# (ops/deploy/load-test.sh). HostSeparation serves nothing else on it. Puma ends when it cannot open a listener, and load
+# testing must never keep the app from starting: so what is not a socket is cleared away, a socket is tried in the folder
+# first, and the listener is added only if that worked. If not, the Load test tab says "not answering".
+unless (socket = ENV["LOAD_TEST_SOCKET"].to_s).empty?
+  begin
+    require "fileutils"
+    require "socket"
+    FileUtils.rm_rf(socket) unless File.socket?(socket)
+    trial = "#{socket}.try"
+    FileUtils.rm_rf(trial)
+    UNIXServer.new(trial).close
+    File.unlink(trial)
+    bind "unix://#{socket}"
+    # At most 16 KB in a request on this socket. Puma sets each connection's limit before it reads the body.
+    require "puma/client"
+    Puma::Client.prepend(Module.new { def http_content_length_limit=(limit); super(@io.is_a?(UNIXSocket) ? 16_384 : limit); end })
+  rescue SystemCallError, ArgumentError => e
+    warn "[load test] no check-in socket, so load testing does not work until the next deploy: #{e.class}"
+  end
+end
+
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
 if ENV["SOLID_QUEUE_IN_PUMA"]
   plugin :solid_queue

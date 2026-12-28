@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_604001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -790,6 +790,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.string "product", limit: 128
     t.index ["cve_id"], name: "index_kev_entries_on_cve_id", unique: true
     t.check_constraint "cve_id::text ~ '^CVE-[0-9]{4}-[0-9]{4,19}$'::text", name: "kev_entries_cve_id_valid"
+  end
+
+  create_table "load_test_check_ins", force: :cascade do |t|
+    t.jsonb "report", null: false
+    t.datetime "received_at", null: false
+    t.check_constraint "id = 1", name: "load_test_check_ins_one_row"
   end
 
   create_table "onboarding_requests", force: :cascade do |t|

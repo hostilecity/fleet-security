@@ -37,7 +37,7 @@ With the variable `FLEET_LOAD_TEST` set to `true`, each deploy starts one more c
 - **All its data is in one folder of the container's own,** the database included. The volumes hold only the sockets. So the clean-up can delete that whole folder and can reach nothing else.
 - **No network at all** (`--network none`), on every Docker version. It and the app talk through two Unix sockets in two small shared volumes in memory, each writable on one side only. Over its socket the test can reach one path of the app, and nothing else: not the real PostgreSQL, the internet, or the server's own services.
 - **No production secret,** and no token: nobody else can open the sockets. It gets placeholders where the app insists on a value.
-- **Its image** is the app's with a PostgreSQL server added, about 200 MB more (estimate), built only when load testing is on, with older ones removed. The app's own image does not change.
+- **Its image** is the app's with a PostgreSQL server added, 265 MB more (measured in Deploy CI), built only when load testing is on, with older ones removed. The app's own image does not change.
 - **It can never keep the real server from starting.** If the socket cannot be opened, the server starts without it, and only load testing is off.
 - **The web app never gets the Docker socket.** It asks for a test; the supervisor does the work.
 
@@ -176,7 +176,7 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 
 ## Consequences
 
-- Off by default. On, it costs about 25 MB of memory and 200 MB of disk.
+- Off by default. On, it costs about 25 MB of memory and 265 MB of disk.
 - The benchmark's seeding code runs in production mode for the first time. It refuses any database but the test's own.
 - A rollback to a commit from before this feature leaves the idle container in place, with no test data. `upgrades.md` has the one command that removes it.
 - **Two issues of [ADR 0040](0040-self-hosted-enterprise.md) look alike and stay apart:** UX-DEMO (#546) seeds a small believable fleet on a developer's machine to look at, and OPS-SCALE (#583) publishes figures and a tested layout with several servers. The load test finds the limit of the server it runs on. OPS-SCALE may use its figures later.
