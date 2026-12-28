@@ -126,7 +126,7 @@ module Signals
       cve_id = item["cveID"]
       raise ArgumentError, "has no valid cveID" unless cve_id.is_a?(String) && cve_id.match?(CVE)
 
-      Entry.new(cve_id:, date_added: date(item["dateAdded"], "dateAdded", required: true), due_date: date(item["dueDate"].presence, "dueDate"),
+      Entry.new(cve_id:, date_added: date(item["dateAdded"], "dateAdded", required: true), due_date: date(item["dueDate"], "dueDate"),
                 known_ransomware: item["knownRansomwareCampaignUse"].to_s.strip.casecmp?("known"),
                 vendor: Advisories::Record.clean_text(item["vendorProject"], TEXT_LIMIT), product: Advisories::Record.clean_text(item["product"], TEXT_LIMIT))
     rescue ArgumentError => e
@@ -137,7 +137,7 @@ module Signals
     end
 
     def date(value, field, required: false)
-      return nil if value.nil? && !required
+      return nil if !required && (value.nil? || (value.is_a?(String) && value.blank?))
       raise ArgumentError, "has no valid #{field}" unless value.is_a?(String) && value.match?(DATE)
 
       Date.iso8601(value)

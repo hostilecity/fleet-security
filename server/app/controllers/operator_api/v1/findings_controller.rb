@@ -51,7 +51,6 @@ module OperatorApi
         end
 
         filters["advisory_ids"] = FleetCve.advisory_ids(filters.delete("cve")) if filters.key?("cve")
-        filters["due_advisory_ids"] = KevEntry.advisory_ids_due_before(filters.delete("cisa_due_before")) if filters.key?("cisa_due_before")
         source = FleetFindings.new(host_id:, **filters.symbolize_keys)
         fleet = HostComplianceRead::Fleet.load
         page = query.key?("updated_since") ? changes(source, query, limit) : list(source, query, limit)

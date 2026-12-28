@@ -18,7 +18,7 @@ Two slices:
 - The tier, the score, the buckets and every order are unchanged by slice 1.
 - **CISA's date is CISA's.** It binds US federal agencies. Each place that shows it says so, and nothing is called late or overdue: overdue work is drawn with [SLA-POLICY](sla-policy.md), whose deadlines are the operator's own.
 - **Not known is never no.** The catalog's words for ransomware use are "Known" and "Unknown". Everything but "Known" is shown as not known, and is `null` in the API, never `false`. So is a missing or empty due date.
-- A due date that is there and cannot be read still makes the entry malformed, as before (VT-S02): it is skipped and counted.
+- A due date that is there and cannot be read, of any type, still makes the entry malformed, as before (VT-S02): it is skipped and counted.
 - **An advisory that names several listed CVEs** (a USN) shows their earliest due date, called the earliest, and ransomware use as known when it is for one of them. The API gives each CVE apart.
 - **Feed text.** Only two dates, a flag and the CVE id reach a page or the API. The catalog's notes, required action and links are still not stored.
 
@@ -26,15 +26,24 @@ Two slices:
 
 | What | Where |
 |---|---|
-| What a stored entry says; the advisories due before a day | `KevEntry` |
+| What a stored entry says; the names of the CVEs due before a day | `KevEntry` |
 | The words | `CvesHelper#kev_facts`, `HostVulnerabilitiesHelper#kev_note` |
 | The API's `kev` | `OperatorApi::V1::Evidence#kev_json`; `FindingsController`, `CvesController` |
-| `cisa_due_before` | `FleetFindings`, as a condition on the rows a page looks at |
+| `cisa_due_before` | `FleetFindings`, as a condition on the advisories of the rows a page looks at |
 
 - **No migration, and nothing to import again.** Both facts have been stored since VT-SIGNALS, and every import that stores the catalog writes all of them again. The import does the same work as before.
 - **Shown in every bucket**, under a finding's reason, on the tab and the package page, also for a host that is not evaluated now.
-- **Statements.** The pages take as many as before. A page of findings in the API takes one more, and one more with `cisa_due_before`.
-- **Measured:** finding the advisories for 1,800 due entries among 68,000 advisories took 40 to 60 ms on two shared CPUs. Straight after a large import, before PostgreSQL has merged the index's new entries, it took 2.5 s.
+- **Statements.** The pages take as many as before. A page of findings in the API takes one more, with `cisa_due_before` or without.
+- **`cisa_due_before` does not depend on the state of the advisories' index or statistics** (review of #646). Only the advisories of a page's rows are looked at. A first version looked the catalog up among all advisories, which took from 50 ms to a minute.
+- **Measured** with 68,000 advisories, 1,800 due entries and 612,000 findings, each page of 20,000 rows holding 20,000 different advisories, on two shared CPUs:
+
+| State of the database | A page's keys | Its 500 findings | All 31 pages when nothing matches |
+|---|---|---|---|
+| Just imported, no statistics | 225 to 286 ms (203 to 255 ms by severity) | 66 to 75 ms | 5.8 s |
+| 8,000 advisories updated since | 92 to 158 ms | 57 to 78 ms | 2.8 s |
+| A further 2,700 updated | 89 to 99 ms | 45 to 76 ms | 2.8 s |
+| Vacuumed and analysed | 104 to 143 ms | 43 to 86 ms | 2.6 s |
+
 - **`known_ransomware` in `GET /cves/:id` was `false` for not known.** It is `null` now. The endpoint had not been released.
 
 ## Left out

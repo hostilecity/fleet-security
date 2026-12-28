@@ -86,6 +86,32 @@ RSpec.describe "Operator API findings", type: :request do
       [ "", "2026-12", "2026-02-30", "today", "2026-12-01\n" ].each { |day| read("/findings", { cisa_due_before: day }) && expect_refusal(:bad_request, "validation_failed") }
     end
 
+    it "finds a due CVE by any form of its id, and gives each match once over pages of which most keep nothing" do
+      stub_const("FleetFindings::SPAN", 4)
+      findings = findings!(host, *%w[low] * 21)
+      KevEntry.create!(cve_id: "CVE-2099-0001", date_added: "2026-11-01", due_date: "2026-12-01")
+      KevEntry.create!(cve_id: "CVE-2099-0002", date_added: "2026-11-01", due_date: "2026-12-09")
+      due = findings.values_at(1, 12, 13, 20)
+      due[0].advisory.update!(aliases: %w[CVE-2099-0001 CVE-2099-0002])
+      due[1].advisory.update!(aliases: %w[LP-1 UBUNTU-CVE-2099-0001])
+      due[2].advisory.update!(advisory_id: "DEBIAN-CVE-2099-0001")
+      due[3].advisory.update!(aliases: %w[DEBIAN-CVE-2099-0001])
+      findings[5].advisory.update!(aliases: %w[CVE-2099-0002 CVE-2099-00011])
+      answers = pages("/findings", "findings.response", cisa_due_before: "2026-12-02", limit: 3)
+      expect(answers.flat_map { |answer| ids(answer) }).to eq(due.map(&:id))
+      expect(answers.map { |answer| answer["findings"].size }).to eq([ 1, 0, 0, 2, 0, 1 ])
+      expect(pages("/findings", "findings.response", cisa_due_before: "2026-11-30").flat_map { |answer| ids(answer) }).to eq([])
+    end
+
+    # Review of #646: looking the whole catalog up among all advisories took up to a minute.
+    it "looks up no advisory but those of the page's rows for CISA's due date" do
+      findings!(host, *%w[low] * 3)
+      KevEntry.create!(cve_id: "CVE-2099-0001", date_added: "2026-11-01", due_date: "2026-12-01")
+      sql = statements { read!("/findings", "findings.response", cisa_due_before: "2026-12-02") }
+      expect(sql.grep(/due_date/)).to all(match(/"advisories"."id" IN \(SELECT "?vulnerability_findings"?\."advisory_id" FROM span vulnerability_findings\)/))
+      expect(sql.grep(/due_date/).size).to eq(1)
+    end
+
     it "looks at a bounded number of rows a page: a filter that keeps few gives short pages, and loses none" do
       stub_const("FleetFindings::SPAN", 4)
       findings!(host, *%w[low] * 6)

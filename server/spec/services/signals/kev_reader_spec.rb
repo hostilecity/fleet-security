@@ -37,6 +37,14 @@ RSpec.describe Signals::KevReader do
     expect(catalog.entries.map { |entry| [ entry.due_date, entry.known_ransomware ] }).to eq([ [ nil, false ], [ nil, false ], [ Date.new(2026, 11, 23), false ] ])
   end
 
+  it "skips an entry whose due date is there but is no date, whatever its type" do
+    path = kev_file(*[ false, true, [], {}, 0, "soon" ].each_with_index.map { |due_date, i| kev_vulnerability("CVE-2026-000#{i}", due_date:) },
+                    *(1..60).map { |i| format("CVE-2025-%04d", i) }, kev_vulnerability("CVE-2026-0009", due_date: "  "))
+    catalog = described_class.new(path).read
+    expect(catalog.problems.map { |problem| problem.values_at("id", "problem") }).to eq(Array.new(6) { |i| [ "CVE-2026-000#{i}", "has no valid dueDate" ] })
+    expect(catalog.entries.last).to have_attributes(cve_id: "CVE-2026-0009", due_date: nil)
+  end
+
   it "keeps no version or count that is not in the catalog's shape" do
     path = kev_file(raw: JSON.generate("catalogVersion" => "<script>", "count" => "3", "vulnerabilities" => [ kev_vulnerability("CVE-2026-0001") ]))
     expect(described_class.new(path).read).to have_attributes(version: nil, count: nil)
