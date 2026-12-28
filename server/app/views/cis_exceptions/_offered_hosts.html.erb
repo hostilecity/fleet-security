@@ -1,0 +1,2 @@
+<%# locals: (form:) %>
+<datalist id="offered_hosts"><% form.offered.each do |name, hostname| %><option value="<%= name %>"><%= hostname %></option><% end %></datalist>

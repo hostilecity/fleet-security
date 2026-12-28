@@ -185,7 +185,7 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
 
   describe "the Compliance page" do
     it "shows the distribution under each host's name, and says why a host outside the profile has no result" do
-      get "/compliance", params: { sort: "name" }
+      get "/compliance/hosts", params: { sort: "name" }
       lines = page.css("#compliance_table tbody th[scope=row]").to_h { |th| [ th.at_css("a").text, th.at_css(".dist")&.then { |d| [ d.text, d["class"] ] } ] }
       expect(lines).to eq("Media server" => [ "Debian 13", "dist" ], "New VM" => [ "Not reported", "dist unavailable" ],
                           "Reports" => [ "Ubuntu 26.04 LTS", "dist" ], "Sandbox" => [ "Ubuntu 26.10: not in the fleet profile", "dist off" ])
@@ -194,39 +194,38 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
     end
 
     it "says how many hosts of each distribution the totals count, from one grouped sum" do
-      get "/compliance"
+      get "/compliance/hosts"
       expect(words(page.at_css("#cis_counted"))).to eq("2 of 4 hosts evaluated: 1 Debian 13, 1 Ubuntu 26.04 LTS. Not evaluated hosts are not counted (1 not in the fleet profile).")
-      expect(words(page.at_css("#fleet_pass_rate"))).to end_with("Each host is counted against the rules for its own distribution.")
       cis_results!(fresh, rules.index_with { "fail" })
-      get "/compliance"
+      get "/compliance/hosts"
       expect(words(page.at_css("#cis_counted"))).to eq("3 of 4 hosts evaluated: 1 Debian 13, 1 Ubuntu 26.04 LTS, 1 not reported. Not evaluated hosts are not counted (1 not in the fleet profile).")
       CisResult.where(host: sandbox).update_all(result: "pass")
-      get "/compliance"
+      get "/compliance/hosts"
       expect(words(page.at_css("#cis_counted"))).to eq("4 of 4 hosts evaluated: 1 Debian 13, 1 Ubuntu 26.04 LTS, 1 not in the fleet profile, 1 not reported.")
       expect(capture_sql { FleetCompliance.cis_totals }.size).to eq(1)
     end
 
     it "counts a filtered list over the summaries alone unless it searches hosts' own columns" do
-      sql = capture_sql { get "/compliance", params: { distribution: "debian-13", status: "clean" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
+      sql = capture_sql { get "/compliance/hosts", params: { distribution: "debian-13", status: "clean" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
       expect(sql.sole).to include("FROM host_compliance_summaries summaries").and(not_include('"hosts"'))
       expect(page.css("#compliance_table tbody th[scope=row] > a").map(&:text)).to eq([ "Media server" ])
-      sql = capture_sql { get "/compliance", params: { distribution: "debian-13", q: "media" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
+      sql = capture_sql { get "/compliance/hosts", params: { distribution: "debian-13", q: "media" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
       expect(sql.sole).to include('FROM "hosts"')
     end
 
     it "filters by every value with the same statements, and Data sources' links set the filter" do
-      get "/compliance"
-      plain = count_queries { get "/compliance" }
-      counts = FleetDistributions.values.keys.map { |value| count_queries { get "/compliance", params: { distribution: value } } }
+      get "/compliance/hosts"
+      plain = count_queries { get "/compliance/hosts" }
+      counts = FleetDistributions.values.keys.map { |value| count_queries { get "/compliance/hosts", params: { distribution: value } } }
       expect(counts.uniq).to eq([ plain ]) # the filtered "of N" comes from the grouped sum the page reads anyway
-      get "/compliance", params: { distribution: "ubuntu-26.04" }
+      get "/compliance/hosts", params: { distribution: "ubuntu-26.04" }
       expect(page.css("#compliance_table tbody th[scope=row] > a").map(&:text)).to eq([ "Reports" ])
       reporting_host("Second Ubuntu", os: ubuntu_os)
       stub_const("FleetCompliance::PER_PAGE", 1)
-      get "/compliance", params: { distribution: "ubuntu-26.04" }
+      get "/compliance/hosts", params: { distribution: "ubuntu-26.04" }
       expect(words(page.at_css("#compliance_pager"))).to include("1 host shown of 2 matching") # from the grouped totals
       get "/data-sources"
-      expect(page.css("#ecosystems tbody td:nth-child(5) a").map { |a| [ a.text, a["href"] ] }).to include([ "1 host", "/compliance?distribution=debian-13" ])
+      expect(page.css("#ecosystems tbody td:nth-child(5) a").map { |a| [ a.text, a["href"] ] }).to include([ "1 host", "/compliance/hosts?distribution=debian-13" ])
     end
   end
 
@@ -395,7 +394,7 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       expect(capture_sql { get "/data-sources" }.size).to eq(statements)
       expect(hosts_cell(ecosystem_row("Debian:13"))).to eq([ "Not known yet", "at least", "0 hosts", "(2 hosts not counted yet)" ])
       expect(hosts_cell(ecosystem_row("Ubuntu:26.04:LTS"))).to eq([ "Not known yet", "at least", "0 hosts", "(2 hosts not counted yet)" ])
-      expect(ecosystem_row("Debian:13").at_css("td:last-child a")["href"]).to eq("/compliance?distribution=debian-13")
+      expect(ecosystem_row("Debian:13").at_css("td:last-child a")["href"]).to eq("/compliance/hosts?distribution=debian-13")
       expect(hosts_cell(tracker_row("trixie"))).to eq([ "Not known yet", "at least", "0 hosts", "(2 hosts not counted yet)" ])
       SummaryDistributionBackfill.run!
       get "/data-sources"

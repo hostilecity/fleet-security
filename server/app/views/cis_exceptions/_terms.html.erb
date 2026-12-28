@@ -1,0 +1,14 @@
+<%# locals: (reason:, expires_on:, errors:, focus:, kept: nil) %>
+<%# kept: the last day it has, which it may keep past a limit lowered since. %>
+<% limit = Date.current + CisExceptions.max_days %>
+<% kept = nil unless kept && kept > limit %>
+<div class="field<%= " invalid" if errors[:reason] %>"><label for="reason">Reason</label>
+  <%= text_area_tag :reason, reason, id: "reason", maxlength: CisExceptions::REASON_LENGTH.max, rows: 4, required: true, autofocus: focus == :reason,
+        "aria-invalid": ("true" if errors[:reason]), "aria-describedby": [ ("reason_error" if errors[:reason]), "reason_hint" ].compact.join(" ") %>
+  <% if errors[:reason] %><p class="error-text" id="reason_error"><%= errors[:reason] %></p><% end %>
+  <p class="hint" id="reason_hint">Shown beside the check and in the audit log.</p></div>
+<div class="field until<%= " invalid" if errors[:expires_on] %>"><label for="expires_on">Until</label>
+  <%= date_field_tag :expires_on, expires_on, id: "expires_on", min: Date.current.iso8601, max: (kept || limit).iso8601, required: true, autofocus: focus == :expires_on,
+        "aria-invalid": ("true" if errors[:expires_on]), "aria-describedby": (errors[:expires_on] ? "expires_on_error" : "expires_on_hint") %>
+  <% if errors[:expires_on] %><p class="error-text" id="expires_on_error"><%= errors[:expires_on] %></p>
+  <% else %><p class="hint" id="expires_on_hint">Up to <%= long_date(limit) %><%= ", or as it is" if kept %>.</p><% end %></div>

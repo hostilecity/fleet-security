@@ -83,7 +83,7 @@ RSpec.describe "Advisory data sources", :signed_in, type: :request do
       expect(row[4]).to eq("2 hosts")
       # Linked to the same active hosts on Compliance, filtered to the distribution (owner decision on #129).
       link = page.at_css("#ecosystems tbody td:nth-child(5) a")
-      expect(link["href"]).to eq("/compliance?distribution=debian-13")
+      expect(link["href"]).to eq("/compliance/hosts?distribution=debian-13")
       get link["href"]
       expect(response).to have_http_status(:ok)
       expect(page.at_css("#distribution_filter").text.squish).to start_with("Showing hosts running Debian 13.")

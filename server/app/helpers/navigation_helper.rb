@@ -2,7 +2,10 @@
 # An entry lists the controllers whose pages it covers ("controller#action" for one page of a controller with several
 # areas), so every page marks where it is; spec/requests/navigation_spec.rb checks that every dashboard page has one.
 module NavigationHelper
-  Entry = Data.define(:label, :icon, :path, :covers)
+  # due: how many things under the entry need a decision, asked on every page, so one index read at most.
+  Entry = Data.define(:label, :icon, :path, :covers, :due) do
+    def initialize(due: nil, **) = super
+  end
   Group = Data.define(:label, :entries)
 
   NAVIGATION = [
@@ -16,7 +19,8 @@ module NavigationHelper
     ]),
     Group.new(label: "Compliance", entries: [
       Entry.new(label: "Results", icon: :results, path: :compliance_path, covers: %w[compliance]),
-      Entry.new(label: "Rules", icon: :rules, path: :rules_path, covers: %w[rules rule_versions rule_imports])
+      Entry.new(label: "Rules", icon: :rules, path: :rules_path, covers: %w[rules rule_versions rule_imports]),
+      Entry.new(label: "Exceptions", icon: :exceptions, path: :cis_exceptions_path, covers: %w[cis_exceptions], due: -> { CisException.due.count })
     ]),
     Group.new(label: "Operations", entries: [
       Entry.new(label: "Tasks", icon: :tasks, path: :tasks_path, covers: %w[tasks task_creations task_batches task_cancellations]),
@@ -36,6 +40,7 @@ module NavigationHelper
     audit: '<rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/>',
     data: '<ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/>',
     decisions: '<path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/>',
+    exceptions: '<circle cx="10" cy="10" r="6.75" stroke-dasharray="3.2 2.1"/><path d="M7 10h6"/>',
     down: '<path d="m5 7.5 5 5 5-5"/>',
     findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
     hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
@@ -43,6 +48,7 @@ module NavigationHelper
     menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
     results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
     rules: '<rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/>',
+    plus: '<path d="M10 4v12M4 10h12"/>',
     settings: '<path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/>',
     tasks: '<rect x="3" y="3.5" width="14" height="13"/><path class="solid" d="M8.25 6.9v6.2l4.75-3.1z"/>'
   }.transform_values(&:html_safe).freeze
@@ -56,7 +62,9 @@ module NavigationHelper
 
   # The entry of the area a page belongs to is marked, on the pages under it too.
   def navigation_link(entry, current: current_navigation_entry)
-    link_to safe_join([ icon(entry.icon), entry.label ]), public_send(entry.path), "aria-current": ("page" if entry == current)
+    due = entry.due&.call.to_i
+    count = tag.span(safe_join([ number_with_delimiter(due), tag.span(" due", class: "visually-hidden") ]), class: "n") if due.positive?
+    link_to safe_join([ icon(entry.icon), entry.label, count ].compact), public_send(entry.path), "aria-current": ("page" if entry == current)
   end
 
   # Where a page is, above its heading: links to the pages it is under, outermost first.

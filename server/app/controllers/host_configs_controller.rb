@@ -69,6 +69,7 @@ class HostConfigsController < ApplicationController
     rows = CisCompliance.tab_rows(@host.id, platform:)
     # The snapshot every evaluated result is at least as new as (#529): while the latest waits, no newer one is evaluated in full.
     @evaluated_snapshot_id = rows.filter_map { |_, result| result.config_snapshot_id.to_i if result.is_a?(CisResult) && result.result != "not_evaluated" }.min
+    @exceptions = CisExceptions.covering(@host.id) # { rule id => exceptions }, of failures only (#550)
     @checks = rows.map do |rule, result|
       shown = result&.result || "not_evaluated"
       Check.new(rule:, version: result&.cis_rule_version || rule.current_version, result: shown,
@@ -81,6 +82,7 @@ class HostConfigsController < ApplicationController
     # counted nor listed, and the note beside the chips says how many there are.
     @listable = @show_other ? @checks : @checks.reject(&:other)
     @result_counts = @listable.map(&:result).tally
+    @excepted_count = @checks.count { |check| excepted?(check) }
     @result_filter = RESULT_FILTERS.include?(params[:result]) ? params[:result] : "attention"
     @severity = SEVERITY_ORDER.include?(params[:severity]) ? params[:severity] : nil
     @query = params[:q].to_s.strip.first(QUERY_MAX)
@@ -90,6 +92,8 @@ class HostConfigsController < ApplicationController
     # Hidden rules for other systems that this filter would show, so an empty list can offer them.
     @other_matching = @show_other ? 0 : @checks.count { |check| check.other && show_check?(check) }
   end
+
+  def excepted?(check) = check.result == "fail" && @exceptions.key?(check.rule.id)
 
   def show_check?(check)
     by_result = case @result_filter

@@ -203,7 +203,7 @@ RSpec.describe "Host configuration", :signed_in, type: :request do
         [ [ "Needs attention 2", "true" ], [ "Fail 1", nil ], [ "Not readable 1", nil ], [ "Pass 2", nil ], [ "Not applicable 0", nil ], [ "Not evaluated 1", nil ], [ "All 5", nil ] ]
       )
       expect(page.css("#results_section .group-head").map { |head| words(head) }).to eq([ "SSH server 1 of 3 checks needs attention", "Login and password policy 1 of 1 check needs attention" ]) # the hidden Ubuntu rule not counted
-      expect(check_cells("ssh-max-auth-tries")).to eq([ "Fail", "Medium", "SSH limits authentication attempts CIS Debian Linux 13 v1.0.0 5.1.16 · ssh-max-auth-tries · rule v1 Remediation Set PermitRootLogin to no.", "Observed 6 Expected at most 4" ])
+      expect(check_cells("ssh-max-auth-tries")).to eq([ "Fail", "Medium", "SSH limits authentication attempts CIS Debian Linux 13 v1.0.0 5.1.16 · ssh-max-auth-tries · rule v1 Remediation Set PermitRootLogin to no. Add exception", "Observed 6 Expected at most 4" ])
       expect(check_row("ssh-root-login-off")).to be_nil
       expect(words(page.at_css("#checks_pager"))).to eq("2 checks need attention. The other 3 are filtered out. Show all 5")
       expect(words(page.at_css("#other_systems"))).to eq("1 rule for other systems is not counted or listed here: it cannot apply to this host's operating system. " \

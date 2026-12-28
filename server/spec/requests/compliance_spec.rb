@@ -15,7 +15,7 @@ RSpec.describe "Compliance", :signed_in, type: :request do
 
   def query(link) = Rack::Utils.parse_query(URI(link["href"]).query)
 
-  def strip(id) = page.css("##{id} .sevstrip a").map { |a| [ words(a.at_css(".sev")), a.at_css(".count").text.to_i ] }.to_h
+  def severities = page.css("#cis_totals dt").zip(page.css("#cis_totals dd")).to_h { |dt, dd| [ words(dt.at_css(".sev")), dd.at_css("a").text.to_i ] }
 
   it "is the Compliance group's first entry, current on its page (Q10)" do
     get "/compliance"
@@ -26,20 +26,14 @@ RSpec.describe "Compliance", :signed_in, type: :request do
     expect(page.css("nav[aria-label=Main] a[aria-current=page]").map(&:text)).to eq([ "Hosts" ])
   end
 
-  it "has the mockup's Data sources button (P2-D06)" do
-    get "/compliance"
-    expect(page.at_css(".page-head #data_sources_link")).to have_attributes(text: "Data sources")
-    expect(page.at_css(".page-head #data_sources_link")["href"]).to eq("/data-sources")
-  end
-
   it "says there are no active hosts, with the way to add one, and draws no counts" do
     create(:host, name: "Lab sandbox")
     get "/compliance"
     expect(words(page.at_css("#no_active_hosts"))).to start_with("No active hosts to show.")
     expect(page.at_css("#no_active_hosts a")["href"]).to eq("/agents/install")
-    expect(page.css(".sevstrip, #compliance_table")).to be_empty
-    expect(words(page.at_css(".page-head p"))).to include("for the 0 active hosts")
-    expect(page.css(".page-head .actions a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "Manage rules", "/rules" ], [ "Data sources", "/data-sources" ] ]) # P2-D06
+    expect(page.css(".figure, .kv, table, .page-head .actions")).to be_empty
+    get "/compliance/hosts"
+    expect(page.at_css("#no_active_hosts a")["href"]).to eq("/agents/install")
   end
 
   context "with a fleet" do
@@ -74,19 +68,108 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       results(retired, fail: %w[critical-0])
     end
 
-    it "shows the fleet-wide open CIS-aligned failures by severity, each linking to the hosts behind it, and no vulnerability data (#335)" do
+    # Approved mockup docs/mockups/enterprise/compliance.html.
+    it "leads with the pass rate and what it stands on, then the failures by severity, each linking to the hosts behind it, and no vulnerability data (#335)" do
       get "/compliance"
-      expect(strip("cis_totals")).to eq("Critical" => 1, "High" => 1, "Medium" => 2, "Low" => 2)
-      expect(page.css("#cis_totals .sevstrip a").map { |a| a["href"] }).to eq(%w[critical high medium low].map { |s| "/compliance?cis=#{s}" })
-      expect(words(page.at_css("#cis_totals .strip-title .muted"))).to eq("3 of 4 hosts evaluated: 1 Debian 13, 2 not reported. Not evaluated hosts are not counted.")
-      expect(words(page.at_css("#fleet_pass_rate"))).to eq("Fleet pass rate: 80.6%, 29 of 36 checks pass on the 3 hosts evaluated. Each host is counted against the rules for its own distribution.")
-      expect(words(page.at_css(".page-head p"))).to eq("CIS-aligned check results for the 4 active hosts. Retired hosts are not counted.")
-      expect(page.css("#vuln_totals, #fleet_buckets, #bucket_filter, #advisory_freshness, select[name=bucket], input[name=vuln], .fix-detail, th .reason-line")).to be_empty
+      expect(words(page.at_css("#fleet_pass_rate .figure-line"))).to eq("80.6% of checks pass on 3 hosts")
+      expect(words(page.at_css("#pass_rate_notes"))).to eq("1 is not evaluated and not counted.")
+      expect(words(page.at_css("#check_counts"))).to eq("29 pass, 0 excepted, 1 not readable, 6 to fix")
+      expect(page.at_css("#fleet_pass_rate svg[role=img]")["aria-label"]).to eq("29 pass, 0 excepted, 1 not readable, 6 to fix")
+      expect(severities).to eq("Critical" => 1, "High" => 1, "Medium" => 2, "Low" => 2)
+      expect(page.css("#cis_totals dd a").map { |a| a["href"] }).to eq(%w[critical high medium low].map { |s| "/compliance/hosts?cis=#{s}" })
+      expect(page.css("#vuln_totals, #fleet_buckets, #bucket_filter, #advisory_freshness")).to be_empty
       expect(words(page.at_css("main"))).not_to match(/vulnerab|advisor|fix available|need(s)? attention|low risk|ignorable/i)
     end
 
-    it "makes each fleet-wide count the sum of the table's column" do
+    it "says how many of the hosts are silent, and counts them as last known" do
+      record_heartbeat(build)
+      HostLiveness.where(host: [ build, web ]).update_all(liveness_status: "offline", last_seen_at: 2.days.ago)
+      HostLiveness.where(host: web).update_all(last_seen_at: 2.hours.ago)
+      HostComplianceSummary.rebuild!
       get "/compliance"
+      expect(words(page.at_css("#pass_rate_notes"))).to eq("1 of the hosts is silent and counts as last known; 1 is not evaluated and not counted.")
+    end
+
+    it "lists the failing checks worst first, with how many hosts could fail each, and offers an exception" do
+      stub_const("ComplianceController::CHECKS", 3)
+      get "/compliance"
+      rows = page.css("#checks_table tbody tr").map { |tr| tr.css("th, td").map { |cell| cell_words(cell) } }
+      expect(rows.map(&:first)).to all(match(/check \d CIS/))
+      expect(rows.map { |row| row.drop(1) }).to eq([ [ "Critical", "1 of 3", "", "Add exception" ], [ "High", "1 of 3", "", "Add exception" ], [ "Medium", "2 of 3", "", "Add exception" ] ])
+      expect(page.css("#checks_table a.nowrap").map { |a| a["href"] }.first).to eq("/compliance/exceptions/new?rule=#{rules.find { |r| r.key == 'critical-0' }.id}")
+      all = page.at_css("#failing_checks .group-head a")
+      expect([ all.text, all["href"] ]).to eq([ "All 4 failing checks", "/rules?result=fail&sort=severity" ])
+      get all["href"]
+      expect(page.css("table tbody tr").size).to eq(4)
+    end
+
+    # The rules list, where the link leads, counts every host in the fleet.
+    it "counts active hosts by check, so the checks add up to the totals" do
+      revoked = enrolled_host(name: "Revoked", tags: %w[lab]).first
+      results(revoked, fail: %w[critical-0 critical-1 medium-0], not_readable: %w[high-0])
+      CisExceptions.record!(rule: rules.find { |r| r.key == "medium-0" }, actor: Audit::SYSTEM, params: { tag: "lab", reason: "This is what the host is for.", expires_on: (Date.current + 30).iso8601 })
+      revoked.revoke!(actor: create(:operator))
+      CisExceptions::Recount.drain!
+      stub_const("ComplianceController::CHECKS", 4)
+      get "/compliance"
+      rows = page.css("#checks_table tbody tr").to_h { |tr| [ words(tr.at_css("th a")), tr.css("td").first(3).map { |cell| cell_words(cell) } ] }
+      expect(rows.values).to eq([ [ "Critical", "1 of 3", "" ], [ "High", "1 of 3", "" ], [ "Medium", "2 of 3", "1 excepted" ], [ "Low", "2 of 3", "" ] ])
+      expect(rows.values.sum { |row| row[1].to_i }).to eq(severities.values.sum)
+      all = page.at_css("#failing_checks .group-head a")
+      expect(all.text).to eq("All 5 failing checks")
+      get all["href"]
+      expect(page.css("table tbody tr").size).to eq(5)
+    end
+
+    it "lists the hosts with the lowest pass rates, and leads to every host" do
+      stub_const("ComplianceController::LOWEST_HOSTS", 2)
+      get "/compliance"
+      expect(page.css("#hosts_table tbody tr").map { |tr| tr.css("th a, td").map { |cell| words(cell) } }).to eq([
+        [ "Build runner", "58.3%7 of 12", "1", "1", "1", "1", "0", "1" ], [ "Web A", "83.3%10 of 12", "0", "0", "1", "1", "0", "0" ]
+      ])
+      expect(page.at_css("#lowest_hosts .group-head a").then { |a| [ a.text, a["href"] ] }).to eq([ "All 4 hosts", "/compliance/hosts" ])
+      stub_const("ComplianceController::LOWEST_HOSTS", 6)
+      get "/compliance"
+      expect(page.css("#hosts_table tbody th a").map(&:text)).to eq([ "Build runner", "Web A", "Backup target" ]) # none for a host with nothing evaluated
+    end
+
+    # CIS-EXCEPTIONS (#550, ADR 0044): never the rate with exceptions alone, and an excepted failure is a failure in every count.
+    it "gives the pass rate with exceptions beside the one without, and marks what is excepted" do
+      rule = rules.find { |r| r.key == "medium-0" }
+      params = { tag: "lab", reason: "This is what the host is for.", expires_on: (Date.current + 30).iso8601 }
+      CisExceptions.record!(rule:, actor: Audit::SYSTEM, params:)
+      get "/compliance"
+      expect(words(page.at_css("#recounting"))).to eq("An exception changed. Excepted checks are being counted again.")
+      CisExceptions::Recount.drain!
+      get "/compliance"
+      expect(page.at_css("#recounting")).to be_nil
+      expect(words(page.at_css("#fleet_pass_rate .figure"))).to eq("80.6%")
+      expect(words(page.at_css("#pass_rate_notes"))).to eq("83.3% with exceptions: 1 failed check is excepted. 1 is not evaluated and not counted.")
+      expect(words(page.at_css("#check_counts"))).to eq("29 pass, 1 excepted, 1 not readable, 5 to fix")
+      expect(page.css("#cis_totals dd").map { |dd| words(dd) }).to eq([ "1", "1", "2 (1 excepted)", "2" ])
+      row = page.at_css("#failing_#{rule.id}")
+      expect(row.css("td").map { |td| cell_words(td) }).to eq([ "Medium", "2 of 3", "1 excepted", "Add exception" ]) # the other host is not
+      expect(row.at_css("a.tag")["href"]).to eq("/compliance/exceptions?rule=#{rule.id}")
+      expect(page.at_css("#lowest_host_#{web.id}").css("td").map { |td| words(td) }).to eq([ "83.3%10 of 12", "0", "0", "1", "1", "1", "0" ])
+      get "/compliance/hosts"
+      expect(row_cells(web)).to eq([ "83.3% passes 10 of 12 checks", "0", "0", "1", "1", "1", "0", "Config about 2 hours ago Packages about 2 hours ago" ])
+
+      CisExceptions.record!(rule:, actor: Audit::SYSTEM, params: params.except(:tag).merge(host_id: build.id))
+      CisExceptions::Recount.drain!
+      get "/compliance"
+      expect(page.at_css("#failing_#{rule.id}").css("td").map { |td| cell_words(td) }).to eq([ "Medium", "2 of 3", "2 excepted", "" ])
+    end
+
+    it "sends its old links to the list of hosts, with their filters" do
+      get "/compliance", params: { tag: "lab", cis: "high", distribution: "", vuln: "critical" }
+      expect(response).to have_http_status(:moved_permanently)
+      expect(response.location).to end_with("/compliance/hosts?cis=high&tag=lab").or end_with("/compliance/hosts?tag=lab&cis=high")
+      get "/compliance", params: { vuln: "critical", tag: [ "x" ] }
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "makes each fleet-wide count the sum of the table's column" do
+      get "/compliance/hosts"
       # Columns after the pass rate: the four CIS severities. A cell spanning several says none open or not evaluated,
       # and adds nothing.
       sums = Array.new(4, 0)
@@ -94,29 +177,30 @@ RSpec.describe "Compliance", :signed_in, type: :request do
         grid = tr.css("td").flat_map { |td| [ td.css(".not-eval, .none-open").any? ? 0 : td.text.to_i ] * (td["colspan"] || 1).to_i }
         grid[1, 4].each_with_index { |value, i| sums[i] += value }
       end
-      expect(strip("cis_totals").values).to eq(sums)
       expect(sums).to eq([ 1, 1, 2, 2 ])
+      get "/compliance"
+      expect(severities.values).to eq(sums)
     end
 
     it "lists every active host worst first, with not evaluated, none open, and a grey zero drawn three different ways" do
-      travel_to(Time.current) { get "/compliance" }
+      travel_to(Time.current) { get "/compliance/hosts" }
       expect(row_names).to eq([ "Build runner", "Web A", "Backup target", "DNS resolver" ])
       expect(response.body).not_to include("Gone")
-      expect(page.css("#compliance_table thead th").map { |th| words(th) }).to eq([ "Host", "CIS pass rate", "Open CIS-aligned check failures", "Last reports", "Critical", "High", "Medium", "Low" ])
+      expect(page.css("#compliance_table thead th").map { |th| words(th) }).to eq([ "Host", "CIS pass rate", "Open CIS-aligned check failures", "Excepted", "Not readable", "Last reports", "Critical", "High", "Medium", "Low" ])
 
       build_row = page.at_css("tr#compliance_host_#{build.id}")
-      expect(row_cells(build)).to eq([ "58.3% passes 7 of 12 checks", "1", "1", "1", "1", "Config about 5 hours ago No package report yet" ])
+      expect(row_cells(build)).to eq([ "58.3% passes 7 of 12 checks", "1", "1", "1", "1", "0", "1", "Config about 5 hours ago No package report yet" ])
       expect(build_row.css("td.sevcount.hot").map(&:text)).to eq(%w[1 1])
       expect(build_row.at_css("th .lamp").text).to eq("Awaiting first contact")
-      expect(build_row.at_css("th a.tag")["href"]).to eq("/compliance?tag=ci")
+      expect(build_row.at_css("th a.tag")["href"]).to eq("/compliance/hosts?tag=ci")
 
-      expect(row_cells(web)).to eq([ "83.3% passes 10 of 12 checks", "0", "0", "1", "1", "Config about 2 hours ago Packages about 2 hours ago" ])
+      expect(row_cells(web)).to eq([ "83.3% passes 10 of 12 checks", "0", "0", "1", "1", "0", "0", "Config about 2 hours ago Packages about 2 hours ago" ])
       zero = page.css("tr#compliance_host_#{web.id} td.sevcount.zero")
       expect(zero.size).to eq(2)
       expect(zero.map(&:text).uniq).to eq([ "0" ])
 
       backup_row = page.at_css("tr#compliance_host_#{backup.id}")
-      expect(row_cells(backup)).to eq([ "100% passes 12 of 12 checks", "None open", "Config about 1 hour ago Packages about 1 hour ago" ])
+      expect(row_cells(backup)).to eq([ "100% passes 12 of 12 checks", "None open", "0", "0", "Config about 1 hour ago Packages about 1 hour ago" ])
       expect(backup_row.css(".none-open").size).to eq(1)
       expect(backup_row.css(".not-eval, td.sevcount")).to be_empty
       expect(backup_row["class"]).not_to include("not-evaluated")
@@ -133,7 +217,7 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       old = enrolled_host(name: "Old findings").first
       vulns_evaluated!(old, state: "not_evaluated", reason: "unsupported_package_manager")
       findings!(old, "high")
-      get "/compliance", params: { sort: "name" }
+      get "/compliance/hosts", params: { sort: "name" }
       expect(row_cells(old)).to eq([ "Not evaluated No config report yet", "Never" ])
       expect(page.at_css("tr#compliance_host_#{old.id}")["class"]).to include("not-evaluated")
       expect(page.at_css("tr#compliance_host_#{old.id} th .reason-line")).to be_nil
@@ -141,12 +225,12 @@ RSpec.describe "Compliance", :signed_in, type: :request do
 
     it "explains a host with every check not readable or not applicable apart from one with no report" do
       Host.transaction { CisResult.where(host_id: backup.id).update_all(result: "not_applicable") }
-      get "/compliance"
+      get "/compliance/hosts"
       expect(row_cells(backup).first).to eq("Not evaluated No check has a pass or fail result yet")
     end
 
     it "keeps filters and sort in the URL and composes them" do
-      get "/compliance", params: { q: "a", tag: "lab", status: "attention", sort: "pass_rate", cis: "medium" }
+      get "/compliance/hosts", params: { q: "a", tag: "lab", status: "attention", sort: "pass_rate", cis: "medium" }
       expect(row_names).to eq([ "Web A" ])
       expect(page.at_css("input[name=q]")["value"]).to eq("a")
       expect(page.at_css("select[name=tag] option[selected]").text).to eq("lab")
@@ -154,7 +238,6 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       expect(page.at_css("select[name=sort] option[selected]").text).to eq("Lowest CIS pass rate")
       expect(page.at_css("input[name=cis]")["value"]).to eq("medium")
       expect(page.at_css("th[aria-sort=ascending]").text).to eq("CIS pass rate")
-      expect(page.at_css("#cis_totals a[aria-current=true] .sev").text).to eq("Medium")
       expect(words(page.at_css("#severity_filter"))).to eq("Showing hosts with open medium CIS-aligned check failures. Show every host")
       expect(query(page.at_css("#severity_filter a"))).to eq("q" => "a", "tag" => "lab", "status" => "attention", "sort" => "pass_rate")
       host_link = page.at_css("th a[href*='sort=name']")["href"]
@@ -163,22 +246,22 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       expect(page.css("select[name=sort] option").map(&:text)).to eq([ "Worst first", "Lowest CIS pass rate", "Name" ])
       expect(page.css("select[name=tag] option").map(&:text)).to eq([ "All tags", "ci", "infra", "lab", "storage", "web" ])
 
-      get "/compliance", params: { cis: "high", sort: "name" }
+      get "/compliance/hosts", params: { cis: "high", sort: "name" }
       expect(row_names).to eq([ "Build runner" ])
       expect(page.at_css("input[name=cis]")["value"]).to eq("high")
 
-      get "/compliance", params: { status: "critical_high" }
+      get "/compliance/hosts", params: { status: "critical_high" }
       expect(row_names).to eq([ "Build runner" ]) # Web A's critical vulnerability finding is not counted here (#335)
-      get "/compliance", params: { status: "clean" }
+      get "/compliance/hosts", params: { status: "clean" }
       expect(row_names).to eq([ "Backup target" ])
-      get "/compliance", params: { status: "not_evaluated", sort: "name" }
+      get "/compliance/hosts", params: { status: "not_evaluated", sort: "name" }
       expect(row_names).to eq([ "DNS resolver" ])
       expect(words(page.at_css("#compliance_pager"))).to eq("1 of 4 active hosts.")
     end
 
     it "filters by distribution with a visible select, from the URL as the Data sources page links to it (UB-DASH)" do
       record_inventory(web)
-      get "/compliance", params: { distribution: "debian-13", sort: "name" }
+      get "/compliance/hosts", params: { distribution: "debian-13", sort: "name" }
       expect(row_names).to eq([ "Build runner", "Web A" ])
       select = page.at_css("form.filters select[name=distribution]")
       expect(select.ancestors("label").first.children.first.text).to eq("Distribution")
@@ -190,58 +273,60 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       expect(words(page.at_css("#distribution_filter"))).to eq("Showing hosts running Debian 13. Show every distribution")
       expect(query(page.at_css("#distribution_filter a"))).to eq("sort" => "name")
       expect(query(page.at_css("th a[href*='sort=pass_rate']"))).to eq("distribution" => "debian-13", "sort" => "pass_rate")
-      get "/compliance", params: { distribution: "debian-13", tag: "storage" }
+      get "/compliance/hosts", params: { distribution: "debian-13", tag: "storage" }
       expect(words(page.at_css("#no_matches strong"))).to eq(%(No hosts match tag "storage" with distribution "Debian 13".))
-      get "/compliance", params: { distribution: "not_in_profile" }
+      get "/compliance/hosts", params: { distribution: "not_in_profile" }
       expect(words(page.at_css("#no_matches strong"))).to eq(%(No hosts match distribution "Not in the fleet profile".))
       expect(words(page.at_css("#distribution_filter"))).to eq("Showing hosts not in the fleet profile. Show every distribution")
-      get "/compliance", params: { distribution: "not_reported", sort: "name" }
+      get "/compliance/hosts", params: { distribution: "not_reported", sort: "name" }
       expect(row_names).to eq([ "Backup target", "DNS resolver" ])
       expect(words(page.at_css("#distribution_filter"))).to eq("Showing hosts whose distribution is not reported. Show every distribution")
     end
 
     # #335: the vulnerability filters moved to the fleet list; their parameters are ignored here, as any unknown one is.
     it "ignores the old vuln= and bucket= parameters" do
-      get "/compliance", params: { vuln: "critical", bucket: "fix", sort: "vulns" }
+      get "/compliance/hosts", params: { vuln: "critical", bucket: "fix", sort: "vulns" }
       expect(response).to have_http_status(:ok)
       expect(row_names).to eq([ "Build runner", "Web A", "Backup target", "DNS resolver" ])
       expect(page.css("#severity_filter, #no_matches")).to be_empty
     end
 
     it "explains when nothing matches, with a way back" do
-      get "/compliance", params: { tag: "storage", status: "not_evaluated", cis: "low" }
+      get "/compliance/hosts", params: { tag: "storage", status: "not_evaluated", cis: "low" }
       expect(words(page.at_css("#no_matches strong"))).to eq(%(No hosts match tag "storage", status "Not evaluated", and open low CIS-aligned check failures.))
-      expect(page.at_css("#no_matches a")["href"]).to eq("/compliance")
-      get "/compliance", params: { q: "zzz", cis: "critical" }
+      expect(page.at_css("#no_matches a")["href"]).to eq("/compliance/hosts")
+      get "/compliance/hosts", params: { q: "zzz", cis: "critical" }
       expect(words(page.at_css("#no_matches strong"))).to eq(%(No hosts match "zzz" with open critical CIS-aligned check failures.))
     end
 
     it "pages a large fleet by keyset, keeping the filters and the sort in every link (#193)" do
       stub_const("FleetCompliance::PER_PAGE", 3)
-      get "/compliance", params: { sort: "name" }
+      get "/compliance/hosts", params: { sort: "name" }
       expect(row_names).to eq([ "Backup target", "Build runner", "DNS resolver" ])
       expect(words(page.at_css("#compliance_pager"))).to eq("Previous 3 hosts shown of 4 Next")
       expect(page.at_css("#compliance_pager span.off[aria-disabled=true]").text).to eq("Previous")
       expect(query(page.at_css("#compliance_pager a[rel=next]"))).to eq("sort" => "name", "after" => dns.id.to_s)
-      get "/compliance", params: { sort: "name", after: web.id, tag: "lab" }
+      get "/compliance/hosts", params: { sort: "name", after: web.id, tag: "lab" }
       expect(row_names).to be_empty
       expect(words(page.at_css("#page_gone"))).to eq("No hosts are left on this page. The hosts it listed have changed or left these filters. Go to the first page")
       expect(query(page.at_css("#page_gone a"))).to eq("tag" => "lab", "sort" => "name")
-      get "/compliance", params: { sort: "name", after: dns.id }
+      get "/compliance/hosts", params: { sort: "name", after: dns.id }
       expect(row_names).to eq([ "Web A" ])
       expect(words(page.at_css("#compliance_pager"))).to eq("Previous 1 host shown of 4 Next")
       expect(query(page.at_css("#compliance_pager a[rel=prev]"))).to eq("sort" => "name", "before" => web.id.to_s)
-      get "/compliance", params: { sort: "name", before: web.id }
+      get "/compliance/hosts", params: { sort: "name", before: web.id }
       expect(row_names).to eq([ "Backup target", "Build runner", "DNS resolver" ])
       stub_const("FleetCompliance::PER_PAGE", 1)
-      get "/compliance", params: { status: "attention" }
+      get "/compliance/hosts", params: { status: "attention" }
       expect(words(page.at_css("#compliance_pager"))).to eq("Previous 1 host shown of 2 matching Next")
-      get "/compliance", params: { sort: "name", tag: "lab" }
+      get "/compliance/hosts", params: { sort: "name", tag: "lab" }
       expect(words(page.at_css("#compliance_pager"))).to eq("1 of 4 active hosts.")
     end
 
     it "says CIS-aligned and passes N of M checks, never compliant" do
       get "/compliance"
+      expect(words(page.at_css("main"))).not_to match(/CIS[- ]compliant|\bcompliant\b|compliance level/i)
+      get "/compliance/hosts"
       text = words(page.at_css("main"))
       expect(text).to include("CIS-aligned", "passes 7 of 12 checks")
       expect(text).not_to match(/CIS[- ]compliant|\bcompliant\b|compliance level/i)
@@ -262,10 +347,11 @@ RSpec.describe "Compliance", :signed_in, type: :request do
     it "says no rules are defined, and never draws zeros for counts it does not have" do
       get "/compliance"
       expect(cell_words(page.at_css("#no_rules"))).to eq("No rules are defined. CIS pass rates and failure counts are blank until rules are imported.")
-      expect(page.css(".sevstrip")).to be_empty
-      expect(cell_words(page.at_css("#cis_totals p.sheet"))).to start_with("Not evaluated No active host has a pass, fail, or not readable result")
+      expect(page.css(".figure, .kv, table, .page-head .actions")).to be_empty
+      expect(cell_words(page.at_css("#not_evaluated"))).to start_with("Not evaluated No active host has a pass, fail, or not readable result")
+      get "/compliance/hosts"
       expect(row_cells(host)).to eq([ "Not evaluated No rules are defined", "Never" ])
-      expect(words(page.at_css("#cis_totals .muted"))).to eq("0 of 1 host evaluated. Not evaluated hosts are not counted.")
+      expect(words(page.at_css("#cis_counted"))).to eq("0 of 1 host evaluated. Not evaluated hosts are not counted.")
     end
 
     it "says what is missing when every check is not applicable (review of #128)" do
@@ -274,9 +360,10 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       host_config!(host)
       vulns_evaluated!(host, state: "not_evaluated", reason: "unreadable_packages")
       get "/compliance"
-      expect(cell_words(page.at_css("#cis_totals p.sheet"))).to eq(
+      expect(cell_words(page.at_css("#not_evaluated"))).to eq(
         "Not evaluated No active host has a pass, fail, or not readable result, so there is no failure to count. This is not zero failures."
       )
+      get "/compliance/hosts"
       expect(row_cells(host).first).to eq("Not evaluated No check has a pass or fail result yet")
     end
   end
@@ -302,20 +389,25 @@ RSpec.describe "Compliance", :signed_in, type: :request do
         host
       end
     end
+    paths = %w[/compliance /compliance/hosts]
     build.(3, 0)
-    get "/compliance" # warm up
-    few = count_queries { get "/compliance" }
+    paths.each { |path| get path } # warm up
+    few = paths.map { |path| count_queries { get path } }
     build.(47, 3)
-    many = count_queries { get "/compliance" }
+    many = paths.map { |path| count_queries { get path } }
     expect(many).to eq(few)
-    expect(many).to be <= 10 # one for the page's liveness, in its own table since #192; no advisory freshness or HostContext since #335
-    timings = Array.new(3) { Benchmark.realtime { get "/compliance" } }
+    # The summary's 16: signing in (3), the totals, whether there are rules, whether exceptions are
+    # recounted, the failing checks (5: rules, versions, their fleet counts, the excepted hosts, those of hosts not active), the lowest hosts (3: them,
+    # their liveness, their reports), and the navigation's exceptions due and failed jobs (2).
+    # The list: also the tags, and not the checks.
+    expect(many).to match([ be <= 16, be <= 11 ])
+    timings = Array.new(3) { Benchmark.realtime { get "/compliance/hosts" } }
     expect(row_names.size).to eq(50)
     expect(timings.min).to be < 2.0
     fleet = Array.new(3) { Benchmark.realtime { get "/" } }
     expect(fleet.min).to be < 2.0
     fleet_queries = count_queries { get "/" }
-    puts format("\n  50 hosts, 2,000 CIS results, %d open findings: /compliance %.0f ms (best of 3), %d queries; / %.0f ms, %d queries",
-                VulnerabilityFinding.active.count, timings.min * 1000, many, fleet.min * 1000, fleet_queries) if ENV["SHOW_TIMINGS"]
+    puts format("\n  50 hosts, 2,000 CIS results, %d open findings: /compliance/hosts %.0f ms (best of 3), %d queries; / %.0f ms, %d queries",
+                VulnerabilityFinding.active.count, timings.min * 1000, many.last, fleet.min * 1000, fleet_queries) if ENV["SHOW_TIMINGS"]
   end
 end

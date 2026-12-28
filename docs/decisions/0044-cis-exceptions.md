@@ -37,5 +37,6 @@ Rejected:
 - **A commit that recounts 1,000 hosts** took 0.33 to 0.38 s instead of 0.30 to 0.36 s with no exception anywhere, which is within the noise. With nine exceptions on each host it took about 0.25 s more.
 - **Between midnight UTC and the job a minute later**, the summaries still count the exceptions that ended with the day. The host's own read in the API does not. `compliance_summaries:check` may name those hosts if it runs in that minute.
 - An exception on a host survives its re-enrollment: it is about the host's purpose, not its machine.
-- The rules list counts hosts in the fleet, and the Compliance page counts active ones. The number of hosts of an exception is of hosts in the fleet.
-- The pages (list, form, and the marks on Compliance and the host) are the next pull request. The owner approved their mockups (#594) on 2026-12-27.
+- The rules list counts hosts in the fleet, and the Compliance page counts active ones, its failing checks included. The number of hosts of an exception is of hosts in the fleet.
+- **The dashboard never shows the rate with exceptions alone.** The Compliance page and the host's page lead with the pass rate and give the other beside it. A check keeps its Fail and gains a mark, and the failure counts include the excepted ones. The owner approved the mockups (#594) on 2026-12-27.
+- The number of exceptions due is in the menu, so every page counts them: one statement over the exceptions that have not ended.

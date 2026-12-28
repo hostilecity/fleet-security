@@ -1,0 +1,2 @@
+<%# locals: (form:) %>
+<p class="hint" id="check_hint"><% if form.rule %><%= check_releases(form.rule) %>. <%= form.rule.current_version.severity.capitalize %>. Fails on <%= pluralize(number_with_delimiter(form.failing), "host") %>.<% end %></p>

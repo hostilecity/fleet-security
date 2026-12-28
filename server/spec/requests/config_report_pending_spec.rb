@@ -30,7 +30,9 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     get root_path
     fleet = { fleet_row: text("#row_host_#{host.id}").include?(line), panel: page.at_css("#compliance_summary #cis_pending").present? }
     get compliance_path
-    fleet.merge!(row: text("#compliance_host_#{host.id}").include?(line), count: page.at_css("#cis_totals #cis_pending").present?)
+    fleet.merge!(lowest: text("#lowest_host_#{host.id}").to_s.include?(line), count: page.at_css("#fleet_pass_rate #cis_pending").present?)
+    get compliance_hosts_path
+    fleet.merge!(row: text("#compliance_host_#{host.id}").include?(line), list: page.at_css("#cis_pending").present?)
     get rule_path(rules.first)
     tab.merge(fleet, rule: text("#result_host_#{host.id}").include?(line))
   end
@@ -74,7 +76,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
       expect(page.at_css("#config_report_pending")).to be_nil
       expect(text("#glance_cis")).not_to include(line)
     end
-    [ root_path, compliance_path, rule_path(rules.first) ].each do |path|
+    [ root_path, compliance_path, compliance_hosts_path, rule_path(rules.first) ].each do |path|
       get path
       expect(page.text).not_to match(/not evaluated yet, so|#{line}/)
     end
@@ -106,7 +108,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
   it "never says that nothing is open or failing on it, and leaves it out of No open failures" do
     config(host, "yes")
     other = reporting_host(name: "vm-02")
-    get compliance_path
+    get compliance_hosts_path
     expect(text("#compliance_host_#{host.id}")).to include("passed 2 of 2 checks", "None open when last evaluated")
     expect(page.at_css("#compliance_host_#{host.id} .none-open")).to be_nil
     expect(text("#compliance_host_#{other.id}")).to include("passes 2 of 2 checks", "None open")
@@ -114,7 +116,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     expect(text("#row_host_#{host.id}")).to include("None failing when last evaluated")
     expect(page.at_css("#row_host_#{host.id} .none-open")).to be_nil
 
-    get compliance_path(status: "clean")
+    get compliance_hosts_path(status: "clean")
     expect(page.css("#compliance_table tbody tr").pluck("id")).to eq([ "compliance_host_#{other.id}" ])
     expect(text("#compliance_pager")).to start_with("1 of")
   end
@@ -123,7 +125,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     config(host, "yes")
     CisEvaluation.evaluate!([ host.id ])
     config(host, "no")
-    get compliance_path
+    get compliance_hosts_path
     expect(text("#compliance_host_#{host.id}")).to include("passed 1 of 2 checks", line)
     get root_path
     expect(text("#row_host_#{host.id}")).to include("1 failing when last evaluated, 1 high", line)

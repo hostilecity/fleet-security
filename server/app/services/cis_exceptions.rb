@@ -43,10 +43,18 @@ module CisExceptions
 
   def step_up_needed?(actor, now: Time.current) = actor.is_a?(Operator) && recent_count(actor, now:) + 1 > STEP_UP_ABOVE
 
-  # The hosts in the fleet on which the rule fails now, among the host or the tag's: what an exception there would cover.
+  # The hosts in the fleet on which the rule fails now: all, or among the host or the tag's, which an exception there would cover.
   def failing_hosts(rule, host_id: nil, tag: nil)
     hosts = Host.in_fleet.where(id: CisResult.where(cis_rule_id: rule.id, result: "fail").select(:host_id))
-    tag ? hosts.tagged(tag) : hosts.where(id: host_id)
+    return hosts.tagged(tag) if tag
+
+    host_id ? hosts.where(id: host_id) : hosts
+  end
+
+  # { rule id => [exceptions] }: those that cover a failure on the host now, the one that lasts longest first.
+  def covering(host_id)
+    ids = CisException.connection.select_values(CisException.sanitize_sql_array([ "SELECT cis_exception_id FROM cis_excepted_failures(ARRAY[?]::bigint[])", host_id ]))
+    ids.empty? ? {} : CisException.where(id: ids).order(expires_on: :desc, id: :asc).group_by(&:cis_rule_id)
   end
 
   # params: host_id or tag, reason, and expires_on ("YYYY-MM-DD", the last day it applies, UTC).
@@ -88,6 +96,19 @@ module CisExceptions
       end
       create!(rule, host_id: current.host_id, tag: current.tag, reason:, expires_on:, actor:, stepped_up:, now:)
     end
+  end
+
+  # What the form does: change! where that can give the last day asked for, and replace! where it cannot, because the exception is
+  # suspended or the day is past its limit. The last day it has is never past it, though the limit was lowered since (change!),
+  # so correcting the reason does not renew. renews? says which, for the form's words and the second factor.
+  def save!(exception, actor:, params:, stepped_up: false, now: Time.current)
+    return replace!(exception, actor:, params:, stepped_up:, now:) if renews?(exception, params[:expires_on])
+
+    change!(exception, actor:, params:, now:)
+  end
+
+  def renews?(exception, expires_on)
+    exception.suspended? || (expires_on.to_s != exception.expires_on.iso8601 && expires_on.to_s > (exception.created_at.to_date + max_days).iso8601)
   end
 
   def end!(exception, actor:, now: Time.current)
@@ -203,12 +224,16 @@ module CisExceptions
     return [ nil, "Give the last day it applies, as a date (YYYY-MM-DD)." ] unless date
     return [ date, nil ] if date == keep
     return [ nil, "Pick today or a later date." ] if date < today
-    return [ nil, "Pick a date no later than #{last.iso8601} (#{max_days} days from #{from == today ? 'today' : "#{from.iso8601}, when it was made"})." ] if date > last
+    return [ nil, "Pick a date up to #{long_date(last)}, #{limit_words} from #{from == today ? 'today' : "#{long_date(from)}, when it was made"}." ] if date > last
 
     [ date, nil ]
   rescue Date::Error
     [ nil, "Give the last day it applies, as a date (YYYY-MM-DD)." ]
   end
 
-  private_class_method :write, :guarded, :create!, :target!, :in_fleet!, :lock_current!, :lapsed!, :finish_by!, :reason_problem, :expiry
+  def long_date(date) = date.strftime("%-d %B %Y")
+
+  def limit_words = max_days == 365 ? "one year" : "#{max_days} #{'day'.pluralize(max_days)}"
+
+  private_class_method :long_date, :limit_words, :write, :guarded, :create!, :target!, :in_fleet!, :lock_current!, :lapsed!, :finish_by!, :reason_problem, :expiry
 end

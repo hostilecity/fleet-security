@@ -24,6 +24,7 @@ module SecondFactors
     "change_task_settings" => "changing task settings",
     "replace_second_factor" => "moving to a new phone",
     "replace_recovery_codes" => "making new recovery codes",
+    "add_exceptions" => "adding an exception",
     "record_decisions" => "recording or changing a finding decision",
     # Service credentials for the operator API (OP-CREDS #346, DEC-06; revoke too, owner 2026-12-04).
     "create_service_credential" => "creating a service credential",
