@@ -75,7 +75,7 @@ module FleetDemo
       except(10, "13:45", "cups-not-in-use", host: "print-01", days: 365, by: :office, reason: "It is the print server of the office.")
       Facts::FORWARDING.each_with_index { |rule, i| except(9, "16:0#{i}", rule, host: "vpn-01", days: 120, by: :platform, reason: "It passes the staff's traffic on. That is what a VPN server does.") }
       except(8, "09:50", "apache-not-in-use", host: "www-01", days: 60, by: :office, reason: "The blog runs on Apache until it moves to nginx.")
-      on(5, "14:20") { CisException.current.joins(:host).find_by(hosts: { hostname: "www-01.example.lan" })&.then { |exception| CisExceptions.end!(exception, actor: op(:lead)) } }
+      ago(50.minutes) { CisException.current.joins(:host).find_by(hosts: { hostname: "www-01.example.lan" })&.then { |exception| CisExceptions.end!(exception, actor: op(:lead)) } }
       on(4, "11:15") { raise_severity("cups-not-in-use", "high") }
     end
 

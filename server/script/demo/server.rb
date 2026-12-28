@@ -1,6 +1,7 @@
 require_relative "fleet_demo"
+require_relative "receivers"
 
-# What bin/demo's server has besides the application: the demo sign-in, its agents' heartbeats (script/demo/app), and the header's "Demo data"
+# What bin/demo's server has besides the application: the demo sign-in, its agents' heartbeats (script/demo/app), the answers to its alerts (Receivers), and the header's "Demo data"
 # (config.x.demo). config/environments/development.rb calls it, so no other environment can. It runs at every boot with FLEET_DEMO=1, bin/demo's
 # db:drop included, so the check of the databases comes before anything touches one.
 module FleetDemo
@@ -23,6 +24,7 @@ module FleetDemo
       config.log_level = :warn # the terminal shows how to open the demo, not its statements
       config.autoload_paths += [ APP.join("controllers").to_s, APP.join("jobs").to_s ]
       config.paths["app/views"].unshift(APP.join("views").to_s)
+      config.to_prepare { ::Alerts::Webhook.singleton_class.prepend(Receivers) } # again after a reload, which makes a new module
       routes.prepend(&ROUTES) # before the application's own sign-in page
     end
 

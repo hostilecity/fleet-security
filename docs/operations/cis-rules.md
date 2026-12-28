@@ -159,7 +159,7 @@ Until a host's updated agent reports, the rules are **not readable** on it, neve
 - **A pass is about the mount in the title.** A mount inside the directory has options of its own, and `noexec` stops no script that is given to an interpreter. [What is not seen](agent-config-facts.md#mounts).
 - **A mount that shares its space fails the partition rule** as `same_filesystem`, though it can pass the option rules: a bind mount, a directory of a disk that holds others, a btrfs subvolume beside others. If two of the seven directories share one disk, both fail. A check with `findmnt` alone would accept it, so this is stricter.
 
-**A server with one partition,** as most virtual machines have, fails 18 of the 26. If that is on purpose, disable these on their rule pages (with `ubuntu-2604-` in front for Ubuntu). Keep the eight for `/tmp` and `/dev/shm`: both can be in memory, and need no partition.
+**A server with one partition,** as most virtual machines have, fails 18 of the 26. If only some servers have one on purpose, give them a tag and make an [exception](#exceptions) for it on each of these rules. If the whole fleet does, disable them on their rule pages instead. For Ubuntu, put `ubuntu-2604-` in front. Keep the eight for `/tmp` and `/dev/shm`: both can be in memory, and need no partition.
 
 One partition for everything:
 
@@ -170,8 +170,6 @@ var-tmp-partition var-tmp-nodev var-tmp-nosuid var-tmp-noexec
 var-log-partition var-log-nodev var-log-nosuid var-log-noexec
 var-log-audit-partition var-log-audit-nodev var-log-audit-nosuid var-log-audit-noexec
 ```
-
-Disabling is for the whole fleet. If only some servers have one partition, give them a tag and make an [exception](#exceptions) for it on each of these rules.
 
 **Severity.** All are low except four:
 

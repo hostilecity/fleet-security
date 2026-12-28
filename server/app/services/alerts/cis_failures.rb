@@ -64,7 +64,7 @@ module Alerts
       told = AlertEvent.uncleared.where(kind: CIS_FAILED, host_id: failures.map(&:first)).pluck(:host_id, :subject, :occurred_at).to_h { |host_id, subject, at| [ [ host_id, subject ], at ] }
       over = failures.filter_map { |host_id, rule_id, _, since| [ host_id, rule_id ] if told[[ host_id, rule_id.to_s ]]&.before?(since) }
       Alerts.clear!(CIS_FAILED, over, now:)
-      Alerts.record!(CIS_FAILED, failures.map { |host_id, rule_id, severity, _| { host_id:, subject: rule_id, severity: } }, now:)
+      Alerts.record!(CIS_FAILED, failures.map { |host_id, rule_id, severity, _| { host_id:, subject: rule_id, severity:, details: { Message::EXCEPTION_ENDED => true } } }, now:)
     end
 
     # The [host id, rule id] pairs an exception covers now.

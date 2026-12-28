@@ -116,11 +116,17 @@ module FleetDemo
       end
     end
 
-    # The receiver takes each message, some only at the second try.
+    # The receiver takes each message at the first try, but for the first about a check, which it refused until the server gave up, and the last, which it
+    # has refused so far (Operations#exceptions ends an exception an hour before now): that one is due again within the hour.
     def answer(delivery)
-      attempts = delivery.id % 6 == 4 ? 2 : 1
-      at = Time.current + (attempts - 1) * ::Alerts::Deliver::RETRY_AFTER.first
-      delivery.update!(state: "delivered", attempts:, last_attempt_at: at, delivered_at: at, next_attempt_at: nil, response_code: 200)
+      attempts, state = if delivery.kind == ::Alerts::CIS_FAILED && AlertDelivery.where(kind: delivery.kind).one? then [ ::Alerts::Deliver::TRIES, "failed" ]
+      elsif Time.current > @now - 1.hour then [ 4, "pending" ]
+      else [ 1, "delivered" ]
+      end
+      at = Time.current + ::Alerts::Deliver::RETRY_AFTER.take(attempts - 1).sum(0.seconds)
+      arrived = state == "delivered"
+      delivery.update!(state:, attempts:, last_attempt_at: at, delivered_at: (at + 0.2 + delivery.id % 5 * 0.1 if arrived), response_code: arrived ? 200 : 503, error: ("HTTP 503" unless arrived),
+                       next_attempt_at: (at + ::Alerts::Deliver::RETRY_AFTER.fetch(attempts - 1) if state == "pending"))
       delivery.alert_destination.update_columns(last_attempt_at: at)
     end
 

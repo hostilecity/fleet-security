@@ -34,7 +34,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Tests
 
-- `spec/script/demo/seed_spec.rb`: a small seed (12 days, 25 hosts) has every bucket, tier and status, history without a gap, tasks and a rollout; only example data; the reports match the agent API's schemas and repeat; the refusals.
+- `spec/script/demo/seed_spec.rb`: a small seed (12 days, 26 hosts) has every bucket, tier and status, history without a gap, tasks and a rollout; only example data; the reports match the agent API's schemas and repeat; the refusals.
 - `spec/script/demo/databases_spec.rb`: which addresses, names and servers are refused; `bin/demo` and `db:drop` run against a real database that is not a demo's and leave it alone.
 - `spec/script/demo/server_spec.rb`: production and plain development, each booted with the demo asked for or not, have no demo route or constant; the sign-in, the header's label and the heartbeats.
 

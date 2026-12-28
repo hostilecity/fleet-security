@@ -56,6 +56,7 @@
           "advisory_severity": { "type": "string", "description": "vulnerability.known_exploited: the advisory's own severity." },
           "cves": { "type": "array", "maxItems": 20, "items": { "type": "string", "pattern": "^CVE-\\d{4}-\\d{4,19}$" }, "description": "vulnerability.known_exploited: the advisory's CVEs that CISA lists as exploited." },
           "title": { "type": "string", "description": "cis.failed: the rule's title." },
+          "exception_ended_count": { "type": "integer", "minimum": 1, "description": "cis.failed: how many of its events came because an exception to the rule ended, passed its last day or was suspended. The check failed before, so nothing broke. Absent when none did." },
           "url": { "type": "string", "format": "uri", "description": "cis.failed: the rule's page." },
           "updated_at": { "type": ["string", "null"], "format": "date-time", "description": "advisory_data.stale: the last successful refresh; null when there never was one." },
           "cause": { "enum": ["update_failed", "restart_loop", "not_confirmed", "stopped"], "description": "rollout.halted: why. stopped: an operator halted it." },

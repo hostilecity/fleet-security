@@ -47,6 +47,19 @@ RSpec.describe Alerts::CisFailures do
     expect(AlertEvent.count).to eq(1)
   end
 
+  it "says in the message how many of a check's failures came from an exception's end" do
+    other = enrolled_host(hostname: "vm-02.example.lan").first.tap { |one| record_inventory(one) }
+    exception = except(host_id: host.id)
+    fail_again
+    fail_again(on: other)
+    end!(exception)
+    expect(dispatched_alerts.sole["subjects"].sole).to include("event_count" => 2, "exception_ended_count" => 1)
+    travel(1.hour) do
+      fail_again
+      expect(dispatched_alerts.sole["subjects"].sole.keys).not_to include("exception_ended_count", "exception_ended")
+    end
+  end
+
   it "tells again what was told before the exception was made, and nothing that passes by then" do
     evaluate("no")
     evaluate("yes")
