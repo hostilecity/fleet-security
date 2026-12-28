@@ -1,0 +1,205 @@
+# The Ubuntu 26.04 LTS packages of the demo's hosts, in debian-13.packages' format: the same groups by package name, with the names, versions and
+# sources of the release's own archive index (archive.ubuntu.com, resolute main and universe, read 2026-12-27).
+
+[base]
+acl 2.3.2-2 libacl1
+adduser 3.153ubuntu1 * adduser
+apparmor 5.0.0~beta1-0ubuntu7 apparmor libapparmor1
+apt 3.2.0 apt apt-utils libapt-pkg7.0
+attr 1:2.5.2-4 libattr1
+audit 1:4.1.2-1build1 libaudit1
+audit 1:4.1.2-1build1 * libaudit-common
+base-files 14ubuntu6 base-files
+base-passwd 3.6.8 base-passwd
+bash 5.3-2ubuntu1 bash
+bzip2 1.0.8-6build2 bzip2 libbz2-1.0
+ca-certificates 20260223 * ca-certificates
+chrony 4.8-2ubuntu1 chrony
+cloud-init 26.1-0ubuntu2 * cloud-init
+coreutils 9.7-3ubuntu2 gnu-coreutils
+coreutils-from 0.0.0~ubuntu25 * coreutils-from-uutils
+cron 3.0pl1-200ubuntu1 cron
+cron 3.0pl1-200ubuntu1 * cron-daemon-common
+curl 8.18.0-1ubuntu2 curl libcurl4t64 libcurl3t64-gnutls
+cyrus-sasl2 2.1.28+dfsg1-9ubuntu3 libsasl2-2 libsasl2-modules-db
+dash 0.5.12-12ubuntu3 dash
+db5.3 5.3.28+dfsg2-10ubuntu1 libdb5.3t64
+dbus 1.16.2-2ubuntu4 dbus dbus-bin dbus-daemon libdbus-1-3
+debconf 1.5.92 * debconf debconf-i18n
+debianutils 5.23.2build1 debianutils
+diffutils 1:3.12-1 diffutils
+dpkg 1.23.7ubuntu1 dpkg
+e2fsprogs 1.47.2-3ubuntu4 e2fsprogs libext2fs2t64 libcom-err2 libss2 logsave
+expat 2.7.4-1 libexpat1
+file 1:5.46-5build2 file libmagic1t64 libmagic-mgc
+findutils 4.10.0-3build2 findutils
+gcc-16 16-20260322-1ubuntu1 libgcc-s1 libstdc++6 gcc-16-base
+glibc 2.43-2ubuntu2 libc6 libc-bin
+glibc 2.43-2ubuntu2 * locales
+gmp 2:6.3.0+dfsg-5ubuntu2 libgmp10
+gnupg2 2.4.8-4ubuntu3 gpgv gpg gpg-agent gpgconf dirmngr
+gnutls28 3.8.12-2ubuntu1 libgnutls30t64
+grep 3.12-1 grep
+groff 1.23.0-10 groff-base
+grub2 2.14-2ubuntu2 grub-common grub-pc grub-pc-bin grub2-common
+gzip 1.14-1~exp2ubuntu1 gzip
+hostname 3.25build1 hostname
+icu 78.2-2ubuntu1 libicu78
+ifupdown 0.8.43ubuntu3 ifupdown
+init-system-helpers 1.69 * init-system-helpers
+initramfs-tools 0.151ubuntu1 * initramfs-tools initramfs-tools-core
+iproute2 6.19.0-1ubuntu1 iproute2
+iptables 1.8.11-2ubuntu3 iptables libxtables12 libip4tc2 libip6tc2
+iputils 3:20250605-1ubuntu1 iputils-ping
+isc-dhcp 4.4.3-P1-4ubuntu2 isc-dhcp-client isc-dhcp-common
+keyutils 1.6.3-6ubuntu3 libkeyutils1
+kmod 34.2-2ubuntu2 kmod libkmod2
+krb5 1.22.1-2ubuntu4 libgssapi-krb5-2 libkrb5-3 libk5crypto3 libkrb5support0
+less 668-1build1 less
+libarchive 3.8.5-1ubuntu2 libarchive13t64
+libbsd 0.12.2-2build2 libbsd0
+libcap2 1:2.75-10ubuntu2 libcap2 libcap2-bin libpam-cap
+libffi 3.5.2-4 libffi8
+libgcrypt20 1.12.0-2 libgcrypt20
+libgpg-error 1.58-2 libgpg-error0
+libidn2 2.3.8-4build1 libidn2-0
+libnftnl 1.3.1-1 libnftnl11
+libpsl 0.21.2-1.1build2 libpsl5t64
+libseccomp 2.6.0-2ubuntu5 libseccomp2
+libselinux 3.9-4build1 libselinux1
+libssh 0.11.3-1ubuntu1 libssh-4
+libssh2 1.11.1-1build2 libssh2-1t64
+libtasn1-6 4.21.0-2 libtasn1-6
+libunistring 1.3-2build1 libunistring5
+libxcrypt 1:4.5.1-1 libcrypt1
+libzstd 1.5.7+dfsg-3 libzstd1 zstd
+logrotate 3.22.0-1build1 logrotate
+lvm2 2.03.31-2ubuntu3 lvm2
+lvm2 2:1.02.205-2ubuntu3 dmsetup libdevmapper1.02.1
+lz4 1.10.0-8 liblz4-1
+man-db 2.13.1-1build1 man-db
+mawk 1.3.4.20260129-1 mawk
+nano 8.7.1-1 nano
+ncurses 6.6+20251231-1 libncursesw6 libtinfo6 ncurses-bin
+ncurses 6.6+20251231-1 * ncurses-base ncurses-term
+needrestart 3.11-1ubuntu2 * needrestart
+netbase 6.5build1 * netbase
+netplan.io 1.2-1ubuntu5 netplan.io
+nettle 3.10.2-1 libnettle8t64 libhogweed6t64
+nftables 1.1.6-1 nftables libnftables1
+nghttp2 1.68.0-2 libnghttp2-14
+open-vm-tools 2:13.0.10-1ubuntu1 open-vm-tools
+openldap 2.6.10+dfsg-1ubuntu5 libldap2
+openssh 1:10.2p1-2ubuntu3 openssh-client openssh-server openssh-sftp-server
+openssl 3.5.5-1ubuntu3 openssl libssl3t64 openssl-provider-legacy
+p11-kit 0.26.2-2 libp11-kit0
+pam 1.7.0-5ubuntu3 libpam0g libpam-modules libpam-modules-bin
+pam 1.7.0-5ubuntu3 * libpam-runtime
+pcre2 10.46-1build1 libpcre2-8-0
+perl 5.40.1-7build1 perl perl-base libperl5.40
+perl 5.40.1-7build1 * perl-modules-5.40
+procps 2:4.0.4-9ubuntu1 procps libproc2-0
+python-cryptography 46.0.5-1ubuntu2 python3-cryptography
+python-urllib3 2.6.3-1ubuntu1 * python3-urllib3
+python3-defaults 3.14.3-0ubuntu2 python3 python3-minimal libpython3-stdlib
+python3.14 3.14.4-1 libpython3.14-stdlib libpython3.14-minimal python3.14 python3.14-minimal
+pyyaml 6.0.3-1build1 python3-yaml
+readline 8.3-4 libreadline8t64
+readline 8.3-4 * readline-common
+requests 2.32.5+dfsg-1ubuntu1 * python3-requests
+rsyslog 8.2512.0-1ubuntu4 rsyslog
+rust-coreutils 0.8.0-0ubuntu3 rust-coreutils
+rust-sudo-rs 0.2.13-0ubuntu1 sudo-rs
+sed 4.9-2build3 sed
+sensible-utils 0.0.26build1 * sensible-utils
+shadow 1:4.17.4-2ubuntu3 passwd
+shadow 1:4.17.4-2ubuntu3 * login.defs
+sqlite3 3.46.1-9 libsqlite3-0
+sudo 1.9.17p2-1ubuntu3 sudo
+systemd 259.5-0ubuntu3 systemd systemd-sysv libsystemd0 libsystemd-shared libpam-systemd udev libudev1
+tar 1.35+dfsg-4 tar
+tmux 3.6a-2 tmux
+tzdata 2026a-3ubuntu1 * tzdata
+ubuntu-advantage-tools 37.2ubuntu ubuntu-pro-client
+ubuntu-keyring 2023.11.28.1build1 * ubuntu-keyring
+ubuntu-meta 1.570 ubuntu-minimal ubuntu-server
+ufw 0.36.2-9build1 * ufw
+unattended-upgrades 2.12ubuntu9 * unattended-upgrades
+util-linux 1:2.41.3-3ubuntu2 bsdutils
+util-linux 1:4.16.0-2+really2.41.3-3ubuntu2 login
+util-linux 2.41.3-3ubuntu2 util-linux fdisk mount libblkid1 libmount1 libsmartcols1 libuuid1 libfdisk1
+vim 2:9.1.2141-1ubuntu4 vim-tiny
+vim 2:9.1.2141-1ubuntu4 * vim-common
+xxhash 0.8.3-2build1 libxxhash0
+xz-utils 5.8.3-1 xz-utils liblzma5
+zlib 1:1.3.dfsg+really1.3.1-1ubuntu3 zlib1g
+
+[audit]
+audit 1:4.1.2-1build1 auditd libauparse0t64
+
+[nginx]
+nginx 1.28.3-2ubuntu1 nginx
+nginx 1.28.3-2ubuntu1 * nginx-common
+
+[postgresql]
+libxslt 1.1.45-0.1 libxslt1.1
+llvm-toolchain-21 1:21.1.8-6ubuntu1 libllvm21
+postgresql-18 18.3-1 libpq5 postgresql-18 postgresql-client-18
+postgresql-common 290ubuntu1 * postgresql-common postgresql-client-common
+
+[nodejs]
+c-ares 1.34.6-1 libcares2
+libuv1 1.51.0-2ubuntu1 libuv1t64
+node-undici 7.18.2+dfsg+~cs3.2.0-1build1 * node-undici
+nodejs 22.22.1+dfsg+~cs22.19.15-1ubuntu1 nodejs libnode127
+valkey 9.0.3-0ubuntu2 valkey-tools
+
+[imagemagick]
+freetype 2.14.2+dfsg-1 libfreetype6
+imagemagick 8:7.1.2.18+dfsg1-1 imagemagick imagemagick-7.q16 libmagickcore-7.q16-10 libmagickwand-7.q16-10
+libheif 1.21.2-3 libheif1
+libjpeg-turbo 2.1.5-4ubuntu4 libjpeg-turbo8
+libpng1.6 1.6.57-1 libpng16-16t64
+libwebp 1.5.0-0.1build1 libwebp7
+tiff 4.7.0-3ubuntu4 libtiff6
+
+[java]
+ca-certificates-java 20260311 * ca-certificates-java
+java-common 0.77 * java-common
+lcms2 2.17-1 liblcms2-2
+nspr 2:4.38.2-1ubuntu1 libnspr4
+nss 2:3.120-1ubuntu2 libnss3
+openjdk-25 25.0.3~7ea-2 openjdk-25-jre-headless
+tomcat11 11.0.18-1 * tomcat11
+
+[prometheus]
+prometheus 2.53.5+ds1-3 prometheus
+prometheus-alertmanager 0.28.1+ds-3 prometheus-alertmanager
+prometheus-node-exporter 1.10.2-1 prometheus-node-exporter
+
+[git]
+git 1:2.53.0-1ubuntu1 git
+git 1:2.53.0-1ubuntu1 * git-man
+git-lfs 3.7.1-1 git-lfs
+liberror-perl 0.17030-1 * liberror-perl
+
+[build]
+binutils 2.46-3ubuntu2 binutils libbinutils
+build-essential 12.12ubuntu2 build-essential
+cmake 4.2.3-2ubuntu2 cmake
+gcc-15 15.2.0-16ubuntu1 gcc-15 cpp-15
+gcc-defaults 4:15.2.0-5ubuntu1 gcc g++
+golang-1.25 1.25.7-2 golang-1.25-go
+golang-1.26 1.26.0-1 golang-1.26-go
+make-dfsg 4.4.1-3 make
+
+[docker]
+containerd-app 2.2.2-0ubuntu1 containerd
+docker-buildx 0.30.1-0ubuntu1 docker-buildx
+docker-compose-v2 2.40.3+ds1-0ubuntu1 docker-compose-v2
+docker.io-app 29.1.3-0ubuntu4 docker.io
+pigz 2.8-1build1 pigz
+runc-app 1.4.0-0ubuntu1 runc
+
+[ftp]
+vsftpd 3.0.5-0.4 vsftpd
