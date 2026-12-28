@@ -113,7 +113,16 @@ module OverviewHelper
   end
 
   # Why, and what it does: [sentences].
-  def action_reasons(action, overview, limit)
+  def action_reasons(action, overview, limit) = [ *own_reasons(action, overview, limit), unfixed_reason(action.unfixed) ].compact
+
+  # A known exploited flaw beside the one the action is for, so that the first group is not taken for dealt with.
+  def unfixed_reason(hosts)
+    return if hosts.nil?
+
+    hosts.zero? ? "Another known exploited flaw has no fix yet." : "#{number_with_delimiter(hosts)} more #{hosts == 1 ? 'has' : 'have'} no fix yet."
+  end
+
+  def own_reasons(action, overview, limit)
     return [ *known_exploited_reasons(action, limit), left_out_reason(action) ].compact if action.known_exploited && action.kind.in?(%i[update package])
 
     clears = pluralize(number_with_delimiter(action.findings), "finding") if action.findings.to_i.positive?
@@ -141,27 +150,24 @@ module OverviewHelper
     [ ("#{number_with_delimiter(silent)}#{more} #{silent == 1 ? 'is' : 'are'} silent." if silent.positive?), ("#{number_with_delimiter(off)}#{more} cannot take updates from here." if off.positive?) ].compact.join(" ")
   end
 
-  # With no action: what is still open, each part a link to it. Empty only when nothing the page knows of is open or unknown.
+  # With no action: what is still open, each part a link to it. First what the vulnerabilities leave; only without any of it the rest,
+  # which has its own section or notice on the page. Empty only when nothing the page knows of is open or unknown.
   def still_open(overview, freshness, awaiting)
     totals = overview.totals
-    unscored = overview.hosts - overview.scored
-    count = ->(number, noun, words = nil) { [ pluralize(number_with_delimiter(number), noun), words ].compact.join(" ") }
-    rest = totals.low_risk + totals.ignorable
-    parts = [
-      (link_to(count.(awaiting, "VM", "waiting for approval"), onboard_path) if awaiting.positive?),
-      (link_to(count.(overview.known_exploited, "host", "with a known exploited flaw"), hosts_path(vulns: "known_exploited")) if overview.known_exploited.positive?),
-      (link_to(count.(totals.attention, "finding", totals.attention == 1 ? "that needs attention" : "that need attention"), hosts_path(vulns: "attention")) if totals.attention.positive?),
-      (link_to(count.(totals.fix, "finding", "with a fix"), hosts_path(vulns: "fix")) if totals.fix.positive?),
-      (link_to(count.(unscored, "host", "not evaluated or triaged"), hosts_path(vulns: "no_exposure")) if unscored.positive?)
+    open_link = ->(number, noun, words, path) { link_to("#{pluralize(number_with_delimiter(number), noun)} #{words}".strip, path) if number.positive? }
+    [
+      open_link.(overview.known_exploited, "host", "with a known exploited flaw", hosts_path(vulns: "known_exploited")),
+      open_link.(totals.attention, "finding", totals.attention == 1 ? "that needs attention" : "that need attention", hosts_path(vulns: "attention")),
+      open_link.(totals.fix, "finding", "with a fix", hosts_path(vulns: "fix")),
+      open_link.(overview.hosts - overview.scored, "host", "not evaluated or triaged", hosts_path(vulns: "no_exposure"))
+    ].compact.presence || [
+      open_link.(awaiting, "VM", "waiting for approval", onboard_path),
+      open_link.(totals.low_risk + totals.ignorable, "finding", "of low risk or ignorable", risk_path),
+      (link_to("a re-check against CISA’s list", data_sources_path) if freshness.signal(Signals::KEV)&.retriage),
+      open_link.(FleetOverview::CIS_SEVERITIES.sum { |severity| totals.cis_failing(severity) }, "failing CIS check", "", compliance_path),
+      open_link.(totals.cis_not_readable, "CIS check", "not readable", compliance_path),
+      open_link.(overview.hosts - totals.cis_hosts, "host", "without CIS results", compliance_path(status: "not_evaluated"))
     ].compact
-    parts << link_to(count.(rest, "finding", "of low risk or ignorable"), risk_path) if parts.empty? && rest.positive?
-    failing = FleetOverview::CIS_SEVERITIES.sum { |severity| totals.cis_failing(severity) }
-    parts << link_to(count.(failing, "failing CIS check"), compliance_path) if failing.positive?
-    parts << link_to(count.(totals.cis_not_readable, "CIS check", "not readable"), compliance_path) if totals.cis_not_readable.positive?
-    parts << link_to("a re-check against CISA’s list", data_sources_path) if freshness.signal(Signals::KEV)&.retriage
-    unchecked = overview.hosts - totals.cis_hosts
-    parts << link_to(count.(unchecked, "host", "without CIS results"), compliance_path(status: "not_evaluated")) if unchecked.positive?
-    parts
   end
 
   # Before them: why no update is named.
@@ -188,7 +194,7 @@ module OverviewHelper
       return [ "Has the fix for a known exploited flaw#{also}.", (up_to(limit) if action.kind == :package && action.updatable?) ].compact
     end
 
-    what = action.cves.one? ? safe_join([ "Has the fix for ", cve_reference(action.cves.first) ]) : "Has fixes for #{pluralize([ action.cves.size, 1 ].max, 'known exploited flaw')}"
+    what = action.cves.one? ? safe_join([ "Has the fix for ", cve_reference(action.cves.first) ]) : (action.cves.empty? ? "Has the fix for a known exploited flaw" : "Has fixes for #{pluralize(action.cves.size, 'known exploited flaw')}")
     [ safe_join([ what, (" in #{source_packages(action.sources)}" if action.sources.any?), "." ].compact) ]
   end
 

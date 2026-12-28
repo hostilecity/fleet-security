@@ -27,9 +27,11 @@ class FleetNextActions
   # kind: update (all packages of host_ids), package (hosts to update, more than one update takes or none that can take it; with a fix in
   # source, or for what is known exploited), flaw (known exploited, and no update to name: unranked, or no fix), reboot, new_kernel,
   # silent, or data. filter: the host list's parameters. cves and sources: what is known exploited and where its fix is. left_silent and
-  # left_out: hosts with the same fix waiting that are silent, or cannot take the update task.
-  Action = Data.define(:kind, :hosts, :host_ids, :filter, :known_exploited, :source, :sources, :cves, :findings, :most, :left_silent, :left_out, :unranked) do
-    def initialize(kind:, hosts: 0, host_ids: [], filter: {}, known_exploited: false, source: nil, sources: [], cves: [], findings: nil, most: false, left_silent: 0, left_out: 0, unranked: false) = super
+  # left_out: hosts with the same fix waiting that are silent, or cannot take the update task. unfixed: on the first action for what is
+  # known exploited, how many more hosts have such a flaw that nothing fixes yet; 0 when only the hosts an action is for have one, or
+  # when they are too many to count; nil without one.
+  Action = Data.define(:kind, :hosts, :host_ids, :filter, :known_exploited, :source, :sources, :cves, :findings, :most, :left_silent, :left_out, :unranked, :unfixed) do
+    def initialize(kind:, hosts: 0, host_ids: [], filter: {}, known_exploited: false, source: nil, sources: [], cves: [], findings: nil, most: false, left_silent: 0, left_out: 0, unranked: false, unfixed: nil) = super
 
     # Whether any of its hosts can take the update task.
     def updatable? = kind == :update || (kind == :package && left_silent + left_out < hosts)
@@ -88,16 +90,16 @@ class FleetNextActions
       kernels = [ (new_kernel if @totals.new_kernel_hosts.positive?), (reboot if @totals.reboot_hosts.positive?) ].compact
       urgent, later = kernels.partition(&:known_exploited)
       first = [ known_exploited, *urgent ].compact
-      first = [ flaw_without_fix ].compact if first.empty?
+      first = first.empty? ? [ flaw_without_fix ].compact : [ first.first.with(unfixed:), *first.drop(1) ]
       [ *first, *later.select { |action| action.kind == :reboot }, quick_win(later), silent, data ].compact.first(MAX)
     end
   end
 
   def any? = to_a.any?
 
-  # Whether findings with a fix wait and nothing has been ranked for them: no build yet (a new server, an index an operator has to
-  # build), or the last one had none.
-  def unranked? = @totals.fix.positive? && quick_wins.empty?
+  # Whether findings with a fix wait that no ranked package has: no build yet (a new server, an index an operator has to build), or they
+  # came since. Those that a reboot or a new kernel clears are not an update's.
+  def unranked? = to_a && waiting.empty? && @totals.fix > built("reboot").to_i + built("kernel_install").to_i
 
   # The known exploited findings behind the panel's first group: read only while at most `limit` hosts have any.
   def exploited
@@ -161,9 +163,13 @@ class FleetNextActions
   end
 
   # What is known exploited where no update, reboot or kernel fixes it. Not while each is under a control.
-  def flaw_without_fix
-    open = many_exploited? ? steps[:attention] : exploited.any? { |finding| VulnerabilityTriage::RULES.fetch(VulnerabilityTriage.rule_for(finding.rule)) == "attention" }
-    flaw if open
+  def flaw_without_fix = (flaw if unfixed)
+
+  def unfixed
+    return (0 if steps[:attention]) if many_exploited?
+
+    attention = exploited.select { |finding| VulnerabilityTriage::RULES.fetch(VulnerabilityTriage.rule_for(finding.rule)) == "attention" }
+    (attention.map(&:host_id) - exploited.select { |finding| RULES.values.flatten.include?(finding.rule) }.map(&:host_id)).uniq.size if attention.any?
   end
 
   def flaw(unranked: false) = Action.new(kind: :flaw, hosts: @overview.known_exploited, filter: { vulns: "known_exploited" }, known_exploited: true, unranked:)
