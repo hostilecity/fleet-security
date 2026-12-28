@@ -89,7 +89,7 @@ After the first `./fleet up`, its administrator installs the audit log's guard o
 | To | Do |
 |---|---|
 | Change a setting | Edit `fleet.env`, then `sudo ./fleet up` |
-| Renew the certificate | `sudo install -o 1000 -g 1000 -m 0400 new.pem secrets/tls_certificate.pem`, the same for `secrets/tls_key.pem`, then `sudo ./fleet up`. A bad one is refused, and the old one stays in use |
+| Renew the certificate | `sudo install -o 1000 -g 1000 -m 0400 new.pem secrets/tls_certificate.pem`, the same for `secrets/tls_key.pem`, then `sudo ./fleet up`. A bad one is refused, and the running server keeps the old one until it restarts: put a good file there before that |
 | See what runs, or a log | `docker compose -p fleet-security ps`, `docker compose -p fleet-security logs app` |
 | Read `/health` | `docker exec fleet-security-app-1 curl -s http://localhost:3000/health` |
 | Run a command from another guide | Where it says `docker exec fleet-cmdb bin/rails …`, use `docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails …`. The part in the middle reads the secrets |
@@ -98,7 +98,7 @@ After the first `./fleet up`, its administrator installs the audit log's guard o
 
 ## When it refuses
 
-`fleet` stops at the first problem, before it changes a running server, and says what to do. The ones that need care:
+`fleet` stops at the first problem and says what to do. The ones that need care:
 
 - **A secret is missing.** On a server that has run before, put your copy of `secrets/` back. Do not make a new encryption key: every second factor would be useless.
 - **"There is a database from before".** An earlier installation left its data in the Docker volume `fleet-security_postgres`. Use that installation's `secrets/`, or remove the volume if you mean to start over.
