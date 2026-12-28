@@ -38,7 +38,7 @@ RSpec.describe "Baseline evidence on the Configuration tab", :signed_in, type: :
     on("ubuntu", "26.04")
     record_config(host, evidence)
     tab(facts: "all")
-    expect(areas.keys.last(3)).to eq([ "Package sources", "Ubuntu baseline", "Other" ]) # Other: the kernel's facts (CIS-KERNEL)
+    expect(areas.keys.last(3)).to eq([ "Package sources", "Ubuntu baseline", "Other" ]) # Other: the kernel's and the mounts' facts (CIS-KERNEL, CIS-MOUNTS)
     expect(areas["Package sources"]).to eq(
       "apt.sources" => [ "OK", "download.docker.com resolute stable mirror.example.lan resolute main universe", "—" ],
       "apt.vendor_packages" => [ "OK", "2 packages: containerd.io, docker-ce", "—" ]

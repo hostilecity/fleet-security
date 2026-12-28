@@ -1,0 +1,94 @@
+# Example alert rules for a Fleet Security server (docs/operations/monitoring.md). The limits are a start: change them to
+# what you want to be woken for. CI runs alerts_test.yml against them.
+#
+# "max by": every process and server answers for the same fleet, so several scrapes are one number, never a sum.
+groups:
+  - name: fleet-security
+    rules:
+      # Everything below is silent while this one fires, and resolves. An expired or revoked credential fires it too: the
+      # scrape gets a 401. So does a scrape job that is gone or has another name: "absent" is for that.
+      - alert: FleetSecurityNoMetrics
+        expr: up{job="fleet-security"} == 0 or absent(up{job="fleet-security"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: Fleet Security gives no metrics
+          description: Prometheus {{ with $labels.instance }}cannot read {{ . }}. The server or its database is down, or the service credential has expired{{ else }}has no target in the job fleet-security{{ end }}. Nothing about the fleet is known until this is fixed.
+
+      - alert: FleetSecurityCheckFailing
+        expr: max by (job, check) (fleet_security_health_check) == 2
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: The {{ $labels.check }} check fails
+          description: See the table of checks in docs/operations/health-and-jobs.md.
+
+      - alert: FleetSecurityCheckWarning
+        expr: max by (job, check) (fleet_security_health_check) == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.check }} check warns
+          description: Something to fix that has not stopped anything yet. See docs/operations/health-and-jobs.md.
+
+      # Old data finds nothing new, and nothing else says so. KEV or EPSS turned off counts only while its last data is kept,
+      # since that is still used: import a newer file, or clear it.
+      - alert: FleetSecurityDataStale
+        expr: max by (job, source, distribution) (fleet_security_data_stale) == 1
+        for: 1h
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.source }} data {{ with $labels.distribution }}for {{ . }} {{ end }}is stale
+          description: It is older than its limit, or was never imported, so findings can be missing. See Data sources in the dashboard.
+
+      # A host that is not evaluated has unknown findings, not none.
+      - alert: FleetSecurityHostsNotEvaluated
+        expr: max by (job) (fleet_security_vulnerability_hosts{evaluation="not_evaluated"}) > 0
+        for: 1d
+        labels:
+          severity: warning
+        annotations:
+          summary: "Active hosts not evaluated for vulnerabilities: {{ $value }}"
+          description: Their findings are not known. The host's page says why.
+
+      - alert: FleetSecurityCisNotEvaluated
+        expr: max by (job) (fleet_security_cis_hosts{evaluation="not_evaluated"}) > 0
+        for: 1d
+        labels:
+          severity: warning
+        annotations:
+          summary: "Active hosts not evaluated for CIS-aligned checks: {{ $value }}"
+          description: Their results are not known. The host's page says why.
+
+      - alert: FleetSecurityHostsOffline
+        expr: max by (job) (fleet_security_hosts{status="offline"}) > 0
+        for: 30m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Hosts offline: {{ $value }}"
+          description: Their agents have stopped sending heartbeats.
+
+      # Not exposure tier 4: a host that stops being evaluated has no tier, and the alert would resolve with the flaw still open.
+      - alert: FleetSecurityKnownExploited
+        expr: max by (job) (fleet_security_known_exploited_hosts) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Hosts with a known exploited vulnerability: {{ $value }}"
+          description: See the Risk page.
+
+      # Evaluation is left out: a fleet-wide run rightly fills its queue for a while.
+      - alert: FleetSecurityJobsWaiting
+        expr: time() - min by (job, queue) (fleet_security_jobs_oldest_waiting_timestamp_seconds{queue!="evaluation"}) > 1800
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: Jobs in the {{ $labels.queue }} queue have waited over 30 minutes
+          description: The job workers are stopped or too few. See docs/operations/scaling.md.

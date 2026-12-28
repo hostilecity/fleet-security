@@ -10,12 +10,12 @@ There is one file per distribution and release, and each carries `platforms` (se
 
 | File | For | Rules | Keys | References |
 |---|---|---|---|---|
-| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 117 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
-| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 119 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
+| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 143 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
+| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 145 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
 
 Each rule applies to its own release only, so a Debian host shows every Ubuntu rule as not applicable, and the reverse; not applicable rules are left out of the pass rate, which therefore does not change when the other file is imported.
 
-`debian-13.yml`'s 117 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
+`debian-13.yml`'s 143 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
 
 - **SSH server**: root login, empty and password logins, host-based trust, `.rhosts`, user environment, PAM, attempt and session limits, login grace time, log level, banner, keep-alives, weak ciphers, key exchange methods, and MACs, forwarding, and access to `sshd_config`.
 - **Login and password policy**: password age limits and warning, the hashing method in `login.defs`, locking inactive accounts, default umask, and `pwquality` length, credits, character classes, and repeats.
@@ -25,6 +25,7 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 - **Services**: cron, auditd, AppArmor, and the journal run; mDNS, printing, SNMP, DHCP, NFS, rpcbind, Samba, FTP, web servers, telnet, and rsh do not.
 - **Kernel settings**: 33 `sysctl` values for processes, IPv4 and IPv6 ([below](#kernel-settings-and-modules)).
 - **Kernel modules**: 13 file systems, network protocols and USB storage that most servers do not need are switched off.
+- **Mounts**: seven directories are file systems of their own, with `nodev`, `nosuid` and `noexec` where the benchmark asks for them ([below](#partitions-and-mount-options)).
 
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
@@ -37,9 +38,9 @@ bin/rails rules:list
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:
 
 - no `cis_results` or `cis_result_changes` rows, and no evaluation work beyond reading the host's os;
-- a chunk is sized by the rules one platform can have (119 with both starter files, so 8 hosts a chunk), not by every rule.
+- a chunk is sized by the rules one platform can have (145 with both starter files, so 6 hosts a chunk), not by every rule.
 
-On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 119 rules for other systems"), and a filter that only they match offers them.
+On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 145 rules for other systems"), and a filter that only they match offers them.
 
 On the rules list, a rule's hosts are counted from their platform: Not applicable only where the host's os cannot match the rule. A host the rule can apply to that has not been evaluated for it yet (a new rule, a widened `applies_to`, a run not finished or failed) is "Not evaluated yet", and while any are left the list never says the rule passes on all hosts.
 
@@ -149,7 +150,48 @@ Until a host's updated agent reports, the rules are **not readable** on it, neve
 
 **References.** 12 Debian rules name a recommendation; the other kernel rules name the section, because its number could not be confirmed.
 
-Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, and a container host forwards packets and loads `overlay`. On such hosts, make an [exception](#exceptions) rather than editing the rule to pass. Disabling a rule is fleet-wide.
+### Partitions and mount options
+
+26 rules in each file read the mounts (#563, FR-6.9): one for each `mount.*` fact. What each word means is in [agent-config-facts.md](agent-config-facts.md#mounts).
+
+- **A missing partition and a missing option are told apart.** An option's rule fails as `not_mounted` when the path has no mount of its own, and as `not_set` when it has one without the option.
+- **An option's rule fails without the partition too.** The option can still be in effect: with `/var` mounted `nosuid`, it counts for an ordinary `/var/tmp` as well. The rule does not count that, because it goes away when `/var/tmp` gets a mount of its own. So one missing partition fails three or four rules.
+- **A pass is about the mount in the title.** A mount inside the directory has options of its own, and `noexec` stops no script that is given to an interpreter. [What is not seen](agent-config-facts.md#mounts).
+- **A mount that shares its space fails the partition rule** as `same_filesystem`, though it can pass the option rules: a bind mount, a directory of a disk that holds others, a btrfs subvolume beside others. If two of the seven directories share one disk, both fail. A check with `findmnt` alone would accept it, so this is stricter.
+
+**A server with one partition,** as most virtual machines have, fails 18 of the 26. If that is on purpose, disable these on their rule pages (with `ubuntu-2604-` in front for Ubuntu). Keep the eight for `/tmp` and `/dev/shm`: both can be in memory, and need no partition.
+
+One partition for everything:
+
+```
+home-partition home-nodev home-nosuid
+var-partition var-nodev var-nosuid
+var-tmp-partition var-tmp-nodev var-tmp-nosuid var-tmp-noexec
+var-log-partition var-log-nodev var-log-nosuid var-log-noexec
+var-log-audit-partition var-log-audit-nodev var-log-audit-nosuid var-log-audit-noexec
+```
+
+Disabling is for the whole fleet. If only some servers have one partition, give them a tag and make an [exception](#exceptions) for it on each of these rules.
+
+**Severity.** All are low except four:
+
+| Rules | Severity | Why |
+|---|---|---|
+| A partition of its own | Low | It limits what a full disk stops, and makes the options possible. It keeps nobody out |
+| `nosuid` on `/tmp`, `/dev/shm`, `/home`, `/var/tmp` | Medium | Users can write there, so a program left there with another user's rights would work, unless a mount above has the option |
+| `nosuid` on `/var`, `/var/log`, `/var/log/audit` | Low | Only system accounts write there |
+| `nodev` | Low | Only an administrator can make a device file |
+| `noexec` | Low | It stops a program, not a script given to an interpreter |
+
+**What the options break:** `noexec` on `/tmp` or `/var/tmp` stops installers and package scripts that start programs from there. `nodev` on `/var` stops tools that build a system there, such as `debootstrap`.
+
+**On stock servers** (each system's cloud image, checked in `spec/rules/mount_rules_spec.rb`), 6 of the 26 pass on both: systemd mounts `/tmp` and `/dev/shm` in memory with `nodev` and `nosuid`. The 18 above and `noexec` on those two fail. The op-works image was not measured.
+
+**To apply the new rules,** follow the three steps [above](#kernel-settings-and-modules): the server, then every agent, then the import. They are the same import as the kernel rules'. If you import first, each host writes 26 lines of history more. Until a host's updated agent reports, the rules are **not readable** on it, never passed.
+
+**References.** 7 Debian rules name a recommendation that Tenable's public audit index shows. The others, and all of Ubuntu's, name the section. That index has the partitions of `/home`, `/var` and `/var/log/audit` at Level 2 Server.
+
+Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, a container host forwards packets and loads `overlay`, and a small virtual machine has one partition. On such hosts, make an [exception](#exceptions) rather than editing the rule to pass. Disabling a rule is fleet-wide.
 
 Two areas have no rule yet, because a rule inspects one fact and these need two:
 
@@ -170,12 +212,12 @@ Two areas have no rule yet, because a rule inspects one fact and these need two:
 - **Wording that names a unit.** The DHCP rule says exactly what it reads (the ISC server's unit), because a Kea server is not seen. It therefore cites section 2.1, not the recommendation for Kea, whose check it does not make. The telnet rule cited 2.1 for the same reason until it read packages (#496); it now cites 2.1.16. It is stricter than that recommendation, which lets the package stay where another one needs it.
 - **Password complexity.** `ubuntu-2604-password-complexity` requires `minclass` 4, as the Debian set does. The benchmark leaves the number of character classes to site policy, so this rule is stricter than it.
 
-**On a stock server** (Ubuntu's cloud image, measured by UB-SPIKE and checked in `spec/rules/ubuntu_2604_stock_host_spec.rb`), 64 rules pass, 47 fail and 8 are not readable (45, 20 and 8 of them without the kernel rules). Two results need reading with care:
+**On a stock server** (Ubuntu's cloud image, measured by UB-SPIKE and checked in `spec/rules/ubuntu_2604_stock_host_spec.rb`), 70 rules pass, 67 fail and 8 are not readable (45, 20 and 8 of them without the kernel and mount rules). Two results need reading with care:
 
 - `ubuntu-2604-ufw-service` **passes while ufw is off**: 26.04 enables `ufw.service` whether or not ufw is. `ubuntu-2604-firewall-enabled` reads ufw's own setting and fails on the same host, so keep both on. The rule's title says so, and it counts as partial (below).
 - `ubuntu-2604-default-umask` and the seven `pwquality` rules are **not readable** until the image sets `UMASK` in `/etc/login.defs` and installs and configures `libpam-pwquality`: the stock system states neither.
 
-**Profile.** Of the 73 rules besides the kernel ones, whose levels are not stated, 64 map to a Level 1 Server recommendation, `ubuntu-2604-firewall-ufw` among them. The other nine are marked with a comment in the file:
+**Profile.** Of the 73 rules besides the kernel and mount ones, whose levels are not stated, 64 map to a Level 1 Server recommendation, `ubuntu-2604-firewall-ufw` among them. The other nine are marked with a comment in the file:
 
 - **Level 2 Server:** `ubuntu-2604-auditd-running` and `ubuntu-2604-password-min-age`.
 - **Ours, beyond the benchmark:** `ubuntu-2604-ssh-password-login-off`, `ubuntu-2604-firewall-enabled`, `ubuntu-2604-automatic-updates`, `ubuntu-2604-sudoers-access`, and `ubuntu-2604-rsh-not-in-use`. No recommendation makes these checks, so each cites the section it belongs to (5.1, 4, 1.2.2, 5.2, 2.1). They are our requirements, not CIS's.

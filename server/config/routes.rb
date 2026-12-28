@@ -75,6 +75,8 @@ Rails.application.routes.draw do
         get "hosts/:id/findings", to: "findings#host", format: false
         get "hosts/:id/packages", to: "packages#index", format: false
         get "hosts/:id/cis-results", to: "cis_results#index", format: false
+        # SBOM-EXPORT (#570): the installed packages as a CycloneDX or SPDX document.
+        get "hosts/:id/sbom", to: "sboms#show", format: false
       end
       # API-FINDINGS: the fleet's findings and what changed since, and the answer for one CVE. Any text up to 64 characters
       # reaches the CVE action, which says what an id looks like.
@@ -85,6 +87,10 @@ Rails.application.routes.draw do
       match "", to: "base#not_found", via: :all
       match "*path", to: "base#not_found", via: :all, format: false
     end
+
+    # OPS-METRICS (#580, ADR 0045): Prometheus metrics, at the path Prometheus asks for by default, with the operator API's
+    # checks: a service credential with metrics:read.
+    get "metrics", to: "operator_api/v1/metrics#show", format: false
   end
 
   # Dashboard, on the dashboard hostname only. Every controller requires a signed-in operator unless it opts

@@ -37,6 +37,9 @@ RSpec.describe AgentApiRequestGuard do
     end
     (status, *), = call("/api/operator/v1/hosts?hostname=vm-01.example.lan", "")
     expect(status).to eq(200)
+    expect(call("/metrics?a=%ff", "").first.first).to eq(400) # GET /metrics too (ADR 0045), and its body limit
+    expect(call("/metrics?a=1", "").first.first).to eq(200)
+    expect(call("/metrics", "x" * 11).first.first).to eq(413)
   end
 
   it "rejects an oversize body sent without Content-Length" do

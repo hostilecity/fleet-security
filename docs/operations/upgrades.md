@@ -12,6 +12,12 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **No step.** Migration `20261227554001` adds an empty column to `host_configs`; no row is rewritten. Each host's next config report fills it in, within 6 hours. Until then the host counts as `baseline_unknown` in `not_affected_besides`, never as having no other software. **Rolling back:** the older code ignores the column.
 
+## Prometheus metrics (#580)
+
+**No step.** Migration `20261227580001` adds the scope `metrics:read` to the check on service credentials. Its lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, so make one for Prometheus ([monitoring.md](monitoring.md)).
+
+- **Rolling back.** The older code ignores it: leave it. It cannot replace a credential that has the scope.
+
 ## Findings through the operator API (#553)
 
 **No step,** unless the findings table is over 2 GB (about 14 million findings). Migrations `20261227553001` to `3` add a column, two triggers, the small table `finding_deletions`, an index, and two scopes ([ADR 0041](../decisions/0041-operator-api-reads.md)). No row is rewritten, and each lock is given up after 3 s: if a deploy stops there, run it again. The index took 2 s to build for 3,000,000 findings.

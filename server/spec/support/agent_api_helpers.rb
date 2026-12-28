@@ -56,4 +56,5 @@ RSpec.configure do |config|
   config.before { OperatorApi.limiters.each(&:clear) } # the operator API's own counters (OP-CREDS #346)
   # Per-process state (#189): a test's settings must not reach the next test through the cache.
   config.before { SettingsCache.clear }
+  config.before { FleetMetrics.clear } # the 15 s answer of GET /metrics (OPS-METRICS #580)
 end
