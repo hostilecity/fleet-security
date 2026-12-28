@@ -46,5 +46,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0038](0038-fleet-security.md) | The project is called Fleet Security, its server is in `server/`, and the names production depends on stay (accepted by the owner 2026-12-22) | #500 |
 | [0039](0039-load-test.md) | A load test runs a simulated copy of the server, with its own PostgreSQL, in one limited container beside the real one, off by default (accepted by the owner 2026-12-27) | DEC-39 |
 | [0040](0040-self-hosted-enterprise.md) | Direction: a best-in-class self-hosted enterprise product, its backlog and order (asked for by the owner 2026-12-27) | FR-6.1 to FR-6.18 |
+| [0048](0048-operator-roles-and-sign-in.md) | Four operator roles with a permission table, limits to hosts by tag, and one OpenID Connect sign-in with Google as its default (proposed, for the owner to decide; would extend 0006 and supersede its Google-only sign-in) | #574, #576 |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.
