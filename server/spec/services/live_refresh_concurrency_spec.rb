@@ -16,6 +16,7 @@ RSpec.describe "Concurrent live refreshes" do
 
   after do
     PendingRefresh.delete_all
+    LivenessClock.delete_all
     adapter.enqueued_jobs.clear
   end
 
