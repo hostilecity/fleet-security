@@ -272,8 +272,10 @@ fn step(module: &Module) -> &str {
 
 /// Whether [`AUTH`] locks an account after failed passwords:
 ///
-/// 1. where `pam_unix` refuses a password, the failure is recorded (`authfail`), however the stack goes on;
-/// 2. where the account is locked, no path ends well once `pam_unix` has taken the password.
+/// 1. where `pam_unix` refuses a password, nobody gets in, and the failure is recorded (`authfail`) and not forgotten again
+///    (`authsucc`), however the stack goes on;
+/// 2. where the account is locked, no path ends well once `pam_unix` has taken the password;
+/// 3. the count can reach the number that locks: the lines' options can differ.
 ///
 /// Another module may return anything. One that lets somebody in by itself (a fingerprint, a directory) is no failure of
 /// the lockout: `pam_unix` then took no password.
@@ -281,20 +283,28 @@ fn lockout(stack: &Stack, options: &Options) -> Result<String, String> {
     if options.lines.is_empty() {
         return Ok(NOT_USED.to_owned());
     }
-    // deny = 0 locks nobody out.
-    if options
-        .lines
-        .iter()
-        .any(|line| options.number(line, "deny", 3) == Ok(0))
-    {
+    // deny = 0 locks nobody out. Nor does a line of any step that waits for more failures than another one counts.
+    let mut looked_for = Vec::new();
+    let mut counted = Vec::new();
+    for (line, set) in lines_of(stack, FAILLOCK).zip(&options.lines) {
+        let deny = options.number(set, "deny", 3)?;
+        looked_for.push(deny);
+        if step(line) == "authfail" {
+            counted.push(deny);
+        }
+    }
+    if looked_for.contains(&0) || counted.iter().min() < looked_for.iter().max() {
         return Ok(NOT_ENFORCED.to_owned());
     }
     const ASKED: u8 = 1;
     const RECORDED: u8 = 2;
     const LET_IN: u8 = 4;
+    // authsucc forgets the failures so far, whatever pam_unix said.
+    const FORGOTTEN: u8 = 8;
     let mark = |marks: u8, module: &Module, code: u8| match module.name.as_str() {
         UNIX => marks | ASKED,
         FAILLOCK if step(module) == "authfail" => marks | RECORDED,
+        FAILLOCK if step(module) == "authsucc" && code == SUCCESS => marks | FORGOTTEN,
         FAILLOCK | "pam_deny.so" | "pam_permit.so" => marks,
         _ if code == SUCCESS => marks | LET_IN,
         _ => marks,
@@ -308,17 +318,23 @@ fn lockout(stack: &Stack, options: &Options) -> Result<String, String> {
         };
         stack.explore(answer, mark).ok_or_else(too_many)
     };
+    // One attempt can be the last that is counted and the first that is refused.
+    let either = ends(&[AUTH_ERR], &[SUCCESS, AUTH_ERR], &[IGNORE, AUTH_ERR])?;
     let refused = ends(&[AUTH_ERR], &[SUCCESS], &[IGNORE])?;
     let locked = ends(&[SUCCESS], &[AUTH_ERR], &[AUTH_ERR])?;
     let asked = |marks: u8| marks & ASKED != 0;
     let recorded = refused.iter().all(|(code, marks)| {
-        !asked(*marks) || marks & RECORDED != 0 || (*code == SUCCESS && marks & LET_IN != 0)
+        !asked(*marks) || *code == SUCCESS || marks & (RECORDED | FORGOTTEN) == RECORDED
     });
+    // Also without having asked pam_unix.
+    let let_in = either
+        .iter()
+        .any(|(code, marks)| *code == SUCCESS && marks & LET_IN == 0);
     let holds = locked
         .iter()
         .all(|(code, marks)| *code != SUCCESS || !asked(*marks));
     let used = refused.iter().any(|(_, marks)| asked(*marks));
-    Ok(if used && recorded && holds {
+    Ok(if used && recorded && holds && !let_in {
         ENFORCED
     } else {
         NOT_ENFORCED
@@ -358,12 +374,10 @@ fn history(stack: &Stack, options: &Options) -> Result<String, String> {
         return Ok(NOT_USED.to_owned());
     }
     // remember = 0 switches the module off.
-    if options
-        .lines
-        .iter()
-        .any(|line| options.number(line, "remember", 10) == Ok(0))
-    {
-        return Ok(NOT_ENFORCED.to_owned());
+    for line in &options.lines {
+        if options.number(line, "remember", 10)? == 0 {
+            return Ok(NOT_ENFORCED.to_owned());
+        }
     }
     const SEEN: u8 = 1;
     const REFUSED: u8 = 2;
@@ -373,12 +387,12 @@ fn history(stack: &Stack, options: &Options) -> Result<String, String> {
     let mark = |marks: u8, module: &Module, code: u8| match module.name.as_str() {
         PWHISTORY if code == SUCCESS => marks | SEEN,
         PWHISTORY => marks | SEEN | REFUSED,
-        UNIX => {
+        UNIX if code == SUCCESS => {
             let asks = !has(module, "use_authtok") || marks & OTHER_SINCE != 0;
             let reused = marks & SEEN == 0 || (marks & REFUSED != 0 && asks);
             marks | CHANGED | if reused { REUSED } else { 0 }
         }
-        "pam_deny.so" | "pam_permit.so" => marks,
+        UNIX | "pam_deny.so" | "pam_permit.so" => marks,
         _ if marks & REFUSED != 0 => marks | OTHER_SINCE,
         _ => marks,
     };
@@ -386,7 +400,8 @@ fn history(stack: &Stack, options: &Options) -> Result<String, String> {
     for verdict in [&[SUCCESS][..], &[MAXTRIES, AUTHTOK_ERR]] {
         let answer = |module: &Module| match module.name.as_str() {
             PWHISTORY => Answer::Codes(verdict),
-            UNIX => Answer::Codes(&[SUCCESS]),
+            // It fails where it has no password to take, and another line may then ask for one.
+            UNIX => Answer::Codes(&[SUCCESS, AUTHTOK_ERR]),
             _ => fixed(module),
         };
         let ends = stack.explore(answer, mark).ok_or_else(too_many)?;
@@ -757,16 +772,12 @@ mod tests {
 
     #[test]
     fn lines_that_do_not_agree_have_no_one_answer() {
+        // Counting stops at 3, so the line that looks for 10 never finds them; the other way round it works.
+        let differ = "the lines of pam_faillock.so do not agree on deny";
         let got = lockout_with("deny = 10\n", "", " deny=3");
-        assert_eq!(
-            got,
-            [
-                "enforced",
-                "the lines of pam_faillock.so do not agree on deny",
-                "600",
-                "exempt"
-            ]
-        );
+        assert_eq!(got, ["not_enforced", differ, "600", "exempt"]);
+        let got = lockout_with("deny = 10\n", " deny=3", "");
+        assert_eq!(got, ["enforced", differ, "600", "exempt"]);
         let got = lockout_with("", " even_deny_root", "");
         assert_eq!(
             got[3],
@@ -807,7 +818,12 @@ mod tests {
             ),
             ("deny\n", "deny of pam_faillock.so is not a whole number"),
         ] {
-            assert_eq!(lockout_with(conf, "", "")[1], reason, "{conf:?}");
+            // 0x4 is 0 to the module, so whether it locks is not known either.
+            assert_eq!(
+                lockout_with(conf, "", "")[..2],
+                [reason, reason],
+                "{conf:?}"
+            );
         }
         for conf in [
             "deny = \n",
@@ -906,5 +922,32 @@ mod tests {
         let host =
             password("required pam_sss.so\n").with_file(COMMON_AUTH, b"auth required pam_sss.so\n");
         assert_eq!(of(&host, "unix"), ["not_used"; 4]);
+    }
+
+    #[test]
+    fn random_stacks_are_never_called_enforced_when_somebody_got_in() {
+        // Written by tests/fixtures/facts/pam-outcomes/generate.py: a stack, then "-> in" or "-> out".
+        let text = include_str!("../../tests/fixtures/facts/pam-outcomes/cases");
+        let (mut enforced, mut got_in) = (0, 0);
+        for case in text.split_terminator("\n\n") {
+            let (lines, real) = case.rsplit_once("-> ").unwrap();
+            let (path, module) = match lines.starts_with("auth") {
+                true => (COMMON_AUTH, "faillock"),
+                false => (COMMON_PASSWORD, "pwhistory"),
+            };
+            let host = FakeHost::captured_auth().with_file(path, lines.as_bytes());
+            let state = of(&host, module).remove(0);
+            assert!(state != ENFORCED || real == "out", "{lines}");
+            assert!(
+                [ENFORCED, NOT_ENFORCED].contains(&state.as_str()),
+                "{state}: {lines}"
+            );
+            enforced += usize::from(state == ENFORCED);
+            got_in += usize::from(real == "in");
+        }
+        assert!(
+            enforced >= 100 && got_in >= 100,
+            "{enforced} enforced, {got_in} let somebody in"
+        );
     }
 }

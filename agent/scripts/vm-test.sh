@@ -1906,12 +1906,12 @@ PYTHON
 
 # auth_facts_are WHAT: a new report agrees with what this host's PAM does with passwords, with cvtsudoers, and with sshd -T.
 auth_facts_are() {
-    local want got differences sudo=sudo
+    local want got differences which=sudo
     auth_report "$1"
     vm "python3 /root/auth-host-words.py /root/generate.py" > "$tmp/auth-host"
     echo "the host, $1:"; sed 's/^/  /' "$tmp/auth-host"
-    ! vm_ok 'readlink -f /usr/bin/sudo | grep -q cargo' || sudo=sudo-rs
-    differences=$(python3 -c "$auth_differences" "$stub/config.json" "$tmp/auth-host" "$sudo")
+    ! vm_ok 'readlink -f /usr/bin/sudo | grep -q cargo' || which="sudo-rs"
+    differences=$(python3 -c "$auth_differences" "$stub/config.json" "$tmp/auth-host" "$which")
     [ -z "$differences" ] || fail "the facts ($1) are not what the host does: $differences"
     want=$(vm 'mkdir -p /run/sshd; sshd -T' | grep -oE '^(allow|deny)(users|groups) ' | sort -u | tr -d '\n')
     got=$(jq -r '.facts["sshd.access_lists"].value | map(. + " ") | join("")' "$stub/config.json")
@@ -1930,7 +1930,7 @@ auth_report() {
 # docs/operations/cis-rules.md gives, and with settings that look right and do not hold. Passwords are tried with libpam through the host's own
 # stacks; the sudoers files are read by cvtsudoers; sshd prints its settings. The stock files are printed: the fixtures are taken from them.
 auth_facts_match_host() {
-    local names
+    local name names
     reset
     trap auth_cleanup EXIT
     python3 "$here/test-config-manifest.py" "$here/../../server/config" "$VENDOR_REPO" vendor stable main > "$stub/config-manifest.json"
@@ -1983,10 +1983,8 @@ PYTHON
         auth_fact sudo.logfile set
         vm 'sudo -u nobody true; test -s /var/log/vm-test-sudo.log' || fail "sudo did not write the log file"
     fi
-    if grep -rqE 'vmt-user|vm-test-nobody|vm-test-sudo[.]log' "$stub/config.json"; then
-        jq -e '[.facts | to_entries[] | select(.key | test("^(pam|sudo)[.]|^sshd.access")) | tojson | test("vmt-user|vm-test-nobody|vm-test-sudo")] | any | not' "$stub/config.json" > /dev/null \
-            || fail "a name or a path from the files is in the report"
-    fi
+    jq -e '[.facts | to_entries[] | select(.key | test("^(pam|sudo)[.]|^sshd.access")) | tojson | test("vmt-user|vm-test-nobody|vm-test-sudo")] | any | not' "$stub/config.json" > /dev/null \
+        || fail "a name or a path from the files is in the report"
 
     # What looks right and is not: the check of a locked account is ignored; a password in the history is refused and stored all the same
     # (required, and pam_unix without use_authtok); a line for one user takes use_pty away, another asks him for no password.

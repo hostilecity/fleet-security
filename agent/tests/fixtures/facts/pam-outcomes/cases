@@ -1,0 +1,4295 @@
+auth sufficient pam_unix.so
+auth sufficient pam_faillock.so authsucc
+auth required pam_faillock.so preauth
+auth [success=bad default=die auth_err=ignore] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password sufficient pam_pwhistory.so
+password [success=bad default=die auth_err=die] pam_permit.so
+password requisite pam_unix.so yescrypt
+password optional pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth [success=done default=ignore] pam_faillock.so authsucc
+auth [success=2 default=bad auth_err=ignore] pam_unix.so
+auth [success=2 default=bad] pam_faillock.so preauth deny=5
+auth [success=done default=1 auth_err=1] pam_unix.so
+auth sufficient pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=bad default=1] pam_pwhistory.so
+password [success=2 default=1] pam_permit.so
+password required pam_unix.so yescrypt
+-> out
+
+auth required pam_unix.so
+auth [success=2 default=ignore] pam_faillock.so authfail deny=5
+auth [success=2 default=ignore] pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=1] pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt use_authtok
+password sufficient pam_unix.so yescrypt
+password [success=done default=ignore auth_err=die] pam_unix.so yescrypt
+-> out
+
+auth requisite pam_permit.so
+auth [success=bad default=1] pam_faillock.so authfail
+auth [success=1 default=bad] pam_deny.so
+auth required pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=2 default=ignore] pam_unix.so yescrypt use_authtok
+password [success=done default=die] pam_unix.so yescrypt
+password [success=ok default=die] pam_permit.so
+password [success=1 default=bad] pam_deny.so
+password optional pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth optional pam_unix.so
+auth optional pam_deny.so
+auth sufficient pam_faillock.so authfail
+auth optional pam_deny.so
+auth [success=done default=1] pam_deny.so
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_unix.so yescrypt use_authtok
+password [success=ignore default=1] pam_deny.so
+password required pam_deny.so
+-> out
+
+auth [success=ok default=ignore auth_err=1] pam_faillock.so authfail
+auth [success=ok default=ignore auth_err=1] pam_unix.so
+auth sufficient pam_faillock.so preauth
+auth [success=2 default=1] pam_faillock.so authfail deny=5
+-> out
+
+password [success=ok default=die] pam_pwhistory.so
+password requisite pam_permit.so
+password required pam_unix.so yescrypt
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=ok default=bad auth_err=1] pam_unix.so
+auth [success=ignore default=bad] pam_unix.so
+auth required pam_permit.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=2 default=1] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authfail deny=5
+auth sufficient pam_deny.so
+auth [success=done default=die] pam_permit.so
+auth required pam_permit.so
+-> in
+
+password [success=2 default=bad auth_err=die] pam_pwhistory.so
+password required pam_permit.so
+password [success=bad default=bad] pam_deny.so
+password required pam_unix.so yescrypt
+-> in
+
+auth requisite pam_unix.so
+auth [success=1 default=1 auth_err=ignore] pam_permit.so
+auth [success=ok default=1] pam_faillock.so authfail deny=5
+auth sufficient pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=2 default=die] pam_unix.so yescrypt
+password optional pam_pwhistory.so
+password optional pam_deny.so
+password [success=ignore default=ignore] pam_pwhistory.so
+-> out
+
+auth sufficient pam_faillock.so preauth deny=5
+auth required pam_faillock.so authfail deny=5
+auth required pam_deny.so
+-> in
+
+password optional pam_unix.so yescrypt
+password [success=bad default=ignore] pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_permit.so
+password requisite pam_permit.so
+password [success=bad default=1] pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=bad] pam_unix.so
+auth sufficient pam_unix.so
+auth [success=bad default=1] pam_faillock.so authsucc
+auth [success=ignore default=die] pam_unix.so
+auth required pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=bad default=1] pam_deny.so
+password [success=bad default=bad] pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth sufficient pam_unix.so
+auth [success=ok default=ignore] pam_faillock.so authfail deny=5
+auth [success=done default=die] pam_deny.so
+auth [success=2 default=bad] pam_unix.so
+auth required pam_deny.so
+-> in
+
+password required pam_unix.so yescrypt
+password required pam_unix.so yescrypt
+password [success=1 default=1] pam_pwhistory.so
+password required pam_deny.so
+-> in
+
+auth requisite pam_faillock.so preauth
+auth sufficient pam_unix.so
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_deny.so
+password required pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_deny.so
+auth [success=2 default=1] pam_faillock.so authfail
+auth [success=ok default=1] pam_faillock.so preauth
+auth required pam_faillock.so preauth deny=5
+auth [success=ignore default=1] pam_faillock.so authsucc
+-> out
+
+password requisite pam_pwhistory.so
+password [success=done default=1] pam_unix.so yescrypt use_authtok
+password requisite pam_permit.so
+-> out
+
+auth [success=ignore default=1] pam_deny.so
+auth [success=ok default=bad] pam_faillock.so preauth deny=5
+auth required pam_faillock.so authfail deny=5
+auth optional pam_deny.so
+-> out
+
+password required pam_deny.so
+password [success=2 default=bad auth_err=die] pam_unix.so yescrypt
+password required pam_pwhistory.so
+password requisite pam_unix.so yescrypt
+-> out
+
+auth [success=done default=die] pam_faillock.so preauth
+auth [success=ok default=1 auth_err=ignore] pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authsucc
+auth [success=2 default=ignore] pam_faillock.so preauth
+auth required pam_faillock.so preauth deny=5
+auth required pam_permit.so
+-> in
+
+password [success=2 default=bad] pam_unix.so yescrypt use_authtok
+password sufficient pam_deny.so
+password optional pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_permit.so
+auth sufficient pam_faillock.so preauth
+auth [success=ok default=bad] pam_faillock.so authfail
+auth [success=done default=ignore] pam_faillock.so authsucc
+-> in
+
+password [success=1 default=die] pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+password optional pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth optional pam_faillock.so preauth
+auth [success=ignore default=bad] pam_faillock.so authfail
+auth [success=done default=die] pam_deny.so
+auth required pam_permit.so
+auth requisite pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password required pam_deny.so
+password [success=bad default=die] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=ok default=die] pam_deny.so
+auth [success=2 default=die] pam_faillock.so authsucc
+auth [success=ignore default=ignore] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=1 default=bad] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password [success=ok default=ignore] pam_permit.so
+password [success=ok default=bad] pam_unix.so yescrypt
+-> in
+
+auth [success=1 default=ignore] pam_faillock.so authfail deny=5
+auth optional pam_deny.so
+auth [success=done default=die] pam_unix.so
+auth [success=ignore default=bad] pam_permit.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password sufficient pam_pwhistory.so
+password [success=2 default=die] pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so authfail
+auth [success=ok default=die] pam_faillock.so preauth
+auth [success=2 default=1 auth_err=die] pam_faillock.so authfail
+auth optional pam_unix.so
+auth requisite pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password requisite pam_permit.so
+password [success=bad default=die auth_err=die] pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=ok default=bad] pam_faillock.so authsucc
+auth required pam_faillock.so authsucc
+auth [success=2 default=bad] pam_faillock.so authsucc
+auth optional pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=done default=1] pam_pwhistory.so
+password required pam_deny.so
+password [success=bad default=1] pam_permit.so
+password [success=ok default=1] pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=ok default=1] pam_permit.so
+auth requisite pam_faillock.so authfail deny=5
+auth [success=1 default=bad] pam_unix.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=bad] pam_unix.so yescrypt
+password optional pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth [success=ok default=die auth_err=ignore] pam_permit.so
+auth optional pam_faillock.so preauth
+auth [success=done default=bad auth_err=die] pam_faillock.so preauth
+auth [success=1 default=1] pam_permit.so
+auth requisite pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password [success=1 default=bad] pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth requisite pam_unix.so
+auth [success=ignore default=1] pam_permit.so
+auth [success=bad default=bad] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_permit.so
+password [success=2 default=ignore auth_err=1] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=1 default=ignore] pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password optional pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt
+password sufficient pam_pwhistory.so
+password [success=ignore default=die] pam_unix.so yescrypt
+-> in
+
+auth [success=bad default=die] pam_faillock.so preauth
+auth optional pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=2 default=1] pam_pwhistory.so
+password optional pam_deny.so
+password requisite pam_deny.so
+password [success=2 default=1 auth_err=1] pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth optional pam_unix.so
+auth [success=2 default=ignore auth_err=ignore] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=done default=ignore auth_err=ignore] pam_deny.so
+password [success=2 default=bad] pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=done default=bad] pam_permit.so
+auth optional pam_deny.so
+auth requisite pam_permit.so
+auth sufficient pam_faillock.so preauth deny=5
+auth [success=1 default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=1 default=die auth_err=1] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=bad default=1] pam_unix.so yescrypt
+password requisite pam_permit.so
+password [success=done default=die] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth sufficient pam_faillock.so preauth
+auth [success=2 default=ignore] pam_faillock.so authsucc
+auth [success=ignore default=ignore auth_err=die] pam_faillock.so authsucc
+auth required pam_permit.so
+auth sufficient pam_permit.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password required pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=1 default=bad] pam_faillock.so preauth deny=5
+auth [success=ok default=1] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_permit.so
+password requisite pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth optional pam_permit.so
+auth [success=ok default=die] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=2 default=ignore auth_err=ignore] pam_permit.so
+password [success=2 default=die auth_err=ignore] pam_deny.so
+password [success=done default=die auth_err=ignore] pam_unix.so yescrypt
+password [success=1 default=bad auth_err=1] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth [success=2 default=ignore auth_err=die] pam_faillock.so authsucc
+auth optional pam_faillock.so authfail deny=5
+auth optional pam_faillock.so preauth deny=5
+auth required pam_permit.so
+auth requisite pam_unix.so
+auth required pam_permit.so
+-> in
+
+password [success=done default=bad] pam_permit.so
+password [success=1 default=ignore] pam_pwhistory.so
+password [success=ok default=ignore auth_err=1] pam_permit.so
+password required pam_unix.so yescrypt
+-> out
+
+auth requisite pam_faillock.so preauth
+auth required pam_deny.so
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=1 default=1 auth_err=die] pam_pwhistory.so
+password [success=ok default=die] pam_permit.so
+password optional pam_pwhistory.so
+password [success=done default=ignore auth_err=ignore] pam_permit.so
+password [success=2 default=ignore auth_err=die] pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=ignore auth_err=ignore] pam_unix.so
+auth [success=1 default=ignore] pam_unix.so
+auth optional pam_faillock.so preauth
+auth optional pam_faillock.so authsucc
+auth [success=bad default=bad] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password optional pam_unix.so yescrypt
+password [success=2 default=die] pam_permit.so
+password [success=2 default=bad auth_err=1] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=die] pam_faillock.so authfail
+auth [success=ok default=ignore] pam_faillock.so authfail deny=5
+auth [success=done default=1 auth_err=1] pam_unix.so
+auth sufficient pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password [success=1 default=die] pam_permit.so
+password [success=ignore default=ignore auth_err=ignore] pam_unix.so yescrypt use_authtok
+password [success=ok default=1] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth required pam_permit.so
+auth [success=ok default=ignore] pam_deny.so
+auth [success=ok default=die auth_err=1] pam_faillock.so preauth deny=5
+auth [success=done default=1 auth_err=die] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=bad default=1] pam_deny.so
+password optional pam_deny.so
+password [success=2 default=ignore auth_err=ignore] pam_unix.so yescrypt
+password optional pam_deny.so
+-> out
+
+auth optional pam_deny.so
+auth [success=2 default=bad] pam_faillock.so preauth deny=5
+auth required pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_permit.so
+password [success=bad default=bad] pam_pwhistory.so
+password [success=ok default=bad auth_err=1] pam_pwhistory.so
+password [success=1 default=1] pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=1 auth_err=die] pam_unix.so
+auth sufficient pam_faillock.so preauth
+auth [success=ok default=die] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password required pam_unix.so yescrypt use_authtok
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=bad default=die] pam_permit.so
+password required pam_pwhistory.so
+password [success=bad default=1] pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth [success=1 default=die] pam_faillock.so authfail deny=5
+auth optional pam_faillock.so preauth deny=5
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt
+password [success=2 default=bad auth_err=die] pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so preauth
+auth [success=ignore default=bad] pam_unix.so
+auth sufficient pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=2 default=bad] pam_permit.so
+password [success=1 default=ignore] pam_pwhistory.so
+password optional pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=1 default=bad] pam_faillock.so authfail
+auth [success=1 default=1 auth_err=ignore] pam_permit.so
+auth optional pam_unix.so
+auth [success=ok default=ignore] pam_faillock.so authsucc
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+password [success=ignore default=die auth_err=ignore] pam_deny.so
+password required pam_unix.so yescrypt use_authtok
+password [success=bad default=bad auth_err=ignore] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth [success=bad default=die auth_err=ignore] pam_unix.so
+auth sufficient pam_faillock.so authsucc
+auth required pam_faillock.so preauth
+auth optional pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password optional pam_permit.so
+password [success=done default=1] pam_unix.so yescrypt use_authtok
+password requisite pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=ok default=bad] pam_permit.so
+auth [success=done default=bad] pam_permit.so
+auth [success=2 default=bad] pam_faillock.so authfail deny=5
+auth sufficient pam_permit.so
+auth [success=1 default=bad] pam_deny.so
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=ignore] pam_unix.so yescrypt
+password [success=2 default=bad auth_err=ignore] pam_unix.so yescrypt use_authtok
+password [success=bad default=1] pam_permit.so
+-> out
+
+auth [success=ignore default=bad] pam_unix.so
+auth sufficient pam_faillock.so authsucc
+auth required pam_faillock.so preauth deny=5
+auth requisite pam_unix.so
+auth [success=done default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=ignore default=bad] pam_unix.so yescrypt use_authtok
+password [success=2 default=1] pam_pwhistory.so
+password sufficient pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=bad auth_err=die] pam_permit.so
+auth [success=2 default=bad auth_err=1] pam_faillock.so preauth
+auth [success=2 default=bad] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=done default=ignore auth_err=die] pam_deny.so
+password optional pam_deny.so
+password required pam_deny.so
+password [success=ok default=1] pam_deny.so
+password sufficient pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authsucc
+auth optional pam_unix.so
+auth [success=2 default=ignore] pam_faillock.so authsucc
+auth required pam_deny.so
+-> in
+
+password requisite pam_unix.so yescrypt use_authtok
+password [success=ok default=1] pam_pwhistory.so
+password sufficient pam_deny.so
+password [success=done default=1 auth_err=ignore] pam_deny.so
+password [success=2 default=ignore] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authsucc
+auth [success=done default=die] pam_unix.so
+auth required pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_deny.so
+password [success=bad default=die] pam_permit.so
+password [success=bad default=1] pam_deny.so
+password required pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth sufficient pam_faillock.so preauth
+auth [success=2 default=bad] pam_unix.so
+auth [success=ok default=ignore auth_err=1] pam_faillock.so authsucc
+auth sufficient pam_faillock.so authfail
+-> in
+
+password requisite pam_pwhistory.so
+password requisite pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password optional pam_deny.so
+password [success=ignore default=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth requisite pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password requisite pam_permit.so
+password required pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password required pam_deny.so
+password [success=2 default=ignore auth_err=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_deny.so
+auth optional pam_unix.so
+auth requisite pam_faillock.so preauth
+auth [success=bad default=1] pam_unix.so
+auth required pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password [success=2 default=ignore] pam_permit.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail
+auth [success=bad default=bad] pam_faillock.so authfail deny=5
+auth optional pam_faillock.so preauth
+-> out
+
+password [success=ok default=die auth_err=ignore] pam_unix.so yescrypt
+password required pam_unix.so yescrypt use_authtok
+password required pam_pwhistory.so
+password required pam_pwhistory.so
+password optional pam_deny.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth sufficient pam_unix.so
+auth [success=2 default=ignore auth_err=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=2 default=die] pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth sufficient pam_faillock.so authsucc
+auth [success=bad default=die] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password optional pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password [success=ok default=1] pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> in
+
+auth requisite pam_faillock.so preauth
+auth [success=ignore default=ignore] pam_deny.so
+auth [success=bad default=die] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=ignore default=1 auth_err=ignore] pam_permit.so
+password [success=2 default=1] pam_permit.so
+password [success=2 default=bad] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth sufficient pam_faillock.so authfail
+auth [success=2 default=1] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=die] pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail deny=5
+auth requisite pam_unix.so
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_pwhistory.so
+password optional pam_permit.so
+password [success=done default=ignore] pam_pwhistory.so
+password optional pam_deny.so
+password required pam_unix.so yescrypt
+-> out
+
+auth requisite pam_deny.so
+auth [success=1 default=ignore] pam_faillock.so authfail deny=5
+auth required pam_faillock.so authfail
+auth [success=bad default=1] pam_faillock.so authfail
+auth [success=2 default=ignore] pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password [success=1 default=die] pam_permit.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_unix.so
+auth [success=done default=die] pam_faillock.so preauth
+auth [success=done default=bad auth_err=ignore] pam_permit.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password [success=bad default=die] pam_pwhistory.so
+password [success=bad default=die auth_err=ignore] pam_unix.so yescrypt use_authtok
+password requisite pam_pwhistory.so
+password [success=ignore default=die auth_err=1] pam_unix.so yescrypt
+password required pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail
+auth required pam_unix.so
+auth required pam_deny.so
+-> out
+
+password [success=bad default=1 auth_err=ignore] pam_pwhistory.so
+password [success=ok default=die auth_err=1] pam_pwhistory.so
+password [success=ok default=bad] pam_deny.so
+password optional pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authsucc
+auth sufficient pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=2 default=1 auth_err=die] pam_pwhistory.so
+password [success=1 default=1] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth sufficient pam_faillock.so preauth
+auth [success=1 default=ignore] pam_faillock.so preauth
+auth [success=done default=1 auth_err=1] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ignore default=die auth_err=ignore] pam_permit.so
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=2 default=1 auth_err=die] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so preauth
+auth [success=1 default=ignore] pam_faillock.so authfail
+auth required pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_deny.so
+password [success=ignore default=ignore] pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=ignore default=ignore] pam_faillock.so authsucc
+auth [success=1 default=1] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+-> out
+
+auth [success=ignore default=bad] pam_deny.so
+auth optional pam_unix.so
+auth optional pam_faillock.so authsucc
+auth [success=bad default=die] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=1 default=die auth_err=ignore] pam_pwhistory.so
+password [success=2 default=bad] pam_unix.so yescrypt
+password [success=ok default=bad] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_unix.so
+auth optional pam_faillock.so authfail
+auth [success=1 default=die] pam_deny.so
+auth [success=bad default=1 auth_err=die] pam_faillock.so preauth
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_deny.so
+password required pam_deny.so
+password [success=2 default=1] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=done default=bad] pam_deny.so
+auth [success=1 default=die] pam_unix.so
+auth [success=bad default=die] pam_permit.so
+auth required pam_unix.so
+auth required pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=ignore] pam_unix.so yescrypt use_authtok
+password [success=2 default=bad] pam_permit.so
+password [success=done default=ignore auth_err=die] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=bad] pam_faillock.so preauth deny=5
+auth [success=ok default=ignore] pam_faillock.so preauth
+auth [success=ok default=1 auth_err=ignore] pam_unix.so
+auth [success=done default=1] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password sufficient pam_unix.so yescrypt
+password required pam_pwhistory.so
+password [success=bad default=1 auth_err=ignore] pam_permit.so
+password sufficient pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth [success=bad default=bad] pam_faillock.so authfail deny=5
+auth [success=1 default=1] pam_faillock.so preauth
+-> out
+
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt use_authtok
+password optional pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=ok default=ignore] pam_unix.so
+auth [success=2 default=ignore] pam_faillock.so preauth deny=5
+auth required pam_unix.so
+auth [success=ignore default=1 auth_err=ignore] pam_faillock.so authfail deny=5
+auth required pam_deny.so
+-> out
+
+password [success=done default=die] pam_deny.so
+password [success=1 default=ignore] pam_pwhistory.so
+password optional pam_permit.so
+password optional pam_permit.so
+password required pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=1 default=bad] pam_deny.so
+auth [success=1 default=die] pam_permit.so
+auth sufficient pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_pwhistory.so
+password [success=done default=bad] pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth requisite pam_unix.so
+auth sufficient pam_faillock.so authfail
+auth optional pam_deny.so
+auth optional pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_unix.so yescrypt use_authtok
+password optional pam_permit.so
+password required pam_permit.so
+password [success=1 default=die] pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+-> out
+
+auth [success=1 default=1 auth_err=1] pam_faillock.so authfail
+auth [success=done default=ignore] pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so preauth
+auth required pam_permit.so
+-> in
+
+password [success=done default=ignore] pam_unix.so yescrypt use_authtok
+password sufficient pam_unix.so yescrypt
+password optional pam_deny.so
+password [success=bad default=1] pam_permit.so
+password optional pam_pwhistory.so
+-> in
+
+auth [success=1 default=die] pam_unix.so
+auth [success=2 default=bad] pam_deny.so
+auth optional pam_faillock.so authsucc
+auth [success=done default=ignore] pam_faillock.so authfail deny=5
+auth [success=ignore default=1 auth_err=die] pam_deny.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=ok default=die] pam_permit.so
+password optional pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=bad auth_err=ignore] pam_permit.so
+auth required pam_unix.so
+auth required pam_faillock.so authfail deny=5
+auth sufficient pam_unix.so
+auth required pam_faillock.so authsucc
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ignore default=bad] pam_deny.so
+password optional pam_permit.so
+password requisite pam_deny.so
+password requisite pam_permit.so
+password required pam_unix.so yescrypt
+-> out
+
+auth requisite pam_faillock.so authsucc
+auth optional pam_faillock.so authsucc
+auth [success=bad default=ignore] pam_permit.so
+auth [success=bad default=1] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=bad default=1] pam_unix.so yescrypt use_authtok
+password requisite pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=bad default=ignore] pam_faillock.so authfail deny=5
+auth required pam_faillock.so preauth deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=ignore default=ignore auth_err=1] pam_unix.so yescrypt
+password [success=done default=ignore auth_err=ignore] pam_pwhistory.so
+password sufficient pam_permit.so
+password requisite pam_pwhistory.so
+password [success=done default=die] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth [success=bad default=ignore] pam_faillock.so authfail
+auth [success=ignore default=die] pam_permit.so
+auth [success=ok default=die] pam_unix.so
+auth [success=2 default=bad auth_err=ignore] pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=done default=die] pam_deny.so
+password optional pam_permit.so
+password optional pam_pwhistory.so
+password required pam_deny.so
+password [success=ignore default=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so authsucc
+auth requisite pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=ok default=ignore] pam_pwhistory.so
+password requisite pam_deny.so
+password [success=ignore default=ignore] pam_unix.so yescrypt use_authtok
+-> out
+
+auth sufficient pam_faillock.so preauth
+auth requisite pam_deny.so
+auth [success=ok default=1 auth_err=die] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth deny=5
+auth [success=done default=ignore] pam_faillock.so preauth
+auth [success=1 default=1 auth_err=ignore] pam_faillock.so authfail deny=5
+auth [success=ok default=ignore] pam_permit.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_deny.so
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=bad auth_err=die] pam_faillock.so authfail
+auth [success=ignore default=ignore] pam_faillock.so preauth deny=5
+auth required pam_faillock.so authfail
+auth [success=bad default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=2 default=die auth_err=ignore] pam_unix.so yescrypt
+password sufficient pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth sufficient pam_faillock.so preauth
+auth [success=ok default=bad] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=ignore default=1 auth_err=1] pam_unix.so yescrypt use_authtok
+password [success=1 default=ignore] pam_pwhistory.so
+password [success=done default=die auth_err=1] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authsucc
+auth [success=bad default=bad] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail deny=5
+auth [success=2 default=die auth_err=1] pam_deny.so
+auth required pam_deny.so
+auth required pam_permit.so
+-> in
+
+password optional pam_unix.so yescrypt use_authtok
+password [success=2 default=ignore] pam_pwhistory.so
+password required pam_deny.so
+password optional pam_permit.so
+password required pam_pwhistory.so
+-> out
+
+auth [success=ignore default=bad auth_err=1] pam_faillock.so authfail
+auth required pam_permit.so
+auth [success=ok default=ignore] pam_unix.so
+auth [success=bad default=bad] pam_faillock.so preauth deny=5
+auth required pam_permit.so
+-> out
+
+password requisite pam_permit.so
+password [success=2 default=bad auth_err=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=ok default=ignore] pam_faillock.so authfail
+auth [success=done default=1 auth_err=ignore] pam_unix.so
+auth optional pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=bad default=die] pam_permit.so
+password [success=done default=die auth_err=1] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_unix.so
+auth required pam_faillock.so authsucc
+auth [success=1 default=ignore] pam_unix.so
+auth sufficient pam_faillock.so authsucc
+auth optional pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password required pam_pwhistory.so
+password optional pam_unix.so yescrypt
+-> in
+
+auth [success=ignore default=1] pam_faillock.so authfail deny=5
+auth required pam_faillock.so authfail deny=5
+auth [success=2 default=ignore auth_err=1] pam_faillock.so authsucc
+auth required pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=bad default=die auth_err=die] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_permit.so
+auth [success=ignore default=die auth_err=ignore] pam_faillock.so authfail
+auth [success=bad default=ignore] pam_faillock.so preauth
+auth [success=bad default=bad] pam_faillock.so authsucc
+auth [success=done default=bad] pam_permit.so
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ignore default=1 auth_err=die] pam_unix.so yescrypt
+password optional pam_unix.so yescrypt use_authtok
+password [success=1 default=bad] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so authfail
+auth [success=done default=die] pam_faillock.so preauth deny=5
+auth [success=ignore default=bad] pam_faillock.so authsucc
+auth requisite pam_faillock.so preauth deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=ignore auth_err=ignore] pam_permit.so
+password optional pam_permit.so
+password [success=bad default=bad] pam_unix.so yescrypt
+password optional pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_deny.so
+auth [success=2 default=bad] pam_faillock.so preauth deny=5
+auth [success=1 default=ignore] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_deny.so
+password requisite pam_permit.so
+password optional pam_unix.so yescrypt use_authtok
+password [success=bad default=ignore] pam_permit.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=2 default=bad] pam_deny.so
+auth [success=bad default=1 auth_err=1] pam_unix.so
+auth required pam_deny.so
+auth [success=1 default=bad auth_err=1] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=ok default=die auth_err=die] pam_pwhistory.so
+password [success=done default=1] pam_unix.so yescrypt use_authtok
+password [success=done default=ignore] pam_pwhistory.so
+password required pam_pwhistory.so
+password requisite pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_unix.so
+auth requisite pam_faillock.so authfail
+auth [success=1 default=bad] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_unix.so yescrypt
+password required pam_permit.so
+password [success=bad default=1] pam_pwhistory.so
+password [success=done default=ignore] pam_pwhistory.so
+-> out
+
+auth [success=ok default=ignore] pam_faillock.so preauth deny=5
+auth required pam_faillock.so authsucc
+auth [success=bad default=ignore] pam_deny.so
+auth [success=bad default=1] pam_permit.so
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=ok default=ignore] pam_pwhistory.so
+password [success=2 default=bad] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+password sufficient pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=1] pam_faillock.so authfail
+auth required pam_unix.so
+auth required pam_permit.so
+auth sufficient pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ok default=bad] pam_permit.so
+password optional pam_unix.so yescrypt use_authtok
+password [success=1 default=1] pam_deny.so
+password [success=bad default=ignore auth_err=die] pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_deny.so
+auth [success=done default=1 auth_err=1] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password sufficient pam_unix.so yescrypt use_authtok
+password requisite pam_pwhistory.so
+password optional pam_pwhistory.so
+password [success=2 default=1] pam_deny.so
+password [success=2 default=bad auth_err=ignore] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so preauth
+auth [success=2 default=die] pam_faillock.so preauth
+auth [success=bad default=1] pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authfail deny=5
+auth optional pam_unix.so
+auth required pam_deny.so
+-> out
+
+password [success=done default=1 auth_err=die] pam_pwhistory.so
+password [success=2 default=1 auth_err=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> in
+
+auth required pam_unix.so
+auth sufficient pam_faillock.so preauth
+auth required pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password sufficient pam_pwhistory.so
+password [success=ignore default=1] pam_pwhistory.so
+password optional pam_permit.so
+password sufficient pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail deny=5
+auth required pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password sufficient pam_pwhistory.so
+password optional pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth [success=done default=1] pam_faillock.so preauth
+auth requisite pam_faillock.so authsucc
+auth [success=1 default=1 auth_err=ignore] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=1 default=ignore auth_err=ignore] pam_permit.so
+password [success=done default=die auth_err=1] pam_pwhistory.so
+password [success=ok default=ignore] pam_unix.so yescrypt use_authtok
+password required pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=done default=ignore] pam_deny.so
+auth optional pam_faillock.so authsucc
+auth [success=1 default=bad] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=bad default=bad] pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+password optional pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=ignore auth_err=1] pam_permit.so
+auth requisite pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=bad default=bad] pam_unix.so yescrypt use_authtok
+password [success=bad default=die auth_err=die] pam_unix.so yescrypt
+-> out
+
+auth required pam_faillock.so preauth
+auth [success=1 default=ignore] pam_faillock.so authfail
+auth [success=done default=die] pam_faillock.so authfail deny=5
+auth [success=bad default=ignore] pam_unix.so
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=2 default=die] pam_unix.so yescrypt use_authtok
+password optional pam_permit.so
+-> out
+
+auth [success=2 default=die] pam_faillock.so authsucc
+auth requisite pam_unix.so
+auth [success=ok default=ignore] pam_deny.so
+auth sufficient pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password optional pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password [success=ignore default=die] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth [success=2 default=ignore] pam_faillock.so authfail
+auth [success=done default=bad] pam_deny.so
+auth requisite pam_faillock.so preauth
+auth requisite pam_faillock.so preauth
+auth [success=bad default=1 auth_err=1] pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_permit.so
+password requisite pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=ok default=die] pam_faillock.so preauth deny=5
+auth [success=ok default=1 auth_err=die] pam_faillock.so preauth deny=5
+auth optional pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so preauth
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=done default=1] pam_unix.so yescrypt
+password requisite pam_pwhistory.so
+password [success=done default=die] pam_deny.so
+password optional pam_deny.so
+-> in
+
+auth requisite pam_faillock.so authfail
+auth [success=ignore default=ignore auth_err=1] pam_permit.so
+auth required pam_permit.so
+-> in
+
+password required pam_pwhistory.so
+password [success=bad default=ignore] pam_unix.so yescrypt
+password [success=2 default=1] pam_pwhistory.so
+password requisite pam_deny.so
+password [success=2 default=bad] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_faillock.so preauth deny=5
+auth required pam_faillock.so preauth deny=5
+auth [success=ignore default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=ok default=die] pam_deny.so
+password [success=bad default=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=ignore] pam_faillock.so authfail deny=5
+auth [success=done default=1] pam_unix.so
+auth [success=bad default=1 auth_err=ignore] pam_faillock.so preauth deny=5
+auth required pam_permit.so
+-> in
+
+password [success=done default=die] pam_unix.so yescrypt use_authtok
+password requisite pam_permit.so
+password [success=ignore default=bad auth_err=ignore] pam_unix.so yescrypt use_authtok
+password required pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth [success=1 default=die] pam_faillock.so preauth deny=5
+auth [success=ok default=1] pam_faillock.so authfail
+auth [success=bad default=bad] pam_faillock.so authsucc
+auth [success=1 default=bad] pam_faillock.so preauth
+auth sufficient pam_faillock.so authfail deny=5
+auth required pam_deny.so
+-> out
+
+password [success=1 default=bad] pam_unix.so yescrypt
+password [success=ok default=bad] pam_pwhistory.so
+password [success=1 default=die auth_err=die] pam_deny.so
+password [success=bad default=die auth_err=ignore] pam_pwhistory.so
+password optional pam_permit.so
+password required pam_deny.so
+-> out
+
+auth [success=done default=bad] pam_permit.so
+auth requisite pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password sufficient pam_deny.so
+password [success=bad default=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth optional pam_faillock.so preauth deny=5
+auth [success=ok default=die] pam_permit.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password requisite pam_unix.so yescrypt
+password [success=1 default=die] pam_permit.so
+password [success=ignore default=bad] pam_permit.so
+password [success=done default=bad] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password required pam_deny.so
+-> in
+
+auth [success=done default=die auth_err=ignore] pam_faillock.so preauth deny=5
+auth requisite pam_deny.so
+auth requisite pam_permit.so
+auth optional pam_faillock.so authfail deny=5
+-> in
+
+password [success=ok default=bad] pam_unix.so yescrypt use_authtok
+password sufficient pam_pwhistory.so
+password required pam_deny.so
+password optional pam_permit.so
+password [success=1 default=1] pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=1] pam_faillock.so authsucc
+auth required pam_permit.so
+auth optional pam_unix.so
+auth [success=bad default=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password required pam_unix.so yescrypt
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_deny.so
+password requisite pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth optional pam_deny.so
+auth sufficient pam_deny.so
+auth [success=done default=1] pam_faillock.so preauth deny=5
+auth [success=ignore default=die] pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so preauth deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ignore default=1] pam_unix.so yescrypt use_authtok
+password [success=ignore default=ignore auth_err=die] pam_unix.so yescrypt use_authtok
+password [success=bad default=bad auth_err=die] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth requisite pam_deny.so
+auth optional pam_unix.so
+auth optional pam_faillock.so authfail deny=5
+auth requisite pam_unix.so
+auth [success=1 default=die] pam_deny.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_permit.so
+password [success=ok default=ignore] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth optional pam_faillock.so preauth deny=5
+auth required pam_faillock.so preauth deny=5
+auth sufficient pam_unix.so
+auth [success=ignore default=1 auth_err=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_unix.so yescrypt
+password [success=1 default=ignore auth_err=ignore] pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+password requisite pam_unix.so yescrypt
+password optional pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=ignore] pam_faillock.so authfail
+auth [success=done default=ignore] pam_faillock.so preauth
+auth [success=ok default=ignore auth_err=die] pam_faillock.so authsucc
+auth [success=2 default=die auth_err=ignore] pam_faillock.so preauth
+auth [success=ok default=bad auth_err=1] pam_faillock.so preauth
+auth required pam_deny.so
+-> in
+
+password optional pam_pwhistory.so
+password optional pam_deny.so
+password sufficient pam_pwhistory.so
+password [success=ok default=die auth_err=die] pam_pwhistory.so
+password [success=ignore default=ignore] pam_deny.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=ok default=die] pam_faillock.so preauth
+auth [success=done default=ignore] pam_unix.so
+auth sufficient pam_unix.so
+auth [success=1 default=ignore] pam_permit.so
+auth [success=2 default=ignore] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password optional pam_pwhistory.so
+password [success=1 default=bad] pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth required pam_permit.so
+auth [success=2 default=bad] pam_unix.so
+auth [success=ok default=1] pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password [success=1 default=ignore] pam_pwhistory.so
+password [success=done default=1] pam_pwhistory.so
+password optional pam_permit.so
+password sufficient pam_pwhistory.so
+password [success=1 default=ignore auth_err=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=bad] pam_permit.so
+auth required pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=2 default=bad] pam_permit.so
+password [success=ok default=1 auth_err=die] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=bad default=bad] pam_unix.so
+auth [success=ignore default=bad auth_err=1] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=2 default=bad] pam_pwhistory.so
+password [success=ignore default=die auth_err=die] pam_permit.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=done default=ignore auth_err=1] pam_permit.so
+auth optional pam_faillock.so preauth
+auth required pam_deny.so
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=done default=bad] pam_unix.so yescrypt use_authtok
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt
+password sufficient pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_unix.so
+auth [success=2 default=bad] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password sufficient pam_deny.so
+password [success=ignore default=bad] pam_pwhistory.so
+password optional pam_permit.so
+password [success=ignore default=die] pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=ok default=bad] pam_unix.so
+auth [success=ignore default=1 auth_err=ignore] pam_faillock.so preauth
+auth optional pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=bad default=1] pam_pwhistory.so
+password optional pam_pwhistory.so
+password [success=done default=die auth_err=1] pam_pwhistory.so
+password [success=bad default=die] pam_deny.so
+password [success=bad default=ignore] pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=done default=bad] pam_faillock.so authfail
+auth sufficient pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_deny.so
+password [success=2 default=bad] pam_deny.so
+password [success=2 default=bad] pam_unix.so yescrypt
+password [success=done default=bad] pam_unix.so yescrypt
+password [success=1 default=ignore] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_deny.so
+auth sufficient pam_deny.so
+auth optional pam_faillock.so preauth
+auth requisite pam_faillock.so authfail
+auth sufficient pam_permit.so
+auth required pam_permit.so
+-> in
+
+password [success=done default=die auth_err=die] pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=1 default=bad] pam_faillock.so preauth
+auth sufficient pam_faillock.so preauth deny=5
+auth [success=bad default=ignore auth_err=ignore] pam_faillock.so authsucc
+auth requisite pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password optional pam_pwhistory.so
+password [success=bad default=bad] pam_deny.so
+password sufficient pam_deny.so
+password [success=done default=1] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=ignore auth_err=ignore] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth [success=ignore default=die auth_err=die] pam_faillock.so authsucc
+auth optional pam_faillock.so authfail deny=5
+auth required pam_deny.so
+-> out
+
+password required pam_pwhistory.so
+password required pam_pwhistory.so
+password required pam_deny.so
+password [success=ignore default=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=2 default=die] pam_faillock.so authsucc
+auth [success=1 default=die] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password required pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt
+password required pam_pwhistory.so
+password [success=ignore default=bad] pam_permit.so
+password sufficient pam_pwhistory.so
+password required pam_permit.so
+-> in
+
+auth sufficient pam_faillock.so authfail
+auth required pam_faillock.so authfail
+auth [success=ok default=ignore auth_err=ignore] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=ignore default=die] pam_pwhistory.so
+password [success=ignore default=bad] pam_permit.so
+password requisite pam_deny.so
+password optional pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=1 auth_err=die] pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so preauth
+auth [success=1 default=1] pam_faillock.so authfail deny=5
+auth optional pam_unix.so
+auth [success=ignore default=1 auth_err=ignore] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=bad default=ignore] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password optional pam_pwhistory.so
+password [success=1 default=bad] pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_unix.so
+auth sufficient pam_faillock.so authfail deny=5
+auth [success=bad default=1] pam_faillock.so preauth
+auth optional pam_faillock.so authfail deny=5
+auth [success=1 default=1] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ignore default=1] pam_unix.so yescrypt
+password [success=done default=die auth_err=die] pam_deny.so
+password [success=ignore default=die] pam_permit.so
+password [success=bad default=1 auth_err=die] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth optional pam_deny.so
+auth requisite pam_unix.so
+auth [success=2 default=1 auth_err=ignore] pam_faillock.so preauth
+auth [success=bad default=1] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=1 default=1 auth_err=ignore] pam_deny.so
+password [success=2 default=die] pam_unix.so yescrypt
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so authsucc
+auth requisite pam_unix.so
+auth [success=bad default=die] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=ignore default=ignore auth_err=die] pam_pwhistory.so
+password optional pam_permit.so
+password [success=bad default=die] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=ok default=bad auth_err=1] pam_unix.so
+auth sufficient pam_deny.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_deny.so
+password [success=2 default=die auth_err=ignore] pam_deny.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=bad default=bad] pam_faillock.so authfail
+auth [success=done default=1] pam_faillock.so preauth deny=5
+auth optional pam_unix.so
+auth [success=2 default=1 auth_err=die] pam_faillock.so preauth deny=5
+auth required pam_deny.so
+-> out
+
+password [success=done default=ignore] pam_permit.so
+password [success=1 default=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=ignore default=1] pam_faillock.so authfail
+auth [success=1 default=die] pam_unix.so
+auth optional pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authsucc
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=1] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password [success=ignore default=ignore] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth required pam_unix.so
+auth [success=ignore default=bad auth_err=1] pam_unix.so
+auth required pam_faillock.so authsucc
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password requisite pam_unix.so yescrypt
+password [success=2 default=bad] pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+password required pam_permit.so
+-> in
+
+auth [success=ignore default=bad auth_err=1] pam_faillock.so preauth deny=5
+auth optional pam_deny.so
+auth requisite pam_faillock.so authfail
+auth [success=ignore default=die] pam_unix.so
+auth requisite pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=done default=die] pam_unix.so yescrypt use_authtok
+password [success=done default=die] pam_pwhistory.so
+password optional pam_unix.so yescrypt
+password [success=2 default=die auth_err=1] pam_permit.so
+password [success=bad default=bad] pam_permit.so
+-> out
+
+auth optional pam_deny.so
+auth [success=1 default=bad auth_err=die] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password sufficient pam_permit.so
+password [success=2 default=bad auth_err=1] pam_deny.so
+password required pam_permit.so
+password [success=done default=1] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so preauth deny=5
+auth optional pam_permit.so
+auth [success=2 default=die] pam_faillock.so preauth
+auth [success=ignore default=ignore] pam_faillock.so preauth
+-> out
+
+password requisite pam_pwhistory.so
+password [success=bad default=die auth_err=die] pam_unix.so yescrypt
+password [success=2 default=die] pam_unix.so yescrypt use_authtok
+password sufficient pam_permit.so
+-> out
+
+auth [success=2 default=die] pam_faillock.so authsucc
+auth [success=ok default=1] pam_faillock.so preauth deny=5
+auth optional pam_faillock.so authsucc
+auth required pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=done default=1] pam_unix.so yescrypt
+password [success=done default=die] pam_permit.so
+password sufficient pam_pwhistory.so
+password [success=bad default=ignore] pam_permit.so
+password required pam_deny.so
+-> in
+
+auth optional pam_unix.so
+auth [success=bad default=1] pam_faillock.so authsucc
+auth requisite pam_permit.so
+auth sufficient pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_deny.so
+password [success=2 default=ignore] pam_unix.so yescrypt
+password [success=bad default=die] pam_permit.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_permit.so
+auth [success=bad default=1 auth_err=die] pam_faillock.so authsucc
+auth required pam_unix.so
+auth [success=1 default=bad auth_err=1] pam_faillock.so authfail
+auth [success=ok default=1 auth_err=ignore] pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password [success=done default=1] pam_deny.so
+password [success=bad default=ignore] pam_unix.so yescrypt
+password [success=2 default=bad] pam_unix.so yescrypt
+-> out
+
+auth [success=bad default=ignore] pam_permit.so
+auth requisite pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=ignore default=ignore] pam_deny.so
+password optional pam_unix.so yescrypt
+password [success=done default=bad] pam_pwhistory.so
+password [success=1 default=bad] pam_unix.so yescrypt use_authtok
+password [success=done default=bad auth_err=die] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> in
+
+auth optional pam_faillock.so authfail
+auth sufficient pam_faillock.so authsucc
+auth [success=2 default=bad] pam_unix.so
+auth [success=2 default=ignore auth_err=die] pam_faillock.so preauth deny=5
+auth required pam_unix.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password optional pam_unix.so yescrypt
+password [success=ignore default=1 auth_err=ignore] pam_unix.so yescrypt
+password required pam_permit.so
+password [success=1 default=ignore auth_err=die] pam_deny.so
+-> out
+
+auth [success=2 default=bad] pam_faillock.so authfail
+auth [success=done default=1] pam_unix.so
+auth requisite pam_faillock.so preauth deny=5
+auth [success=2 default=ignore auth_err=1] pam_unix.so
+auth optional pam_faillock.so preauth
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_unix.so yescrypt use_authtok
+password [success=bad default=ignore] pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=die auth_err=die] pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so authfail deny=5
+-> out
+
+password optional pam_pwhistory.so
+password [success=1 default=1 auth_err=1] pam_unix.so yescrypt use_authtok
+password [success=bad default=ignore auth_err=1] pam_permit.so
+password optional pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=ignore] pam_unix.so
+auth [success=done default=ignore] pam_permit.so
+auth requisite pam_faillock.so authsucc
+auth [success=ok default=die] pam_permit.so
+auth [success=1 default=ignore] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password [success=ignore default=ignore] pam_pwhistory.so
+password [success=ok default=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=done default=bad auth_err=ignore] pam_faillock.so authfail deny=5
+auth optional pam_unix.so
+auth [success=bad default=bad] pam_unix.so
+auth [success=ignore default=1] pam_permit.so
+auth [success=ok default=die auth_err=die] pam_permit.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_deny.so
+password [success=ignore default=1] pam_deny.so
+password sufficient pam_pwhistory.so
+password [success=done default=die auth_err=die] pam_unix.so yescrypt
+password sufficient pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_permit.so
+auth [success=2 default=bad] pam_faillock.so authsucc
+auth sufficient pam_faillock.so authfail deny=5
+auth [success=done default=ignore auth_err=1] pam_faillock.so preauth deny=5
+auth [success=done default=ignore] pam_faillock.so authfail deny=5
+-> in
+
+password required pam_permit.so
+password [success=bad default=bad] pam_unix.so yescrypt use_authtok
+password [success=1 default=ignore] pam_pwhistory.so
+password [success=ok default=bad] pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=ok default=1 auth_err=1] pam_faillock.so authfail deny=5
+auth [success=ok default=bad auth_err=die] pam_faillock.so authsucc
+auth required pam_deny.so
+-> out
+
+password optional pam_pwhistory.so
+password [success=2 default=ignore] pam_permit.so
+password [success=done default=die auth_err=ignore] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth [success=1 default=die] pam_faillock.so authsucc
+auth [success=ignore default=bad] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password sufficient pam_pwhistory.so
+password requisite pam_permit.so
+password required pam_unix.so yescrypt
+-> in
+
+auth [success=2 default=bad] pam_faillock.so preauth deny=5
+auth required pam_faillock.so preauth
+auth [success=1 default=1] pam_faillock.so preauth
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ignore default=bad auth_err=1] pam_permit.so
+password sufficient pam_deny.so
+password optional pam_unix.so yescrypt use_authtok
+password sufficient pam_permit.so
+password [success=bad default=bad] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail deny=5
+auth [success=1 default=bad] pam_permit.so
+auth sufficient pam_deny.so
+auth [success=ok default=die] pam_faillock.so preauth deny=5
+auth sufficient pam_faillock.so preauth deny=5
+auth required pam_deny.so
+-> in
+
+password [success=bad default=ignore auth_err=1] pam_deny.so
+password [success=done default=ignore auth_err=ignore] pam_permit.so
+password [success=done default=ignore] pam_pwhistory.so
+password requisite pam_deny.so
+password [success=bad default=die auth_err=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=1] pam_faillock.so authsucc
+auth [success=2 default=1] pam_permit.so
+auth [success=done default=ignore] pam_permit.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password required pam_pwhistory.so
+password [success=done default=bad auth_err=die] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=done default=die] pam_permit.so
+auth [success=done default=die auth_err=1] pam_permit.so
+auth [success=ok default=bad auth_err=ignore] pam_deny.so
+auth optional pam_permit.so
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=ignore auth_err=1] pam_deny.so
+password required pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth required pam_unix.so
+auth [success=1 default=bad] pam_faillock.so authfail
+auth sufficient pam_unix.so
+-> out
+
+password required pam_pwhistory.so
+password [success=done default=die] pam_pwhistory.so
+password [success=ok default=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_permit.so
+auth [success=2 default=bad] pam_faillock.so preauth
+auth [success=ok default=die] pam_unix.so
+auth sufficient pam_unix.so
+auth [success=ignore default=bad auth_err=die] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=ignore default=die] pam_permit.so
+password requisite pam_permit.so
+password [success=bad default=bad] pam_pwhistory.so
+password sufficient pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=1] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth [success=ok default=1] pam_permit.so
+auth [success=1 default=1] pam_faillock.so authfail
+auth [success=bad default=bad] pam_faillock.so preauth
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ok default=1] pam_deny.so
+password requisite pam_unix.so yescrypt use_authtok
+password [success=2 default=1 auth_err=ignore] pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth required pam_deny.so
+auth [success=2 default=bad] pam_unix.so
+auth sufficient pam_unix.so
+auth [success=ok default=bad] pam_permit.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password required pam_pwhistory.so
+password required pam_deny.so
+password [success=ok default=1 auth_err=ignore] pam_permit.so
+password [success=bad default=1] pam_permit.so
+password [success=done default=1 auth_err=ignore] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=done default=1] pam_faillock.so preauth
+auth [success=bad default=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password sufficient pam_pwhistory.so
+password [success=done default=bad] pam_pwhistory.so
+password [success=done default=bad] pam_pwhistory.so
+password optional pam_permit.so
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so preauth deny=5
+auth [success=1 default=die] pam_faillock.so authsucc
+auth requisite pam_unix.so
+auth requisite pam_faillock.so preauth
+auth optional pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_pwhistory.so
+password optional pam_pwhistory.so
+password optional pam_pwhistory.so
+password [success=1 default=1] pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=done default=1 auth_err=die] pam_faillock.so authfail deny=5
+auth [success=ignore default=ignore] pam_unix.so
+auth [success=2 default=ignore] pam_deny.so
+auth required pam_permit.so
+auth required pam_permit.so
+-> in
+
+password required pam_deny.so
+password sufficient pam_deny.so
+password optional pam_pwhistory.so
+password [success=bad default=ignore] pam_pwhistory.so
+password [success=2 default=bad] pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=done default=ignore] pam_faillock.so authfail
+auth [success=2 default=bad] pam_deny.so
+auth [success=bad default=die] pam_unix.so
+auth required pam_permit.so
+-> out
+
+password sufficient pam_deny.so
+password [success=ok default=1] pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth optional pam_faillock.so preauth deny=5
+auth [success=2 default=bad] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=ok default=die auth_err=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password sufficient pam_permit.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_unix.so
+auth optional pam_faillock.so preauth
+auth [success=ok default=die auth_err=ignore] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password [success=done default=bad] pam_unix.so yescrypt
+password [success=1 default=ignore] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=ignore auth_err=ignore] pam_unix.so
+auth required pam_permit.so
+auth [success=ok default=ignore auth_err=1] pam_deny.so
+auth [success=bad default=bad] pam_faillock.so authsucc
+auth [success=ok default=die] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password sufficient pam_pwhistory.so
+password [success=ignore default=1] pam_pwhistory.so
+password required pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> in
+
+auth required pam_deny.so
+auth [success=ignore default=1 auth_err=1] pam_unix.so
+auth requisite pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=2 default=die] pam_unix.so yescrypt use_authtok
+password [success=1 default=die auth_err=1] pam_pwhistory.so
+password requisite pam_permit.so
+password sufficient pam_unix.so yescrypt
+-> out
+
+auth sufficient pam_unix.so
+auth [success=done default=die] pam_faillock.so authfail
+-> in
+
+password requisite pam_unix.so yescrypt use_authtok
+password requisite pam_pwhistory.so
+password requisite pam_pwhistory.so
+-> out
+
+auth required pam_faillock.so authsucc
+auth [success=ignore default=1 auth_err=ignore] pam_faillock.so authfail
+auth sufficient pam_faillock.so authsucc
+auth [success=bad default=ignore auth_err=die] pam_faillock.so authfail deny=5
+auth [success=done default=bad] pam_unix.so
+auth required pam_deny.so
+-> in
+
+password [success=ok default=bad] pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+-> out
+
+auth [success=bad default=1] pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so preauth
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password optional pam_pwhistory.so
+password [success=ignore default=bad] pam_deny.so
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail
+auth required pam_unix.so
+auth requisite pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_deny.so
+password [success=bad default=die] pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=done default=bad] pam_faillock.so authfail
+auth sufficient pam_faillock.so preauth
+auth required pam_permit.so
+-> out
+
+password sufficient pam_unix.so yescrypt
+password [success=ignore default=die auth_err=die] pam_permit.so
+password [success=2 default=1] pam_permit.so
+password required pam_pwhistory.so
+password [success=1 default=die] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> in
+
+auth requisite pam_faillock.so preauth
+auth sufficient pam_permit.so
+auth [success=bad default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=done default=die] pam_pwhistory.so
+password [success=ignore default=bad auth_err=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth optional pam_permit.so
+auth optional pam_faillock.so authfail
+auth required pam_faillock.so preauth
+auth optional pam_faillock.so authfail deny=5
+auth [success=ignore default=ignore] pam_permit.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=1 default=1 auth_err=ignore] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password [success=done default=bad] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> in
+
+auth [success=1 default=ignore] pam_faillock.so authfail deny=5
+auth [success=2 default=bad] pam_faillock.so preauth deny=5
+auth [success=bad default=ignore] pam_unix.so
+auth required pam_faillock.so preauth
+auth [success=2 default=bad] pam_faillock.so preauth
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=2 default=bad] pam_permit.so
+password optional pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so authsucc
+auth optional pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=ok default=ignore] pam_permit.so
+password [success=1 default=ignore auth_err=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=ignore] pam_faillock.so preauth deny=5
+auth sufficient pam_permit.so
+auth sufficient pam_permit.so
+auth [success=done default=die auth_err=die] pam_faillock.so authfail deny=5
+auth required pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password required pam_unix.so yescrypt
+password [success=bad default=ignore] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password [success=2 default=ignore] pam_deny.so
+password optional pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so authfail
+auth [success=bad default=die] pam_faillock.so authfail
+auth [success=ok default=bad] pam_unix.so
+auth [success=2 default=1 auth_err=ignore] pam_faillock.so preauth deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ignore default=die auth_err=die] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=1 default=bad auth_err=1] pam_faillock.so authsucc
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_deny.so
+password [success=ok default=die] pam_pwhistory.so
+password optional pam_pwhistory.so
+password [success=ignore default=1] pam_unix.so yescrypt use_authtok
+password [success=2 default=die] pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail deny=5
+auth required pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password [success=ignore default=ignore auth_err=die] pam_unix.so yescrypt use_authtok
+password requisite pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt
+password [success=bad default=1 auth_err=die] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth [success=done default=1] pam_unix.so
+auth [success=ignore default=ignore] pam_faillock.so preauth
+auth requisite pam_faillock.so authsucc
+auth optional pam_permit.so
+auth [success=ok default=die] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password sufficient pam_pwhistory.so
+password [success=ok default=1] pam_permit.so
+password [success=ok default=ignore auth_err=die] pam_pwhistory.so
+password [success=2 default=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=2 default=ignore auth_err=ignore] pam_unix.so
+auth [success=bad default=1] pam_faillock.so authfail
+auth requisite pam_permit.so
+auth required pam_faillock.so authsucc
+auth sufficient pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password requisite pam_deny.so
+password requisite pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_faillock.so authfail
+auth [success=ok default=ignore] pam_faillock.so preauth deny=5
+auth optional pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=2 default=ignore auth_err=1] pam_permit.so
+password requisite pam_unix.so yescrypt use_authtok
+password [success=done default=bad] pam_deny.so
+password [success=done default=1] pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=ok default=die] pam_faillock.so authfail deny=5
+auth [success=1 default=1 auth_err=ignore] pam_faillock.so preauth
+auth [success=bad default=die] pam_faillock.so authfail
+auth required pam_faillock.so preauth
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_permit.so
+password [success=ok default=1 auth_err=die] pam_deny.so
+password [success=2 default=bad] pam_deny.so
+password sufficient pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=bad default=die] pam_faillock.so authfail
+auth [success=2 default=bad] pam_unix.so
+auth [success=bad default=die] pam_faillock.so authfail
+auth optional pam_faillock.so preauth
+auth requisite pam_unix.so
+auth required pam_deny.so
+-> out
+
+password [success=ok default=die auth_err=ignore] pam_pwhistory.so
+password [success=1 default=bad] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=done default=1 auth_err=ignore] pam_deny.so
+auth optional pam_faillock.so preauth
+auth [success=ok default=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=ignore default=die auth_err=ignore] pam_pwhistory.so
+password [success=1 default=ignore auth_err=1] pam_unix.so yescrypt use_authtok
+password required pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=2 default=bad] pam_deny.so
+auth [success=2 default=1] pam_faillock.so preauth
+auth required pam_unix.so
+auth [success=ignore default=ignore] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=1 default=bad] pam_deny.so
+password [success=ok default=ignore] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail
+auth [success=1 default=bad auth_err=1] pam_faillock.so authfail deny=5
+auth [success=bad default=1] pam_faillock.so preauth deny=5
+auth [success=1 default=die] pam_faillock.so authsucc
+auth [success=ok default=1] pam_unix.so
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=done default=ignore] pam_faillock.so authsucc
+auth [success=bad default=die] pam_faillock.so authfail
+auth [success=bad default=bad] pam_deny.so
+auth requisite pam_unix.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=bad default=ignore] pam_unix.so yescrypt
+password requisite pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_unix.so
+auth [success=bad default=die] pam_faillock.so authsucc
+auth [success=2 default=ignore auth_err=die] pam_unix.so
+auth [success=ignore default=bad auth_err=ignore] pam_faillock.so preauth
+auth [success=2 default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password optional pam_permit.so
+password requisite pam_unix.so yescrypt
+password required pam_unix.so yescrypt
+password optional pam_pwhistory.so
+password optional pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so preauth
+auth optional pam_permit.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password [success=done default=1] pam_deny.so
+password optional pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so authfail
+auth [success=2 default=die auth_err=die] pam_deny.so
+auth optional pam_faillock.so authsucc
+auth [success=2 default=bad auth_err=1] pam_permit.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_unix.so yescrypt use_authtok
+password [success=ignore default=ignore] pam_permit.so
+-> out
+
+auth [success=ignore default=1 auth_err=die] pam_faillock.so authfail
+auth [success=1 default=die] pam_deny.so
+-> out
+
+password [success=1 default=die auth_err=ignore] pam_unix.so yescrypt
+password requisite pam_pwhistory.so
+password required pam_pwhistory.so
+-> in
+
+auth [success=1 default=bad] pam_faillock.so preauth deny=5
+auth sufficient pam_unix.so
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password [success=1 default=ignore auth_err=1] pam_pwhistory.so
+password [success=bad default=ignore] pam_unix.so yescrypt use_authtok
+password [success=done default=die] pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so preauth
+auth [success=2 default=1 auth_err=1] pam_faillock.so authsucc
+auth [success=ignore default=bad] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password requisite pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=done default=1 auth_err=die] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth optional pam_unix.so
+auth [success=done default=bad] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password [success=bad default=die] pam_permit.so
+password [success=bad default=die] pam_unix.so yescrypt
+password required pam_pwhistory.so
+password required pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=1 default=ignore auth_err=1] pam_faillock.so preauth
+auth requisite pam_faillock.so authsucc
+auth sufficient pam_faillock.so authsucc
+auth [success=ignore default=1 auth_err=die] pam_faillock.so authsucc
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=done default=1 auth_err=ignore] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> in
+
+auth requisite pam_faillock.so preauth
+auth required pam_deny.so
+auth [success=ignore default=ignore auth_err=1] pam_deny.so
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password [success=bad default=bad auth_err=1] pam_deny.so
+password requisite pam_deny.so
+-> out
+
+auth [success=ignore default=1] pam_faillock.so authfail
+auth required pam_deny.so
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ignore default=ignore auth_err=die] pam_unix.so yescrypt
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=2 default=die] pam_permit.so
+password required pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=die auth_err=ignore] pam_faillock.so authfail
+auth [success=1 default=die] pam_faillock.so preauth
+auth [success=ok default=1] pam_faillock.so authfail deny=5
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_permit.so
+password sufficient pam_unix.so yescrypt
+password [success=ok default=1] pam_unix.so yescrypt
+-> out
+
+auth sufficient pam_faillock.so preauth
+auth [success=ok default=bad] pam_faillock.so preauth
+auth sufficient pam_faillock.so authfail deny=5
+auth [success=2 default=die] pam_unix.so
+-> in
+
+password [success=1 default=1 auth_err=ignore] pam_pwhistory.so
+password [success=ignore default=ignore] pam_permit.so
+password required pam_pwhistory.so
+password optional pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=1 default=1 auth_err=1] pam_unix.so
+auth [success=done default=die] pam_faillock.so authsucc
+auth requisite pam_permit.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password required pam_pwhistory.so
+password [success=2 default=bad auth_err=die] pam_pwhistory.so
+password [success=ignore default=die] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth requisite pam_faillock.so preauth
+auth requisite pam_unix.so
+auth [success=ok default=die] pam_permit.so
+auth requisite pam_deny.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password required pam_permit.so
+password requisite pam_permit.so
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=1 default=die auth_err=die] pam_faillock.so authfail deny=5
+auth sufficient pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=1 default=1 auth_err=1] pam_unix.so yescrypt
+password [success=1 default=1] pam_unix.so yescrypt use_authtok
+password required pam_pwhistory.so
+password [success=ignore default=bad auth_err=1] pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=bad default=1 auth_err=1] pam_faillock.so preauth deny=5
+auth required pam_permit.so
+auth optional pam_faillock.so authfail deny=5
+auth [success=ok default=1 auth_err=ignore] pam_unix.so
+auth requisite pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password [success=1 default=die] pam_permit.so
+password [success=ignore default=ignore auth_err=die] pam_unix.so yescrypt
+-> out
+
+auth [success=ok default=ignore] pam_faillock.so preauth deny=5
+auth optional pam_unix.so
+auth optional pam_faillock.so preauth deny=5
+auth [success=ignore default=bad] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=ok default=die auth_err=ignore] pam_permit.so
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=done default=ignore auth_err=ignore] pam_faillock.so authsucc
+auth [success=ok default=die] pam_faillock.so authfail
+auth [success=ignore default=bad] pam_faillock.so authfail
+-> in
+
+password optional pam_pwhistory.so
+password [success=done default=bad] pam_permit.so
+password sufficient pam_unix.so yescrypt
+password required pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt
+-> out
+
+auth [success=bad default=die] pam_permit.so
+auth sufficient pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password required pam_permit.so
+password [success=2 default=die] pam_permit.so
+password [success=done default=ignore auth_err=1] pam_unix.so yescrypt use_authtok
+password requisite pam_permit.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=ignore default=bad] pam_deny.so
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=2 default=1] pam_unix.so yescrypt
+password [success=ok default=ignore] pam_deny.so
+password [success=ok default=die] pam_pwhistory.so
+password [success=1 default=bad auth_err=1] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=bad auth_err=ignore] pam_faillock.so authsucc
+auth [success=done default=ignore] pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password sufficient pam_permit.so
+password optional pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so authfail deny=5
+auth required pam_faillock.so preauth deny=5
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_deny.so
+password [success=ok default=die] pam_permit.so
+password [success=done default=1] pam_unix.so yescrypt use_authtok
+password requisite pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=done default=ignore] pam_faillock.so authsucc
+auth requisite pam_faillock.so preauth
+auth optional pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_unix.so yescrypt use_authtok
+password requisite pam_unix.so yescrypt
+password optional pam_deny.so
+password optional pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth [success=ignore default=bad auth_err=die] pam_faillock.so preauth deny=5
+auth sufficient pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=1 default=ignore] pam_pwhistory.so
+password [success=ignore default=die auth_err=1] pam_permit.so
+password required pam_unix.so yescrypt
+password [success=1 default=ignore] pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth requisite pam_faillock.so preauth
+auth [success=ignore default=1] pam_unix.so
+auth optional pam_deny.so
+auth [success=2 default=die] pam_unix.so
+auth optional pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password [success=ok default=1 auth_err=ignore] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=bad] pam_unix.so
+auth [success=1 default=bad auth_err=ignore] pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ignore default=bad auth_err=die] pam_deny.so
+password optional pam_deny.so
+password sufficient pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth sufficient pam_unix.so
+auth [success=1 default=1] pam_faillock.so preauth deny=5
+auth required pam_faillock.so authfail deny=5
+auth required pam_faillock.so authfail
+auth [success=bad default=1 auth_err=1] pam_permit.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=done default=1 auth_err=die] pam_pwhistory.so
+password optional pam_unix.so yescrypt
+password optional pam_pwhistory.so
+password requisite pam_pwhistory.so
+password sufficient pam_deny.so
+password required pam_deny.so
+-> out
+
+auth [success=2 default=1] pam_faillock.so authfail deny=5
+auth sufficient pam_unix.so
+auth [success=2 default=bad] pam_unix.so
+auth optional pam_unix.so
+auth required pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=2 default=1] pam_permit.so
+password requisite pam_unix.so yescrypt use_authtok
+password [success=ignore default=1] pam_unix.so yescrypt
+password sufficient pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so preauth deny=5
+auth optional pam_permit.so
+auth [success=done default=bad] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password [success=2 default=bad] pam_unix.so yescrypt use_authtok
+password [success=2 default=bad] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so preauth deny=5
+auth required pam_faillock.so authfail
+auth [success=ignore default=bad] pam_faillock.so preauth deny=5
+auth optional pam_unix.so
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=1] pam_unix.so yescrypt
+password requisite pam_deny.so
+password optional pam_unix.so yescrypt use_authtok
+password [success=ignore default=1] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=done default=die] pam_unix.so
+auth required pam_faillock.so authfail
+auth optional pam_faillock.so preauth
+auth requisite pam_unix.so
+auth required pam_deny.so
+-> in
+
+password sufficient pam_permit.so
+password required pam_unix.so yescrypt
+password [success=bad default=1 auth_err=1] pam_unix.so yescrypt use_authtok
+password required pam_pwhistory.so
+-> out
+
+auth requisite pam_unix.so
+auth [success=ok default=ignore] pam_faillock.so preauth
+auth optional pam_faillock.so authfail
+auth [success=bad default=bad] pam_faillock.so preauth
+auth requisite pam_permit.so
+-> out
+
+password required pam_pwhistory.so
+password requisite pam_pwhistory.so
+password requisite pam_pwhistory.so
+password optional pam_unix.so yescrypt
+-> out
+
+auth optional pam_unix.so
+auth [success=bad default=1] pam_faillock.so preauth deny=5
+auth required pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password required pam_deny.so
+password [success=done default=die] pam_pwhistory.so
+password [success=ok default=bad] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth [success=1 default=die] pam_faillock.so authsucc
+auth sufficient pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_permit.so
+password optional pam_pwhistory.so
+password sufficient pam_permit.so
+password requisite pam_permit.so
+password [success=done default=ignore auth_err=die] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=done default=bad] pam_unix.so
+auth optional pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password requisite pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail
+auth sufficient pam_faillock.so authsucc
+auth requisite pam_faillock.so authfail
+auth optional pam_faillock.so preauth
+auth requisite pam_faillock.so preauth deny=5
+-> in
+
+password sufficient pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password requisite pam_deny.so
+password [success=1 default=1] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth sufficient pam_unix.so
+auth required pam_faillock.so authfail deny=5
+auth [success=ignore default=bad auth_err=1] pam_faillock.so authfail
+auth [success=2 default=1] pam_faillock.so authfail deny=5
+auth [success=ok default=ignore] pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password optional pam_permit.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=bad auth_err=die] pam_faillock.so authsucc
+auth [success=done default=1] pam_faillock.so authfail
+auth requisite pam_faillock.so preauth
+auth [success=ignore default=ignore] pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password optional pam_pwhistory.so
+password [success=ignore default=1] pam_pwhistory.so
+password sufficient pam_permit.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> in
+
+auth required pam_faillock.so authfail
+auth [success=done default=ignore] pam_faillock.so preauth
+auth required pam_deny.so
+-> in
+
+password [success=2 default=bad] pam_permit.so
+password optional pam_pwhistory.so
+password [success=ignore default=1] pam_unix.so yescrypt
+password sufficient pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth optional pam_unix.so
+auth [success=2 default=bad] pam_unix.so
+auth optional pam_unix.so
+auth [success=done default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=bad default=bad auth_err=1] pam_pwhistory.so
+password [success=done default=1 auth_err=die] pam_pwhistory.so
+password [success=ok default=die auth_err=1] pam_pwhistory.so
+password [success=ignore default=1 auth_err=1] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=ignore] pam_permit.so
+auth [success=2 default=bad] pam_faillock.so authsucc
+auth requisite pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=ok default=1] pam_unix.so yescrypt
+password [success=1 default=bad] pam_deny.so
+password requisite pam_permit.so
+password [success=done default=1 auth_err=1] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth [success=1 default=die] pam_faillock.so authfail deny=5
+auth [success=ok default=die] pam_faillock.so authsucc
+auth optional pam_deny.so
+auth [success=bad default=1] pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so preauth
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_unix.so yescrypt
+password [success=done default=die] pam_pwhistory.so
+password [success=ok default=ignore] pam_deny.so
+password [success=1 default=1] pam_unix.so yescrypt use_authtok
+-> in
+
+auth requisite pam_faillock.so preauth deny=5
+auth optional pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_permit.so
+password [success=2 default=bad] pam_deny.so
+password sufficient pam_permit.so
+password [success=bad default=die] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=ignore] pam_faillock.so authsucc
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password [success=2 default=die] pam_unix.so yescrypt
+password required pam_pwhistory.so
+password [success=ignore default=die] pam_permit.so
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so authfail deny=5
+auth [success=bad default=ignore] pam_deny.so
+auth [success=2 default=1] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt
+password optional pam_unix.so yescrypt
+-> out
+
+auth sufficient pam_permit.so
+auth [success=done default=die] pam_unix.so
+auth [success=1 default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password sufficient pam_unix.so yescrypt
+password requisite pam_pwhistory.so
+-> in
+
+auth [success=bad default=ignore auth_err=1] pam_faillock.so authfail deny=5
+auth sufficient pam_unix.so
+auth sufficient pam_unix.so
+auth [success=ok default=bad auth_err=die] pam_permit.so
+auth optional pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=2 default=ignore] pam_deny.so
+password sufficient pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so preauth
+auth required pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ignore default=ignore] pam_deny.so
+password optional pam_unix.so yescrypt
+password required pam_deny.so
+password sufficient pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_deny.so
+auth sufficient pam_permit.so
+auth sufficient pam_faillock.so authfail
+auth [success=1 default=die] pam_faillock.so preauth deny=5
+auth [success=ok default=ignore] pam_permit.so
+-> out
+
+password [success=ignore default=bad auth_err=die] pam_unix.so yescrypt use_authtok
+password [success=bad default=1] pam_pwhistory.so
+password [success=bad default=bad] pam_unix.so yescrypt
+-> out
+
+auth requisite pam_unix.so
+auth optional pam_faillock.so authfail deny=5
+auth [success=ok default=1] pam_unix.so
+auth [success=ignore default=die auth_err=ignore] pam_faillock.so preauth deny=5
+auth sufficient pam_unix.so
+auth required pam_deny.so
+-> in
+
+password required pam_pwhistory.so
+password sufficient pam_deny.so
+password [success=bad default=ignore] pam_unix.so yescrypt use_authtok
+password sufficient pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth [success=1 default=ignore] pam_faillock.so preauth
+auth [success=2 default=1 auth_err=ignore] pam_unix.so
+auth requisite pam_faillock.so preauth
+auth [success=1 default=1 auth_err=die] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password sufficient pam_pwhistory.so
+password requisite pam_pwhistory.so
+password [success=done default=1] pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=die] pam_faillock.so preauth
+auth [success=bad default=ignore] pam_faillock.so authfail
+auth required pam_unix.so
+auth optional pam_faillock.so preauth
+auth required pam_deny.so
+-> out
+
+password [success=ignore default=1] pam_unix.so yescrypt
+password required pam_pwhistory.so
+password requisite pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_unix.so
+auth optional pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_permit.so
+password [success=1 default=die] pam_permit.so
+password optional pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so authfail
+auth [success=1 default=die] pam_unix.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=ignore default=ignore] pam_permit.so
+password [success=ignore default=bad auth_err=ignore] pam_unix.so yescrypt use_authtok
+password sufficient pam_permit.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth deny=5
+auth required pam_permit.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=1 default=1] pam_pwhistory.so
+password optional pam_unix.so yescrypt
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=die] pam_unix.so
+auth requisite pam_unix.so
+auth [success=2 default=ignore] pam_faillock.so authfail deny=5
+auth requisite pam_faillock.so preauth
+auth required pam_permit.so
+-> in
+
+password [success=done default=bad auth_err=die] pam_permit.so
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_unix.so yescrypt use_authtok
+password optional pam_pwhistory.so
+password [success=2 default=die] pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth required pam_deny.so
+auth sufficient pam_faillock.so preauth
+auth [success=ignore default=die auth_err=ignore] pam_permit.so
+auth [success=bad default=1] pam_faillock.so authsucc
+auth optional pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_permit.so
+password [success=bad default=1 auth_err=ignore] pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=1 auth_err=die] pam_deny.so
+auth [success=1 default=die] pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password [success=done default=ignore] pam_permit.so
+password requisite pam_deny.so
+password [success=2 default=ignore] pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=ignore default=die auth_err=die] pam_faillock.so preauth
+auth requisite pam_faillock.so authsucc
+auth requisite pam_deny.so
+auth optional pam_unix.so
+auth [success=done default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password optional pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password [success=ok default=bad] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=bad default=1] pam_faillock.so preauth
+auth [success=done default=die] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password optional pam_pwhistory.so
+password [success=2 default=1 auth_err=1] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth required pam_faillock.so preauth deny=5
+auth required pam_deny.so
+auth [success=ignore default=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password requisite pam_pwhistory.so
+password required pam_deny.so
+password [success=done default=die auth_err=1] pam_unix.so yescrypt use_authtok
+password [success=done default=ignore] pam_permit.so
+password required pam_unix.so yescrypt use_authtok
+-> out
+
+auth [success=done default=ignore] pam_faillock.so authsucc
+auth required pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so preauth deny=5
+auth requisite pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> in
+
+password [success=done default=die] pam_deny.so
+password [success=ok default=ignore] pam_deny.so
+password optional pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth requisite pam_permit.so
+auth optional pam_unix.so
+auth required pam_deny.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password required pam_permit.so
+password [success=bad default=die auth_err=die] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=bad default=ignore] pam_permit.so
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so authsucc
+auth [success=ignore default=ignore] pam_deny.so
+auth [success=bad default=1] pam_permit.so
+auth requisite pam_deny.so
+auth sufficient pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password sufficient pam_deny.so
+password [success=ok default=1] pam_deny.so
+password sufficient pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_unix.so
+auth optional pam_permit.so
+auth [success=1 default=1] pam_faillock.so preauth
+auth requisite pam_permit.so
+auth [success=bad default=ignore] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password sufficient pam_permit.so
+password sufficient pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_deny.so
+auth [success=done default=ignore auth_err=1] pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_deny.so
+password [success=ignore default=1] pam_pwhistory.so
+password required pam_pwhistory.so
+password sufficient pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth required pam_deny.so
+auth required pam_faillock.so authfail deny=5
+auth [success=ignore default=ignore] pam_unix.so
+auth sufficient pam_permit.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_permit.so
+password optional pam_pwhistory.so
+password required pam_unix.so yescrypt
+-> in
+
+auth sufficient pam_faillock.so preauth
+auth requisite pam_faillock.so preauth deny=5
+auth required pam_permit.so
+auth [success=done default=ignore auth_err=ignore] pam_permit.so
+auth [success=2 default=bad auth_err=ignore] pam_deny.so
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password required pam_unix.so yescrypt
+password [success=done default=bad] pam_pwhistory.so
+password [success=ignore default=bad auth_err=1] pam_unix.so yescrypt
+password required pam_deny.so
+password [success=bad default=die auth_err=1] pam_pwhistory.so
+password required pam_permit.so
+-> in
+
+auth [success=ignore default=die auth_err=1] pam_faillock.so authfail
+auth requisite pam_faillock.so preauth deny=5
+auth required pam_deny.so
+auth [success=done default=1] pam_deny.so
+auth required pam_permit.so
+-> out
+
+password required pam_pwhistory.so
+password optional pam_permit.so
+password required pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> in
+
+auth sufficient pam_deny.so
+auth [success=bad default=ignore] pam_deny.so
+auth sufficient pam_faillock.so authfail deny=5
+auth optional pam_deny.so
+auth [success=2 default=die auth_err=ignore] pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=1 default=die] pam_unix.so yescrypt use_authtok
+password sufficient pam_unix.so yescrypt use_authtok
+password requisite pam_unix.so yescrypt use_authtok
+password [success=ok default=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth requisite pam_deny.so
+auth [success=done default=1] pam_permit.so
+auth required pam_unix.so
+auth requisite pam_permit.so
+auth sufficient pam_faillock.so authsucc
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=bad default=ignore auth_err=die] pam_permit.so
+password required pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password requisite pam_pwhistory.so
+password [success=ok default=die] pam_deny.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authfail deny=5
+auth [success=done default=ignore] pam_faillock.so preauth
+auth [success=ok default=ignore] pam_unix.so
+-> in
+
+password [success=ignore default=ignore] pam_unix.so yescrypt
+password [success=1 default=1 auth_err=ignore] pam_deny.so
+password sufficient pam_permit.so
+password optional pam_pwhistory.so
+password required pam_permit.so
+-> in
+
+auth requisite pam_faillock.so authfail
+auth [success=ok default=1 auth_err=1] pam_unix.so
+auth [success=ok default=ignore] pam_permit.so
+auth requisite pam_faillock.so preauth
+auth required pam_deny.so
+-> out
+
+password sufficient pam_pwhistory.so
+password [success=1 default=die] pam_permit.so
+password [success=ignore default=die] pam_unix.so yescrypt use_authtok
+password [success=1 default=1] pam_pwhistory.so
+password optional pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth optional pam_permit.so
+auth [success=ignore default=1] pam_unix.so
+auth [success=bad default=die auth_err=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> out
+
+password required pam_pwhistory.so
+password [success=done default=1 auth_err=1] pam_pwhistory.so
+password optional pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth [success=ignore default=bad] pam_faillock.so authfail deny=5
+auth [success=done default=die auth_err=1] pam_faillock.so authsucc
+auth requisite pam_faillock.so authfail deny=5
+-> out
+
+password sufficient pam_unix.so yescrypt use_authtok
+password [success=2 default=die] pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so preauth deny=5
+auth [success=1 default=ignore] pam_faillock.so authfail deny=5
+auth [success=2 default=ignore] pam_faillock.so authfail deny=5
+auth [success=1 default=die] pam_faillock.so preauth
+-> in
+
+password [success=ok default=1] pam_deny.so
+password optional pam_pwhistory.so
+password optional pam_permit.so
+password optional pam_pwhistory.so
+password [success=bad default=die auth_err=ignore] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth optional pam_faillock.so authsucc
+auth [success=ok default=bad] pam_faillock.so authfail deny=5
+auth optional pam_faillock.so authfail deny=5
+auth required pam_permit.so
+-> out
+
+password [success=1 default=bad auth_err=die] pam_pwhistory.so
+password [success=1 default=ignore] pam_unix.so yescrypt
+password required pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt use_authtok
+password [success=done default=die auth_err=ignore] pam_deny.so
+-> out
+
+auth optional pam_deny.so
+auth sufficient pam_faillock.so authfail deny=5
+auth [success=done default=bad] pam_faillock.so preauth deny=5
+auth optional pam_unix.so
+auth requisite pam_unix.so
+auth required pam_deny.so
+-> in
+
+password [success=2 default=bad] pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password sufficient pam_unix.so yescrypt
+password required pam_pwhistory.so
+password requisite pam_pwhistory.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_permit.so
+auth [success=ok default=1] pam_faillock.so preauth
+auth required pam_faillock.so authfail deny=5
+auth optional pam_deny.so
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=2 default=bad] pam_permit.so
+password [success=1 default=bad] pam_unix.so yescrypt use_authtok
+password required pam_deny.so
+-> out
+
+auth optional pam_faillock.so authfail
+auth optional pam_faillock.so authfail deny=5
+auth [success=2 default=ignore] pam_faillock.so preauth
+auth optional pam_permit.so
+auth [success=done default=bad] pam_faillock.so authsucc
+auth required pam_permit.so
+-> in
+
+password [success=bad default=die] pam_unix.so yescrypt
+password [success=ignore default=1] pam_permit.so
+password [success=2 default=bad auth_err=1] pam_unix.so yescrypt
+password [success=1 default=die] pam_pwhistory.so
+password requisite pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_faillock.so authsucc
+auth [success=1 default=die] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> in
+
+password [success=ignore default=1] pam_deny.so
+password [success=ok default=ignore] pam_pwhistory.so
+password [success=ignore default=die] pam_unix.so yescrypt
+password optional pam_permit.so
+password required pam_unix.so yescrypt
+-> in
+
+auth optional pam_faillock.so preauth
+auth [success=ignore default=bad] pam_faillock.so preauth
+auth [success=2 default=ignore auth_err=ignore] pam_permit.so
+auth required pam_faillock.so authfail
+auth [success=ignore default=1 auth_err=1] pam_faillock.so authsucc
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password required pam_permit.so
+password [success=ok default=die auth_err=die] pam_pwhistory.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail
+auth sufficient pam_faillock.so preauth
+auth [success=bad default=bad] pam_faillock.so authfail
+auth [success=bad default=die] pam_faillock.so authsucc
+auth required pam_deny.so
+-> in
+
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_permit.so
+password required pam_deny.so
+password required pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authfail
+auth required pam_faillock.so preauth
+auth requisite pam_faillock.so authfail deny=5
+auth [success=bad default=bad] pam_faillock.so authsucc
+auth [success=ok default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password [success=2 default=ignore auth_err=die] pam_deny.so
+password requisite pam_pwhistory.so
+password [success=ok default=bad] pam_permit.so
+password [success=bad default=bad] pam_deny.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=2 default=bad] pam_faillock.so authfail deny=5
+auth optional pam_deny.so
+auth [success=bad default=bad] pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password optional pam_unix.so yescrypt use_authtok
+password [success=ok default=1] pam_unix.so yescrypt
+password [success=ignore default=bad] pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth [success=bad default=ignore] pam_faillock.so preauth
+auth [success=ok default=ignore] pam_deny.so
+auth required pam_faillock.so authsucc
+auth [success=2 default=die] pam_permit.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password required pam_unix.so yescrypt
+password [success=bad default=bad] pam_pwhistory.so
+password sufficient pam_unix.so yescrypt
+password [success=1 default=bad] pam_unix.so yescrypt
+password optional pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authfail deny=5
+auth [success=done default=1] pam_faillock.so preauth deny=5
+auth [success=2 default=1 auth_err=die] pam_unix.so
+auth required pam_deny.so
+-> in
+
+password [success=ignore default=bad] pam_unix.so yescrypt
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt use_authtok
+password [success=bad default=1 auth_err=ignore] pam_pwhistory.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=bad default=ignore auth_err=die] pam_deny.so
+auth [success=done default=ignore] pam_deny.so
+auth sufficient pam_permit.so
+auth [success=done default=bad] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password requisite pam_unix.so yescrypt use_authtok
+password [success=ok default=1] pam_permit.so
+password [success=bad default=die auth_err=ignore] pam_pwhistory.so
+password [success=bad default=1 auth_err=die] pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=ignore auth_err=ignore] pam_unix.so
+auth [success=ok default=1] pam_permit.so
+auth [success=bad default=die] pam_faillock.so preauth
+auth [success=1 default=ignore] pam_faillock.so preauth
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password sufficient pam_pwhistory.so
+password [success=done default=1] pam_unix.so yescrypt use_authtok
+password sufficient pam_permit.so
+password requisite pam_pwhistory.so
+-> out
+
+auth requisite pam_deny.so
+auth optional pam_unix.so
+auth required pam_faillock.so authfail deny=5
+-> out
+
+password required pam_pwhistory.so
+password optional pam_permit.so
+password required pam_permit.so
+password [success=ignore default=bad] pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth [success=bad default=ignore] pam_permit.so
+auth requisite pam_permit.so
+auth requisite pam_unix.so
+auth required pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=done default=1] pam_deny.so
+password optional pam_deny.so
+password optional pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authsucc
+auth [success=bad default=die] pam_faillock.so authfail deny=5
+auth required pam_deny.so
+-> in
+
+password required pam_permit.so
+password optional pam_pwhistory.so
+password [success=ignore default=ignore] pam_pwhistory.so
+password required pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail
+auth [success=bad default=die] pam_unix.so
+auth [success=bad default=die] pam_deny.so
+auth sufficient pam_deny.so
+auth [success=done default=1] pam_faillock.so preauth deny=5
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password required pam_pwhistory.so
+password sufficient pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> in
+
+auth [success=1 default=die auth_err=ignore] pam_faillock.so authfail
+auth [success=done default=bad] pam_deny.so
+auth [success=done default=ignore auth_err=die] pam_permit.so
+auth requisite pam_faillock.so authfail deny=5
+auth required pam_deny.so
+-> out
+
+password requisite pam_pwhistory.so
+password [success=1 default=ignore] pam_deny.so
+password [success=1 default=bad auth_err=die] pam_deny.so
+password sufficient pam_permit.so
+password requisite pam_deny.so
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth sufficient pam_permit.so
+auth sufficient pam_faillock.so preauth deny=5
+auth [default=die] pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password [success=ok default=ignore] pam_pwhistory.so
+password [success=bad default=1] pam_unix.so yescrypt use_authtok
+password sufficient pam_pwhistory.so
+password [success=ignore default=ignore] pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth sufficient pam_faillock.so preauth deny=5
+auth [success=1 default=bad] pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so authfail deny=5
+auth requisite pam_deny.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password required pam_pwhistory.so
+password [success=ignore default=bad] pam_unix.so yescrypt use_authtok
+-> out
+
+auth [success=2 default=die] pam_permit.so
+auth [success=ignore default=die] pam_faillock.so authfail
+auth optional pam_faillock.so authsucc
+auth required pam_permit.so
+-> in
+
+password [success=bad default=1] pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so preauth deny=5
+auth optional pam_faillock.so authsucc
+auth required pam_permit.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password [success=ignore default=ignore auth_err=1] pam_pwhistory.so
+password [success=ignore default=1] pam_unix.so yescrypt use_authtok
+password [success=done default=die] pam_unix.so yescrypt
+password required pam_permit.so
+password requisite pam_permit.so
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth [success=ok default=1] pam_faillock.so authfail deny=5
+auth [success=ignore default=die auth_err=die] pam_faillock.so authsucc
+auth [success=done default=bad auth_err=ignore] pam_unix.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password requisite pam_deny.so
+password [success=2 default=bad] pam_unix.so yescrypt
+password required pam_unix.so yescrypt
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authsucc
+auth optional pam_deny.so
+auth [success=done default=bad] pam_faillock.so authfail deny=5
+-> in
+
+password requisite pam_pwhistory.so
+password optional pam_deny.so
+password requisite pam_permit.so
+password required pam_unix.so yescrypt
+password requisite pam_deny.so
+password required pam_permit.so
+-> out
+
+auth requisite pam_faillock.so preauth
+auth required pam_unix.so
+auth sufficient pam_unix.so
+auth [default=die] pam_faillock.so authfail
+auth required pam_deny.so
+-> out
+
+password optional pam_unix.so yescrypt
+password [success=done default=1] pam_pwhistory.so
+-> in
+
+auth required pam_faillock.so authfail deny=5
+auth required pam_unix.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password requisite pam_pwhistory.so
+password requisite pam_unix.so yescrypt
+password [success=bad default=die] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth required pam_faillock.so authfail
+auth required pam_permit.so
+auth required pam_deny.so
+auth sufficient pam_unix.so
+auth requisite pam_deny.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password [success=bad default=die] pam_pwhistory.so
+password required pam_deny.so
+password requisite pam_pwhistory.so
+password required pam_unix.so yescrypt
+password required pam_deny.so
+-> out
+
+auth required pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so preauth deny=5
+auth requisite pam_faillock.so authfail
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> out
+
+password optional pam_unix.so yescrypt use_authtok
+password [success=ignore default=die auth_err=ignore] pam_unix.so yescrypt use_authtok
+password [success=ok default=bad auth_err=die] pam_pwhistory.so
+password required pam_deny.so
+-> out
+
+auth [success=ok default=1] pam_deny.so
+auth required pam_faillock.so authsucc
+auth [success=ignore default=die] pam_faillock.so preauth deny=5
+auth [success=done default=1 auth_err=1] pam_unix.so
+auth [default=die] pam_faillock.so authfail
+-> in
+
+password sufficient pam_deny.so
+password [success=done default=ignore] pam_deny.so
+password [success=2 default=die] pam_pwhistory.so
+password sufficient pam_pwhistory.so
+password required pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth sufficient pam_faillock.so authfail
+auth optional pam_faillock.so authfail deny=5
+auth [success=done default=ignore] pam_unix.so
+auth requisite pam_deny.so
+auth requisite pam_deny.so
+auth required pam_permit.so
+-> in
+
+password requisite pam_pwhistory.so
+password requisite pam_permit.so
+password [success=ok default=ignore] pam_unix.so yescrypt
+password [success=ok default=die auth_err=die] pam_unix.so yescrypt use_authtok
+password required pam_unix.so yescrypt use_authtok
+password [success=1 default=1] pam_unix.so yescrypt use_authtok
+password required pam_permit.so
+-> out
+
+auth optional pam_faillock.so authfail
+auth requisite pam_unix.so
+auth required pam_faillock.so authfail deny=5
+-> in
+
+auth [success=ok default=ignore auth_err=1] pam_faillock.so preauth
+auth [success=ignore default=ignore] pam_faillock.so authfail
+auth [success=2 default=bad auth_err=1] pam_faillock.so authfail
+auth sufficient pam_unix.so
+-> in
+
