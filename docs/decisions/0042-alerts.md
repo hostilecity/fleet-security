@@ -27,7 +27,7 @@ Fleet Security knows when a host goes silent or a finding becomes known exploite
 
 ## Consequences
 
-- Host names, CIS rule titles, advisory ids and CVE numbers leave the server for the addresses operators choose. No operator's name or address does, nor any text an agent wrote beyond host names (an update's failure reason becomes one fixed word). The threat model has the rows (section 6.13).
+- Host names, CIS rule titles, advisory ids and CVE numbers leave the server for the addresses operators choose. No operator's name or address does, nor any text an agent wrote beyond host names (an update's failure reason becomes one fixed word). The threat model has the rows (section 6.14).
 - An alert comes 5 to 7 minutes after its event. An on-call tool that needs seconds should watch the host itself.
 - A lost `FLEET_ENCRYPTION_KEY` makes every destination unusable; they are made again.
 - A server that may only reach the internet through a proxy cannot send alerts outside its own network. That needs a decision of its own if anyone asks.

@@ -185,7 +185,7 @@ expect "and gives no container a limit" 0 "$(grep -c -e '--memory' "$STUB_STATE/
 
 echo "== cd.yml"
 # shellcheck disable=SC2016 # the text of the workflow
-expect "hands the setting to deploy.sh" 1 "$(grep -c "ops/deploy/deploy.sh' .* '\$JOBS_CONTAINER' '\$JOBS_MEMORY_MB'\"" "$repo/.github/workflows/cd.yml")"
+expect "hands the setting to deploy.sh" 1 "$(grep -c "ops/deploy/deploy.sh' .* '\$JOBS_CONTAINER' '\$JOBS_MEMORY_MB' " "$repo/.github/workflows/cd.yml")"
 # shellcheck disable=SC2016
 expect "from FLEET_JOBS_MEMORY_MB, 1536 when it is unset" 1 "$(grep -cF "JOBS_MEMORY_MB: \${{ vars.FLEET_JOBS_MEMORY_MB || '1536' }}" "$repo/.github/workflows/cd.yml")"
 
