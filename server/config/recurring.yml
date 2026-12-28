@@ -83,6 +83,12 @@ development:
   host_job_sweep:
     class: HostJobSweepJob
     schedule: every 10 minutes
+  # CVE-SEARCH (#554): the CVEs with the most affected hosts, for the CVE page's list, once an hour; it looks more often, so a
+  # server that has just been upgraded or was stopped does not wait an hour for them.
+  exposed_cves:
+    class: ExposedCvesJob
+    args: [ { due: true } ]
+    schedule: every 10 minutes
   # P2-D06: uploaded advisory files never imported (a job interrupted or never run) are deleted after an hour.
   advisory_upload_pruning:
     class: AdvisoryUploadPruneJob
@@ -241,6 +247,12 @@ production:
   # #529: a host's CIS evaluation or matching job that was lost is queued again (given up after 3 times).
   host_job_sweep:
     class: HostJobSweepJob
+    schedule: every 10 minutes
+  # CVE-SEARCH (#554): the CVEs with the most affected hosts, for the CVE page's list, once an hour; it looks more often, so a
+  # server that has just been upgraded or was stopped does not wait an hour for them.
+  exposed_cves:
+    class: ExposedCvesJob
+    args: [ { due: true } ]
     schedule: every 10 minutes
   # P2-D06: uploaded advisory files never imported (a job interrupted or never run) are deleted after an hour.
   advisory_upload_pruning:

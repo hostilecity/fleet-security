@@ -16,6 +16,7 @@ module NavigationHelper
     ]),
     Group.new(label: "Risk", entries: [
       Entry.new(label: "Findings", icon: :findings, path: :risk_path, covers: %w[risk#show]),
+      Entry.new(label: "CVEs", icon: :cves, path: :cves_path, covers: %w[cves]),
       Entry.new(label: "Decisions", icon: :decisions, path: :risk_decisions_path, covers: %w[risk#decisions])
     ]),
     Group.new(label: "Compliance", entries: [
@@ -39,6 +40,7 @@ module NavigationHelper
   ICONS = {
     agents: '<rect x="5.5" y="5.5" width="9" height="9"/><path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/>',
     audit: '<rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/>',
+    cves: '<path d="M3 3.5h6.75l7.25 7.25-6.25 6.25L3 9.25z"/><circle class="solid" cx="6.5" cy="7" r="1.2"/>',
     data: '<ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/>',
     decisions: '<path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/>',
     exceptions: '<circle cx="10" cy="10" r="6.75" stroke-dasharray="3.2 2.1"/><path d="M7 10h6"/>',

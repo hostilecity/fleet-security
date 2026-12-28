@@ -169,7 +169,7 @@
       <% if risk.due.any? %>
         <ul class="change-list" id="decisions_due">
           <% risk.due.each do |item| %>
-            <li><%= due_tag(item, risk.today) %> <%= item.decision.host.name %>, <span class="mono"><%= item.decision.advisory.advisory_id %></span>: <%= due_words(item) %> <%= due_link(item) %></li>
+            <li><%= due_tag(item, risk.today) %> <%= item.decision.host.name %>, <%= cve_advisory_id(item.decision.advisory) %>: <%= due_words(item) %> <%= due_link(item) %></li>
           <% end %>
         </ul>
         <%# #329 (owner decision 2026-12-03): the fleet-wide list of every one, in pages. %>

@@ -1,0 +1,69 @@
+<% content_for :title, @cve.cve_id %>
+<%# One CVE (CVE-SEARCH #554, FR-6.4; approved mockups cve.html and cve-not-affected.html): the three answers side by side, then the
+    hosts of one of them in pages. Live, as the fleet pages. %>
+<%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<% cve = @cve %>
+<% figures = @figures %>
+<% fixes = cve_fixes(cve) %>
+<% sources = fixes.values.compact.flatten(1).map(&:first).uniq.sort %>
+<% worst = cve_worst(cve) %>
+<% list_link = ->(words, list, **options) { link_to(words, cve_path(cve.cve_id, hosts: list, anchor: "hosts"), **options) } %>
+<%= crumbs([ "CVEs", cves_path ]) %>
+<div class="page-head"><div><h1><span class="mono"><%= cve.cve_id %></span></h1>
+  <div class="sub"><%= severity_tag(cve.severity || "unknown") %><% cve_signals(cve.kev, cve.epss, dated: true).each do |signal| %> <%= signal %><% end %>
+    <% if (about = worst&.summary.presence || cve_packages(sources)) %><span><%= truncate(about, length: 160) %></span><% end %></div></div>
+  <% if @updatable.to_i.positive? %>
+    <div class="actions"><%= link_to "Update all packages on #{pluralize(@updatable, 'host')}", new_task_confirm_path(type: "apply_package_updates", target: { host_ids: @work.update_ids }), class: "btn", id: "update_hosts" %></div>
+  <% end %></div>
+
+<dl class="answer" id="answer">
+  <div class="<%= figures.affected.positive? ? "is" : "zero" %>" id="affected"><dt>Affected</dt><dd class="figure"><%= cve_number(figures.affected) %></dd>
+    <dd><% if figures.affected.positive? %><%= cve_work_words(@work, figures.affected) %><% if (words = cve_last_known(figures.affected_last_known)) %>. <span class="nowrap"><%= words %></span><% end %>
+      <% else %><%= figures.not_affected.positive? ? "No evaluated host" : "No host is known to be" %><% end %></dd></div>
+  <div class="<%= "clear" if figures.affected.zero? && figures.not_known.zero? && figures.not_affected.positive? %>" id="not_affected"><dt>Not affected</dt><dd class="figure"><%= cve_number(figures.not_affected) %></dd>
+    <dd><% if figures.not_affected.positive? %><%= list_link.(cve_not_affected_words(figures, sources), "not_affected") %><% if (words = cve_last_known(figures.last_known)) %>. <%= list_link.(words, "last_known", class: "nowrap") %><% end %>
+      <% else %>No host is known not to be<% end %></dd></div>
+  <div class="unknown" id="not_known"><dt>Not known</dt><dd class="figure"><%= cve_number(figures.not_known) %></dd>
+    <dd><% if figures.not_known.positive? %><%= list_link.(figures.unknown.keys == %w[not_evaluated] ? "Not evaluated" : cve_unknown_words(figures.unknown), "not_known") %>, so it cannot be said
+      <% elsif figures.hosts.zero? %>No active host to check<% else %>Every active host was checked<% end %></dd></div>
+</dl>
+<% if figures.besides.any? %><p class="small muted" id="besides"><%= cve_besides_words(figures.besides) %></p><% end %>
+
+<div class="columns lead">
+  <div>
+    <% if @list %>
+      <%= render "cves/hosts", cve:, list: @list, page: @page, figures:, sources:, first_list: @hosts.first_list %>
+    <% else %>
+      <section class="section" aria-labelledby="hosts_h" id="hosts"><div class="section-head"><h2 id="hosts_h">Hosts</h2></div>
+        <p class="small muted">No active host to check. Install the agent on a VM and approve it to see its answer here.</p></section>
+    <% end %>
+    <% if @fixed.any? && @list != "fixed" %>
+      <section class="section" aria-labelledby="fixed_h" id="fixed_hosts"><div class="section-head"><h2 id="fixed_h">Fixed on <%= pluralize(cve_number(figures.fixed), "host") %></h2></div>
+        <% names = @fixed.map { |host| link_to(host.name, vulnerabilities_host_path(host)) } %>
+        <% names << list_link.("#{cve_number(figures.fixed - @fixed.size)} more", "fixed") if figures.fixed > @fixed.size %>
+        <p class="small muted"><%= to_sentence(names) %>. The last was updated on <%= cve_date(figures.fixed_at) %>.</p></section>
+    <% end %>
+  </div>
+  <div>
+    <section class="section" aria-labelledby="about_h" id="about"><div class="section-head"><h2 id="about_h">About this CVE</h2></div>
+      <dl class="facts">
+        <dt>Severity</dt><dd><%= severity_tag(cve.severity || "unknown") %><% if (score = worst && Advisories::Cvss3.base_score(worst.severity_raw)) %> <span class="muted">CVSS <%= score %></span><% end %></dd>
+        <% if (how = cve_vector(worst)) %><dt>How</dt><dd><%= how %></dd><% end %>
+        <dt>CISA KEV</dt><dd><%= cve_signal_fact(@signals.fetch(Signals::KEV), cve.kev && "Listed #{cve_date(cve.kev.date_added.to_time(:utc))}", "Not listed") %></dd>
+        <dt>Exploit score</dt><dd><%= cve_signal_fact(@signals.fetch(Signals::EPSS), cve.epss && safe_join([ cve_percent(cve.epss.score), " ", tag.span("(FIRST EPSS)", class: "muted") ]), "Not scored") %></dd>
+        <% if (published = cve.in_force.filter_map(&:published_at).min) %><dt>Published</dt><dd><%= cve_date(published) %></dd><% end %>
+      </dl></section>
+    <section class="section" aria-labelledby="fixed_in_h" id="fixed_in"><div class="section-head"><h2 id="fixed_in_h">Fixed in</h2></div>
+      <dl class="facts">
+        <% fixes.each do |profile, packages| %>
+          <dt><%= Ecosystems.distribution_name(profile) %></dt>
+          <dd><% if packages.nil? %><span class="muted">Not named in its data</span>
+            <% else %><% packages.first(5).each do |package, versions| %>
+              <% versions.each do |version, pro| %><span class="fix-line"><% if sources.many? %><%= package %> <% end %><% if version %><span class="mono"><%= version %></span><% if pro %> <span class="pro-mark">(Pro)</span><% end %><% else %>No fix yet<% end %></span><% end %>
+            <% end %><% if packages.size > 5 %><span class="fix-line muted"><%= pluralize(packages.size - 5, "more package") %></span><% end %><% end %></dd>
+        <% end %>
+      </dl></section>
+    <p class="small muted" id="data_date"><%= cve_data_line(cve.data) %>.</p>
+  </div>
+</div>

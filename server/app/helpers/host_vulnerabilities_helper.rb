@@ -26,12 +26,12 @@ module HostVulnerabilitiesHelper
     end
   end
 
-  # The advisory id, linked to the source advisory when it has a web address, with its summary.
+  # The advisory id, linked to the source advisory when it has a web address, with its summary and its CVEs' own pages.
   def advisory_cell(advisory)
     url = web_url(advisory.reference_url)
     id = url ? link_to(advisory.advisory_id, url, rel: "noopener noreferrer", target: "_blank") : tag.span(advisory.advisory_id, class: "mono")
     safe_join([ id, (tag.span("No link recorded", class: "state-note") unless url), (tag.span(advisory.summary, class: "state-note") if advisory.summary.present?),
-                (tag.span("The source gave no severity.", class: "state-note") if advisory.severity == "unknown") ].compact)
+                (tag.span("The source gave no severity.", class: "state-note") if advisory.severity == "unknown"), cve_links(advisory) ].compact)
   end
 
   # The URL when it is http or https with a host and no whitespace or control characters; nil otherwise.

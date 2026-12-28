@@ -561,6 +561,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.check_constraint "state::text = ANY (ARRAY['queued'::character varying, 'running'::character varying, 'finished'::character varying, 'superseded'::character varying, 'failed'::character varying]::text[])", name: "evaluation_runs_state_valid"
   end
 
+  create_table "exposed_cves", primary_key: "cve_id", id: { type: :string, limit: 32 }, force: :cascade do |t|
+    t.boolean "known_exploited", null: false
+    t.integer "hosts", null: false
+    t.integer "fix_hosts", null: false
+    t.integer "reboot_hosts", null: false
+    t.integer "kernel_hosts", null: false
+    t.integer "ignorable_hosts", null: false
+    t.integer "part_hosts", default: 0, null: false
+    t.integer "pro_hosts", default: 0, null: false
+  end
+
   create_table "finding_decisions", force: :cascade do |t|
     t.bigint "host_id", null: false
     t.bigint "advisory_id", null: false
@@ -741,6 +752,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "baseline_state", limit: 2, default: 2, null: false
+    t.string "uncompared", limit: 32, array: true
     t.index ["host_id"], name: "index_host_configs_on_host_id", unique: true
     t.index "LEAST(collected_at, received_at)", name: "index_host_configs_matching_by_age", where: "(baseline_state = 0)"
   end

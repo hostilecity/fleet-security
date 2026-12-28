@@ -244,7 +244,7 @@ Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of
 - `answer=affected|not_affected|not_known` chooses the hosts listed (affected by default). For what is installed on one of them, use `/hosts/:id/findings?cve=`.
 - `data` says how old each distribution's advisory data is, and how many records could not be read. `caveats` lists the fleet-wide codes.
 - `known_exploited` is `null` when the server never imported CISA's catalog.
-- **Not covered:** software that is not a package of the distribution. A vendor's `nginx` can have the flaw while the answer is `not_affected`. `not_affected_besides` counts the `not_affected` hosts with snaps, with packages from other apt sources or a vendor's repository, and those of which the server does not know (`baseline_unknown`); `answer=not_affected` lists them with their caveats. Software installed without apt is never seen.
+- **Not covered:** software that is not a package of the distribution. A vendor's `nginx` can have the flaw while the answer is `not_affected`. `not_affected_besides` counts the `not_affected` hosts with snaps, with packages from other apt sources or a vendor's repository, and those of which the server does not know (`baseline_unknown`: no config report from this machine, one over 3 days old, one that does not say its package sources, vendor packages or, on Ubuntu, snaps, or one from before the server's upgrade to this answer, until the next); `answer=not_affected` lists them with their caveats. A host's own `baseline_unknown` covers more than its software, such as a kernel that was not checked, so more hosts can have it than are counted here. Software installed without apt is never seen.
 
 ### Packages (`GET /hosts/:id/packages`)
 

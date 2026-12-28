@@ -162,7 +162,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       # A vulnerability finding whose advisory and package text are hostile, with a script URL as its reference, and a
       # package the matcher could not check (P2-D04).
       let!(:finding) do
-        advisory = Advisory.create!(advisory_id: fit(128), source: fit(256), summary: fit(512), severity: "high", reference_url: "javascript:alert(1)//#{fit(100)}",
+        advisory = Advisory.create!(advisory_id: fit(128), source: fit(256), summary: fit(512), severity: "high", aliases: %w[CVE-2026-91990], reference_url: "javascript:alert(1)//#{fit(100)}",
                                     modified_at: Time.current)
         HostVulnerabilityEvaluation.create!(host:, ecosystem: "Debian:13", state: "evaluated", evaluated_at: Time.current, not_evaluated_count: 1,
                                             not_evaluated: [ { "package" => text, "architecture" => text, "version" => text, "source" => text, "advisory" => text, "reason" => text } ])
@@ -257,6 +257,9 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
           [ "/compliance/exceptions/new?rule=#{CGI.escape(text.first(30))}&to=#{CGI.escape(text.first(30))}&tag=#{CGI.escape(text.first(60))}&host=#{CGI.escape(text.first(100))}", false ], [ "/risk", true ],
           [ "/risk/decisions", true ], # the in-force decision ends within 7 days: listed with its reason (#329)
           [ "/risk/decisions?kind=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(60))}&before=#{CGI.escape(text.first(60))}", false ],
+          [ "/cves", false ], [ "/cves?ids=#{CGI.escape(text.first(200))}", false ], [ "/cves?ids=CVE-2026-91990,#{CGI.escape(text.first(200))}", false ], [ "/cves/CVE-2026-91990", true ],
+          [ "/cves/CVE-2026-91990?hosts=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(30))}&before=#{CGI.escape(text.first(30))}", true ],
+          [ "/cves/#{CGI.escape(text.first(30).delete("/"))}", false ],
           [ "/compliance/hosts?q=#{CGI.escape(text.first(200))}&tag=#{CGI.escape(text.first(30))}&ecosystem=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}&cis=#{CGI.escape(text.first(30))}" \
             "&vuln=#{CGI.escape(text.first(30))}&sort=#{CGI.escape(text.first(30))}&page=#{CGI.escape(text.first(30))}", false ],
           [ "/hosts/#{host.id}", true ], [ "/hosts/#{host.id}/edit", true ],
@@ -549,7 +552,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
   end
 
   it "names the same views the dashboard has, so a new one cannot be forgotten here" do
-    shown = %w[overview#show hosts#index hosts#show hosts#edit hosts#new compliance#index compliance#hosts cis_exceptions#index cis_exceptions#new cis_exceptions#effect cis_exceptions#edit risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
+    shown = %w[overview#show hosts#index hosts#show hosts#edit hosts#new compliance#index compliance#hosts cis_exceptions#index cis_exceptions#new cis_exceptions#effect cis_exceptions#edit cves#index cves#show risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
                host_vulnerabilities#show host_vulnerabilities#package finding_decisions#new finding_decisions#edit
                host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new

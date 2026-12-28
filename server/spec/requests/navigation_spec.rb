@@ -43,7 +43,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
     get "/"
     nav = page.at_css("nav[aria-label=Main]")
     groups = nav.css("ul").map { |ul| [ ul["aria-labelledby"] && page.at_css("##{ul["aria-labelledby"]}").text, ul.css("a").map(&:text) ] }
-    expect(groups).to eq([ [ nil, %w[Overview Hosts] ], [ "Risk", %w[Findings Decisions] ], [ "Compliance", %w[Results Rules Exceptions] ],
+    expect(groups).to eq([ [ nil, %w[Overview Hosts] ], [ "Risk", %w[Findings CVEs Decisions] ], [ "Compliance", %w[Results Rules Exceptions] ],
                            [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Audit log", "Settings" ] ] ])
     nav.css("a").to_h { |a| [ a.text, a["href"] ] }.each do |label, path|
       get path
