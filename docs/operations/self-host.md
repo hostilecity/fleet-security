@@ -12,22 +12,25 @@ For an organisation that installs Fleet Security on its own machine, without Git
 
 ## What you need
 
-- **A Linux machine** on x86-64 with Docker and its Compose plugin, 2.24 or later (tested with 2.38). 2 cores and 4 GB of memory are a starting point. Rootless Docker, remapped users and Podman are not supported: they can hide the agents' addresses, which the limits on failed sign-ins need.
-- **Two hostnames** that lead to one private address of that machine, on your network and VPN only.
-- **One certificate for both names**, with its chain and its key, as PEM files. From your own authority, or a publicly trusted one. If a proxy or tunnel with its own certificate serves the dashboard, the agents' name is enough: set `FLEET_DASHBOARD_BEHIND_PROXY=true` in `fleet.env`.
+- **A Linux machine** on x86-64 with Docker, its Compose plugin 2.24 or later (tested with 2.38), and `git` for step 1. 2 cores and 4 GB of memory are a starting point. Rootless Docker, remapped users and Podman are not supported: they can hide the agents' addresses, which the limits on failed sign-ins need.
+- **Two hostnames** that lead to one private IPv4 address of that machine, on your network and VPN only. **IPv6 does not work yet:** the server would see one address for all agents, so one client's failed sign-ins would lock out the rest. `fleet` refuses it.
+- **One certificate for both names**, with its chain and its key, as PEM files. From your own authority, or a publicly trusted one. If a proxy or tunnel with its own certificate serves the dashboard, the agents' name is enough: answer `true` when `init` asks.
 - **A Google OAuth client** of type web application, with the redirect address `https://fleet.example.com/auth/google_oauth2/callback`. Sign-in means Google for now, and Google accepts only names under a public domain: `fleet.example.com` works, `fleet.example.lan` does not. The name need not be reachable from the internet.
 - **PostgreSQL**, only if you bring your own (below).
 
-Whoever may use Docker on this machine is root on it, and above every control here. Keep other people's accounts off it.
+**Who can read the secrets on this machine:** root, and whoever may use Docker, which amounts to root. Keep other people out of the `docker` group. The containers run as the user numbers 72310 and 72311. An account with one of these numbers could read the secrets from the running processes, whatever the files' rights are, so `fleet` refuses to start when it finds one. It cannot see an account that is made later, or one that a directory service does not list. Do not give out these two numbers.
 
 ## 1. Build the image and the directory
 
-On the server, from a checkout of this repository. This step goes away when images are published.
+On the server. This step goes away when images are published. Until this is merged, use its branch: `git clone -b 581-self-host-slice-1 …`.
 
 ```sh
-image="$(docker build -q --target app --build-context api=docs/api --build-context trust=agent/trust --build-context release-keys=agent/release-keys server)"
-sudo bash ops/compose/package.sh /opt/fleet-security "$image"
+git clone https://github.com/hostilecity/fleet-security.git
+cd fleet-security
+sudo bash ops/compose/package.sh /opt/fleet-security
 ```
+
+It builds the server's image, which takes a few minutes, and fetches PostgreSQL's.
 
 `/opt/fleet-security` then holds all that is needed. `images.env` names both images by their digest, so what runs cannot change unnoticed.
 
@@ -38,7 +41,7 @@ cd /opt/fleet-security
 sudo ./fleet init
 ```
 
-It asks for the names, the address, the sign-in client, the database, the certificate and the first administrator, and checks each answer. It starts nothing. Interrupted, it goes on where it was. Run again, it asks only for what is missing.
+It asks for the names, the address, the sign-in client, the database, the certificate and the first administrator, and checks each answer. It starts nothing. Interrupted, it goes on where it was. Run again, it asks only for what is missing. A certificate that does not pass is asked for again: give another, or stop and come back later.
 
 - **Settings** are in `fleet.env`. Any other setting of [configuration.md](configuration.md) may be added there, unless it is a secret.
 - **Secrets** are files in `secrets/`. `init` makes the session key, the encryption key and the database passwords. It never replaces one.
@@ -53,6 +56,12 @@ sudo ./fleet up
 
 It checks everything again, starts the database, the server and its background jobs, and lets the first administrator in. Open `https://fleet.example.com` and sign in. To let in someone else: `sudo ./fleet admin second@example.com`.
 
+If you mistyped the first administrator's address, **remove it at once:** whoever owns that address can sign in. Then let in the right one with `./fleet admin`.
+
+```sh
+sudo docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails operators:disallow EMAIL=mistyped@example.com
+```
+
 Then install agents ([install-agent.md](install-agent.md)). **If your authority is not publicly trusted,** each machine needs its certificate, given to the installer with `--ca-file`. Bring that file there with your own tools, never from this server: the machine cannot know yet that it is the right server. The dashboard's install commands leave the option out for now, so add it, and give `curl` the same file with `--cacert`.
 
 ## Keep the agent API private
@@ -64,7 +73,7 @@ Both names are served on one address and port, and only the name a client asks f
 - **`ufw` and `firewalld` do not limit a port that Docker publishes.** To let in only your own networks, use Docker's chain, and make the rule permanent the way your distribution does. For the network card `eth0`:
 
   ```sh
-  iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctorigdstport 443 --ctdir ORIGINAL ! -s 10.20.0.0/16 -j DROP
+  sudo iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctorigdstport 443 --ctdir ORIGINAL ! -s 10.20.0.0/16 -j DROP
   ```
 
 ## Your own PostgreSQL
@@ -82,25 +91,44 @@ Choose `external` in `init`. The database server needs, before that:
   ```
 - TLS, with a certificate for the name you give. The server always checks it, and that cannot be turned off.
 
-After the first `./fleet up`, its administrator installs the audit log's guard once, with `audit-guard.sql` from this directory: [install-server.md](install-server.md#the-audit-logs-guard-once-as-the-postgresql-superuser) says how and why. Until then `/health` says that it is missing. With the included PostgreSQL, `./fleet up` does this itself.
+The password may have any signs. After the first `./fleet up`, the database's administrator installs the audit log's guard once, as a superuser, with two files from this directory. The first only looks, and should end with "no sign that cmdb is or was a superuser". With PostgreSQL 17 or later:
+
+```sh
+export PGOPTIONS='-c event_triggers=off -c search_path=pg_catalog,pg_temp -c role=none -c client_min_messages=warning'
+psql -X -At -v ON_ERROR_STOP=1 -h db-01.example.lan -U postgres -d postgres -f audit-guard-precheck.sql
+psql -X -v ON_ERROR_STOP=1 -h db-01.example.lan -U postgres -d cmdb_production -f audit-guard.sql
+```
+
+With PostgreSQL 16, leave `-c event_triggers=off` out. Until this is done, `/health` shows `"audit_guard":"warning"`. Why it is needed, and what to do if the first file finds something: [install-server.md](install-server.md#the-audit-logs-guard-once-as-the-postgresql-superuser). With the included PostgreSQL, `./fleet up` does all this itself.
 
 ## Afterwards
 
 | To | Do |
 |---|---|
 | Change a setting | Edit `fleet.env`, then `sudo ./fleet up` |
-| Renew the certificate | `sudo install -o 1000 -g 1000 -m 0400 new.pem secrets/tls_certificate.pem`, the same for `secrets/tls_key.pem`, then `sudo ./fleet up`. A bad one is refused, and the running server keeps the old one until it restarts: put a good file there before that |
-| See what runs, or a log | `docker compose -p fleet-security ps`, `docker compose -p fleet-security logs app` |
-| Read `/health` | `docker exec fleet-security-app-1 curl -s http://localhost:3000/health` |
-| Run a command from another guide | Where it says `docker exec fleet-cmdb bin/rails …`, use `docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails …`. The part in the middle reads the secrets |
-| Stop it | `docker compose -p fleet-security stop`. `sudo ./fleet up` starts it again |
-| Remove it with all its data | `docker compose -p fleet-security down -v`, then delete the directory |
+| Renew the certificate | Below |
+| See what runs, or a log | `sudo docker compose -p fleet-security ps`, `sudo docker compose -p fleet-security logs app` |
+| Read `/health` | `sudo docker exec fleet-security-app-1 curl -s http://localhost:3000/health` |
+| Run a command from another guide | Where it says `docker exec fleet-cmdb bin/rails …`, use `sudo docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails …`. The part in the middle reads the secrets |
+| Stop it | `sudo docker compose -p fleet-security stop`. `sudo ./fleet up` starts it again |
+| Remove it with all its data | `sudo docker compose -p fleet-security down -v`, then delete the directory |
+
+**Renew the certificate** in `/opt/fleet-security`, with the new files' paths:
+
+```sh
+sudo install -o 72310 -g 72310 -m 0400 /root/new.pem secrets/tls_certificate.pem
+sudo install -o 72310 -g 72310 -m 0400 /root/new.key secrets/tls_key.pem
+sudo ./fleet up
+```
+
+A bad one is refused, and the running server keeps the old one until it restarts, so put a good one there before that. `sudo ./fleet init` then asks for both files again.
 
 ## When it refuses
 
 `fleet` stops at the first problem and says what to do. The ones that need care:
 
-- **A secret is missing.** On a server that has run before, put your copy of `secrets/` back. Do not make a new encryption key: every second factor would be useless.
+- **A secret is missing,** or the encryption key is not the one the database's data was made with. Put your copy of `secrets/` back. Only if the key is lost for good: `sudo ./fleet up --new-encryption-key` makes a new one if there is none, and removes every second factor, since nothing can read them any more. Each person then sets theirs up again.
+- **An account has the number 72310 or 72311.** Give that account another number, or use another machine.
 - **"There is a database from before".** An earlier installation left its data in the Docker volume `fleet-security_postgres`. Use that installation's `secrets/`, or remove the volume if you mean to start over.
 - **"This machine has a container fleet-cmdb".** GitHub Actions deploys a server to this machine. Use another one.
 - **The role `cmdb` is a superuser.** It could then change the audit log. Someone who was a superuser once may have left more behind: [install-server.md](install-server.md#the-audit-logs-guard-once-as-the-postgresql-superuser).

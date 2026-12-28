@@ -14,7 +14,7 @@
 # has its limits, no secret and no network, and the app starts whatever of it fails. Also lints the deploy workflows and ops scripts.
 #
 # A second job, on a machine of its own, installs the server the way other organisations do (FR-6.15, ADR 0049): ops/compose
-# from nothing, with the included PostgreSQL and with an external one, and each thing that must be refused. Neither job
+# from nothing, as docs/operations/self-host.md says, with the included PostgreSQL and with an external one, and each thing that must be refused. Neither job
 # publishes an image.
 #
 # Branch protection may require the "Deploy CI" job. It always runs and passes when nothing it checks changed.
@@ -51,6 +51,7 @@ jobs:
               - 'ops/**'
               - 'agent/trust/**'
               - 'agent/release-keys/**'
+              - 'docs/operations/self-host.md' # its commands are run
               - '.github/workflows/cd.yml'
               - '.github/workflows/deploy-ci.yml'
 
@@ -782,15 +783,10 @@ jobs:
       - name: Test ops/compose/fleet against a stub docker (its questions, files and refusals)
         run: sudo bash ops/test/compose-fleet-test.sh
 
-      - name: Build the image
-        run: |
-          image="$(docker build -q --target app --build-context api=docs/api --build-context trust=agent/trust --build-context release-keys=agent/release-keys server)"
-          echo "IMAGE=$image" >> "$GITHUB_ENV"
-
       - name: Install from nothing, for real
         run: |
           docker version; docker compose version
-          sudo bash ops/test/compose-install.sh "$IMAGE"
+          sudo bash ops/test/compose-install.sh
 
   gate:
     name: Deploy CI

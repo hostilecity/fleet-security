@@ -13,6 +13,22 @@ RSpec.describe "config/database.yml" do
   end
 end
 
+# FR-6.15, review of #643: whatever signs the password has, the app gets them all, and no YAML error shows it.
+RSpec.describe "config/database.yml's password" do
+  def password(value)
+    stub_const("ENV", ENV.to_h.merge("DATABASE_PASSWORD" => value).compact)
+    ENV.delete("DATABASE_PASSWORD") if value.nil?
+    Rails.application.config.database_configuration.dig("production", "primary", "password")
+  end
+
+  [ "Secr3t #tail", "123456789012", "0x1F", "*Secr3t-Anchor-9", "@at", "%percent", "{brace", "[a, b]", "'single' \"double\"", "back\\slash\\n", "a: b", " spaces ",
+    "null", "~", "!binary eA==", "<%= 1 %>", '#{1}', "pässwörd €😀", "\xFF\xFE".b, "-----", "it's" ].each do |value|
+    it("keeps #{value.inspect}") { expect(password(value).b).to eq(value.b) }
+  end
+
+  it("is nil without one") { expect([ password(nil), password("") ]).to eq([ nil, nil ]) }
+end
+
 # The optional scale settings (#198): off by default, so production has the four databases as before; a transaction
 # pooler turns off prepared statements and the migration lock on the pooled databases only; a direct database and a
 # replica appear only when their URLs are set, and neither is ever migrated on its own.

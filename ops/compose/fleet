@@ -4,6 +4,7 @@
 #   ./fleet init          asks for the settings, makes the secrets, and checks the certificate. Starts nothing. Run it
 #                         again whenever you like: it asks only for what is missing and never replaces a secret
 #   ./fleet up            checks everything, then starts the server, or applies a change of settings
+#                         (--new-encryption-key: only when the old one is lost for good. Removes every second factor)
 #   ./fleet admin EMAIL   lets this person sign in
 #
 # Run it as root: the files in secrets/ belong to the containers' users, and whoever may use Docker is root here anyway.
@@ -18,8 +19,11 @@ project=fleet-security
 settings_file=fleet.env
 pending_admin=first-administrator      # init's answer, until up has let this person in
 admin_done=.first-administrator-done
-app_uid=1000      # the server image's user
-postgres_uid=999  # the PostgreSQL image's user
+# The users the containers run as. A process on the machine with the same number may read what theirs know, whatever the
+# rights on secrets/. So not the images' usual 1000 and 999, which a person's and a service's account often have, but two
+# numbers outside the ranges that Debian, Ubuntu and systemd give out. check_machine makes sure that nobody has them.
+app_uid=72310
+postgres_uid=72311
 declare -A settings=() images=()
 
 die() { echo "fleet: $*" >&2; exit 1; }
@@ -27,12 +31,13 @@ say() { echo "fleet: $*"; }
 
 # --- Compose ----------------------------------------------------------------------------------------------------------
 
-# Nothing in the caller's environment, or in a .env file, may change which files or settings are used.
-unset "${!COMPOSE_@}"
+# Nothing in the caller's environment, or in a .env file, may change which files, settings or Docker service are used.
+unset "${!COMPOSE_@}" DOCKER_CONTEXT DOCKER_DEFAULT_PLATFORM
+export DOCKER_HOST=unix:///var/run/docker.sock
 compose() { docker compose -p "$project" -f compose.yaml --env-file /dev/null "$@"; }
 
 check_machine() {
-  local version options
+  local version options uid owner
   [ "$(id -u)" = 0 ] || die "run this as root: sudo ./fleet $command"
   command -v docker > /dev/null || die "Docker is not installed"
   version="$(docker compose version --short 2> /dev/null)" || die "Docker Compose is not installed (the plugin, docker compose)"
@@ -45,6 +50,11 @@ check_machine() {
   if docker container inspect fleet-cmdb > /dev/null 2>&1; then
     die "this machine has a container fleet-cmdb, a server that GitHub Actions deploys (docs/operations/install-server.md). Use another machine"
   fi
+  for uid in "$app_uid" "$postgres_uid"; do
+    owner="$(getent passwd "$uid" | cut -d: -f1 || true)"
+    [ -n "$owner" ] || owner="$(awk -F: -v uid="$uid" '$2 <= uid && uid < $2 + $3 { print $1 " (through /etc/subuid)"; exit }' /etc/subuid 2> /dev/null || true)"
+    [ -z "$owner" ] || die "the containers run as user number $uid, and here that is the account $owner, which could read the server's secrets. Give that account another number, or use another machine"
+  done
   exec 9>> .lock
   flock -n 9 || die "another ./fleet is running here"
 }
@@ -93,18 +103,21 @@ ipv4() {
   [[ "$1" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
   for octet in "${BASH_REMATCH[@]:1}"; do [ "$octet" -le 255 ] || return 1; done
 }
-# Private, loopback, shared (100.64.0.0/10) and IPv6 unique local addresses. Anything else is refused, "all addresses" too.
+# Private, loopback and shared (100.64.0.0/10) IPv4 addresses. Anything else is refused, "all addresses" too. So is IPv6:
+# Docker would carry it to the containers through a proxy of its own, and every agent would seem to have one address.
 valid_address() {
   if ipv4 "$1"; then
     [[ "$1" =~ ^(10|127)\. || "$1" =~ ^192\.168\. || "$1" =~ ^172\.(1[6-9]|2[0-9]|3[01])\. || "$1" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]] && return 0
-  elif [[ "$1" = ::1 || "$1" =~ ^f[cd][0-9a-f]{2}(:[0-9a-f]{0,4}){2,7}$ ]]; then
-    return 0
+  elif [[ "$1" = *:* ]]; then
+    problem="is an IPv6 address. Only IPv4 works for now: over IPv6 the server would see one address for all agents, and one client's failed sign-ins would lock out the rest"
+    return 1
   fi
   problem="is not a private address of this machine. Whoever reaches it can try the agent API, so a public address and all addresses (0.0.0.0, ::) are refused"
   return 1
 }
 valid_database() { [[ "$1" = included || "$1" = external ]] || { problem="must be included or external"; return 1; }; }
 valid_database_host() { ipv4 "$1" || valid_hostname "$1" || { problem="is not a full hostname or an IPv4 address"; return 1; }; }
+valid_boolean() { [[ "$1" = true || "$1" = false ]] || { problem="must be true or false"; return 1; }; }
 valid_port() { [[ "$1" =~ ^[1-9][0-9]{0,4}$ && "$1" -le 65535 ]] || { problem="is not a port number"; return 1; }; }
 valid_client_id() {
   [[ "$1" =~ ^[0-9a-z-]+\.apps\.googleusercontent\.com$ ]] || { problem="is not a Google client ID (it ends in .apps.googleusercontent.com)"; return 1; }
@@ -138,7 +151,7 @@ check_settings() {
   check_one FLEET_BIND_ADDRESS valid_address
   check_one FLEET_DATABASE valid_database
   check_one GOOGLE_CLIENT_ID valid_client_id
-  case "$(setting FLEET_DASHBOARD_BEHIND_PROXY)" in true | false | "") ;; *) die "FLEET_DASHBOARD_BEHIND_PROXY in $settings_file must be true or false" ;; esac
+  check_one FLEET_DASHBOARD_BEHIND_PROXY valid_boolean
   if external; then
     check_one FLEET_DB_HOST valid_database_host
     check_one FLEET_DB_PORT valid_port
@@ -150,7 +163,7 @@ check_settings() {
 }
 
 check_images() {
-  local name image
+  local name image user
   [ -f images.env ] || die "images.env is missing: this is not a complete directory (docs/operations/self-host.md)"
   read_file images.env images
   for name in FLEET_SERVER_IMAGE FLEET_POSTGRES_IMAGE; do
@@ -161,6 +174,10 @@ check_images() {
       die "$name in images.env is an image built on a machine, and it is not on this one: $image"
     fi
   done
+  image="${images[FLEET_SERVER_IMAGE]}"
+  docker image inspect "$image" > /dev/null 2>&1 || docker pull -q "$image" > /dev/null || die "the server's image could not be fetched (above)"
+  user="$(docker image inspect -f '{{.Config.User}}' "$image")"
+  [ "$user" = "$app_uid:$app_uid" ] || die "the server's image runs as user $user, not as $app_uid. Build it with ops/compose/package.sh"
 }
 
 # The values compose.yaml has no default for.
@@ -177,9 +194,9 @@ export_settings() {
     # Never leaves this machine: the "database" network connects these containers only.
     FLEET_DB_HOST=postgres FLEET_DB_PORT=5432 FLEET_DB_SSLMODE=prefer FLEET_DB_SSLROOTCERT=
   fi
-  # When the newest file in secrets/ was changed. The containers carry it as a label, so ./fleet up restarts them with a
-  # renewed certificate or a changed secret, and tells nothing about it.
-  FLEET_SECRETS_CHANGED="$(stat -c %Y secrets/* 2> /dev/null | sort -n | tail -n 1)"
+  # Changes when a file in secrets/ is replaced or written to, by any tool: from the files' times, never from what is in
+  # them. The containers carry it as a label, so ./fleet up restarts them with a renewed certificate or a changed secret.
+  FLEET_SECRETS_CHANGED="$(stat -c '%n %i %y %z' secrets/* 2> /dev/null | sha256sum | cut -c1-16)"
 }
 
 # --- Secrets ----------------------------------------------------------------------------------------------------------
@@ -193,14 +210,14 @@ secret_files() {
 
 there() { [ -e "secrets/$1" ]; }
 
-write_secret() { # NAME UID: from standard input. Whole or not at all, and never over a file that is there
+write_secret() { # NAME UID [replace]: from standard input. Whole or not at all, and never over a file unless told to
   local new
-  ! there "$1" || die "secrets/$1 is already there, and is never replaced"
+  ! there "$1" || [ "${3:-}" = replace ] || die "secrets/$1 is already there, and is never replaced"
   new="$(mktemp secrets/.new.XXXXXX)" # mode 0600
   cat > "$new"
   chown "$2:$2" "$new"
   chmod 0400 "$new"
-  mv -n "$new" "secrets/$1"
+  mv -f "$new" "secrets/$1"
 }
 
 random_hex() { # BYTES
@@ -212,6 +229,7 @@ random_hex() { # BYTES
 
 check_secrets() {
   local name uid owner mode missing=()
+  if [ "${#new_key[@]}" -gt 0 ] && ! there encryption_key; then random_hex 32 | write_secret encryption_key "$app_uid"; fi
   while read -r name uid; do there "$name" || missing+=("secrets/$name"); done < <(secret_files)
   if [ "${#missing[@]}" -gt 0 ]; then
     if ! external && docker volume inspect "${project}_postgres" > /dev/null 2>&1; then
@@ -224,8 +242,10 @@ check_secrets() {
     if [ -L "secrets/$name" ] || ! [ -f "secrets/$name" ]; then die "secrets/$name is not a file"; fi
     read -r owner mode <<< "$(stat -c '%u %a' "secrets/$name")"
     [[ "$owner" = "$uid" && "$mode" =~ ^[46]00$ ]] || die "secrets/$name is not readable by its container alone: chown $uid:$uid secrets/$name && chmod 0400 secrets/$name"
-    [ -s "secrets/$name" ] || [ "$name" = database_ca.pem ] || die "secrets/$name is empty"
+    grep -q . "secrets/$name" || [ "$name" = database_ca.pem ] || die "secrets/$name is empty"
     case "$name" in *.pem) continue ;; esac
+    # The database has judged a password of its own already, and any signs may be in it.
+    if external && [ "$name" = database_password ]; then continue; fi
     if grep -q -i -E 'example|placeholder|(change|replace)[-_ ]?(me|this)' "secrets/$name"; then die "secrets/$name holds an example, not a secret"; fi
   done < <(secret_files)
   if ! external && ! [[ "$(< secrets/database_password)" =~ ^[A-Za-z0-9._~-]{16,}$ ]]; then
@@ -258,24 +278,52 @@ ask_setting() { # NAME PROMPT VALIDATOR [DEFAULT]
     answer="${answer:-${4:-}}"
     if [[ "$answer" != *[[:space:]\"\'\$\`\\#]* ]] && "$3" "$answer"; then break; fi
     problem="${problem:-has a space, a quote or another sign that no answer needs}"
-    [ -t 0 ] || die "$1: '$answer' $problem"
+    # Without a terminal the answer is not shown: if the lines are one off, it is another question's, perhaps a password.
+    [ -t 0 ] || die "$1: the answer $problem"
     echo "'$answer' $problem."
     problem=''
   done
   set_setting "$1" "$answer"
 }
 
+ask_path() { # PROMPT [optional]: a PEM file's path in "answer", or /dev/null
+  while true; do
+    ask "$1"
+    if [ -z "$answer" ] && [ "${2:-}" = optional ]; then answer=/dev/null; return 0; fi
+    if [ -f "$answer" ] && [ -s "$answer" ] && grep -q -e '-----BEGIN ' -- "$answer"; then return 0; fi
+    [ -t 0 ] || die "$1: the answer is not the path of a PEM file (an absolute path is safest)"
+    echo "'$answer' is not a PEM file (an absolute path is safest)."
+  done
+}
+
 ask_file() { # SECRET PROMPT [optional]: copies the file that the person names into secrets/
   local answer
   ! there "$1" || return 0
-  while true; do
-    ask "$2"
-    if [ -z "$answer" ] && [ "${3:-}" = optional ]; then write_secret "$1" "$app_uid" < /dev/null; return 0; fi
-    if [ -f "$answer" ] && [ -s "$answer" ] && grep -q -e '-----BEGIN ' -- "$answer"; then break; fi
-    [ -t 0 ] || die "'$answer' is not a PEM file (an absolute path is safest)"
-    echo "'$answer' is not a PEM file (an absolute path is safest)."
-  done
+  ask_path "$2" "${3:-}"
   write_secret "$1" "$app_uid" < "$answer"
+}
+
+# The certificate and its key, until they pass the check. A pair that does not pass stays until another is given, so leaving
+# here loses nothing, and the next init asks again.
+ask_certificate() {
+  local certificate_prompt="File with the certificate for both hostnames, and its chain" key_prompt="File with its private key" asked='' answer certificate
+  if ! there tls_certificate.pem || ! there tls_key.pem; then asked=yes; fi
+  ask_file tls_certificate.pem "$certificate_prompt"
+  ask_file tls_key.pem "$key_prompt"
+  while true; do
+    check_secrets
+    export_settings
+    if check_certificate; then return 0; fi
+    # Lines from a script were meant for other questions.
+    if [ -n "$asked" ] && ! [ -t 0 ]; then die "this certificate cannot be used (above). Run ./fleet init again: it asks for another"; fi
+    say "this certificate cannot be used (above). Give another, or stop here with Ctrl-C and run ./fleet init later"
+    ask_path "$certificate_prompt"
+    certificate="$answer"
+    ask_path "$key_prompt"
+    write_secret tls_certificate.pem "$app_uid" replace < "$certificate"
+    write_secret tls_key.pem "$app_uid" replace < "$answer"
+    asked=yes
+  done
 }
 
 ask_secret() { # SECRET PROMPT
@@ -300,7 +348,7 @@ release_key() { # FILE: the key's line, or nothing
 ask_database() {
   database_report="$(compose run --rm -T --no-deps database-check < check-database.sql)" \
     || die "the database does not accept the server (above). $(external \
-      && echo "It must accept the role cmdb with the password in secrets/database_password, over TLS with a certificate for $FLEET_DB_HOST that $([ -s secrets/database_ca.pem ] && echo secrets/database_ca.pem || echo "a public authority") signed. To answer again, remove that file from secrets/ and run ./fleet init" \
+      && echo "It must accept the role cmdb with the password in secrets/database_password, over TLS at $FLEET_DB_HOST port $FLEET_DB_PORT, with a certificate for that name that $([ -s secrets/database_ca.pem ] && echo secrets/database_ca.pem || echo "a public authority") signed. To answer again, remove secrets/database_password or secrets/database_ca.pem and run ./fleet init" \
       || echo "Is secrets/database_password the one this database was made with?")"
 }
 
@@ -345,10 +393,18 @@ make_keys() {
   done
 }
 
+# Another encryption key than the one the data was made with would start, and silently make every second factor useless.
+key_report='' new_key=() # new_key: what up --new-encryption-key passes on
+check_key() {
+  key_report="$(compose run --rm -T --no-deps key-check "$@" < /dev/null)" || die "the check of secrets/encryption_key against the database failed (above), so the server was not started or changed. If it is another key, put the right copy of secrets/ back. If the key is lost for good: ./fleet up --new-encryption-key, which removes every second factor"
+  key_report="$(grep '^encryption key: ' <<< "$key_report" | tail -n 1)"
+  say "${key_report:-encryption key: checked}"
+}
+
 check_certificate() { compose run --rm -T --no-deps certificate-check < /dev/null; }
 
 init() {
-  local key new_certificate='' email
+  local key email answer
   [ $# -eq 0 ] || die "usage: ./fleet init"
   check_machine
   check_images
@@ -366,10 +422,12 @@ init() {
   fi
   ask_setting FLEET_AGENT_HOST "Hostname the agents connect to, for example agent.fleet.example.com" valid_agent_host
   ask_setting FLEET_BIND_ADDRESS "Private address of this machine to listen on" valid_address
+  ask_setting FLEET_DASHBOARD_BEHIND_PROXY "Does a proxy or tunnel with a certificate of its own serve the dashboard: true or false" valid_boolean false
   ask_setting GOOGLE_CLIENT_ID "Google OAuth client ID" valid_client_id
   ask_setting FLEET_DATABASE "PostgreSQL: included or external" valid_database included
   if external; then
     ask_setting FLEET_DB_HOST "The database server's name, as in its certificate" valid_database_host
+    ask_setting FLEET_DB_PORT "Its port" valid_port 5432
   fi
   check_settings
   for key in current next; do
@@ -387,21 +445,12 @@ init() {
   fi
   make_keys
 
-  if ! there tls_certificate.pem && ! there tls_key.pem; then new_certificate=yes; fi
-  ask_file tls_certificate.pem "File with the certificate for both hostnames, and its chain"
-  ask_file tls_key.pem "File with its private key"
-  check_secrets
-  export_settings
-  if ! check_certificate; then
-    # Copies made just now, so the next run asks for them again. One that was here before stays.
-    if [ -n "$new_certificate" ]; then rm -f secrets/tls_certificate.pem secrets/tls_key.pem; fi
-    die "this certificate cannot be used (above). Run ./fleet init again with another"
-  fi
+  ask_certificate
 
   if ! [ -e "$admin_done" ] && ! [ -s "$pending_admin" ]; then
     ask "Email address of the first administrator, as Google knows it"
     email="$answer"
-    [[ "$email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "'$email' is not an email address. Run ./fleet init again"
+    [[ "$email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "the answer is not an email address. Run ./fleet init again"
     printf '%s\n' "$email" > .new.admin && mv .new.admin "$pending_admin"
   fi
 
@@ -418,7 +467,7 @@ allow() { # EMAIL
   local output list
   if output="$(compose exec -T app bin/docker-entrypoint bin/rails operators:allow "EMAIL=$1" < /dev/null 2>&1)"; then
     say "$1 may sign in"
-  elif list="$(compose exec -T app bin/docker-entrypoint bin/rails operators:list < /dev/null 2> /dev/null)" && grep -q -i -F -e "$1  " <<< "$list"; then
+  elif list="$(compose exec -T app bin/docker-entrypoint bin/rails operators:list < /dev/null 2> /dev/null)" && awk -v email="${1,,}" '$1 == email { found = 1 } END { exit !found }' <<< "$list"; then
     say "$1 could sign in already"
   else
     printf '%s\n' "$output" >&2
@@ -439,7 +488,7 @@ prepare() { # what every command but init needs
 
 up() {
   local profile=() failed=''
-  [ $# -eq 0 ] || die "usage: ./fleet up"
+  if [ "$*" = --new-encryption-key ]; then new_key=(NEW_KEY=1); elif [ $# -ne 0 ]; then die "usage: ./fleet up [--new-encryption-key]"; fi
   prepare
   check_certificate || die "this certificate cannot be used (above), so nothing was started or changed"
   if ! external; then
@@ -450,10 +499,12 @@ up() {
       || die "the role and the databases could not be set up (above)"
   fi
   check_database
+  check_key "${new_key[@]}"
 
   say "starting the server. The first start sets up the databases and can take a few minutes"
   compose "${profile[@]}" up -d --wait --wait-timeout 900 app || { show_log app; die "the server did not start (above)"; }
   compose "${profile[@]}" up -d --wait jobs || { show_log jobs; die "the background jobs did not start (above)"; }
+  if [[ "$key_report" = *"the database is new" ]]; then check_key; fi # now the database can keep the check value
   if ! external && ! as_superuser cmdb_production < audit-guard.sql; then
     failed="the server runs, but the audit log's guard could not be installed (above). Run ./fleet up again"
   fi
@@ -482,5 +533,5 @@ command="${1:-}"
 [ $# -eq 0 ] || shift
 case "$command" in
   init | up | admin) "$command" "$@" ;;
-  *) echo "usage: ./fleet init | up | admin EMAIL" >&2; exit 2 ;;
+  *) echo "usage: ./fleet init | up [--new-encryption-key] | admin EMAIL" >&2; exit 2 ;;
 esac

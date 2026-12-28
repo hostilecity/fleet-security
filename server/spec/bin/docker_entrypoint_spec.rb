@@ -102,6 +102,13 @@ RSpec.describe "bin/docker-entrypoint" do
       end
     end
 
+    it "stops on a file with nothing but empty lines" do
+      out, err, status = seen({ "DATABASE_PASSWORD_FILE" => file("newline", "\n\n") }, "DATABASE_PASSWORD")
+      expect(status).not_to be_success
+      expect(out).to be_empty
+      expect(err).to include("DATABASE_PASSWORD_FILE names a file that holds nothing but an empty line")
+    end
+
     it "reads no other setting from a file" do
       out, = start(unset.merge("GOOGLE_CLIENT_ID" => nil, "GOOGLE_CLIENT_ID_FILE" => file("id", "x")), "ruby", "-e", "p ENV['GOOGLE_CLIENT_ID']")
       expect(out).to eq("nil\n")

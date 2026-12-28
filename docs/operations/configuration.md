@@ -8,7 +8,7 @@ A server installed with Docker Compose ([self-host.md](self-host.md)) takes the 
 
 | Setting in `fleet.env` | Default | |
 |---|---|---|
-| `FLEET_BIND_ADDRESS` | required | The private address the HTTPS port is published on. A public address and all addresses are refused |
+| `FLEET_BIND_ADDRESS` | required | The private IPv4 address the HTTPS port is published on. A public address, all addresses and IPv6 are refused |
 | `FLEET_DASHBOARD_BEHIND_PROXY` | `false` | `true`: a proxy with a certificate of its own serves the dashboard, so the server's certificate needs the agents' name only |
 | `FLEET_DATABASE` | required | `included` or `external` |
 | `FLEET_DB_HOST`, `FLEET_DB_PORT` | none, `5432` | The external database. TLS is always verified |

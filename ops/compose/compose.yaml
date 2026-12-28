@@ -12,6 +12,9 @@ x-hardening: &hardening
   restart: unless-stopped
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
+  logging: # at most 100 MB for each container
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
 
 x-server: &server
   <<: *hardening
@@ -82,8 +85,11 @@ services:
     <<: *hardening
     profiles: [included-database]
     image: ${FLEET_POSTGRES_IMAGE:?start the server with ./fleet up}
-    user: "999:999" # the image's postgres user, from the start, so it needs no capability
+    # From the start, so it needs no capability. A number that no account on the machine has (see fleet), and not the
+    # image's own 999, which a service there may have.
+    user: "72311:72311"
     environment:
+      PGDATA: /var/lib/postgresql/data/pgdata # a directory it can make itself: the one above belongs to the image's user
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
     secrets: [postgres_superuser_password]
     volumes: ["postgres:/var/lib/postgresql/data"]
@@ -109,6 +115,16 @@ services:
       <<: *certificate-settings
     secrets: [tls_certificate, tls_key]
     network_mode: none
+
+  # Whether the encryption key belongs to the database's second factors. Without the certificate and its key.
+  key-check:
+    <<: *server
+    profiles: [checks]
+    restart: "no"
+    entrypoint: ["./bin/docker-entrypoint", "./bin/rails", "encryption:check"]
+    environment:
+      <<: *server-settings
+    secrets: [secret_key_base, encryption_key, google_client_secret, database_password, database_ca]
 
   database-check:
     <<: *hardening

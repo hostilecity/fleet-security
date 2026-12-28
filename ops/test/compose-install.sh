@@ -4,17 +4,25 @@
 # Deploy CI runs it, on a machine of its own that is thrown away: it removes the installation's volumes, restarts Docker,
 # and adds two private addresses.
 #
-#   sudo bash ops/test/compose-install.sh SERVER_IMAGE     (sha256:..., as docker build -q prints it)
+# It follows docs/operations/self-host.md: the commands of its installation steps, its renewal, its firewall rule and its
+# audit guard are taken from that file and run as they stand there, with this test's paths and addresses put in.
+#
+#   sudo bash ops/test/compose-install.sh
 set -euo pipefail
-if [ "$(id -u)" != 0 ] || [ $# -ne 1 ]; then echo "usage, as root: compose-install.sh sha256:..." >&2; exit 2; fi
+if [ "$(id -u)" != 0 ] || [ $# -ne 0 ]; then echo "usage, as root: compose-install.sh" >&2; exit 2; fi
 if [ -n "$(docker ps -aq)$(docker volume ls -q)" ]; then echo "this machine has containers or volumes: use an empty one" >&2; exit 2; fi
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-image="$1" work="$(mktemp -d)" address=10.99.0.10 database_address=10.99.0.11
+work="$(mktemp -d)" address=10.99.0.10 database_address=10.99.0.11
 dashboard=fleet.example.com agent=agent.fleet.example.com
 failed=0
 expect() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; failed=1; fi; }
 contains() { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1: '$2' not in: $3"; failed=1; fi; }
+# guide TEXT: the commands of the guide's code block that holds TEXT, without the indentation of a list
+guide() {
+  awk -v text="$1" '/^ *```/ { if (inside && index(block, text)) printf "%s", block; inside = !inside; block = ""; next } inside { sub(/^  /, ""); block = block $0 "\n" }' \
+    "$repo/docs/operations/self-host.md" | grep . || { echo "FAIL the guide has no block with '$1'" >&2; exit 1; }
+}
 stop() { echo "FAIL $1"; docker ps -a; for name in app jobs postgres; do echo "--- $name"; docker logs --tail 80 "fleet-security-$name-1" 2>&1 || true; done; exit 1; }
 
 ip link add fleet0 type dummy && ip link set fleet0 up
@@ -35,33 +43,53 @@ certificate agent-only "DNS:$agent"
 certificate dashboard-only "DNS:$dashboard"
 certificate expired "DNS:$dashboard,DNS:$agent" -1
 certificate database "IP:$database_address"
+certificate database-other-name "IP:10.99.0.99"
 
-dir="$work/fleet"
-bash "$repo/ops/compose/package.sh" "$dir" "$image"
+echo "== the guide's step 1"
+dir=/opt/fleet-security
+step="$(guide package.sh | grep -v -e '^git clone' -e '^cd ')"
+(cd "$repo" && bash -euc "$step")
+image="$(sed -n 's/^FLEET_SERVER_IMAGE=//p' "$dir/images.env")"
 google="GOCSPX-$(openssl rand -hex 12)" # a random stand-in: sign-in with Google itself is not tested
 run() { out="$("$dir/fleet" "$@" 2>&1)" && rc=0 || rc=$?; }
+# What the user USER of this machine can read of a container's secrets, by the ways that file rights do not close: each
+# process's settings, and its view of the files.
+read_by() { # USER CONTAINER
+  local pid
+  for pid in $(docker top "$2" -eo pid | tail -n +2); do
+    setpriv --reuid "$1" --regid "$1" --clear-groups cat "/proc/$pid/environ" 2> /dev/null | tr '\0' '\n' || true
+    setpriv --reuid "$1" --regid "$1" --clear-groups sh -c "cat /proc/$pid/root/run/secrets/*" 2> /dev/null || true
+  done > "$work/read"
+  leaks "$work/read" | xargs
+}
 init() { run init < <(printf '%s\n' "$@"); }
-answers() { printf '%s\n' "$dashboard" "$agent" "$address" 1-ci.apps.googleusercontent.com "" "$google" "$work/$1.pem" "$work/$1.key" admin@example.com; }
+answers() { printf '%s\n' "$dashboard" "$agent" "$address" "" 1-ci.apps.googleusercontent.com "" "$google" "$work/$1.pem" "$work/$1.key" admin@example.com; }
 containers() { docker ps -aq --filter label=com.docker.compose.project=fleet-security | wc -l; }
 # refused WHAT TEXT: ./fleet up stops, says why, and leaves no container behind
 refused() { run up < /dev/null; expect "refused: $1" "1 0" "$rc $(containers)"; contains "  and says why" "$2" "$out"; }
 put() { sed -i "s|^$1=.*|$1=$2|" "$dir/fleet.env"; }
-give() { install -o 1000 -g 1000 -m 0400 "$1.pem" "$dir/secrets/tls_certificate.pem"; install -o 1000 -g 1000 -m 0400 "${2:-$1}.key" "$dir/secrets/tls_key.pem"; }
+give() { install -o 72310 -g 72310 -m 0400 "$1.pem" "$dir/secrets/tls_certificate.pem"; install -o 72310 -g 72310 -m 0400 "${2:-$1}.key" "$dir/secrets/tls_key.pem"; }
 psql() { docker exec fleet-security-postgres-1 psql -X -U postgres -At "$@"; }
 
-echo "== init"
+echo "== init, the guide's step 2"
 started="$SECONDS"
-run init < <(answers expired)
+out="$(bash -euc "$(guide 'fleet init')" 2>&1 < <(answers expired))" && rc=0 || rc=$?
 expect "init refuses an expired certificate" 1 "$rc"
 contains "  and says why" "it expired on" "$out"
 init "$work/good.pem" "$work/good.key" admin@example.com
 echo "$out"
 expect "and goes on with a good one, asking for nothing else" "0 0" "$rc $(containers)"
 
+# A second directory, answered before the first one's server ever ran: it has keys of its own.
+bash "$repo/ops/compose/package.sh" "$work/second" "$image" > /dev/null
+"$work/second/fleet" init > /dev/null < <(answers good)
+
 echo "== refusals before anything runs (ADR 0049, section 12)"
 cp -a "$dir" "$work/good-dir"
 again() { rm -rf "$dir"; cp -a "$work/good-dir" "$dir"; }
 put FLEET_BIND_ADDRESS 203.0.113.10; refused "a public address" "is not a private address"; again
+put FLEET_BIND_ADDRESS fd00:1234::10; refused "IPv6" "Only IPv4 works for now"; again
+useradd --uid 72310 --no-create-home intruder; refused "an account with the containers' number" "the account intruder, which could read"; userdel intruder
 put FLEET_BIND_ADDRESS 0.0.0.0; refused "all addresses" "is not a private address"; again
 echo "FLEET_DASHBOARD_URL=http://$dashboard" >> "$dir/fleet.env"; refused "plain HTTP" "must start with https://"; again
 put FLEET_AGENT_HOST "$dashboard"; refused "one name for both" "must differ"; again
@@ -76,8 +104,10 @@ echo SECRET_KEY_BASE=x >> "$dir/fleet.env"; refused "a secret among the settings
 sed -i 's|^FLEET_POSTGRES_IMAGE=.*|FLEET_POSTGRES_IMAGE=postgres:17|' "$dir/images.env"; refused "an image without a digest" "by its digest"; again
 docker create --name fleet-cmdb "$image" > /dev/null; refused "a server that GitHub Actions deploys" "Use another machine"; docker rm fleet-cmdb > /dev/null
 
-echo "== up"
-run up < /dev/null
+echo "== up, the guide's step 3"
+export DOCKER_HOST=tcp://192.0.2.1:2375 # not this machine's: fleet takes no notice
+out="$(cd "$dir" && bash -euc "$(guide 'fleet up' | head -n 1)" 2>&1 < /dev/null)" && rc=0 || rc=$?
+unset DOCKER_HOST
 echo "$out"
 [ "$rc" = 0 ] || stop "up"
 echo "from init to a running server: $((SECONDS - started)) s, without building the image"
@@ -103,7 +133,9 @@ allowlist() { psql -d cmdb_production -c "SELECT string_agg(email, ',' ORDER BY 
 expect "is let in" admin@example.com "$(allowlist)"
 run admin second@example.com
 expect "and lets others in" "0 admin@example.com,second@example.com" "$rc $(allowlist)"
-docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails operators:disallow EMAIL=admin@example.com > /dev/null
+disallow="$(guide operators:disallow | sed 's/mistyped@/admin@/')"
+bash -euc "$disallow" > /dev/null
+expect "the guide's command removes a mistyped one" second@example.com "$(allowlist)"
 ids="$(docker ps -q --no-trunc | sort)"
 run up < /dev/null
 expect "a second start changes no container and brings nobody back" "0 second@example.com $ids" "$rc $(allowlist) $(docker ps -q --no-trunc | sort)"
@@ -126,7 +158,9 @@ expect "nor has the app it" 0 "$(secrets_in fleet-security-app-1 | grep -c super
 expect "the jobs' memory is limited" "1610612736 1610612736" "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' fleet-security-jobs-1)"
 expect "the app's role is not a superuser" "f f t" "$(psql -d postgres -F ' ' -c "SELECT rolsuper, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = 'cmdb'")"
 
-# no_secret_in FILE...: every line of every secret file, and each file in base64, is nowhere in them
+expect "a container's log cannot fill the disk" "map[max-file:5 max-size:20m]" "$(docker inspect -f '{{.HostConfig.LogConfig.Config}}' "${names[@]}" | sort -u)"
+
+# leaks FILE...: every line of every secret file, and each file in base64, is nowhere in them
 leaks() {
   local file
   for file in "$dir"/secrets/{secret_key_base,encryption_key,google_client_secret,database_password,postgres_superuser_password,tls_key.pem}; do
@@ -144,10 +178,31 @@ expect "(the search finds what is there)" "1 1 yes" "$(grep -c -m 1 -F "$dashboa
 expect "no secret in docker inspect" "" "$(leaks "$work/inspected")"
 expect "no secret in a log" "" "$(leaks "$work/logged")"
 
+echo "== the machine's other accounts"
+expect "(whoever has the app's number reads its secrets, so this test would see it)" yes "$([[ "$(read_by 72310 fleet-security-app-1)" = *encryption_key* ]] && echo yes || echo no)"
+expect "(and the database's)" postgres_superuser_password "$(read_by 72311 fleet-security-postgres-1)"
+for name in "${names[@]}"; do
+  for uid in 1000 999 1001 65534; do expect "$name: user $uid reads none" "" "$(read_by "$uid" "$name")"; done
+done
+expect "nor from the directory" "" "$(for uid in 1000 999; do setpriv --reuid "$uid" --regid "$uid" --clear-groups cat "$dir"/secrets/* 2> /dev/null || true; done)"
+
+echo "== the guide's firewall rule, with a client on another network"
+ip netns add client && ip link add c0 type veth peer name c1 netns client
+ip addr add 10.98.0.1/24 dev c0 && ip link set c0 up && ip route add 10.97.0.0/24 dev c0
+ip netns exec client sh -c 'ip addr add 10.98.0.2/24 dev c1 && ip addr add 10.97.0.2/24 dev c1 && ip link set c1 up && ip route add default via 10.98.0.1'
+from() { ip netns exec client curl -s -o /dev/null -w '%{http_code}' --max-time 5 --interface "$1" --cacert "$work/ca.pem" --resolve "$agent:443:$address" "https://$agent/up" || true; }
+expect "before it, both networks reach the server" "200 200" "$(from 10.98.0.2) $(from 10.97.0.2)"
+ip netns exec client curl -s -o /dev/null --max-time 5 --cacert "$work/ca.pem" --resolve "$agent:443:$address" "https://$agent/sign_in"
+rule="$(guide DOCKER-USER | sed -e 's/-i eth0/-i c0/' -e 's|10.20.0.0/16|10.98.0.0/24|')"
+bash -euc "$rule"
+expect "after it, the allowed one only" "200 000" "$(from 10.98.0.2) $(from 10.97.0.2)"
+bash -euc "${rule/-I DOCKER-USER/-D DOCKER-USER}"
+
 echo "== a renewed certificate"
 serial() { openssl s_client -connect "$address:443" -servername "$agent" < /dev/null 2> /dev/null | openssl x509 -noout -serial; }
-give renewed
-run up < /dev/null
+renew="$(guide 'new.pem' | sed "s|/root/new|$work/renewed|")"
+touch -d 2001-01-01 renewed.pem renewed.key
+out="$(cd "$dir" && bash -euc "$renew" 2>&1 < /dev/null)" && rc=0 || rc=$?
 expect "./fleet up serves it" "0 $(openssl x509 -noout -serial -in renewed.pem)" "$rc $(serial)"
 
 echo "== the machine restarts"
@@ -163,6 +218,21 @@ contains "  and says why" "Put your copy of secrets/ back" "$out"
 run init < /dev/null
 expect "and init makes no new one" "1 no" "$rc $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
 mv "$work/kept" "$dir/secrets/encryption_key"
+app_id() { docker inspect -f '{{.Id}} {{.State.StartedAt}}' fleet-security-app-1; }
+running="$(app_id)"
+cp -p "$dir/secrets/encryption_key" "$work/kept"
+openssl rand -hex 32 > "$dir/secrets/encryption_key"
+run up < /dev/null
+expect "another encryption key stops up, and the running server stays as it is" "1 $running" "$rc $(app_id)"
+contains "  and says why" "it is not the one that this database's second factors were made with" "$out"
+cp -p "$work/kept" "$dir/secrets/encryption_key"
+out="$("$work/second/fleet" up 2>&1 < /dev/null)" && rc=0 || rc=$?
+expect "the second directory does not take over" "1 $running" "$rc $(app_id)"
+contains "  and says why" "Is secrets/database_password the one this database was made with?" "$out"
+cp -p "$dir"/secrets/{database_password,postgres_superuser_password} "$work/second/secrets/"
+out="$("$work/second/fleet" up 2>&1 < /dev/null)" && rc=0 || rc=$?
+expect "nor with the first one's database passwords" "1 $running" "$rc $(app_id)"
+contains "  and says why" "it is not the one that this database's second factors were made with" "$out"
 psql -d postgres -qc "ALTER ROLE cmdb SUPERUSER"
 run up < /dev/null
 expect "a superuser's role stops up" 1 "$rc"
@@ -170,40 +240,57 @@ contains "  and says why" "the role cmdb is a superuser" "$out"
 psql -d postgres -qc "ALTER ROLE cmdb NOSUPERUSER"
 run up < /dev/null
 expect "with both put right it starts" 0 "$rc"
+rails() { docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails "$@"; }
+rails runner 'SecondFactor.create!(operator: Operator.create!(google_uid: "ci", email: "second@example.com"), secret: SecondFactors::Totp.generate_secret, enrolled_at: Time.current)' > /dev/null
+rm "$dir/secrets/encryption_key"
+run up --new-encryption-key < /dev/null
+expect "a key lost for good: a new one, and no second factor that nothing can read" "0 0" "$rc $(rails runner 'print "factors: ", SecondFactor.count' | sed -n 's/.*factors: //p')"
+run up < /dev/null
+expect "which is then the right one" 0 "$rc"
 echo "memory in use, idle:"; docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
 
 echo "== an external PostgreSQL"
 docker compose -p fleet-security down -v > /dev/null 2>&1
-rm -rf "$dir"
+rm -rf "$dir" "$work/second"
 postgres_image="$(sed -n 's/^FLEET_POSTGRES_IMAGE=//p' "$work/good-dir/images.env")"
 bash "$repo/ops/compose/package.sh" "$dir" "$image" > /dev/null
 install -d -o 999 -g 999 -m 0700 "$work/pg"
 install -o 999 -g 999 -m 0600 database.pem database.key "$work/pg/"
 chmod 0755 "$work"
-external_password="$(openssl rand -hex 16)"
+external_password="*Secr3t: %@{\"'\\ \$x é€ $(openssl rand -hex 8) #end" # signs that mean something to YAML, a shell or SQL
+superuser_password="$(openssl rand -hex 16)"
 # On the machine's own network, so it is not one of Compose's: as a server elsewhere, reached by its address.
-docker run -d --name external --network host -e POSTGRES_PASSWORD="$(openssl rand -hex 16)" -v "$work/pg:/tls:ro" "$postgres_image" \
+docker run -d --name external --network host -e POSTGRES_PASSWORD="$superuser_password" -v "$work/pg:/tls:ro" "$postgres_image" \
   -c listen_addresses="$database_address" -c ssl_cert_file=/tls/database.pem -c ssl_key_file=/tls/database.key > /dev/null
 for _ in $(seq 1 60); do docker exec external pg_isready -q -h "$database_address" && break; sleep 1; done
 outside() { docker exec -i external psql -X -q -U postgres -At -v ON_ERROR_STOP=1 "$@"; }
 tls() { outside -c "ALTER SYSTEM SET ssl = $1" && outside -c "SELECT pg_reload_conf()" > /dev/null && sleep 2; }
 tls on
-outside <<SQL
-CREATE ROLE cmdb LOGIN SUPERUSER PASSWORD '$external_password';
+outside -v password="$external_password" <<SQL
+CREATE ROLE cmdb LOGIN SUPERUSER PASSWORD :'password';
 CREATE DATABASE cmdb_production OWNER cmdb;
 CREATE DATABASE cmdb_production_cache OWNER cmdb;
 CREATE DATABASE cmdb_production_queue OWNER cmdb;
 SQL
-init "$dashboard" "$agent" "$address" 1-ci.apps.googleusercontent.com external "$database_address" "$google" "$work/other-ca.pem" "$external_password" \
+init "$dashboard" "$agent" "$address" "" 1-ci.apps.googleusercontent.com external "$database_address" "" "$google" "$work/other-ca.pem" "$external_password" \
   "$work/good.pem" "$work/good.key" admin@example.com
 expect "init refuses a database whose certificate another authority signed" "1 no" "$rc $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
 contains "  and says why" "certificate verify failed" "$out"
+expect "  without the password" 0 "$(grep -c -F Secr3t <<< "$out" || true)"
 rm "$dir/secrets/database_ca.pem"
 init "$work/ca.pem" "$work/good.pem" "$work/good.key" admin@example.com
 expect "and goes on with the right one" 0 "$rc"
 refused "a superuser's role" "the role cmdb is a superuser"
 contains "a missing database" "cmdb_production_cable does not exist" "$out"
 outside -c "ALTER ROLE cmdb NOSUPERUSER" -c "CREATE DATABASE cmdb_production_cable OWNER cmdb"
+expect "the password is kept as it was typed" "$external_password" "$(cat "$dir/secrets/database_password")"
+install -o 999 -g 999 -m 0600 database-other-name.pem "$work/pg/database.pem"; install -o 999 -g 999 -m 0600 database-other-name.key "$work/pg/database.key"; tls on
+refused "a database with another name's certificate, from the right authority" "does not match host name"
+install -o 999 -g 999 -m 0600 database.pem database.key "$work/pg/"; tls on
+printf 'Wr0ng: *#"' > "$work/wrong"; cp -p "$dir/secrets/database_password" "$work/kept"; cat "$work/wrong" > "$dir/secrets/database_password"
+refused "a wrong password" "password authentication failed"
+expect "  without showing it" 0 "$(grep -c -F Wr0ng <<< "$out" || true)"
+cp -p "$work/kept" "$dir/secrets/database_password"
 tls off
 refused "a database without TLS" "server does not support SSL"
 tls on
@@ -214,7 +301,12 @@ echo "$out"
 check_hostnames
 expect "no PostgreSQL of its own" "fleet-security-app-1 fleet-security-jobs-1" "$(docker ps -a --format '{{.Names}}' --filter label=com.docker.compose.project=fleet-security | sort | xargs)"
 expect "every connection of the server is encrypted" "t" "$(outside -c "SELECT string_agg(DISTINCT s.ssl::text, ',') FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) WHERE a.usename = 'cmdb'" | cut -c1)"
-expect "without the guard, health says so" yes "$([ "$(check audit_guard)" != ok ] && echo yes || echo no)"
+expect "without the guard, health says so" warning "$(check audit_guard)"
+guard="$(guide audit-guard-precheck | sed "s/db-01.example.lan/$database_address/")"
+out="$(cd "$dir" && PGPASSWORD="$superuser_password" bash -euc "$guard" 2>&1)" && rc=0 || rc=$?
+echo "$out"
+expect "the guide's commands install it" "0 ok" "$rc $(check audit_guard)"
+contains "  after the first file found nothing" "no sign that cmdb is or was a superuser" "$out"
 look
 expect "no secret in docker inspect" "" "$(leaks "$work/inspected")"
 expect "no secret in a log" "" "$(leaks "$work/logged")"

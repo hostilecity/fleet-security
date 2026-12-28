@@ -25,6 +25,10 @@ for name in SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT
     FLEET_TLS_*) value="$(base64 < "$file" | tr -d '\n')" ;;
     *) value="$(< "$file")" ;; # without the newline at its end
   esac
+  if [ -z "$value" ]; then
+    echo "$from names a file that holds nothing but an empty line: $file" >&2
+    exit 1
+  fi
   export "$variable=$value"
   unset "$from" value
 done
