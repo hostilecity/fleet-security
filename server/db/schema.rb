@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_005585) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -701,24 +701,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.integer "cis_excepted_high", default: 0, null: false
     t.integer "cis_excepted_medium", default: 0, null: false
     t.integer "cis_excepted_low", default: 0, null: false
+    t.text "owner_key"
+    t.text "environment"
+    t.text "criticality"
+    t.boolean "internet_exposed"
     t.index "((- cis_critical)), ((- cis_high)), ((- cis_medium)), ((- cis_low)), COALESCE(pass_rate, (2)::numeric), name_key, host_id", name: "host_compliance_summaries_cis_worst", where: "((enrollment_state)::text = 'active'::text)"
     t.index "(\nCASE\n    WHEN ((enrollment_state)::text = 'active'::text) THEN exposure_tier\n    ELSE NULL::smallint\nEND) DESC NULLS LAST, (\nCASE\n    WHEN ((enrollment_state)::text = 'active'::text) THEN exposure_points\n    ELSE NULL::integer\nEND) DESC NULLS LAST, name_key, host_id", name: "host_compliance_summaries_exposure", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index "(\nCASE\n    WHEN ((enrollment_state)::text = 'active'::text) THEN work_items\n    ELSE NULL::integer\nEND) DESC NULLS LAST, name_key, host_id", name: "host_compliance_summaries_work", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["agent_key", "name_key", "host_id"], name: "host_compliance_summaries_agent", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["agent_key", "name_key", "host_id"], name: "host_compliance_summaries_agent_desc", order: { agent_key: "DESC NULLS LAST" }, where: "((enrollment_state)::text <> 'retired'::text)"
+    t.index ["criticality", "name_key", "host_id"], name: "host_compliance_summaries_criticality", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["distribution", "name_key", "host_id"], name: "host_compliance_summaries_distribution", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["distribution_name", "name_key", "host_id"], name: "host_compliance_summaries_distribution_name", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["distribution_name", "name_key", "host_id"], name: "host_compliance_summaries_distribution_name_desc", order: { distribution_name: :desc }, where: "((enrollment_state)::text <> 'retired'::text)"
+    t.index ["environment", "name_key", "host_id"], name: "host_compliance_summaries_environment", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["fleet_cis_key", "name_key", "host_id"], name: "host_compliance_summaries_cis", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["fleet_cis_key", "name_key", "host_id"], name: "host_compliance_summaries_cis_desc", order: { fleet_cis_key: "DESC NULLS LAST" }, where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["fleet_vulns_key", "name_key", "host_id"], name: "host_compliance_summaries_vulns", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["fleet_vulns_key", "name_key", "host_id"], name: "host_compliance_summaries_vulns_desc", order: { fleet_vulns_key: "DESC NULLS LAST" }, where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["hostname", "name_key", "host_id"], name: "host_compliance_summaries_hostname", where: "((enrollment_state)::text <> 'retired'::text)"
+    t.index ["internet_exposed", "name_key", "host_id"], name: "host_compliance_summaries_internet_exposed", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["name_key", "host_id"], name: "host_compliance_summaries_baseline", where: "(((enrollment_state)::text = 'active'::text) AND (baseline_state > 0))"
     t.index ["name_key", "host_id"], name: "host_compliance_summaries_decisions_due", where: "(((enrollment_state)::text = 'active'::text) AND ((vuln_decisions_suspended > 0) OR (vuln_decisions_suspended IS NULL)))"
     t.index ["name_key", "host_id"], name: "host_compliance_summaries_name", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["no_fixable_critical_since", "host_id"], name: "host_compliance_summaries_run", where: "(((enrollment_state)::text = 'active'::text) AND (no_fixable_critical_since IS NOT NULL))"
     t.index ["offline_last_seen_at", "host_id"], name: "host_compliance_summaries_likely_terminated", where: "(((enrollment_state)::text = 'active'::text) AND (offline_last_seen_at IS NOT NULL))"
+    t.index ["owner_key", "name_key", "host_id"], name: "host_compliance_summaries_owner", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["status_rank", "name_key", "host_id"], name: "host_compliance_summaries_status", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["status_rank", "name_key", "host_id"], name: "host_compliance_summaries_status_desc", order: { status_rank: :desc }, where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["tags_key", "name_key", "host_id"], name: "host_compliance_summaries_tags", where: "((enrollment_state)::text <> 'retired'::text)"
@@ -874,6 +882,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.datetime "agent_last_stop_at"
     t.bigint "created_by_service_credential_id"
     t.bigint "created_by_lineage_id"
+    t.string "owner", limit: 100
+    t.string "environment", limit: 32
+    t.string "criticality", limit: 8
+    t.boolean "internet_exposed"
     t.index ["agent_version"], name: "index_hosts_in_fleet_on_agent_version", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index ["created_by_lineage_id", "id"], name: "index_hosts_on_created_by_lineage_id", where: "(created_by_lineage_id IS NOT NULL)"
     t.index ["created_by_lineage_id", "id"], name: "index_hosts_pending_by_lineage", where: "((created_by_lineage_id IS NOT NULL) AND ((enrollment_state)::text = 'pending'::text))"
@@ -890,7 +902,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.check_constraint "agent_recovery_coverage::text = ANY (ARRAY['set_up'::character varying, 'not_set_up'::character varying, 'unchecked'::character varying]::text[])", name: "hosts_agent_recovery_coverage_valid"
     t.check_constraint "agent_restarts >= 0 AND agent_restarts <= '4294967295'::bigint", name: "hosts_agent_restarts_valid"
     t.check_constraint "cardinality(agent_recent_restarts) <= 32", name: "hosts_agent_recent_restarts_capped"
+    t.check_constraint "criticality::text = ANY (ARRAY['low'::character varying, 'normal'::character varying, 'high'::character varying, 'critical'::character varying]::text[])", name: "hosts_criticality_valid"
     t.check_constraint "enrollment_state::text = ANY (ARRAY['pending'::character varying::text, 'active'::character varying::text, 'revoked'::character varying::text, 'retired'::character varying::text])", name: "hosts_enrollment_state_valid"
+    t.check_constraint "environment::text ~ '^[a-z0-9][a-z0-9_-]{0,31}$'::text AND environment::text !~ '^not[_-]set$'::text", name: "hosts_environment_valid"
+    t.check_constraint "owner::text <> ''::text AND owner::text !~* '^not[ _-]set$'::text", name: "hosts_owner_valid"
   end
 
   create_table "inventory_report_receipts", primary_key: ["id", "received_at"], options: "PARTITION BY RANGE (received_at)", force: :cascade do |t|
@@ -1211,7 +1226,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.index ["lineage_id"], name: "index_service_credentials_one_live_per_lineage", unique: true, where: "(revoked_at IS NULL)"
     t.index ["replaced_from_id"], name: "index_service_credentials_on_replaced_from_id", unique: true
     t.check_constraint "(replaced_from_id IS NULL) = (lineage_id = id)", name: "service_credentials_lineage_root"
-    t.check_constraint "cardinality(scopes) > 0 AND scopes <@ ARRAY['hosts:preregister'::character varying, 'hosts:read'::character varying, 'compliance:read'::character varying, 'findings:read'::character varying, 'packages:read'::character varying, 'metrics:read'::character varying, 'sbom:read'::character varying, 'hosts:reenroll'::character varying, 'hosts:retire'::character varying]", name: "service_credentials_scopes_valid"
+    t.check_constraint "cardinality(scopes) > 0 AND scopes <@ ARRAY['hosts:preregister'::character varying, 'hosts:read'::character varying, 'hosts:context'::character varying, 'compliance:read'::character varying, 'findings:read'::character varying, 'packages:read'::character varying, 'metrics:read'::character varying, 'sbom:read'::character varying, 'hosts:reenroll'::character varying, 'hosts:retire'::character varying]", name: "service_credentials_scopes_valid"
     t.check_constraint "key_id::text ~~ 'svc\\_%'::text", name: "service_credentials_key_id_prefix"
     t.check_constraint "replaced_from_id IS NULL OR replaced_from_id < id", name: "service_credentials_replaced_from_earlier"
   end
@@ -1981,6 +1996,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
         -- HostDistribution says (review of #427, B1; review of #437): while the host is pending (a re-enrollment started), or
         -- once a re-enrollment is redeemed and its inventory is older than the newest credential (the previous machine's),
         -- the three are NULL and the name 'Not reported', until the rebuilt machine reports.
+        --
+        -- v05 (ASSET-CONTEXT, #558): also what operators say the host is for: its owner (lower-cased, so a filter finds "Web Team"
+        -- and "web team" alike), environment, criticality, and whether it is reachable from the internet. NULL is not set, and
+        -- stays NULL here: never a low criticality, never "not reachable".
         IF host_ids IS NULL OR cardinality(host_ids) = 0 THEN
           RETURN;
         END IF;
@@ -1990,7 +2009,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
         PERFORM 1 FROM host_compliance_summaries s WHERE s.host_id = ANY (host_ids) ORDER BY s.host_id FOR UPDATE;
 
         INSERT INTO host_compliance_summaries AS s (host_id, enrollment_state, status_rank, name_key, hostname, tags_key, agent_key, os_name,
-                                                    offline_last_seen_at, os_id, os_version_id, distribution, distribution_name)
+                                                    offline_last_seen_at, os_id, os_version_id, distribution, distribution_name,
+                                                    owner_key, environment, criticality, internet_exposed)
         SELECT h.id, h.enrollment_state,
                host_compliance_status_rank(h.enrollment_state, l.liveness_status),
                lower(h.name), h.hostname,
@@ -2005,7 +2025,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
                -- heartbeat (the next one makes it online, which changes the status and syncs this row again), so the copy
                -- stays exact while it is offline. NULL for every other status.
                CASE WHEN l.liveness_status = 'offline' THEN l.last_seen_at END,
-               lower(os.id), os.version_id, host_distribution(os.id, os.version_id), host_distribution_name(os.id, os.version_id)
+               lower(os.id), os.version_id, host_distribution(os.id, os.version_id), host_distribution_name(os.id, os.version_id),
+               lower(h.owner), h.environment, h.criticality, h.internet_exposed
           FROM hosts h
           LEFT JOIN host_liveness l ON l.host_id = h.id -- the status (#192); no row is no heartbeat yet
           LEFT JOIN host_inventories i ON i.host_id = h.id
@@ -2018,13 +2039,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
            SET enrollment_state = EXCLUDED.enrollment_state, status_rank = EXCLUDED.status_rank, name_key = EXCLUDED.name_key,
                hostname = EXCLUDED.hostname, tags_key = EXCLUDED.tags_key, agent_key = EXCLUDED.agent_key, os_name = EXCLUDED.os_name,
                offline_last_seen_at = EXCLUDED.offline_last_seen_at, os_id = EXCLUDED.os_id, os_version_id = EXCLUDED.os_version_id,
-               distribution = EXCLUDED.distribution, distribution_name = EXCLUDED.distribution_name
+               distribution = EXCLUDED.distribution, distribution_name = EXCLUDED.distribution_name,
+               owner_key = EXCLUDED.owner_key, environment = EXCLUDED.environment, criticality = EXCLUDED.criticality,
+               internet_exposed = EXCLUDED.internet_exposed
          WHERE (s.enrollment_state, s.status_rank, s.name_key, s.hostname, s.tags_key, s.agent_key, s.os_name, s.offline_last_seen_at,
-                s.os_id, s.os_version_id, s.distribution, s.distribution_name)
+                s.os_id, s.os_version_id, s.distribution, s.distribution_name,
+                s.owner_key, s.environment, s.criticality, s.internet_exposed)
                IS DISTINCT FROM
                (EXCLUDED.enrollment_state, EXCLUDED.status_rank, EXCLUDED.name_key, EXCLUDED.hostname, EXCLUDED.tags_key,
                 EXCLUDED.agent_key, EXCLUDED.os_name, EXCLUDED.offline_last_seen_at, EXCLUDED.os_id, EXCLUDED.os_version_id,
-                EXCLUDED.distribution, EXCLUDED.distribution_name);
+                EXCLUDED.distribution, EXCLUDED.distribution_name,
+                EXCLUDED.owner_key, EXCLUDED.environment, EXCLUDED.criticality, EXCLUDED.internet_exposed);
       END;
       $function$
   SQL
@@ -2147,6 +2172,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
 
         -- hosts (statement): a new host, or a change to a field the fleet list shows, sorts, or filters by (a sync).
         -- Liveness is in host_liveness (v03, #192; its transition-table queries run through EXECUTE as in v02, #224).
+        -- v09 (ASSET-CONTEXT, #558): or to its owner, environment, criticality or internet exposure.
         IF TG_TABLE_NAME = 'hosts' THEN
           IF TG_OP = 'INSERT' THEN
             EXECUTE 'SELECT ARRAY(SELECT n.id FROM new_rows n)' INTO host_ids;
@@ -2154,8 +2180,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
           ELSE
             EXECUTE $q$
               SELECT ARRAY(SELECT n.id FROM old_rows o JOIN new_rows n ON n.id = o.id
-                            WHERE (o.name, o.hostname, o.tags, o.agent_version, o.enrollment_state)
-                                  IS DISTINCT FROM (n.name, n.hostname, n.tags, n.agent_version, n.enrollment_state))
+                            WHERE (o.name, o.hostname, o.tags, o.agent_version, o.enrollment_state,
+                                   o.owner, o.environment, o.criticality, o.internet_exposed)
+                                  IS DISTINCT FROM (n.name, n.hostname, n.tags, n.agent_version, n.enrollment_state,
+                                                    n.owner, n.environment, n.criticality, n.internet_exposed))
             $q$ INTO host_ids;
             PERFORM host_compliance_summaries_mark(host_ids, 1::smallint);
           END IF;

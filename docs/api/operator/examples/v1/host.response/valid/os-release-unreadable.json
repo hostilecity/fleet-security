@@ -16,6 +16,10 @@
       "id": null,
       "version_id": null,
       "in_fleet_profile": false
-    }
+    },
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   }
 }

@@ -23,6 +23,27 @@ namespace :hosts do
   rescue Enrollment::IssueToken::HostRetired
     abort "Host #{host.id} is retired and cannot be enrolled."
   end
+
+  # ASSET-CONTEXT (#558, FR-6.8), until the dashboard has its form.
+  desc "Say what a host, or every host with a tag, is for: (HOST_ID=... | VM_HOSTNAME=... | TAG=...) and any of OWNER=... ENVIRONMENT=... CRITICALITY=low|normal|high|critical INTERNET_EXPOSED=yes|no, each not_set to clear it"
+  task set_context: :environment do
+    attributes = HostsTask.context_attributes
+    AssetContext.check!(attributes)
+    if ENV["TAG"].present?
+      abort "Set one of HOST_ID, VM_HOSTNAME and TAG." if ENV.values_at("HOST_ID", "VM_HOSTNAME").any?(&:present?)
+      outcome = AssetContext.set_for_tag!(ENV["TAG"], attributes, actor: Audit::SYSTEM)
+      abort "No host in the fleet has the tag #{Host.normalize_tag(ENV['TAG']).inspect}. Nothing was changed." if outcome.hosts.zero?
+      puts "#{outcome.hosts} #{'host'.pluralize(outcome.hosts)} with the tag #{Host.normalize_tag(ENV['TAG'])}: #{outcome.changed} changed, #{outcome.hosts - outcome.changed} had these values already."
+    else
+      host = HostsTask.find_host
+      changed = host.set_context!(attributes, actor: Audit::SYSTEM)
+      puts "Host #{host.id} (#{host.hostname})#{' had these values already' unless changed}: #{HostsTask.context_words(host)}."
+    end
+  rescue ActiveRecord::RecordInvalid => e
+    abort "Nothing was changed. #{e.record.errors.full_messages.to_sentence}."
+  rescue Host::Retired
+    abort "The host is retired and is kept as it was. Nothing was changed."
+  end
 end
 
 module HostsTask
@@ -40,6 +61,30 @@ module HostsTask
     else
       abort "Set HOST_ID=... or VM_HOSTNAME=..."
     end
+  end
+
+  CONTEXT_VARIABLES = { "OWNER" => "owner", "ENVIRONMENT" => "environment", "CRITICALITY" => "criticality", "INTERNET_EXPOSED" => "internet_exposed" }.freeze
+  YES_OR_NO = { "yes" => true, "no" => false }.freeze
+
+  # The context the variables give, nil for not_set. An empty variable is refused: it may be a shell variable that was
+  # never filled in, and must not clear a value.
+  def context_attributes
+    given = CONTEXT_VARIABLES.select { |variable, _| ENV.key?(variable) }
+    abort "Set at least one of #{CONTEXT_VARIABLES.keys.to_sentence}." if given.empty?
+    given.to_h do |variable, attribute|
+      value = ENV[variable].strip
+      abort "#{variable} is empty. Use #{variable}=not_set to clear it." if value.empty?
+      next [ attribute, nil ] if value == AssetContext::NOT_SET
+      next [ attribute, value ] unless attribute == "internet_exposed"
+
+      [ attribute, YES_OR_NO.fetch(value.downcase) { abort "INTERNET_EXPOSED must be yes, no or not_set." } ]
+    end
+  end
+
+  def context_words(host)
+    exposed = { true => "yes", false => "no" }[host.internet_exposed]
+    { "owner" => host.owner, "environment" => host.environment, "criticality" => host.criticality, "reachable from the internet" => exposed }
+      .map { |name, value| "#{name} #{value || 'not set'}" }.join(", ")
   end
 
   def print_token(host, token)

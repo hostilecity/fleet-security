@@ -1,26 +1,27 @@
 module OperatorApi
   module V1
-    # Pre-register, read, re-enroll, and retire hosts through the operator API (OP-HOSTS #347, ADR 0033, FR-S.6; threat
-    # model K2 to K6). The base runs the lockout, authentication, the limits, the scope check, and the body check first,
+    # Pre-register, read, describe, re-enroll, and retire hosts through the operator API (OP-HOSTS #347, ADR 0033,
+    # FR-S.6; threat model K2 to K6, K14). The base runs the lockout, authentication, the limits, the scope check, and the body check first,
     # and each write in one transaction under the credential's share lock (OperatorApi::Write).
     #
     # - Writes on an existing host find it only among the credential's managed hosts (its lineage's,
     #   ServiceCredential#managed_hosts). Any other host gets the same 404 as an unknown id.
     # - Every state check is made after the host row is locked, in the transaction that makes the change: for a token,
-    #   inside Enrollment::IssueToken (require: :pending_never_enrolled or :active), for retire here, after host.lock!.
-    # - The effects are the dashboard's own services (Host.register!, Enrollment::IssueToken, Host#retire!) with the
-    #   credential as actor, so the state and audit entries are the dashboard's.
+    #   inside Enrollment::IssueToken (require: :pending_never_enrolled or :active), for the context inside
+    #   Host#set_context!, for retire here, after host.lock!.
+    # - The effects are the dashboard's own services (Host.register!, Host#set_context!, Enrollment::IssueToken,
+    #   Host#retire!) with the credential as actor, so the state and audit entries are the dashboard's.
     # - A token is in the response body only, once, with Cache-Control: no-store. No agent credential is ever returned,
     #   and reads never include the machine identifier.
     class HostsController < BaseController
       include ListParameters
 
       PAGE_SIZE = 50
-      # hostname, or all=true for the fleet (API-FINDINGS #553, ADR 0041), which also takes limit: anything else in a list's query
-      # is refused, so a typo fails loudly, and so is a request with neither, so a script with an empty hostname never
-      # gets the fleet.
+      # hostname, or all=true for the fleet (API-FINDINGS #553, ADR 0041), which also takes limit and the
+      # filters by context (#558): anything else in a list's query is refused, so a typo fails loudly, and so is a request with
+      # neither, so a script with an empty hostname never gets the fleet.
       LIST_PARAMETERS = %w[hostname include_retired after].freeze
-      FLEET_PARAMETERS = %w[all include_retired after limit].freeze
+      FLEET_PARAMETERS = [ "all", "include_retired", "after", "limit", *AssetContext::ATTRIBUTES ].freeze
       CURSOR = /\A\d{1,18}\z/
       # Transaction-level advisory locks, taken only by pre-registration, in this order, after the credential's share
       # lock: the lineage's (so the pending-host cap is exact under concurrent requests), then the hostname's (so two
@@ -41,14 +42,19 @@ module OperatorApi
         "hostname" => "must be a hostname of RFC 1123 labels, at most 253 characters",
         "description" => "must be at most 1,000 characters, without control characters other than whitespace",
         "notes" => "must be at most 10,000 characters, without control characters other than whitespace",
-        "tags" => "must be at most 20 tags, each 1 to 32 lowercase letters, digits, - or _, starting with a letter or digit"
+        "tags" => "must be at most 20 tags, each 1 to 32 lowercase letters, digits, - or _, starting with a letter or digit",
+        "owner" => 'must be 1 to 100 characters, without control characters, and not "not set"',
+        "environment" => 'must be 1 to 32 lowercase letters, digits, - or _, starting with a letter or digit, and not "not_set"',
+        "criticality" => "must be low, normal, high or critical"
       }.freeze
 
       requires_scope "hosts:preregister", :create, :enrollment_token, write: true
+      requires_scope "hosts:context", :context, write: true
       requires_scope "hosts:reenroll", :reenroll, write: true
       requires_scope "hosts:retire", :retire, write: true
       requires_scope "hosts:read", :index, :show
       validates_operator_body_with "preregister.request", only: :create
+      validates_operator_body_with "host-context.request", only: :context
       validates_operator_body_with "enrollment-token.request", only: :enrollment_token
       validates_operator_body_with "reenroll.request", only: :reenroll
       validates_operator_body_with "retire.request", only: :retire
@@ -57,7 +63,7 @@ module OperatorApi
       # a host that is not retired has the hostname (409 host_exists, with its id) or the credential is at its cap of
       # never-enrolled pending hosts (409 too_many_pending_hosts).
       def create
-        attributes = payload.slice(*Host::EDITABLE_ATTRIBUTES)
+        attributes = payload.slice(*Host::EDITABLE_ATTRIBUTES, *AssetContext::ATTRIBUTES)
         check_host_fields!(attributes)
         hostname = Host.normalize_hostname(attributes["hostname"])
         lock_for_preregistration(hostname)
@@ -68,6 +74,18 @@ module OperatorApi
 
         host = Host.register!(attributes, actor: current_credential, created_by_service_credential: current_credential)
         render_token(host, Enrollment::IssueToken.new(host:, actor: current_credential), status: :created)
+      end
+
+      # PATCH /hosts/:id/context (#558): sets the fields sent on the credential's own host and leaves the others; null clears
+      # one. The audit entry is an edit of the host, and what is set already writes none. A retired host is 409 host_retired.
+      def context
+        check_host_fields!(payload)
+        host = managed_host
+        facts = HostDistribution.facts(host) # as in retire
+        host.set_context!(payload, actor: current_credential)
+        render json: { host: host_json(host, HostDistribution.build(*facts, enrollment_state: host.enrollment_state)) }
+      rescue Host::Retired
+        raise OperatorApi::HostRetired
       end
 
       # POST /hosts/:id/enrollment_token: a new token for the credential's own pending host that has never enrolled; its
@@ -105,7 +123,8 @@ module OperatorApi
       end
 
       # GET /hosts?hostname=: the hosts with that hostname (normalised), by id, PAGE_SIZE at a time after the cursor.
-      # With all=true instead, every host, limit at a time. Retired hosts only with include_retired=true.
+      # With all=true instead, every host, limit at a time, or those whose context has the values asked for. Retired
+      # hosts only with include_retired=true.
       def index
         fleet = request.query_parameters["all"] == "true"
         hostname, include_retired, after = fleet ? fleet_parameters : list_parameters
@@ -113,6 +132,7 @@ module OperatorApi
         scope = fleet ? Host.all : Host.where(hostname:)
         scope = scope.in_fleet unless include_retired
         scope = scope.where(Host.arel_table[:id].gt(after)) if after
+        scope = with_context(scope, context_parameters, include_retired:) if fleet
         hosts = HostDistribution.scope(scope).order(:id).limit(page_size + 1).includes(:liveness).to_a
         page = hosts.first(page_size)
         render json: { hosts: page.map { |host| host_json(host, HostDistribution.of(host)) }, next_after: hosts.size > page_size ? page.last.id : nil }
@@ -190,6 +210,7 @@ module OperatorApi
           id: host.id, name: host.name, hostname: host.hostname, enrollment_state: host.enrollment_state,
           liveness: host.enrollment_state == "active" ? host.liveness_status : nil, agent_version: host.agent_version,
           first_seen_at: host.first_seen_at&.utc&.iso8601, last_seen_at: host.last_seen_at&.utc&.iso8601, tags: host.tags,
+          owner: host.owner, environment: host.environment, criticality: host.criticality, internet_exposed: host.internet_exposed,
           managed: host.created_by_lineage_id.present? && host.created_by_lineage_id == current_credential.lineage_id,
           distribution:
         }
@@ -198,10 +219,9 @@ module OperatorApi
       # The model's own validation, before any lock, as a 400 that names each field with a fixed rule.
       def check_host_fields!(attributes)
         probe = Host.new(attributes)
-        return if probe.valid?
-
-        details = (probe.errors.attribute_names.map(&:to_s) & FIELD_RULES.keys).map { |field| { "pointer" => "/#{field}", "problem" => FIELD_RULES.fetch(field) } }
-        raise AgentApi::ValidationFailed.new(details:)
+        probe.valid?
+        details = (probe.errors.attribute_names.map(&:to_s) & attributes.keys).map { |field| { "pointer" => "/#{field}", "problem" => FIELD_RULES.fetch(field) } }
+        raise AgentApi::ValidationFailed.new(details:) if details.any?
       end
 
       def list_parameters
@@ -220,6 +240,36 @@ module OperatorApi
       end
 
       def fleet_parameters = [ nil, *place(list_query(*FLEET_PARAMETERS)) ]
+
+      # The filters by context: { attribute => value }, nil for not_set. An owner and an environment are compared as they are
+      # stored, and a value no host could have is refused, so a typo of that kind never reads as "no such hosts".
+      def context_parameters
+        query = request.query_parameters.slice(*AssetContext::ATTRIBUTES)
+        query.to_h do |name, value|
+          [ name, value.match?(AssetContext::RESERVED) ? nil : context_value(name, value) ]
+        end
+      end
+
+      def context_value(name, value)
+        case name
+        when "criticality" then choice({ name => value }, name, [ *AssetContext::CRITICALITIES, AssetContext::NOT_SET ])
+        when "internet_exposed" then { "true" => true, "false" => false }.fetch(value) { invalid!("internet_exposed must be true, false or not_set.") }
+        else
+          probe = Host.new(name => value)
+          probe.valid?
+          stored = probe.public_send(name)
+          stored.nil? || probe.errors.include?(name) ? invalid!("#{name} #{FIELD_RULES.fetch(name)}, or not_set for the hosts without one.") : stored
+        end
+      end
+
+      # The hosts of scope with that context, by their summaries' copies and indexes (ADR 0026).
+      def with_context(scope, values, include_retired:)
+        return scope if values.empty?
+
+        scope = scope.joins("JOIN host_compliance_summaries summaries ON summaries.host_id = hosts.id")
+        scope = scope.where(FleetList::IN_FLEET) unless include_retired
+        AssetContext.filter(scope, values)
+      end
 
       # Whether retired hosts are listed, and the host id to go on after.
       def place(query)

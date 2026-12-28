@@ -73,6 +73,24 @@ docker exec fleet-cmdb bin/rails second_factor:reset EMAIL=someone@example.com
 
 It removes their authenticator and recovery codes, ends any step-up window, and records `second_factor.reset` in the audit log with the system as actor. Check that the request really comes from the operator (in person or on a channel other than the dashboard) before running it. They then set up a new one, which asks for a fresh Google sign-in first.
 
+## Say what a host is for
+
+A host can have an owner, an environment, a criticality (low, normal, high, critical), and whether it is reachable from the internet (#558). Until the dashboard has its form, set them from a shell on the server, for one host or for every host in the fleet with a tag:
+
+```sh
+docker exec fleet-cmdb bin/rails hosts:set_context VM_HOSTNAME=vm-01.example.lan OWNER="Platform team" CRITICALITY=high
+docker exec fleet-cmdb bin/rails hosts:set_context TAG=edge ENVIRONMENT=production INTERNET_EXPOSED=yes
+```
+
+- Only what you name changes. `not_set` clears a value (`OWNER=not_set`); an empty one is refused.
+- `HOST_ID=` works in place of `VM_HOSTNAME=`. Retired hosts are left as they were.
+- With a tag, each host is saved on its own, so a run that is stopped can be run again. Hosts that get the tag later are not set.
+- Each host that changes has a "Host edited" entry in the audit log, by the system.
+- The internet exposure is what you say; the server does not test it. A value that is not set is not low, and not "no".
+- A tool can set them on the hosts it created, with the scope `hosts:context` ([operator API](../api/operator/README.md#context-patch-hostsidcontext)), and list hosts by them with `hosts:read`.
+
+They change no score yet.
+
 ## Remote tasks
 
 A task runs one action from a fixed catalog (`docs/api/tasks/task-catalog.json`) on a host: **Refresh reports**, **Restart a service**, or **Apply package updates**. The dashboard cannot send a command, a script, or a program name, and each VM decides for itself what it will run (ADR 0014). Three things must line up before a task runs: the VM turns the task type on, the server allows it (for restarts, the service is on its allowlist), and you pass the second factor. What each task type may do on the VM, and as whom, is in [agent-task-privileges.md](agent-task-privileges.md).

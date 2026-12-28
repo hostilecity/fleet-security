@@ -66,6 +66,7 @@ Rails.application.routes.draw do
       post "hosts", to: "hosts#create", format: false
       constraints(id: /\d{1,18}/) do
         get "hosts/:id", to: "hosts#show", format: false
+        patch "hosts/:id/context", to: "hosts#context", format: false # #558: owner, environment, criticality, exposure
         post "hosts/:id/enrollment_token", to: "hosts#enrollment_token", format: false
         post "hosts/:id/reenroll", to: "hosts#reenroll", format: false
         post "hosts/:id/retire", to: "hosts#retire", format: false

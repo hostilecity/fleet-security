@@ -4,6 +4,13 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Owner, environment, criticality and internet exposure (#558)
+
+**No step.** Migrations `20261229005581` to `5` add four empty columns to `hosts` and to `host_compliance_summaries`, their checks, four indexes, and the scope `hosts:context`. No row is rewritten and there is nothing to copy. The checks are validated and the indexes built without blocking reads or writes. Each other lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope.
+
+- **Clients that validate answers** against their own copy of the v1 schemas need the new one: a host now also has `owner`, `environment`, `criticality` and `internet_exposed`, and the schemas allow no other fields than they name.
+- **Rolling back.** The older code ignores all of it: leave it. It cannot replace a credential that has the scope.
+
 ## Prometheus metrics (#580)
 
 **No step.** Migration `20261227580001` adds the scope `metrics:read` to the check on service credentials. Its lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, so make one for Prometheus ([monitoring.md](monitoring.md)).

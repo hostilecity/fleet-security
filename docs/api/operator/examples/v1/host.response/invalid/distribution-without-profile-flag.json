@@ -15,6 +15,10 @@
     "distribution": {
       "id": "ubuntu",
       "version_id": "26.04"
-    }
+    },
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   }
 }

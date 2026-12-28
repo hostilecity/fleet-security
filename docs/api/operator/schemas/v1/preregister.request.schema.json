@@ -39,6 +39,43 @@
       "description": "At most 10,000 characters.",
       "type": "string",
       "maxLength": 10000
+    },
+    "owner": {
+      "description": "Who is responsible for the host: a team, a person or an address, at most 100 characters, no control characters. Spaces around it are removed. null is not set.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 100,
+      "pattern": "\\S"
+    },
+    "environment": {
+      "description": "Your own name for the host's environment, such as production or lab: 1 to 32 lowercase letters, digits, - or _ (lowercased, spaces made -, as a tag). null is not set.",
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "\\S"
+    },
+    "criticality": {
+      "description": "How much the host matters. null is not set, which is not low.",
+      "enum": [
+        "low",
+        "normal",
+        "high",
+        "critical",
+        null
+      ]
+    },
+    "internet_exposed": {
+      "description": "Whether the host can be reached from the internet, as you know it: the server does not test it. null is not set, which is not false.",
+      "type": [
+        "boolean",
+        "null"
+      ]
     }
   }
 }

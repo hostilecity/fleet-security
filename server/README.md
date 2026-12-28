@@ -457,6 +457,7 @@ Until the dashboard's host actions arrive (P1-DASH-ACTIONS), hosts are created a
 ```sh
 bin/rails hosts:create DISPLAY_NAME="Media server" VM_HOSTNAME=vm-01.example.lan TAGS=media,lab
 bin/rails hosts:enroll_token VM_HOSTNAME=vm-01.example.lan   # re-enrollment; or HOST_ID=...
+bin/rails hosts:set_context TAG=lab ENVIRONMENT=lab CRITICALITY=low   # what hosts are for (#558); or VM_HOSTNAME=..., HOST_ID=...
 ```
 
 `VM_HOSTNAME` is used instead of `HOSTNAME` because shells set `HOSTNAME` to the local machine's name.

@@ -16,6 +16,10 @@
       "id": "debian",
       "version_id": null,
       "in_fleet_profile": true
-    }
+    },
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   }
 }
