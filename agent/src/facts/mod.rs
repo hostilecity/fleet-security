@@ -41,6 +41,7 @@
 //! | `services.telnet_rsh_servers` | [`remote_login`] | `dpkg-query`; `systemctl show` of `telnet.socket` and `rsh.socket` |
 //! | `sysctl.*` (33), `sysctl_files.differences` | [`sysctl`] | `/proc/sys`; the `sysctl.d` directories |
 //! | `kernel_module.*` (13) | [`kernel_modules`] | `/proc/modules`, `/proc/filesystems`, `/boot/config-<release>`; the `modprobe.d` directories |
+//! | `mount.*` (26) | [`mounts`] | `/proc/1/mountinfo` |
 //! | `file:<path>` | [`files`] | `stat(2)` |
 //! | `service:<unit>` | [`systemd`] | `systemctl show` |
 //!
@@ -75,6 +76,7 @@ pub mod firewall;
 pub mod host;
 pub mod kernel_modules;
 pub mod manifest;
+pub mod mounts;
 pub mod needrestart;
 pub mod policy;
 pub mod pro;
@@ -421,9 +423,10 @@ enum Source {
     RemoteLogin,
     Sysctl,
     KernelModules,
+    Mounts,
 }
 
-const SOURCES: [Source; 18] = [
+const SOURCES: [Source; 19] = [
     Source::Sshd,
     Source::LoginDefs,
     Source::Useradd,
@@ -442,6 +445,7 @@ const SOURCES: [Source; 18] = [
     Source::RemoteLogin,
     Source::Sysctl,
     Source::KernelModules,
+    Source::Mounts,
 ];
 
 impl Source {
@@ -466,6 +470,7 @@ impl Source {
             Self::RemoteLogin => remote_login::KEYS.to_vec(),
             Self::Sysctl => sysctl::KEYS.to_vec(),
             Self::KernelModules => kernel_modules::keys().collect(),
+            Self::Mounts => mounts::keys().collect(),
         }
     }
 
@@ -491,6 +496,7 @@ impl Source {
             Self::RemoteLogin => remote_login::read(ctx),
             Self::Sysctl => sysctl::read(ctx),
             Self::KernelModules => kernel_modules::read(ctx),
+            Self::Mounts => mounts::read(ctx),
         }
     }
 }
