@@ -201,6 +201,7 @@ bin/rails cis_exceptions:end ID=12
 - **It ends after its last day (UTC)**, at most 365 days from the day it was made (`FLEET_CIS_EXCEPTION_MAX_DAYS`, [configuration.md](configuration.md)). To go on for longer, `replace` it.
 - **`SUSPENDED`** in the list: the rule was edited or imported with a higher severity, so its failures count in full again. `replace` accepts the new severity. `end` drops the exception.
 - **Only failures are excepted.** A check that is not readable stays not readable.
+- **An excepted failure raises no alert** ([alerts.md](alerts.md)).
 - Each change is in the audit log under the rule, by "System" when made from the shell. `GET /api/operator/v1/cis-exceptions` lists them for other tools ([operator API](../api/operator/README.md#cis-exceptions-get-cis-exceptions)).
 
 ## Adding a rule

@@ -6,6 +6,8 @@ module Demo
   # asks; the production image has neither. It refuses besides anything but a demo database (FleetDemo.guard!).
   class SignInsController < ApplicationController
     allow_unauthenticated_access
+    layout "door"
+
     before_action { FleetDemo.guard! }
 
     def new

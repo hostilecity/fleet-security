@@ -33,7 +33,7 @@ The first command prints the signing secret **once**. Give it to the receiver.
 - **After the server was down** for more than 5 minutes, hosts that turn Offline are told only once they had time to report again: the stale threshold, 15 minutes by default, and at most an hour, so a server outage does not look like a fleet outage.
 - **New checks.** Rules can be imported before every agent reports what they need. The check is then "not readable", and the first real result after the agent's update raises nothing, however late it comes. The same holds for a check that was unreadable for longer than history is kept (`retention.days`).
 - **CISA's list.** The first one ever loaded raises nothing for findings you already have. Clearing it ends nothing.
-- **Not told:** what a new host's first evaluation finds, the first readable result of a new or newly enabled check on a host, and what an upgrade finds by going over old data (unless new advisories or a new list arrive meanwhile). The dashboard shows them.
+- **Not told:** what a new host's first evaluation finds, the first readable result of a new or newly enabled check on a host, and what an upgrade finds by going over old data (unless new advisories or a new list arrive meanwhile). The dashboard shows them. Nor a failure that an [exception](cis-rules.md#exceptions) covers when it comes. If the exception then ends or is suspended, no alert follows: the check is told the next time it passes and fails again.
 
 ## Rules
 
