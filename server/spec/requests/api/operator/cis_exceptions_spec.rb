@@ -53,14 +53,9 @@ RSpec.describe "Operator API CIS exceptions", type: :request do
       read("cis-exceptions?after=#{ids[3]}")
       expect([ json["exceptions"].map { |e| e["id"] }, json["next_after"] ]).to eq([ ids[4, 1], nil ])
 
-      statements = lambda do
-        list = []
-        ActiveSupport::Notifications.subscribed(->(*, payload) { list << payload[:sql] unless payload[:name].in?(%w[SCHEMA TRANSACTION]) }, "sql.active_record") { read("cis-exceptions") }
-        list.size
-      end
-      few = statements.call
+      few = count_queries { read("cis-exceptions") }
       stub_const("OperatorApi::V1::CisExceptionsController::PAGE_SIZE", 5)
-      expect(statements.call).to eq(few)
+      expect(count_queries { read("cis-exceptions") }).to eq(few)
     end
 
     it "needs compliance:read, and refuses what it does not take" do
