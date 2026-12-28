@@ -7,13 +7,14 @@
 #   not_evaluated             the host is not evaluated now;
 #   cve_not_in_data           no advisory in force names the CVE for the host's distribution;
 #   advisory_data_stale       the advisory data for its distribution is old or was never imported in full;
-#   advisory_data_unreadable  the last full import could not read some of its records, and one may name this CVE;
+#   advisory_data_unreadable  the last full import could not read a record that may name this CVE (may_name?);
 #   matching_failed           a re-matching run failed, or the host's own matching gave up;
 #   matching_pending          such a run or job is waiting or running, or the newest import has not started its run yet;
 #   package_report_old        its last package report is older than the dashboard's badge setting (3 days), or there is none;
 #   package_report_pending    its newest package list has not been matched;
 #   packages_not_checked      a package could not be compared with an advisory naming the CVE, the list of such pairs was
-#                             cut, or the report left a package out (an interrupted installation, a line it could not read);
+#                             cut, or the report left a package out (an interrupted installation, a line it could not read;
+#                             a warning about what is in use says nothing about the list);
 #   backport_not_compared     it has a backport of an affected source, and the release that is built from has no data for it
 #                             (the matcher's keep_only verdict: the host release's fix is no evidence for a backport).
 # - not_affected: none of these. Every package of the host was compared with current advisories that name the CVE for its
@@ -44,8 +45,8 @@ class FleetCve
   HostAnswer = Data.define(:host_id, :answer, :reason, :open_findings, :resolved_findings)
 
   # The data behind one profile's hosts: when its advisories were last imported in full, whether that is too old, and how
-  # many records that import could not read, those of its Ubuntu Pro data included.
-  Source = Data.define(:ecosystem, :updated_at, :stale, :unreadable)
+  # many records that import could not read, those of its Ubuntu Pro data included; doubtful: one of them may name the CVE.
+  Source = Data.define(:ecosystem, :updated_at, :stale, :unreadable, :doubtful)
 
   # Each active host's answer. named, stale and unreadable: the profiles that are; advisory_ids and names: the advisories
   # naming the CVE; UNCOMPARED: see uncompared_backports. An import that kept data or changed some starts a run right after
@@ -71,7 +72,7 @@ class FleetCve
                   WHEN runs.pending OR q.host_id IS NOT NULL THEN 'matching_pending'
                   WHEN p.received_at IS NULL OR p.received_at < :report_since THEN 'package_report_old'
                   WHEN p.package_set_id IS DISTINCT FROM e.package_set_id THEN 'package_report_pending'
-                  WHEN jsonb_array_length(p.skipped) > 0 OR jsonb_array_length(p.warnings) > 0
+                  WHEN jsonb_array_length(p.skipped) > 0 OR p.warnings @> '[{"field": "packages"}]'
                     OR e.not_evaluated_count > jsonb_array_length(e.not_evaluated)
                     OR EXISTS (SELECT 1 FROM jsonb_array_elements(e.not_evaluated) pair WHERE pair ->> 'advisory' = ANY (ARRAY[:names]::varchar[]))
                     THEN 'packages_not_checked'
@@ -160,13 +161,16 @@ class FleetCve
     end
   end
 
-  # One Source for each distribution's standard profile, in two queries.
+  # One Source for each distribution's standard profile, in three queries.
   def data
     @data ||= begin
-      refused = Advisories::Freshness.refused_counts.values.reduce({}, :merge)
+      refused = Advisories::Freshness.refused_imports.values.reduce({}, :merge) # { ecosystem => [records, import id] }
+      doubtful = AdvisoryImport.where(id: refused.values.map(&:last)).pluck(:id, :problems, Arel.sql("(counts ->> 'malformed')::integer"))
+                               .filter_map { |id, problems, malformed| id if may_name?(problems, malformed) }
       Advisories::Freshness.statuses(now: @now, refused: false).map do |status|
         read = Ecosystems.reads(status.ecosystem).reject { |_, role| role == "backports" }.keys
-        Source.new(ecosystem: status.ecosystem, updated_at: status.updated_at, stale: status.stale, unreadable: refused.values_at(*read).compact.sum)
+        Source.new(ecosystem: status.ecosystem, updated_at: status.updated_at, stale: status.stale, unreadable: refused.values_at(*read).compact.sum(&:first),
+                   doubtful: refused.values_at(*read).compact.any? { |_, id| doubtful.include?(id) })
       end
     end
   end
@@ -208,6 +212,16 @@ class FleetCve
 
   def answers_sql = ANSWERS_SQL.sub("UNCOMPARED") { uncompared_backports }
 
+  # Whether one of the records an import could not read may name the CVE: each may, but one whose id was read and is another
+  # CVE's own record (DEBIAN-CVE-…, UBUNTU-CVE-…). A DSA or USN can name any CVE, and so can a record with no id, or one
+  # that is not listed because the import keeps only the first of them (Advisories::Import::PROBLEM_LIMIT).
+  def may_name?(problems, malformed)
+    problems.size < malformed.to_i || problems.any? do |problem|
+      other = AdvisoryCves.cve(problem["id"])
+      other.nil? || other == cve_id || !AdvisoryCves.own_record?(problem["id"], other)
+    end
+  end
+
   # SQL for "the host's set (e) has a backport that no data compared": one the matcher has a keep_only verdict of an advisory
   # naming the CVE for, or, while the release backports are built from has no full import or a stale one, any backport of a
   # source the CVE is named for.
@@ -229,7 +243,7 @@ class FleetCve
 
   def select(sql, **binds)
     binds = { advisory_ids: advisories.map(&:id), names: advisories.map(&:advisory_id), named:, runs_kept: @now - EvaluationRun::KEPT, report_since: @now - @report_max_age,
-              stale: profiles_with { |each| each.nil? || each.stale }, unreadable: profiles_with { |each| each&.unreadable.to_i.positive? }, facts_since: @now - ProEvidence::FRESH, **binds }
+              stale: profiles_with { |each| each.nil? || each.stale }, unreadable: profiles_with { |each| each&.doubtful }, facts_since: @now - ProEvidence::FRESH, **binds }
     ApplicationRecord.connection.select_all(ApplicationRecord.sanitize_sql_array([ sql, binds ])).cast_values
   end
 end

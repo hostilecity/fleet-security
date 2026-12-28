@@ -20,7 +20,8 @@ class FleetFindings
   # A finding's key: its place in the order of changes, its id and host, and whether it was deleted.
   Key = Data.define(:tx, :id, :host_id, :deleted)
   # keys: the page's. last: the key to go on after, nil on the last page. position and epoch: FindingChanges', of the
-  # snapshot the keys were read in. waiting: changes that have committed are held back from it (FindingChanges).
+  # snapshot the keys were read in. waiting: changes that have committed are held back from it (FindingChanges), or nil when that is
+  # not known.
   Page = Data.define(:keys, :last, :position, :epoch, :waiting) do
     def host_ids = keys.reject(&:deleted).map(&:host_id).uniq
     def deleted = keys.select(&:deleted)
@@ -101,7 +102,12 @@ class FleetFindings
   def span_columns(deleted) = [ "changed_tx AS tx", *COLUMNS, "#{deleted} AS deleted" ]
   def deleted_columns = [ "changed_tx AS tx", "id", "host_id", "package", "NULL::bigint", "NULL::varchar", "NULL::smallint", "NULL::boolean", "true" ]
 
-  def waiting_sql = "(#{[ findings, deletions ].map { |rows| "EXISTS (#{rows.where(FindingChanges::WAITING_SQL).select('1').to_sql})" }.join(' OR ')})"
+  # Page#waiting. Over the fleet it is not looked for, and NULL, while the index is missing: every page of a listing would
+  # read the whole table for it. A host's or a CVE's findings are few, by their own index.
+  def waiting_sql
+    waiting = [ findings, deletions ].map { |rows| "EXISTS (#{rows.where(FindingChanges::WAITING_SQL).select('1').to_sql})" }.join(" OR ")
+    whole? ? "(#{waiting})" : "CASE WHEN #{FindingChanges::INDEX_READY_SQL} THEN #{waiting} END"
+  end
 
   # The page's keys and the position, in one statement and so one snapshot. span is MATERIALIZED, so a host's or a CVE's
   # rows are found by their index and then sorted, never by walking the primary key until enough of them turn up.

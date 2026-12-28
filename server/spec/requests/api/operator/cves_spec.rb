@@ -140,6 +140,10 @@ RSpec.describe "Operator API CVEs", type: :request do
       expect_not_known("packages_not_checked")
       HostPackageSet.update_all(skipped: [], warnings: [ { "field" => "packages", "message" => "a line is not five fields" } ])
       expect_not_known("packages_not_checked") # a line with no readable name is a warning only
+      # A failed library scan is a warning too, and says nothing about the package list (re-check of #596, R1).
+      HostPackageSet.update_all(warnings: ApiContract.example("packages.request", "in-use-scan-failed")["warnings"])
+      expect(HostPackageSet.pick(:warnings).pluck("field")).to eq(%w[in_use])
+      expect(cve!["answer"]).to eq("not_affected")
     end
 
     it "a host whose last package report is older than the badge setting, or that has none" do
@@ -172,6 +176,24 @@ RSpec.describe "Operator API CVEs", type: :request do
       expect_not_known("advisory_data_stale")
       expect(json["caveats"]).to include({ "code" => "advisory_data_stale", "scope" => "fleet" })
     end
+  end
+
+  it "rules out an unreadable record only when it is another CVE's own (re-check of #596, R3)" do
+    fixed
+    bad = ->(id, name) { [ name, osv_record(id:, modified: "not a date") ] }
+    answer = lambda do |*records, limit: 100|
+      stub_const("Advisories::Import::PROBLEM_LIMIT", limit)
+      AdvisoryImport.delete_all
+      import!(record, *records.map(&:last))
+      expect(cve!["data"]).to include(include("ecosystem" => "Debian:13", "unreadable_records" => records.size))
+      because(json).keys.first || json["answer"]
+    end
+    other = bad.("DEBIAN-CVE-2099-0778", "other")
+    expect(answer.(other)).to eq("not_affected")
+    expect(answer.(other, bad.("DSA-9009-1", "dsa"))).to eq("advisory_data_unreadable") # it can name any CVE
+    expect(answer.(other, bad.("DEBIAN-#{cve}x", "no CVE"))).to eq("advisory_data_unreadable")
+    expect(answer.(other, bad.("DEBIAN-CVE-2099-0779", "another"), limit: 1)).to eq("advisory_data_unreadable") # not all are listed
+    expect(FleetCve.new("CVE-2099-0778").data.first.doubtful).to be(true) # this one's own
   end
 
   it "is not left waiting by an import that kept nothing and so starts no run (review of #596, S1)" do

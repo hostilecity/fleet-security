@@ -205,7 +205,7 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 - **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
 - **Not a change of the finding:** a new installed version that is still affected, or a new severity or CVE id of its advisory. Those three fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
 - **So list everything again on a schedule,** for example once a day, and replace what you kept. Otherwise a copy that only follows changes can keep `unknown` for an advisory that has since become `critical`.
-- **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's).
+- **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's). `null` in the fleet's list means that the server cannot tell, until its operator has built an index after an upgrade.
 
 **The fields** are described in the [schema](schemas/v1/findings.response.schema.json). `rule` is the triage rule that chose the bucket ([ADR 0032](../../decisions/0032-vulnerability-triage-buckets.md)). A `null` `bucket` on an open finding means it is not triaged yet, never that it is low risk.
 
@@ -226,7 +226,7 @@ Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of
 | `not_evaluated` | The host is not evaluated now |
 | `cve_not_in_data` | No advisory in force names the CVE for the host's distribution. **This is not proof of safety** |
 | `advisory_data_stale` | The advisory data for the host's distribution is old, or was never imported in full |
-| `advisory_data_unreadable` | The last full import could not read some of that data's records, and one of them may name this CVE |
+| `advisory_data_unreadable` | The last full import could not read a record that may name this CVE. One that is another CVE's own record is ruled out |
 | `matching_failed` | A re-matching run failed, or the host's own matching gave up, so its packages may not have been compared with the newest advisories |
 | `matching_pending` | Such a run or job waits or is running, normally for minutes after an import or a report |
 | `package_report_old` | The host's last package report is older than the dashboard's badge setting (3 days by default), or there is none |

@@ -33,6 +33,8 @@ module FindingChanges
   # Whether changes that have committed are held back from a read at this position, by an older transaction still running.
   # Below the snapshot's xmax: rows restored from another cluster can carry ids this one has not reached.
   WAITING_SQL = "changed_tx >= #{POSITION_SQL} AND changed_tx < pg_snapshot_xmax(pg_current_snapshot())::text::bigint".freeze
+  # Whether the index is there and valid.
+  INDEX_READY_SQL = "EXISTS (SELECT 1 FROM pg_index i WHERE i.indexrelid = to_regclass('#{INDEX}') AND i.indisvalid)".freeze
   # How long a position can be followed from: a day less than the deletions are kept, for a deletion that a long
   # transaction held back, and for the clocks of the server's processes.
   FOLLOWED_FOR = FindingDeletion::KEPT - 1.day
@@ -42,7 +44,7 @@ module FindingChanges
   # The epoch as answers carry it: a digest, so nothing about the database server is told.
   def epoch_digest(epoch) = OpenSSL::Digest::SHA256.hexdigest(epoch.to_s).first(12)
 
-  def index_ready? = !ApplicationRecord.connection.select_value("SELECT 1 FROM pg_index i WHERE i.indexrelid = to_regclass('#{INDEX}') AND i.indisvalid").nil?
+  def index_ready? = ApplicationRecord.connection.select_value("SELECT #{INDEX_READY_SQL}")
 
   # Builds the index unless it is there and valid, dropping one a stopped build left INVALID. inline (a migration at
   # container start): only on a findings heap of at most VulnerabilityTriage::Checks::INLINE_BYTES. Returns what it did.

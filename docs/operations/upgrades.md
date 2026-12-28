@@ -8,7 +8,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **No step,** unless the findings table is over 2 GB (about 14 million findings). Migrations `20261227553001` to `3` add a column, two triggers, the small table `finding_deletions`, an index, and two scopes ([ADR 0041](../decisions/0041-operator-api-reads.md)). No row is rewritten, and each lock is given up after 3 s: if a deploy stops there, run it again. The index took 2 s to build for 3,000,000 findings.
 
-- **Over 2 GB** the migration leaves the index out and says so. The server works without it, but each `updated_since` request reads the whole table, and `/health` shows `finding_changes` as `warning` until it is there. Build it with the server up:
+- **Over 2 GB** the migration leaves the index out and says so. The server works without it, but each `updated_since` request reads the whole table, a listing's `changes_waiting` is `null`, and `/health` shows `finding_changes` as `warning` until it is there. Build it with the server up:
 
   ```sh
   docker exec fleet-cmdb bin/rails vulnerabilities:index_changes

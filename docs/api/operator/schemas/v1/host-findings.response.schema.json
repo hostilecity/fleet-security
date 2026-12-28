@@ -383,8 +383,11 @@
       "description": "With updated_since: the findings deleted since. Remove them. An id you never had can be here. Always empty without it."
     },
     "changes_waiting": {
-      "type": "boolean",
-      "description": "Changes that are already made are held back from this position by a transaction still running in the database. They come with a later follow-up. While it is true, no changes does not mean nothing changed."
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Changes that are already made are held back from this position by a transaction still running in the database. They come with a later follow-up. While it is true, no changes does not mean nothing changed. null in the fleet's list when the server cannot tell cheaply, because an index is still to be built after an upgrade."
     },
     "next_cursor": {
       "type": [

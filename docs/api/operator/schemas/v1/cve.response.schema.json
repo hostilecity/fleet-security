@@ -341,7 +341,7 @@
           "unreadable_records": {
             "type": "integer",
             "minimum": 0,
-            "description": "Records of the last full import the server could not read. One of them could name this CVE, so with any the distribution's hosts are not known."
+            "description": "Records of the last full import the server could not read. One of them could name this CVE, and then the distribution's hosts are not known. One whose id says that it is another CVE's own record is ruled out."
           }
         }
       },
