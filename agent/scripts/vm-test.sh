@@ -1934,6 +1934,7 @@ auth_facts_match_host() {
         for f in /etc/pam.d/common-auth /etc/pam.d/common-password /etc/security/faillock.conf /etc/security/pwhistory.conf; do
             echo "# $f"; grep -vE "^[[:space:]]*(#|$)" "$f"
         done; true'
+    # shellcheck disable=SC2016 # expanded in the guest
     vm 'mkdir -p /run/faillock; WORDS=/root/auth-host-words.py python3 /root/outcomes.py --check /root/outcomes 5; status=$?; userdel vmt-user; exit $status' \
         || fail "this system's libpam does something else with the fixture's stacks"
     auth_facts_are "stock"
