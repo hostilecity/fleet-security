@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" id="dark" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alerts · Fleet Security mockup</title>
+<link rel="stylesheet" href="enterprise.css">
+</head>
+<body>
+<svg class="sprite" aria-hidden="true">
+<symbol id="i-agents" viewBox="0 0 20 20"><rect x="5.5" y="5.5" width="9" height="9"/><path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/></symbol>
+<symbol id="i-alerts" viewBox="0 0 20 20"><path d="M5 14V8.75a5 5 0 0 1 10 0V14l1.5 1.5h-13zM8.25 17.75h3.5"/></symbol>
+<symbol id="i-audit" viewBox="0 0 20 20"><rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/></symbol>
+<symbol id="i-cves" viewBox="0 0 20 20"><path d="M3 3.5h6.75l7.25 7.25-6.25 6.25L3 9.25z"/><circle class="solid" cx="6.5" cy="7" r="1.2"/></symbol>
+<symbol id="i-data" viewBox="0 0 20 20"><ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/></symbol>
+<symbol id="i-decisions" viewBox="0 0 20 20"><path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/></symbol>
+<symbol id="i-down" viewBox="0 0 20 20"><path d="m5 7.5 5 5 5-5"/></symbol>
+<symbol id="i-exceptions" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.75" stroke-dasharray="3.2 2.1"/><path d="M7 10h6"/></symbol>
+<symbol id="i-findings" viewBox="0 0 20 20"><circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/></symbol>
+<symbol id="i-hosts" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g></symbol>
+<symbol id="i-menu" viewBox="0 0 20 20"><path d="M3 5.5h14M3 10h14M3 14.5h14"/></symbol>
+<symbol id="i-overview" viewBox="0 0 20 20"><rect x="2.5" y="4.5" width="15" height="11"/><g class="solid"><circle cx="6.25" cy="8.25" r="1.2"/><circle cx="10" cy="8.25" r="1.2"/><circle cx="13.75" cy="8.25" r="1.2"/></g><path d="M5 12.25h10"/></symbol>
+<symbol id="i-plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12"/></symbol>
+<symbol id="i-results" viewBox="0 0 20 20"><path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/></symbol>
+<symbol id="i-rules" viewBox="0 0 20 20"><rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 20 20"><path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/></symbol>
+<symbol id="i-tasks" viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13"/><path class="solid" d="M8.25 6.9v6.2l4.75-3.1z"/></symbol>
+</svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app">
+<header class="rail">
+<a class="brand" href="overview.html"><span class="brand-lamp" aria-hidden="true"></span>Fleet Security</a>
+<details class="menu-box"><summary class="menu-button"><svg class="icon s" aria-hidden="true"><use href="#i-menu"/></svg>Menu</summary></details>
+<nav class="nav" aria-label="Main">
+<ul>
+<li><a href="overview.html"><svg class="icon" aria-hidden="true"><use href="#i-overview"/></svg>Overview</a></li>
+<li><a href="fleet.html"><svg class="icon" aria-hidden="true"><use href="#i-hosts"/></svg>Hosts</a></li>
+</ul>
+<h2 id="nav-risk">Risk</h2>
+<ul aria-labelledby="nav-risk">
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-findings"/></svg>Findings</a></li>
+<li><a href="cves.html"><svg class="icon" aria-hidden="true"><use href="#i-cves"/></svg>CVEs</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-decisions"/></svg>Decisions<span class="n">5<span class="vh"> due</span></span></a></li>
+</ul>
+<h2 id="nav-compliance">Compliance</h2>
+<ul aria-labelledby="nav-compliance">
+<li><a href="compliance.html"><svg class="icon" aria-hidden="true"><use href="#i-results"/></svg>Results</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-rules"/></svg>Rules</a></li>
+<li><a href="exceptions.html"><svg class="icon" aria-hidden="true"><use href="#i-exceptions"/></svg>Exceptions<span class="n">2<span class="vh"> due</span></span></a></li>
+</ul>
+<h2 id="nav-operations">Operations</h2>
+<ul aria-labelledby="nav-operations">
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-tasks"/></svg>Tasks</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-agents"/></svg>Agents</a></li>
+</ul>
+<h2 id="nav-administration">Administration</h2>
+<ul aria-labelledby="nav-administration">
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-data"/></svg>Data sources</a></li>
+<li><a href="alerts.html" aria-current="page"><svg class="icon" aria-hidden="true"><use href="#i-alerts"/></svg>Alerts</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-audit"/></svg>Audit log</a></li>
+<li><a href="#main"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a></li>
+</ul>
+</nav>
+<div class="rail-foot">
+<span class="lamp ok">Live</span>
+<a href="#main"><span class="lamp ok">Data current</span></a>
+<details class="who"><summary>Example Operator<svg class="icon s" aria-hidden="true"><use href="#i-down"/></svg></summary>
+<div class="theme" role="group" aria-label="Theme"><span>System</span><a class="is-on on-light" href="#light">Light</a><a class="is-on on-dark" href="#dark">Dark</a></div>
+<a href="sign-in.html">Sign out</a></details>
+</div>
+</header>
+<main class="main" id="main" tabindex="-1">
+<div class="page-head"><div><h1>Alerts</h1></div><div class="actions"><a class="btn" href="alert-rule.html"><svg class="icon s" aria-hidden="true"><use href="#i-plus"/></svg>Add rule</a></div></div><nav class="views" aria-label="Alerts"><a href="alerts.html" aria-current="page">Rules<span class="n">3</span></a><a href="alert-destinations.html">Destinations<span class="n">2</span></a><a href="alert-deliveries.html">Deliveries</a></nav>
+<div class="scroll" role="region" aria-label="Alert rules table" tabindex="0">
+<table class="table"><caption class="vh">Alert rules</caption><thead><tr><th scope="col">Rule</th><th scope="col">Sends to</th><th scope="col">Last sent</th><th scope="col">State</th></tr></thead><tbody><tr><th scope="row"><a class="name" href="alert-rule.html">Known exploited</a><span class="sub">A flaw on CISA’s list is found, on any host</span></th><td>On call</td><td>Today, 06:11</td><td><span class="lamp ok">On</span></td></tr>
+<tr><th scope="row"><a class="name" href="alert-rule.html">Web tier offline</a><span class="sub">A host goes offline, tag web</span></th><td>Operations</td><td>19 December</td><td><span class="lamp ok">On</span></td></tr>
+<tr><th scope="row"><a class="name" href="alert-rule.html">Data out of date</a><span class="sub">Advisories, CISA KEV or EPSS go stale</span></th><td>Operations</td><td>Never</td><td><span class="lamp none">Paused</span></td></tr>
+</tbody></table>
+</div>
+<section class="section" aria-labelledby="ready-to-turn-on">
+<div class="section-head"><h2 id="ready-to-turn-on">Ready to turn on</h2></div>
+<ul class="next offers"><li><div><p class="what">A check fails at critical severity</p><p class="why">On any host</p></div><form class="inline" action="alert-rule.html"><button class="btn quiet" type="submit" aria-label="Turn on: A check fails at critical severity">Turn on</button></form></li><li><div><p class="what">An update rollout stops</p><p class="why">A new agent version is held back</p></div><form class="inline" action="alert-rule.html"><button class="btn quiet" type="submit" aria-label="Turn on: An update rollout stops">Turn on</button></form></li><li><div><p class="what">A background job fails</p><p class="why">An import or a cleanup did not finish</p></div><form class="inline" action="alert-rule.html"><button class="btn quiet" type="submit" aria-label="Turn on: A background job fails">Turn on</button></form></li></ul>
+</section>
+</main>
+</div>
+</body>
+</html>
