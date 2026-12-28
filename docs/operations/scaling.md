@@ -140,7 +140,7 @@ The next sweep, within 10 minutes, queues them again, for exactly their hosts, w
 
 Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow. The **Load test** tab then says "ready". It cannot start a test yet ([ADR 0039](../decisions/0039-load-test.md)). `false` or unset removes everything of it at the next deploy.
 
-**What the deploy adds:** one container, `fleet-cmdb-loadtest`, and its image, about 265 MB on top of the app's. It is built after the new app is up, so the app never waits for it. The first build downloads PostgreSQL (14 seconds in Deploy CI), later ones take a second or two, until the base image changes.
+**What the deploy adds:** one container, `fleet-cmdb-loadtest`, and its image, about 265 MB on top of the app's. It is built after the new app is up, so the app never waits for it. The first build downloads PostgreSQL (14 seconds in Deploy CI), later ones take a second or two, until the app itself changes.
 
 - **It has no network.** It talks to the app through a socket in a small volume in memory, and the app answers one request there: the check-in, every 5 seconds.
 - **It cannot take the server over.** It gets all cores but half of one, and only when the app and PostgreSQL leave them free. It gets half of the memory, from 3 to 8 GB, with no swap. If the server runs out of memory, the kernel ends it first. Set `FLEET_LOAD_TEST_CPUS` and `FLEET_LOAD_TEST_MEMORY_MB` to change that.

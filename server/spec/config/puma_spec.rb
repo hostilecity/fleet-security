@@ -69,6 +69,15 @@ RSpec.describe "config/puma.rb" do
       end
     end
 
+    it "clears away a link to a socket that is in use, on which Puma would end" do
+      other = UNIXServer.new(File.join(dir, "other.sock"))
+      File.symlink(other.path, socket)
+      expect(options[:binds]).to include("unix://#{socket}")
+      expect(Dir.children(dir)).to eq([ "other.sock" ])
+    ensure
+      other&.close
+    end
+
     it "starts without the socket, with a warning, when it cannot be made" do
       cannot = lambda do |path, error|
         expected = [ tcp ]

@@ -34,6 +34,8 @@ case "$*" in
   "images fleet-cmdb-loadtest"*) printf '%s\n' abc old1 old2 ;;
   "inspect -f {{.HostConfig.NetworkMode}}"*) cat "$s/limits" ;;
   "inspect -f {{.HostConfig.Memory}}"*) echo "1610612736 1610612736" ;; # the jobs container's
+  *"printenv FLEET_DASHBOARD_HOST") echo fleet.example.com ;;
+  *"printenv FLEET_AGENT_HOST") echo vm.example.com ;;
   *SolidQueue::Process*) echo "job workers: 3" ;;
 esac
 STUB
@@ -47,7 +49,7 @@ deploy() {
   if [ "$1" != -- ]; then printf '%s' "$1" > "$STUB_STATE/fail"; shift; fi
   if [ "$1" != -- ]; then printf '%s' "$1" > "$STUB_STATE/hang"; shift; fi
   shift
-  printf '%s\n' PGHOST=postgres DATABASE_PASSWORD=secret FLEET_DASHBOARD_HOST=fleet.example.com FLEET_AGENT_HOST=vm.example.com > "$root/deploy/fleet-cmdb.env"
+  printf '%s\n' PGHOST=postgres DATABASE_PASSWORD=secret > "$root/deploy/fleet-cmdb.env"
   started=$SECONDS
   out="$(bash "$repo/ops/deploy/deploy.sh" "$root/deploy" abc fleet-db "$@" 2>&1)" && rc=0 || rc=$?
   seconds=$((SECONDS - started))
@@ -102,11 +104,14 @@ check() {
 }
 check "its volumes cannot be made" 'volume create .*loadtest'
 expect "the app starts without them" 0 "$(grep -c loadtest <<< "$app" || true)"
+expect "and nothing is built or made for load testing" "" "$(calls '^(build .*--target loadtest|create|start)')"
 contains "but knows that load testing is on" "-e FLEET_LOAD_TEST=true" "$app"
 check "its volumes cannot be mounted" '^run .*loadtest_app'
 expect "the app is started once more, without them" "2 0" "$(calls '^run .*--name fleet-cmdb ' | grep -c .) $(grep -c loadtest <<< "$app" || true)"
+expect "and nothing is built or made for load testing" "" "$(calls '^(build .*--target loadtest|create|start)')"
 check "its image cannot be built" 'build .*--target loadtest'
 expect "no container is made" "" "$(calls '^create ')"
+expect "it is built on the app's finished image, never on the app's own steps" 1 "$(calls '^build .*--target loadtest --build-arg APP=fleet-cmdb:abc ' | grep -c . || true)"
 check "its image build hangs" 'nothing' 'build .*--target loadtest'
 contains "saying that it hung" "its image could not be built: it was stopped after 600 seconds." "$out"
 expect "it is stopped" yes "$([ "$seconds" -lt 30 ] && echo yes || echo no)"
@@ -120,6 +125,26 @@ for bad in "bridge 3500000000 $((4 * gib)) $((4 * gib))" "none 3500000000 0 -1" 
   expect "it is removed and never started" "0 rm -f fleet-cmdb-loadtest" "$(calls '^start ' | grep -c . || true) $(calls '^rm -f fleet-cmdb-loadtest' | tail -n 1)"
 done
 echo "$as_asked" > "$STUB_STATE/limits"
+check "the app does not say its hostnames" 'printenv'
+expect "no container is made" "" "$(calls '^create ')"
+mv "$root/bin/nproc" "$root/nproc"
+printf '#!/bin/sh\necho "no such file" >&2; exit 1\n' > "$root/bin/nproc" && chmod +x "$root/bin/nproc"
+check "the cores cannot be counted" 'nothing'
+expect "no container is made" "" "$(calls '^create ')"
+expect "the clean-up after it still runs" "builder prune -f --filter until=72h" "$(tail -n 1 "$STUB_STATE/calls")"
+mv "$root/nproc" "$root/bin/nproc"
+
+echo "== whichever of its steps hangs, it is stopped, and the app is deployed"
+hangs() { # hangs PATTERN LOAD_TEST
+  deploy 'nothing' "$1" -- false 1536 "$2" 3.5 4096
+  expect "load testing $2, $1" "0 yes yes" "$rc $([ -n "$app" ] && echo yes || echo no) $([ -n "$(calls "$1")" ] && [ "$seconds" -lt 20 ] && echo yes || echo no)"
+}
+for step in '^rm -f fleet-cmdb-loadtest$' '^volume rm .*_app$' '^volume create .*_copy$' '^build .*--target loadtest' 'printenv' '^create ' \
+  '^inspect -f ..\.HostConfig\.NetworkMode' '^start ' '^images fleet-cmdb-loadtest' '^rmi fleet-cmdb-loadtest'; do hangs "$step" true; done
+touch "$STUB_STATE/left"
+for step in '^rm -f fleet-cmdb-loadtest$' '^container inspect fleet-cmdb-loadtest$' '^volume rm .*_app$' '^images fleet-cmdb-loadtest' '^rmi fleet-cmdb-loadtest'; do hangs "$step" false; done
+rm "$STUB_STATE/left"
+
 deploy '^run .*--name fleet-cmdb ' -- false 1536 true
 expect "an app that cannot start at all still fails the deploy" 1 "$rc"
 contains "with Docker's own words" "starting the app container failed (docker run): Error response" "$out"

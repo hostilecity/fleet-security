@@ -64,6 +64,8 @@ wait_for_check_in
 echo "its image: $(docker image inspect -f '{{.Size}}' "fleet-cmdb-loadtest:$first") bytes; the app's: $(docker image inspect -f '{{.Size}}' "fleet-cmdb:$first")"
 docker history --format '{{.Size}} {{.CreatedBy}}' "fleet-cmdb-loadtest:$first" | cut -c1-120 | head -n 8
 
+layers() { docker image inspect -f '{{range .RootFS.Layers}}{{println .}}{{end}}' "$1" | grep .; }
+expect "its image is the app's with more on top" "$(layers "fleet-cmdb:$first")" "$(layers "fleet-cmdb-loadtest:$first" | head -n "$(layers "fleet-cmdb:$first" | wc -l)")"
 sleep 11 # two more check-ins
 echo "its memory while idle: $(docker stats --no-stream --format '{{.MemUsage}}' "$test")"
 expect "the app does not log them" "" "$(docker logs fleet-cmdb 2>&1 | grep -i -e 'check-in' -e 'CheckIns' || true)"
@@ -188,19 +190,30 @@ docker rm -f fleet-cmdb fills-the-volume > /dev/null
 docker volume rm -f load-test-ci > /dev/null
 
 echo "== a deploy whose load testing fails"
-sed -i 's/^FROM app AS loadtest$/&\nRUN echo "no such package" >\&2; exit 1/' "$deploy_dir/build-$second/server/Dockerfile"
+# A step of the app that would run again now fails: the load test's image is built on the finished app image, so none does.
+sed -i 's/^FROM base AS build$/&\nRUN exit 1/' "$deploy_dir/build-$second/server/Dockerfile"
+expect "the load test's image needs no step of the app's" 0 "$(docker build -q --target loadtest --build-arg "APP=fleet-cmdb:$second" \
+  --build-context api=docs/api --build-context trust=agent/trust --build-context release-keys=agent/release-keys "$deploy_dir/build-$second/server" > /dev/null 2>&1; echo $?)"
+ship "$second"
 # A volume that something else uses cannot be made new.
 docker volume create fleet-cmdb_loadtest_app > /dev/null
 docker run -d --name holds-the-volume --network none -v fleet-cmdb_loadtest_app:/v --entrypoint sleep "fleet-cmdb:$second" 600 > /dev/null
 deploy "$second" false true
 expect "succeeds" 0 "$rc"
 contains "and warns of the volume" "load testing will not answer, because its volume fleet-cmdb_loadtest_app could not be made" "$out"
-contains "and of the image" "load testing will not answer, because its image could not be built" "$out"
+expect "and builds nothing for load testing" 0 "$(grep -c 'load testing: build' <<< "$out" || true)"
 serves "after it"
 expect "no container of it runs" "" "$(docker ps -aq --filter "name=^$test\$")"
 sleep 20 # over 30 seconds since the check-in above
 contains "the tab says not answering" "Load testing is not answering." "$(tab)"
 docker rm -f holds-the-volume > /dev/null
+# shellcheck disable=SC2016 # matched as written
+sed -i 's/^FROM $APP AS loadtest$/&\nRUN echo "no such package" >\&2; exit 1/' "$deploy_dir/build-$second/server/Dockerfile"
+deploy "$second" false true
+expect "so does one whose load-test image cannot be built" 0 "$rc"
+contains "it warns" "load testing will not answer, because its image could not be built" "$out"
+serves "after that"
+expect "no container of it runs either" "" "$(docker ps -aq --filter "name=^$test\$")"
 
 echo "== turned off"
 deploy "$first" false false

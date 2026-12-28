@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154 # deploy.sh sets sha, load_test, load_test_cpus and load_test_memory
+# shellcheck shell=bash disable=SC2034,SC2154 # deploy.sh sets build_contexts, sha, load_test, load_test_cpus and load_test_memory, and reads load_test_volumes
 # Load testing's part of deploy.sh (FR-S.8, ADR 0039; docs/operations/scaling.md), which sources this file.
 #
 # Nothing here may fail the deploy or hold up the real app: every command has a time limit, what goes wrong is a warning,
@@ -8,6 +8,7 @@ load_test_container=fleet-cmdb-loadtest
 load_test_app_volume=fleet-cmdb_loadtest_app   # the app writes: its socket, for the test's check-ins
 load_test_copy_volume=fleet-cmdb_loadtest_copy # the test writes: its copy's socket, for the simulated pages (LT-SIM-DASH)
 load_test_error=
+load_test_volumes= # yes once the app runs with both volumes
 
 # load_test_try SECONDS COMMAND...: runs it with a time limit; $load_test_error is what it printed.
 load_test_try() {
@@ -20,6 +21,24 @@ load_test_try() {
 
 load_test_warn() {
   echo "::warning::the deploy goes on, but $1: ${load_test_error//$'\n'/ }"
+}
+
+# load_test_safely WHAT FUNCTION: runs one part of load testing in a shell of its own, which ends at the first thing that
+# fails in it, a calculation or a missing variable included. All that reaches the deploy is a warning. It must not be
+# called in a condition: Bash then goes on after what fails.
+load_test_safely() {
+  local status
+  set +e
+  (
+    set -e
+    "$2"
+  )
+  status=$?
+  set -e
+  if [ "$status" -ne 0 ]; then
+    load_test_error="it ended with status $status (above)"
+    load_test_warn "$1"
+  fi
 }
 
 # Before anything is built, whatever the setting: this ends a running test and frees its disk and memory.
@@ -44,16 +63,20 @@ load_test_make_volumes() {
   done
   load_test_app_options+=(-e LOAD_TEST_SOCKET=/run/load-test/app/app.sock
     -v "$load_test_app_volume:/run/load-test/app" -v "$load_test_copy_volume:/run/load-test/copy:ro")
+  load_test_volumes=yes
 }
 
-# Builds the image and starts the container. On top of the app's image, whose steps are all cached by now.
+# Builds the image and starts the container. The image is built on the app's finished one (APP), not on its stage in the
+# Dockerfile: so no step of the app can run again, whatever has become of the Ruby image or the build cache since.
 load_test_start() {
-  local cores memory cpus limit bytes nano has
+  local cores memory cpus limit bytes nano has dashboard_host agent_host
   echo "==> load testing: build fleet-cmdb-loadtest:$sha"
-  if ! load_test_try 600 docker build -q --target loadtest "${build_contexts[@]}" -t "fleet-cmdb-loadtest:$sha" "build-$sha/server"; then
+  if ! load_test_try 600 docker build -q --target loadtest --build-arg "APP=fleet-cmdb:$sha" "${build_contexts[@]}" -t "fleet-cmdb-loadtest:$sha" "build-$sha/server"; then
     load_test_warn "load testing will not answer, because its image could not be built"
     return
   fi
+  dashboard_host="$(timeout -k 10 20 docker exec fleet-cmdb printenv FLEET_DASHBOARD_HOST)"
+  agent_host="$(timeout -k 10 20 docker exec fleet-cmdb printenv FLEET_AGENT_HOST)"
   cores="$(nproc)"
   memory="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo)"
   # All cores but half of one, and half of the memory from 3 to 8 GB (owner decision 2026-12-27).
@@ -74,7 +97,7 @@ load_test_start() {
     --log-opt max-size=10m --log-opt max-file=3 \
     -v "$load_test_app_volume:/run/load-test/app:ro" -v "$load_test_copy_volume:/run/load-test/copy" \
     -e LOAD_TEST_SOCKET=/run/load-test/app/app.sock -e "APP_REVISION=$sha" \
-    -e "FLEET_DASHBOARD_HOST=$load_test_dashboard_host" -e "FLEET_AGENT_HOST=$load_test_agent_host" \
+    -e "FLEET_DASHBOARD_HOST=$dashboard_host" -e "FLEET_AGENT_HOST=$agent_host" \
     -e "LOAD_TEST_DEPLOY_CORES=$cores" -e "LOAD_TEST_DEPLOY_MEMORY_MB=$memory" "fleet-cmdb-loadtest:$sha"; then
     load_test_warn "load testing will not answer, because its container could not be made"
     load_test_end

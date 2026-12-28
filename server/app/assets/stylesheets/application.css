@@ -46,6 +46,8 @@ p { max-width: 70ch; }
 .bar nav a { padding: 0.25rem 0; border-bottom: 2px solid transparent; }
 .bar nav a[aria-current="page"] { border-bottom-color: var(--focus); }
 .bar .who { margin-left: auto; display: flex; align-items: center; gap: 1rem; font-size: 0.9375rem; }
+/* One row at 1280 px, with the live indicator too (FR-S.8 added an entry). */
+@media (min-width: 52rem) and (max-width: 87rem) { .bar { gap: 1rem; } .bar nav { column-gap: 0.8125rem; } .bar .who { gap: 0.75rem; } }
 .bar .live { display: inline-flex; align-items: center; gap: 0.375rem; font-size: 0.875rem; color: #b9c6c2; }
 .bar button { background: none; border: 1px solid #5d6c69; color: var(--panel); border-radius: 4px; padding: 0.25rem 0.625rem; font: inherit; font-size: 0.875rem; cursor: pointer; }
 

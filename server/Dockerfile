@@ -11,6 +11,8 @@
 
 # Make sure RUBY_VERSION matches the Ruby version in .ruby-version
 ARG RUBY_VERSION=3.4.13
+# What the load test's image is built on: the app's stage below, or the finished app image the deploy names.
+ARG APP=app
 FROM docker.io/library/ruby:$RUBY_VERSION-slim AS base
 
 # Rails app lives here
@@ -114,7 +116,7 @@ CMD ["bundle", "exec", "puma", "-C", "config/puma.rb"]
 
 # The load test's image (FR-S.8, ADR 0039), built only with FLEET_LOAD_TEST=true (ops/deploy/load-test.sh): the app's image
 # with PostgreSQL's server on top, for the copy a test makes. Debian would make a cluster of its own; a test makes its own.
-FROM app AS loadtest
+FROM $APP AS loadtest
 USER 0:0
 RUN apt-get update -qq && \
     apt-get install --no-install-recommends -y postgresql-common && \

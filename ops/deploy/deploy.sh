@@ -126,11 +126,12 @@ run_app() {
     --cap-drop ALL --security-opt no-new-privileges \
     -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env "$@" "fleet-cmdb:$sha" 2>&1 >/dev/null)"
 }
-load_test_make_volumes
+load_test_make_volumes || true
 run_app "${load_test_app_options[@]}" && started=yes || started=
 if [ -z "$started" ] && [ "$load_test" = true ]; then
   # A volume that cannot be mounted must not keep the app from starting: once more, without load testing's.
   load_test_error="$err"
+  load_test_volumes=
   docker rm -f fleet-cmdb >/dev/null 2>&1 || true
   if run_app -e FLEET_LOAD_TEST=true; then
     started=yes
@@ -228,8 +229,6 @@ elif [ "$workers" -lt 3 ]; then
   fi
   exit 1
 fi
-load_test_dashboard_host="$(sed -n 's/^FLEET_DASHBOARD_HOST=//p' fleet-cmdb.env | tail -n 1)"
-load_test_agent_host="$(sed -n 's/^FLEET_AGENT_HOST=//p' fleet-cmdb.env | tail -n 1)"
 rm -f fleet-cmdb.env
 # The HTTPS listener agents and the tunnel use (inside the container; -k: this checks the listener, the deploy
 # checked the certificate before shipping).
@@ -242,8 +241,11 @@ docker images fleet-cmdb --format '{{.Tag}}' | grep -vx -e latest -e "$sha" | se
 # container and no database. The old app images above are removed under it: later, that could be the image the next deploy
 # just built.
 exec 9>&-
-if [ "$load_test" = true ]; then load_test_start; fi
-load_test_clean_up
+# Without the volumes the container could reach nobody.
+if [ "$load_test_volumes" = yes ]; then
+  load_test_safely "load testing will not answer, because its container could not be prepared" load_test_start
+fi
+load_test_safely "what is left of load testing could not be removed" load_test_clean_up
 # The app is replaced and answers: a clean-up that fails or hangs from here on is a warning, never a failed deploy.
 clean_up() {
   local what="$1" why

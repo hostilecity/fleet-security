@@ -9,6 +9,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 ## The image
 
 - The `Dockerfile` names the finished app stage `app` and gets a last stage, `loadtest`, with Debian's `postgresql` package on top: without recommended packages, and without the cluster Debian makes by itself. `/data` belongs to user 1000.
+- **It is built on the app's finished image** (`--build-arg APP=fleet-cmdb:<sha>`), not on the app's stage. So no step of the app can run again next to the running server, whatever has become of the Ruby image or the build cache. `--pull`, as in the app's build, would look the Ruby image up once more, and could find a newer one.
 - **Every build names its stage,** since a build without `--target` takes the last one: `--target app` in `deploy.sh`, `deploy-ci.yml`, `server/README.md` and the `Dockerfile`'s own comment.
 - **Tag `fleet-cmdb-loadtest:<sha>`,** built only when load testing is on. After each deploy the older ones are removed as the app's are, and all of them when it is off.
 - **Size:** 264 MB on top of the app's 410 MB, measured in Deploy CI. The first build took 14 seconds there, one with everything cached 1 second.
@@ -19,7 +20,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 - **Variable `FLEET_LOAD_TEST`** (`true`, `false` or unset), checked by `cd.yml` as `FLEET_JOBS_CONTAINER` is.
 - **First, before anything is built:** `docker rm -f fleet-cmdb-loadtest`, by that fixed name, whatever the variable says. That ends a running test and frees its disk.
-- **On:** both volumes are made before the app starts. Once the new app is up and checked, and the backup lock is free again, the image is built (10 minutes at most) and the container starts. So load testing never holds up the real app. If any of it fails, the deploy warns and still succeeds.
+- **On:** both volumes are made before the app starts. Once the new app is up and checked, and the backup lock is free again, the image is built (10 minutes at most) and the container starts. So load testing never holds up the real app. If any of it fails, a calculation included, the deploy warns and still succeeds. Without the volumes, nothing is built or started.
 
 **No network.** The container runs with `--network none`: it has no interface but its own loopback, on every Docker version. It and the app talk through two Unix sockets, each in a volume that only its owner can write to:
 

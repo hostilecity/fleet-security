@@ -60,7 +60,7 @@ unless (socket = ENV["LOAD_TEST_SOCKET"].to_s).empty?
   begin
     require "fileutils"
     require "socket"
-    FileUtils.rm_rf(socket) unless File.socket?(socket)
+    FileUtils.rm_rf(socket) if File.symlink?(socket) || !File.socket?(socket)
     trial = "#{socket}.try"
     FileUtils.rm_rf(trial)
     UNIXServer.new(trial).close
