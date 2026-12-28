@@ -1,0 +1,18 @@
+#!/bin/sh
+# Takes the README's screenshots from a running demo (UX-DEMO #546): docs/operations/demo.md.
+#
+#   bin/demo-screenshots [folder] [--dark]     into tmp/demo/screenshots unless another folder is given
+#
+# Playwright is not a dependency of the application: npx fetches this version into its own cache. Its browser is installed once with
+# npx playwright@1.66.1 install chromium, or CHROMIUM names one that is there. DEMO_URL: a demo on another address.
+set -eu
+output="$PWD/${1:-}"
+case "${1:-}" in
+  "" | --*) output="$(cd "$(dirname "$0")/.." && pwd)/tmp/demo/screenshots" ;;
+  /*) output=$1; shift ;;
+  *) shift ;;
+esac
+script="$(cd "$(dirname "$0")/.." && pwd)/script/demo/screenshots.cjs"
+export script output options="$*"
+# shellcheck disable=SC2016 # expanded by the shell npx starts, where its own playwright is on the PATH
+exec npx --yes --package=playwright@1.66.1 --call 'NODE_PATH="$(dirname "$(dirname "$(command -v playwright)")")" node "$script" "$output" $options'

@@ -5,6 +5,7 @@ How to run the tests, the server, a simulated fleet, and a real agent on your ow
 | You want to | Section |
 |---|---|
 | Run the test suites | [1. Tests](#1-tests) |
+| See the product with an example fleet | [demo.md](demo.md): one command, no Google account |
 | Use the dashboard | [2. The server](#2-the-server) |
 | See a fleet of hosts | [3. A simulated fleet](#3-a-simulated-fleet) |
 | Run the real agent against your server | [4. A real agent](#4-a-real-agent) |

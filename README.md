@@ -21,6 +21,8 @@ Project structure:
 
 **Install it:** [server](docs/operations/install-server.md) (deployed by `.github/workflows/cd.yml`), then [agents](docs/operations/install-agent.md). All installation and operations guides, including the [configuration reference](docs/operations/configuration.md) and [troubleshooting](docs/operations/troubleshooting.md): [docs/operations/](docs/operations/README.md).
 
+**See it:** `cd server && bin/demo` starts it with an example fleet of 40 hosts in about a minute ([the demo server](docs/operations/demo.md)).
+
 - Contributing, branch and commit conventions: [CONTRIBUTING.md](CONTRIBUTING.md)
 - Decisions (ADRs): [docs/decisions/](docs/decisions/README.md)
 - Running it all locally (tests, server, a simulated fleet, a real agent): [docs/operations/running-locally.md](docs/operations/running-locally.md)
