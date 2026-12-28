@@ -165,6 +165,29 @@ Decided by the owner on 2026-12-07: "Full feature support for 26, vulns and cis,
 - [ ] **AC-4.5** On a Ubuntu 26.04 VM with needrestart in Ubuntu's default mode, `apply_package_updates` upgrades packages and reboots nothing; neither the agent nor needrestart restarts a service (a service whose own package was not upgraded but which uses an upgraded library keeps its PID and is listed; packages' own maintainer scripts may restart their daemons, as on Debian); held-back and phased packages are reported; a signed agent update and a forced rollback work as on Debian
 - [ ] **AC-4.6** A host that deviates from the baseline (Ubuntu Pro attached without both esm-infra and esm-apps enabled, snaps installed, a backports, proposed or non-allow-listed repository enabled, an HWE or unknown kernel, Livepatch active, automatic updates off, needrestart not in list mode) shows each deviation on its page and as an operator API caveat; a Pro host with both ESM services shows no Pro deviation; a Debian host with a package from an allow-listed vendor repository shows it as "vendor, not tracked", and one with any other repository shows the deviation; nothing is shown as matching the baseline without evidence
 
+### FR-S.8 Load test (DEC-39)
+
+Asked for by the owner on 2026-12-27: "a load testing harness that can help me stress test the server simulating large numbers of active hosts", configured, started and stopped from its own tab, up to a million hosts, that cleans up after itself, with a dashboard that shows the simulated fleet. Design: [ADR 0039](decisions/0039-load-test.md), accepted by the owner on 2026-12-27. Built in the milestone "Load testing" (`LT-CONTAINER` to `LT-MILLION`).
+
+- **A separate copy** (owner decision, 2026-12-27). A test creates temporary databases and a second dashboard, and deletes them when it ends. The real fleet, its audit log and its backups hold nothing of it, except one summary per test and the audit entries for its start and stop.
+- **On this server, with limits** (owner decision, 2026-12-27) on CPU, memory and disk, a time limit on every test, and an automatic stop when the real server, its agents or the free disk space suffer. Both are there from the first test an operator can start.
+- **Up to a million hosts, if the disk allows.** The page says before the start how much disk a test needs, and refuses one that does not fit. Only as many hosts are active as the server can serve.
+- **A warning when the server is small for the test** (owner decision, 2026-12-27). Before the start, the page names what is short of processor cores and memory, what the server has, and about what the test needs. It does not prevent the start. Too little disk does, and so does less free memory than the test may use plus a margin for the real server.
+- **Real requests.** Simulated agents use the agent API as real ones do, at the real fleet's current intervals.
+- **Numbers that do not flatter.** The page shows hosts simulated, hosts kept online, and requests asked for against requests answered. A number of hosts counts as kept online only if the server also answers their requests in time, and was checked. A late test client is never reported as the server's limit.
+- **The simulated dashboard** opens from the tab, behind the usual sign-in, is read-only and without Settings, and says on every page that the fleet is simulated. Nothing the copy sends can run as the operator.
+- **Clean-up is certain.** It needs no working database: everything of a test is in one folder, deleted whole. What a crash, a restart, a deploy or a full disk leaves is removed the same way. A clean-up that fails is shown, and no new test starts until it succeeds.
+- **Off by default.** It is turned on with one deploy setting. Off, nothing of it runs and the tab says how to turn it on.
+
+### Load test acceptance criteria
+
+- [ ] **AC-5.1** From the Load test tab, a test of 300 hosts starts, brings every host online, shows them in the simulated dashboard, and stops on request
+- [ ] **AC-5.2** After any test, and after a crash, a restart, a deploy or a full disk during one, no database, file or process of it is left, and the real databases hold only its summary and its audit entries
+- [ ] **AC-5.3** The test's container holds no production secret and has no network, so it cannot reach the real PostgreSQL, the internet or the server's own services
+- [ ] **AC-5.4** A test that slows the real server, takes its agents offline or fills the disk stops by itself, and the tab says why
+- [ ] **AC-5.5** A test of more hosts than the server can serve finds about how many it keeps online, checks that number, and reports it
+- [ ] **AC-5.6** A million hosts are set up, shown in the simulated dashboard and removed on a server with the disk for them
+
 ## 5. Phase 1 — Fleet inventory
 
 Phase 1 is complete when an operator can install and enroll a VM with one command and one approval, see it appear in the dashboard within one heartbeat interval, watch it go stale and then offline when the agent stops, and trust that the inventory shown matches the VM.
@@ -519,5 +542,6 @@ A phase is done only when all of these hold:
 
 - DEC-33 (operator API for provisioning tools, [ADR 0033](decisions/0033-operator-api.md)) was accepted by the owner on 2026-12-04. It is built by OP-CREDS, OP-HOSTS, and OP-COMPLIANCE, one after another, after #343, with no Phase 2 gate.
 - DEC-36 (Ubuntu 26.04 LTS in the fleet profile, [ADR 0036](decisions/0036-ubuntu-2604-lts.md)) was decided by the owner on 2026-12-07 and amends DEC-01; the owner took its sixteen decisions the same day and approved its 11 defaults and the plan once-over's. On 2026-12-08 the owner amended its decision 1 and baseline B4 (Amendment 1: Ubuntu Pro allowed, ESM only, with esm-infra and esm-apps both enabled and no Livepatch). It is built by the 24 issues of the milestone "Ubuntu 26.04 LTS", `UB-SPIKE` to `UB-ACCEPT`, with no gate (nine added by the plan once-over of 2026-12-07 and the reviews of #394 and #395).
+- DEC-39 (the load test, [ADR 0039](decisions/0039-load-test.md)) was accepted by the owner on 2026-12-27, the day he asked for it. It is built by the seven issues of the milestone "Load testing", with no gate.
 - All twenty decisions (`DEC-01` to `DEC-20`) are recorded as ADRs; see the index in [`docs/decisions/README.md`](decisions/README.md). To change one, add an ADR that supersedes it.
 - Every `FR-*`, `NFR-*`, and `AC-*` ID in this document is covered by at least one issue in [`docs/backlog/issues.yml`](backlog/issues.yml), and every `DEC-*` has an ADR. `ruby docs/backlog/import.rb check` verifies both.

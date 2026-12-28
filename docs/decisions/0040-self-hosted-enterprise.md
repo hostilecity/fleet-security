@@ -53,4 +53,4 @@ Work that reaches one of these stops there, and the issue says so. Each replacem
 ## Consequences
 
 - Fifty-four issues. Specs of later steps are outlines: the one who starts an issue completes its spec first, in the same pull request.
-- ADR 0039 is taken by the load test design (#534), which is proposed.
+- ADR 0039 is taken by the load test design (#534).
