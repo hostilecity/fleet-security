@@ -166,7 +166,7 @@ module OverviewHelper
       (link_to("a re-check against CISA’s list", data_sources_path) if freshness.signal(Signals::KEV)&.retriage),
       open_link.(FleetOverview::CIS_SEVERITIES.sum { |severity| totals.cis_failing(severity) }, "failing CIS check", "", compliance_path),
       open_link.(totals.cis_not_readable, "CIS check", "not readable", compliance_path),
-      open_link.(overview.hosts - totals.cis_hosts, "host", "without CIS results", compliance_path(status: "not_evaluated"))
+      open_link.(overview.hosts - totals.cis_hosts, "host", "without CIS results", compliance_hosts_path(status: "not_evaluated"))
     ].compact
   end
 

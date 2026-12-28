@@ -55,6 +55,7 @@ RSpec.describe "Alert message contract" do # rubocop:disable RSpec/DescribeClass
     expect(by_kind["vulnerability.known_exploited"]["subjects"].sole).to include("id" => advisory.advisory_id, "cves" => [ "CVE-2026-90001" ], "advisory_severity" => "high")
     expect(by_kind["vulnerability.known_exploited"]["hosts"].sole).to include("name" => host.name, "url" => "https://fleet.example.lan/hosts/#{host.id}", "subjects" => [ advisory.advisory_id ])
     expect(by_kind["host.offline"]["hosts"].sole["last_seen_at"]).to eq(1.hour.ago.utc.iso8601).or(match(/Z\z/))
+    expect(by_kind["host.offline"]["url"]).to eq("https://fleet.example.lan/hosts?status=offline")
     expect(by_kind["cis.failed"]["subjects"].sole).to include("id" => "ssh-root-login-off", "title" => "SSH does not let root log in", "url" => "https://fleet.example.lan/rules/#{rule.id}")
   end
 

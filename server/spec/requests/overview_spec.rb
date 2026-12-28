@@ -593,6 +593,19 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
   end
 
+  it "links the counts of its checks to the hosts they count, not to a page that sends them on" do
+    host = scored("Web")
+    cis_results!(host, compliance_rules(1)["high"].first => "fail")
+    create(:host, :active)
+    get "/"
+    links = page.css("#checks dt a").map { |a| a["href"] }
+    expect(links).to include("/compliance/hosts?cis=high", "/compliance/hosts?status=not_evaluated")
+    links.each do |path|
+      get path
+      expect(response).to have_http_status(:ok), path
+    end
+  end
+
   it "leaves a CVE that is only ignorable here out of what CISA listed, as the panel does" do
     current_data!
     findings!(scored("Web"), "high", rule: "I5", kev: true).first.advisory.update!(aliases: %w[CVE-2026-1001])

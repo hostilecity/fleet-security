@@ -88,9 +88,9 @@ module Alerts
       rows.to_h { |id, name, severity, cves| [ id.to_s, { id: name, advisory_severity: severity, cves: cves.select { |cve| listed.include?(cve) }.first(CVES) } ] }
     end
 
-    PAGES = { KNOWN_EXPLOITED => :risk, HOST_OFFLINE => :root, CIS_FAILED => :compliance, DATA_STALE => :data_sources, ROLLOUT_HALTED => :agents, JOB_FAILED => :failed_jobs }.freeze
+    PAGES = { KNOWN_EXPLOITED => :risk, HOST_OFFLINE => :hosts, CIS_FAILED => :compliance, DATA_STALE => :data_sources, ROLLOUT_HALTED => :agents, JOB_FAILED => :failed_jobs }.freeze
 
-    def page(kind) = kind == HOST_OFFLINE ? url(:root, status: "offline") : url(PAGES.fetch(kind))
+    def page(kind) = kind == HOST_OFFLINE ? url(:hosts, status: "offline") : url(PAGES.fetch(kind))
 
     def url(route, *args, **query) = Rails.application.routes.url_helpers.public_send(:"#{route}_url", *args, **query, **Alerts.dashboard)
 
