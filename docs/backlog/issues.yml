@@ -1090,7 +1090,7 @@
     - "The owner has approved the screens, and the index records what was decided."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Which of the proposed directions to build."]
+  questions: []
 
 - key: UX-SHELL
   title: "FR-6.1: grouped navigation, page headers and a responsive app shell"

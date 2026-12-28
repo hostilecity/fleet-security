@@ -18,7 +18,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Design
 
-Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). Everything here waits for the owner's approval; the index holds the six questions, each with a recommendation.
+Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). The owner approved every screen on 2026-12-27 (PR #594).
 
 - **One direction, not several.** The brand's own idea, signal lamps on an equipment panel, taken further. One accent (petrol), calm surfaces, rules one pixel wide instead of boxes, and status colours used for status only.
 - **The panel** (`panel.html`) is the overview's first element: every active host is a lamp, grouped by exposure tier.
@@ -39,6 +39,19 @@ Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). Ever
 - **Do next** follows the order in UX-OVERVIEW. Reboots only list their hosts, because there is no reboot task (DEC-14). Overdue work is not drawn before SLA-POLICY.
 - **Tokens** are at the top of `enterprise.css`: surfaces, text, lines, accent, status, the panel, type, space, elevation, shape, motion. The dark set replaces colours only. The index lists each text and status colour with its contrast ratio; the lowest is 4.5 for text and 3 for shapes, or better.
 
+## Decided by the owner (2026-12-27)
+
+His words: "Approve of all of your mockups and yes to your questions". Each of the index's six questions is decided as recommended:
+
+1. **The panel** is the first thing on the overview: names up to 24 hosts, a lamp each up to 200, then one lamp for a fixed number of hosts, rounded up.
+2. **The front page** is the overview, with the host list one step away (UX-OVERVIEW).
+3. **Deadlines** are not added to these screens. Overdue work is drawn with SLA-POLICY, where the default days are decided.
+4. **Theme** for a new operator: the system's, with the choice in the operator's menu (UX-DARK).
+5. **Longest exception**: 365 days (CIS-EXCEPTIONS).
+6. **Row height**: comfortable to start with, and the choice is remembered for each operator (UX-FLEET).
+
+- [x] The owner has approved the screens, and the index records what was decided (PR #594, 2026-12-27)
+
 ## Checked (2026-12-27)
 
 - axe-core (WCAG 2.0 to 2.2 A and AA, and best practice) over every screen in both themes at 1440, 768 and 390 pixels, and in light at 1200 and 320: no violation. The phone page's frames were left out of its own run, since each framed screen has its own.
@@ -52,4 +65,4 @@ Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). Ever
 
 ## Open questions
 
-- The six on the mockups' index: the panel, the front page, deadlines, the default theme, the longest exception (CIS-EXCEPTIONS), the default row height.
+None.
