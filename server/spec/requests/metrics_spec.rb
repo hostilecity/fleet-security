@@ -181,16 +181,18 @@ RSpec.describe "GET /metrics", type: :request do
     end
 
     it "answers from memory for 15 seconds, with only the credential's statements" do
+      clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      later = 0 # the clock moves only here, however slow the machine
+      allow(Process).to receive(:clock_gettime).and_call_original
+      allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock + later }
       scrape
       first = response.body
       enrolled_host
-      clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      allow(Process).to receive(:clock_gettime).and_call_original
-      allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock + 14 }
+      later = 14
       again = statements { scrape }
       expect(response.body).to eq(first)
       expect(again).to all(include("service_credentials"))
-      allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock + 16 }
+      later = 15
       scrape
       expect(response.body).to include(%(fleet_security_hosts{status="awaiting"} 1\n))
     end
