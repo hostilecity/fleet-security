@@ -337,7 +337,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(words(button)).to eq("Update all packages on 1 host")
       get button["href"]
       expect(response).to have_http_status(:ok)
-      expect(words(page.at_css("h1"))).to include("on 1 host")
+      expect(words(page.at_css("h1"))).to eq("Update all packages on Web 1") # one host is named, not counted
       expect(page.at_css("main").text).to include(off.name)
       expect(page.at_css("main").text).not_to include(waiting.name)
       expect(Task.count).to eq(0)
