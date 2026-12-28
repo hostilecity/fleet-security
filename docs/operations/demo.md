@@ -18,13 +18,20 @@ You need what [running it locally](running-locally.md#before-you-start) needs: R
 | `bin/demo` | Makes the demo's databases afresh, then serves them |
 | `bin/demo --keep` | Serves the demo made last time, with what you changed in it |
 | `bin/demo --seed-only` | Makes it and stops |
+| `bin/demo --remote` | Allows a PostgreSQL server that is not this machine. With `--keep` too, for a demo made there |
 
 | Variable | Default | |
 |---|---|---|
 | `PORT` | `3100` | So it can run beside `bin/dev` |
 | `FLEET_DEMO_DATABASE` | `cmdb_demo` | The first of its four databases (`_cache`, `_queue`, `_cable`). It must hold the word `demo` |
 
-It uses the PostgreSQL server of your `DATABASE_URL` (in the environment or `server/.env`), or libpq's own defaults, but never the database named there. Files go to `server/tmp/demo`.
+It uses the PostgreSQL server of your `DATABASE_URL` (in the environment or `server/.env`), or libpq's own defaults, and says which. Making a demo drops the last one, so it checks first, and stops when:
+
+- the server is not this machine (a socket, `localhost` or a loopback address), unless you add `--remote`;
+- the address names a database or a service after its `?`, or `PGSERVICE` is set, since that could be another database than the one checked;
+- any of the four databases, as Rails itself reads its settings, is not the demo's.
+
+Files go to `server/tmp/demo`, in a folder for each `FLEET_DEMO_DATABASE`.
 
 ## What is in it
 
@@ -39,22 +46,27 @@ It uses the PostgreSQL server of your `DATABASE_URL` (in the environment or `ser
 | Silent: for hours, and likely terminated | Warehouse gateway hall B, Summer campaign |
 | Stale most of the time | Warehouse gateway hall A |
 | An agent in recovery mode, one restarted again and again, a cloned machine id | Staging database, Build runner 1, Staging app |
+| An agent rollout that waits for a host that went silent | Agents |
 | Waiting to be enrolled or approved | Shop web 4, and two installers |
 | Settings that came undone after they were hardened | Build runner 1, Shop worker 2, File server |
 
 Besides: tasks in every state, a finished agent rollout and one under way, finding decisions (active, near their last day, ended, suspended), service credentials, a disabled rule, and the audit log of all of it.
 
-The people, hosts, addresses and advisories are invented. Names are under `example.lan` and `example.com`, addresses in the documentation ranges. **The advisories describe no real vulnerability**, though they name real packages: their ids run from `CVE-2026-9900001`, far past any real one, and each record says it is invented. Ubuntu's package names and versions are those of its archive; Debian's are close to trixie's.
+The people, hosts, addresses and advisories are invented. Names are under `example.lan` and `example.com`, addresses in the documentation ranges. Every page says **Demo data** in its header, screenshots included.
+
+**The advisories describe no real vulnerability**, though they name real packages: their ids run from `CVE-2026-9900001`, far past any real one, and each record says it is invented. Ubuntu's package names and versions are those of its archive; Debian's are close to trixie's.
 
 The same command gives the same fleet every time. Only random ids and the dates differ: the last day is always today.
 
-To try creating a task, add the key that `bin/demo` prints to an authenticator app. The demo's agents only send heartbeats, so a new task waits until it expires. **Refresh now** on Data sources fails: the demo's feeds do not exist, so real advisories never mix with the invented ones.
+To try creating a task, add the key that `bin/demo` prints to an authenticator app. The demo's agents only send heartbeats, so a new task waits until it expires. The one that is running at the start is timed out after its hour. **Refresh now** on Data sources fails: the demo's feeds do not exist, so real advisories never mix with the invented ones. Agents can still look for a release on GitHub, but refuses it: the demo trusts only a key of its own.
+
+A command that a page names, such as `bin/rails advisories:refresh`, acts on your development server's databases, not the demo's.
 
 ## How it is made
 
-`script/demo` writes no results of its own. It moves the clock from 64 days ago to today, and on each day the hosts report through the same code as the agent API, the advisory data of that day is imported, and the application's own jobs match, evaluate, triage and count. So a chart, a count and the findings behind them always agree. The hosts are in `script/demo/data/hosts.yml` and the advisories in `advisories.yml`, both explained at the top.
+`script/demo` leaves the results to the application. It moves the clock from 64 days ago to today, and on each day the hosts report through the same code as the agent API, the advisory data of that day is imported, and the application's own jobs match, evaluate, triage and count. So a chart, a count and the findings behind them always agree. The hosts are in `script/demo/data/hosts.yml` and the advisories in `advisories.yml`, both explained at the top.
 
-Two shortcuts: a nightly report in which nothing changed only moves the report's times, and the operators' work calls the services behind the pages, not the pages.
+Tasks go through the service behind the agent's task requests, so each result comes from its host, and a host that says it was upgraded reports the new packages. Two shortcuts: a nightly report in which nothing changed only moves the report's times, and the operators' work calls the services behind the pages, not the pages.
 
 ## It is never on a real server
 

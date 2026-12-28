@@ -15,7 +15,9 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 - The demo sign-in is not loaded in production and a spec proves its route does not exist there.
 - Deterministic: the same command gives the same fleet. Random ids and the dates differ, since the last day is today.
-- Never the developer's databases: it refuses a database without `demo` in its name.
+- Never the developer's databases: every database, as Rails resolves it, must be the demo's before anything is dropped.
+- Never another machine's PostgreSQL unless told (`--remote`).
+- Every page says that the data is a demo's.
 - Under 3 minutes on 2 CPUs.
 
 ## Decided
@@ -25,12 +27,16 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - **Its own hosts and packages, not the simulator's** (`sim-001`, `simpkg-0001`), which are made to be plain. Its report examples are the shared contract's, as the simulator's are.
 - **The code is in `script/demo`**, outside the application's load paths, the coverage gate (as `script/benchmark`) and the image.
 - **The demo's agents send heartbeats from a recurring job**, or every host would be offline a quarter of an hour after the seed.
+- **The check of the databases is in the demo's boot**, not only in `bin/demo`: `db:drop` loads the environment first, so nothing can be dropped before it. An address whose query string names a database is refused rather than corrected.
+- **"Demo data" in the header** is the only change to the application's own pages. The layout shows it when `config.x.demo` is set, which only `FleetDemo::Server` does. It has to stay in any new layout (UX-SHELL).
+- **A cookie of its own**, since a browser sends one cookie to every port of `localhost` and `bin/dev` may run beside it.
 - **Playwright through `npx`**, pinned, so the application gains no Node dependency.
 
 ## Tests
 
-- `spec/script/demo/seed_spec.rb`: a small seed (12 days, 21 hosts) has every bucket, tier and status, history without a gap, tasks and a rollout; only example data; the reports match the agent API's schemas and repeat; the refusals.
-- `spec/script/demo/server_spec.rb`: production and plain development, each booted with the demo asked for or not, have no demo route or constant; the sign-in and the heartbeats.
+- `spec/script/demo/seed_spec.rb`: a small seed (12 days, 24 hosts) has every bucket, tier and status, history without a gap, tasks and a rollout; only example data; the reports match the agent API's schemas and repeat; the refusals.
+- `spec/script/demo/databases_spec.rb`: which addresses, names and servers are refused; `bin/demo` and `db:drop` run against a real database that is not a demo's and leave it alone.
+- `spec/script/demo/server_spec.rb`: production and plain development, each booted with the demo asked for or not, have no demo route or constant; the sign-in, the header's label and the heartbeats.
 
 ## As built
 

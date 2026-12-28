@@ -5,7 +5,7 @@ require Rails.root.join("script/demo/fleet_demo").to_s
 RSpec.describe FleetDemo do
   let(:names) do
     %w[bastion-01 ldap-01 shop-web-01 vpn-01 monitor-01 shop-worker-01 shop-app-01 shop-app-02 shop-search-01 shop-cache-01 payments-01 warehouse-01 warehouse-02
-       shop-queue-01 backup-01 staging-web-01 staging-app-01 ci-01 ci-02 legacy-crm-01 shop-web-04]
+       shop-queue-01 backup-01 dns-01 shop-db-01 shop-web-03 staging-web-01 staging-app-01 ci-01 ci-02 legacy-crm-01 shop-web-04]
   end
 
   def seed(directory) = FleetDemo::Seed.new(days: 12, names:, out: StringIO.new, directory: Pathname(directory)).call
@@ -20,7 +20,7 @@ RSpec.describe FleetDemo do
     expect(HostVulnerabilityEvaluation.distinct.pluck(:ecosystem)).to include("Debian:13", "Ubuntu:26.04:LTS", "Ubuntu:26.04:LTS+pro")
 
     days = VulnerabilityDailyTotal.order(:day).pluck(:day)
-    expect(days.size).to be >= 12
+    expect(days.size).to be >= 11 # in the first minute of a day, yesterday has none yet
     expect(days).to eq((days.first..days.last).to_a) # no gap
     expect(ComplianceDailyTotal.distinct.order(:day).pluck(:day)).to eq(days)
     expect(VulnerabilityFinding.where(state: "resolved").where(resolved_at: ..1.day.ago)).to exist
@@ -28,7 +28,16 @@ RSpec.describe FleetDemo do
     expect(AuditEntry.where(occurred_at: ..10.days.ago)).to exist
 
     expect(Task.distinct.pluck(:state)).to include("queued", "claimed", "running", "succeeded", "timed_out", "refused", "cancelled")
+    # Every result came from the host's agent, but the operator's cancel; and what runs has only just started.
+    expect(Task.where(state: %w[succeeded failed timed_out refused])).to all(be_agent_result)
+    expect(Task.find_by!(state: "running").started_at).to be > 15.minutes.ago
+    # A host that says it was upgraded reports the new packages.
+    Task.where(state: "succeeded", task_type: "apply_package_updates").each do |task|
+      expect(PackageSnapshot.where(host_id: task.host_id, received_at: task.finished_at..(task.finished_at + 2.hours))).to exist, task.host.name
+    end
+    # The rollout waits for a host that is offline.
     expect(Rollout.sole).to have_attributes(state: "running", current_stage: 1)
+    expect(RolloutHost.where(state: "pending").sole.host).to have_attributes(hostname: "warehouse-02.example.lan", liveness_status: "offline")
     expect(FindingDecision.active.sole.host.name).to eq("Warehouse gateway, hall A") # the others are older than this short demo
     expect(KevEntry.count).to be > FleetDemo::Advisories::OTHER_KEV
     expect(EpssScore.count).to be_positive

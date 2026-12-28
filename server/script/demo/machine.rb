@@ -6,6 +6,8 @@ module FleetDemo
     IMAGE_AGE = 20
     # Packages a process of a service maps, besides its own.
     LOADED = %w[libc6 libssl3t64 zlib1g].freeze
+    # Between the online and the offline threshold (3 and 15 minutes), with a minute to spare for the job.
+    FLAKY = 12.minutes
     TASK_SERVICES = %w[nginx.service haproxy.service redis-server.service tomcat11.service].freeze
 
     attr_reader :spec, :index
@@ -27,7 +29,6 @@ module FleetDemo
     def supported? = spec.fetch("os") != "debian-12"
     def agent = spec.fetch("agent", {})
     def silent = agent["silent"]
-    def quiet? = !silent.nil? || agent["recovering"]
     def pro? = spec.fetch("pro", false)
     def tags = spec.fetch("tags")
     def attributes = { name: spec.fetch("title"), hostname:, description: spec.fetch("about"), tags: }
@@ -109,8 +110,16 @@ module FleetDemo
       { "entered_at" => since.iso8601(3), "retry_at" => (since + (((now - since) / 1.hour).floor + 1).hours).iso8601(3), "reason" => "the agent stopped 5 times in 10 minutes: its state directory is full" }
     end
 
-    # Whether the running demo sends its heartbeat this minute. A flaky host's come so rarely that it is stale most of the time.
-    def beats_at?(now) = !pending? && !silent && (!agent["flaky"] || (now.min % 12).zero?)
+    # Whether the running demo sends its heartbeat now, last having sent one at last_seen. A flaky host's come so rarely that it is stale
+    # most of the time, and so often that it is never offline.
+    def beats?(now, last_seen:) = !pending? && !silent && (!agent["flaky"] || last_seen.nil? || last_seen < now - FLAKY)
+
+    # The packages its upgrade of the day changed.
+    def upgraded(day)
+      versions = ->(at) { Packages.for(distribution).installed(groups: spec.fetch("groups"), level: at, kernels: kernels(day), pro: pro?).to_h { |package| package.values_at("name", "version") } }
+      before = versions.(level(day + 1))
+      versions.(level(day)).reject { |name, version| before[name] == version }.keys
+    end
 
     private
 
