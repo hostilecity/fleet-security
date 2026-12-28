@@ -473,7 +473,7 @@ up() {
 }
 
 admin() {
-  [ $# -eq 1 ] && [ -n "$1" ] || die "usage: ./fleet admin EMAIL"
+  if [ $# -ne 1 ] || [ -z "$1" ]; then die "usage: ./fleet admin EMAIL"; fi
   prepare
   allow "$1" || die "this person was not let in (above). Is the server running? ./fleet up"
 }

@@ -6,7 +6,7 @@
 #
 #   sudo bash ops/test/compose-install.sh SERVER_IMAGE     (sha256:..., as docker build -q prints it)
 set -euo pipefail
-[ "$(id -u)" = 0 ] && [ $# -eq 1 ] || { echo "usage, as root: compose-install.sh sha256:..." >&2; exit 2; }
+if [ "$(id -u)" != 0 ] || [ $# -ne 1 ]; then echo "usage, as root: compose-install.sh sha256:..." >&2; exit 2; fi
 if [ -n "$(docker ps -aq)$(docker volume ls -q)" ]; then echo "this machine has containers or volumes: use an empty one" >&2; exit 2; fi
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
