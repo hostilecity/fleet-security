@@ -6,7 +6,7 @@ module FleetDemo
   # The same on every run, but for the random ids (reports, credentials) and the times, which follow the day it is run.
   # days and names make a smaller one, for the spec.
   class Seed
-    attr_reader :directory, :machines
+    attr_reader :directory, :machines, :days
 
     def initialize(days: DAYS, names: nil, out: $stdout, directory: FleetDemo::DIRECTORY)
       @days = days
@@ -100,9 +100,28 @@ module FleetDemo
         clock.go(at)
         block.call
         @jobs.drain
+        alerts
         @out.print("\r#{(i + 1) * 100 / steps.size}% of #{@days} days") if @out.respond_to?(:tty?) && @out.tty?
       end
       clock.back
+    end
+
+    # What the event told: grouped as the application does, minutes later, and answered here. Nothing is sent: the receivers do not exist.
+    def alerts
+      return if Time.current + 10.minutes > @now || !AlertEvent.waiting.exists?
+
+      later(6.minutes) do
+        ::Alerts::Dispatch.run!
+        AlertDelivery.where(state: "pending").order(:id).each { |delivery| answer(delivery) }
+      end
+    end
+
+    # The receiver takes each message, some only at the second try.
+    def answer(delivery)
+      attempts = delivery.id % 6 == 4 ? 2 : 1
+      at = Time.current + (attempts - 1) * ::Alerts::Deliver::RETRY_AFTER.first
+      delivery.update!(state: "delivered", attempts:, last_attempt_at: at, delivered_at: at, next_attempt_at: nil, response_code: 200)
+      delivery.alert_destination.update_columns(last_attempt_at: at)
     end
 
     def plan
@@ -183,6 +202,7 @@ module FleetDemo
           VulnerabilityDailyTotalsJob.perform_now
           ComplianceDailyTotalsJob.perform_now
           FindingDecisionExpiryJob.perform_now
+          CisExceptionExpiryJob.perform_now
         end
         on(day, "15:37") { TriageDailyJob.perform_now }
         on(day, "17:00") do
