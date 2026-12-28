@@ -3,6 +3,7 @@
 <%# A refused create request that the confirmation page cannot draw again (mockup create-blocked.html#forged): an
     unknown type, parameters outside the schema, a target that selects nothing that can run it. Nothing was stored
     but the audit entry. %>
+<%= crumbs([ "Tasks", tasks_path ], [ "New task", new_task_path ]) %>
 <div class="page-head"><div><h1>Nothing was created</h1><p>The server checks every rule on every request, whatever page it came from, and refused this one before anything was stored. The refusal is in the <%= link_to "audit log", audit_page_path(action: Audit::Actions::TASK_CREATION_REFUSED) %>.</p></div></div>
 <div class="notice error" role="alert" id="refused">
   <strong><%= pluralize(@errors.size, "problem") %></strong>

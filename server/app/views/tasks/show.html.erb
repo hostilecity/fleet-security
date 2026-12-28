@@ -5,7 +5,7 @@
 <%= render "hosts/live_streams", host: @task.host %>
 <% task = @task %>
 <% cancel_entry = @entries.reverse.find { |e| e.action == Audit::Actions::TASK_CANCELLED } %>
-<p><% if @batch_size > 1 %><%= link_to "← Batch #{@batch.id}", task_batch_path(@batch) %> &middot; <% end %><%= link_to "Tasks", tasks_path %></p>
+<%= crumbs([ "Tasks", tasks_path ], *([ [ "Batch #{@batch.id}", task_batch_path(@batch) ] ] if @batch_size > 1)) %>
 <div class="host-head">
   <div>
     <h1>Task #<%= task.id %>: <%= task_type_name(task.task_type) %> on <%= task.host.name %></h1>
@@ -53,7 +53,7 @@
 </div>
 
 <h2 id="timeline">Timeline</h2>
-<div class="table-wrap"><table class="timeline stack" id="task_timeline">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Timeline"><table class="timeline stack" id="task_timeline">
   <caption class="visually-hidden">State changes of task <%= task.id %></caption>
   <thead><tr><th scope="col">Server time (UTC)</th><th scope="col">Agent's time (UTC)</th><th scope="col">What happened</th><th scope="col">By</th></tr></thead>
   <tbody>
@@ -94,7 +94,7 @@
 <% end %>
 
 <h2 id="audit">Audit entries</h2>
-<div class="table-wrap"><table class="audit" id="task_audit">
+<div class="table-wrap" tabindex="0" role="region" aria-label="Audit entries for this task"><table class="audit" id="task_audit">
   <caption class="visually-hidden">Audit entries for task <%= task.id %></caption>
   <thead><tr><th scope="col">When (UTC)</th><th scope="col">Actor</th><th scope="col">Action</th><th scope="col">Details</th></tr></thead>
   <tbody>

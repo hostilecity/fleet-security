@@ -39,7 +39,7 @@
     <% if shown.empty? %>
       <p class="muted" id="no_changes"><%= changes.empty? ? "The two snapshots list the same packages." : "No changes of this kind." %></p>
     <% else %>
-      <div class="table-wrap"><table id="package_changes"><caption class="visually-hidden">Packages installed, removed, skipped, or changed</caption>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Package changes"><table id="package_changes"><caption class="visually-hidden">Packages installed, removed, skipped, or changed</caption>
         <thead><tr><th scope="col">Package</th><th scope="col">Change</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Source package</th></tr></thead><tbody>
         <% shown.each do |change| %>
           <% kind, name, architecture, from, to, reason = change.kind, change.name, change.architecture, change.from, change.to, change.reason %>

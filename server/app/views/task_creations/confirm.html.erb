@@ -13,7 +13,7 @@
 <% errors = @errors || [] %>
 <% count_error = errors.find { |problem| problem["pointer"] == "/confirm_host_count" } %>
 <% targets_link = new_task_targets_path(task_request_query(type: @entry.type, parameters:, target:)) %>
-<p><%= link_to "← Targets", targets_link %></p>
+<%= crumbs([ "Tasks", tasks_path ], [ "Targets", targets_link ]) %>
 <div class="page-head"><div><h1>Confirm: <% if restart %>restart <span class="mono"><%= parameters["service"] %></span><% else %><%= @entry.name.downcase_first %><% end %> on <%= pluralize(count, "host") %></h1>
   <p>Nothing has been created yet. Read what will happen, then confirm.</p></div></div>
 <%= task_flow(4, 1 => new_task_path(task_request_query(type: @entry.type, target:)), 2 => new_task_parameters_path(task_request_query(type: @entry.type, parameters:, target:)), 3 => targets_link) %>

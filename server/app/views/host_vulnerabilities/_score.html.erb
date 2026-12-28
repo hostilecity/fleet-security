@@ -14,7 +14,7 @@
   <% if exposure.total != scores.exposure_points %>
     <p class="state-note" id="score_pending">The findings changed since the summary was counted; it catches up when the change commits. The rows below are the findings as they are now.</p>
   <% end %>
-  <div class="table-wrap"><table id="score_table">
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Where the points come from"><table id="score_table">
     <caption class="visually-hidden">Exposure points by bucket</caption>
     <thead><tr><th scope="col">From</th><th scope="col" class="num">Advisories</th><th scope="col" class="num">Points</th></tr></thead>
     <tbody>

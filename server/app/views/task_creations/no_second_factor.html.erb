@@ -1,7 +1,7 @@
 <% content_for :title, "New task" %>
 <%# Q12 (mockup create-blocked.html#no-factor): an operator without a second factor reads every task page, but the
     create flow is replaced by this explanation. The server refuses a create request on its own too. %>
-<p><%= link_to "← Tasks", tasks_path %></p>
+<%= crumbs([ "Tasks", tasks_path ]) %>
 <div class="page-head"><div><h1>New task</h1></div></div>
 <div class="notice" role="alert">
   <strong>You cannot create or cancel tasks until you set up a second factor.</strong>

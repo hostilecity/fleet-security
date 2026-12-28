@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# The static error pages (public/*.html), as the approved mockup docs/mockups/phase-1/states.html shows them: what
-# happened, that nothing was changed, and a way back to the fleet, in the dashboard's look (UX assessment).
+# The static error pages (public/*.html), in the look of UX-SHELL: what
+# happened, that nothing was changed, and a way back to the hosts (UX assessment).
 RSpec.describe "Error pages", type: :request do
   after { ActionController::Base.allow_forgery_protection = false }
 
@@ -18,7 +18,7 @@ RSpec.describe "Error pages", type: :request do
   end
 
   it "has a heading, a way back, and no script on every page" do
-    %w[400 404 422 500].each do |code|
+    %w[400 404 406-unsupported-browser 422 500].each do |code|
       html = Nokogiri::HTML(Rails.public_path.join("#{code}.html").read)
       expect(html.at_css("html")["lang"]).to eq("en"), code
       expect(html.css("h1").size).to eq(1), code

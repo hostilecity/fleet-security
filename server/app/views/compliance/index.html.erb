@@ -1,8 +1,8 @@
-<% content_for :title, "Compliance" %>
+<% content_for :title, "Compliance results" %>
 <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <% totals = @totals %>
-<div class="page-head"><div><h1>Compliance</h1><p>CIS-aligned check results for the <%= pluralize(totals.hosts, "active host") %>. Retired hosts are not counted.</p></div>
+<div class="page-head"><div><h1>Compliance results</h1><p>CIS-aligned check results for the <%= pluralize(totals.hosts, "active host") %>. Retired hosts are not counted.</p></div>
   <div class="actions"><%= link_to "Manage rules", rules_path, class: "btn quiet" %><%= link_to "Data sources", data_sources_path, class: "btn quiet", id: "data_sources_link" %></div></div>
 <%# CIS-aligned checks only (owner decision 2026-12-03, #335): open vulnerability findings are on the Risk page, the fleet list, and each host's Vulnerabilities tab. %>
 <% if totals.hosts.zero? %>

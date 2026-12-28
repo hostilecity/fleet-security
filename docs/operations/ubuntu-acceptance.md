@@ -24,7 +24,7 @@ For the owner: the manual steps to configure Ubuntu support and collect the evid
 
 ### 1. Note where you start
 
-On the server: `docker exec fleet-cmdb curl -s http://localhost:3000/health`. In the dashboard, save the **Risk** and **Compliance** pages and one Debian host's **Configuration** tab, for step 18.
+On the server: `docker exec fleet-cmdb curl -s http://localhost:3000/health`. In the dashboard, save the **Findings** and **Compliance results** pages and one Debian host's **Configuration** tab, for step 18.
 
 **See:** `"status":"ok"`, and release 0.2.0 on the **Agents** page.
 **Otherwise:** [health-and-jobs.md](health-and-jobs.md#get-health). `failed_jobs` can be the Ubuntu download failing at the firewall. Step 3 fixes that, and the check clears a day later.

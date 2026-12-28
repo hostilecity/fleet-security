@@ -1,6 +1,7 @@
 <% content_for :title, "Save your recovery codes" %>
 <%# The codes exist in plaintext only in this response: no-store, and out of Turbo's snapshot cache. %>
 <% turbo_exempts_page_from_cache %>
+<%= crumbs([ "Settings", settings_path ], [ "Your second factor", second_factor_path ]) %>
 <div class="page-head"><div>
   <h1>Save your recovery codes</h1>
   <p><%= if @new_codes then "Your old recovery codes no longer work. These codes are shown once."

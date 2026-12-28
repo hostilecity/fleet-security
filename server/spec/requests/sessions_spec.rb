@@ -8,19 +8,19 @@ RSpec.describe "Operator sign-in", type: :request do
     sign_in_with_google
     expect(response).to redirect_to(root_path)
     follow_redirect!
-    expect(response.body).to include(%(<span class="operator" title="Signed in">Example Operator</span>))
+    expect(page.at_css("header.rail summary[title='Signed in']").text).to eq("Example Operator")
 
     operator = Operator.sole
     expect(operator).to have_attributes(google_uid: "1000000000001", email: "operator@example.com", last_signed_in_at: be_present)
     expect(AuditEntry.where(action: Audit::Actions::OPERATOR_SIGNED_IN).sole).to have_attributes(actor_type: "operator", actor_id: operator.id)
   end
 
-  it "shows the logo on the sign-in page, and every page links the favicon" do
+  it "names the product on the sign-in page, and every page links the favicon" do
     get sign_in_path
     expect(response).to have_http_status(:ok)
-    page = Nokogiri::HTML(response.body)
-    expect(page.at_css("img.sign-in-logo")).to have_attributes(attributes: include("alt" => have_attributes(value: "Fleet Security")))
-    expect(page.at_css("img.sign-in-logo")["src"]).to match(%r{\A/assets/logo-\h+\.svg\z})
+    expect(page.at_css("header .brand").text).to eq("Fleet Security")
+    expect(page.at_css("main h1").text).to eq("Sign in")
+    expect(page.at_css(".door-panel")["aria-hidden"]).to eq("true") # decoration only
     expect(page.css("link[rel=icon]").map { |link| link["href"] }).to eq([ "/favicon.ico" ])
     expect(Rails.root.join("public/favicon.ico")).to be_file
   end
@@ -103,8 +103,8 @@ RSpec.describe "Operator sign-in", type: :request do
 
       first.get "/"
       second.get "/"
-      expect(first.response.body).to include(%(<span class="operator" title="Signed in">Example Operator</span>))
-      expect(second.response.body).to include(%(<span class="operator" title="Signed in">Second))
+      expect(first.response.body).to include(%(<summary title="Signed in">Example Operator<svg))
+      expect(second.response.body).to include(%(<summary title="Signed in">Second<svg))
       expect(Operator.pluck(:email)).to contain_exactly("operator@example.com", "second@example.com")
     end
 

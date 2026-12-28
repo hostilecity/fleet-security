@@ -23,7 +23,7 @@ RSpec.describe "Settings: Service credentials", type: :request do
       get "/settings/service-credentials"
       expect(response).to have_http_status(:ok)
       expect(page.at_css("nav.tabs a[aria-current=page]").text).to eq("Service credentials")
-      expect(page.at_css(".bar nav a[aria-current=page]").text).to eq("Settings")
+      expect(page.at_css("nav[aria-label=Main] a[aria-current=page]").text).to eq("Settings")
       expect(page.text).to include("No service credentials yet.", "bin/rails service_credentials:create")
     end
 

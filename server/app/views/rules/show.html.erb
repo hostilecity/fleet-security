@@ -1,6 +1,6 @@
 <% content_for :title, "Rule: #{@rule.key}" %>
 <% fact = ConfigManifest.current.fact(@version.fact) %>
-<p><%= link_to "← Rules", rules_path %></p>
+<%= crumbs([ "Rules", rules_path ]) %>
 <div class="host-head">
   <div>
     <h1><%= @version.title %></h1>

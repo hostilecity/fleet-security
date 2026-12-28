@@ -10,7 +10,7 @@
 <% cancellable = open.any? { |task| !(task.state == "running" && task.cancel_requested?) } %>
 <% reboot = task_reboot_hosts(@tasks) %>
 <% reboot_unknown = @tasks.select { |task| task_reboot_unknown?(task) }.map { |task| task.host.name } %>
-<p><%= link_to "← Tasks", tasks_path %></p>
+<%= crumbs([ "Tasks", tasks_path ]) %>
 <div class="host-head">
   <div>
     <h1>Batch <%= @batch.id %>: <%= task_what(@batch) %> on <%= pluralize(total, "host") %></h1>

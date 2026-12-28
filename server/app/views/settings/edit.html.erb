@@ -19,7 +19,7 @@
   <% end %>
   <%# #343 (owner decision 2026-12-04): a guess from silence, flagged for the operator; nothing is retired automatically. %>
   <h3>Likely terminated</h3>
-  <p class="muted" id="likely_terminated_explainer">An offline host that has sent no heartbeat for this many days is flagged "Likely terminated" on the fleet list and its page, where you can retire it. It is only a guess: a VM that is powered off looks the same. Nothing is retired automatically.</p>
+  <p class="muted" id="likely_terminated_explainer">An offline host that has sent no heartbeat for this many days is flagged "Likely terminated" on the host list and its page, where you can retire it. It is only a guess: a VM that is powered off looks the same. Nothing is retired automatically.</p>
   <% invalid = @error&.field == :likely_terminated %>
   <div class="field<%= " invalid" if invalid %>">
     <label for="likely_terminated_days">Likely terminated after (days offline)</label>
@@ -30,6 +30,11 @@
   </div>
   <div class="actions"><button class="btn" type="submit">Save settings</button></div>
 <% end %>
+
+<section aria-labelledby="background_jobs_heading" id="background_jobs">
+  <h2 id="background_jobs_heading">Background jobs</h2>
+  <p>A job that failed every retry is listed with its error. <%= link_to "Failed jobs", failed_jobs_path %></p>
+</section>
 
 <%# The server's certificate (ADR 0024): Cloudflare sends no expiry reminders, so this page says when it expires. %>
 <section class="sheet spaced" aria-labelledby="server_certificate_heading" id="server_certificate">

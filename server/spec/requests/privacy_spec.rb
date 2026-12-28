@@ -12,7 +12,7 @@ RSpec.describe "Privacy page", type: :request do
     expect(page.at_css("article.privacy a[href='/']").text).to eq("Back to Fleet Security")
 
     get sign_in_path
-    expect(page.at_css(".sign-in a[href='/privacy']").text).to eq("Privacy")
+    expect(page.at_css("footer a[href='/privacy']").text).to eq("Privacy")
   end
 
   it "is the same page when signed in" do
