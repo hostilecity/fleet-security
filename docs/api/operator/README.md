@@ -27,7 +27,7 @@ Fixed at creation; none implies another.
 |---|---|
 | `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
 | `hosts:read` | Read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
-| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, and the exceptions to CIS-aligned rules |
+| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, the exceptions to CIS-aligned rules, and the fleet's daily compliance totals |
 | `hosts:reenroll` | **High risk.** Issue a new enrollment token for its own **active** host, starting its re-enrollment |
 | `hosts:retire` | Retire its own host, which revokes its agent credential |
 
@@ -48,6 +48,7 @@ Every request: the failed-authentication lockout for the client address, then au
 | `GET /hosts?hostname=` | `hosts:read` | `200` | `hostname` (required), `include_retired=true\|false`, `after=<id>` | [`hosts.response`](schemas/v1/hosts.response.schema.json) |
 | `GET /hosts/:id` | `hosts:read` | `200` | none | `host.response` |
 | `GET /hosts/:id/compliance` | `compliance:read` | `200` | none | [`compliance.response`](schemas/v1/compliance.response.schema.json) |
+| `GET /compliance/daily-totals?from=&to=` | `compliance:read` | `200` | `from`, `to` (required, UTC days) | [`compliance-daily-totals.response`](schemas/v1/compliance-daily-totals.response.schema.json) |
 | `GET /cis-exceptions` | `compliance:read` | `200` | `after=<id>` | [`cis-exceptions.response`](schemas/v1/cis-exceptions.response.schema.json) |
 
 `:id` is the host's numeric id. Each write is in the audit log with the service credential as actor; reads are not.
@@ -152,6 +153,18 @@ Any host, retired included, like `GET /hosts/:id`: a read is not limited to your
 - the flaws of packages from other sources: vendor repositories, snaps and software installed without apt. The caveats above say that a host has vendor packages, snaps or outside sources, never what is wrong with them. Software installed without apt gives no caveat at all;
 - a deviation newer than the host's latest config report (every 6 hours).
 
+### Daily compliance totals (`GET /compliance/daily-totals`)
+
+The fleet's CIS-aligned totals for each UTC day of a range, by distribution, for a trend in a report ([CIS-TREND](../../backlog/specs/cis-trend.md)). Counts only: no host and no rule. Not audited.
+
+- **The range:** `from` and `to` are both included and both required (`422 invalid_request`), written `2026-12-01`, at most 366 days a request. Another form, a day that does not exist, `from` after `to`, or a longer range is `400 validation_failed`; any other parameter is `422 invalid_request`.
+- **`days`** has the days with totals, oldest first. A day's totals are counted once, normally in the first hour after it ends (UTC), and never change. `taken_at` says when: after an outage it can be many hours later, and the totals are the fleet's state at that moment.
+- **`missing_days`** names every other day of the range: missed (all through the next day the server was down, its job failed, or it was still copying the hosts' distributions after an upgrade), not over or not counted yet, from before the server kept totals, or past their retention (`FLEET_DAILY_TOTALS_DAYS`, 400 days). **Draw them as gaps.** The server never fills one in.
+- **`distributions`** has one entry for each release of the fleet profile (`debian-13`, `ubuntu-26.04`), one for the hosts on another release (`not_in_profile`) and one for those that have not reported an operating system (`not_reported`), also when there is no such host. Together they are the fleet's active hosts. An entry for a new release appears from the day the server supports it, so accept names you do not know.
+- **The counts** are the Compliance page's: `hosts_evaluated` have at least one result that passed, failed or could not be read, and `passed`, `failed` and `not_readable` add up those hosts' results. The pass rate is `passed / (passed + failed + not_readable)`. Only failures are split by severity. **With no host evaluated the counts are `null`, never zeros.** `hosts_not_evaluated` are in none of the counts: show them beside a pass rate.
+- **`rules_changed: true`** says that a change to the rules for these hosts can have reached them since the previous day with totals, so the line can move with no host having changed. It does not say that it moved: a new title marks the day too. `false` says that no rule change reached them. A change marks every day until it has been evaluated on the whole fleet, normally one, or two around midnight UTC; when its evaluation failed, until it is retried. A rule that stops applying to a release marks that release as well. For `not_in_profile` and `not_reported` any rule change counts, since which rules apply to those hosts is not known.
+- **What the counts do not say:** a host that stopped reporting keeps its last results until it is retired, and a report not yet evaluated is counted by the results before it. The host's own compliance read has a caveat for each.
+
 ### CIS exceptions (`GET /cis-exceptions`)
 
 The exceptions to CIS-aligned rules that have not ended, in force and suspended, by id, 50 at most ([ADR 0044](../../decisions/0044-cis-exceptions.md)). Page with `after=` and `next_after`, as `GET /hosts`; any other parameter is `422 invalid_request`. One is for a `host` or for every host with a `tag`, from `created_at` through `expires_on` (UTC). `state` is `suspended` when the rule was edited to a higher severity since: it then covers nothing. `excepted_hosts` counts the hosts in the fleet on which it covers a failure now, and is `null` for the seconds after a change while they are counted. It gives the operator's `reason` and a host's `hostname`, and not who made it: that is in the audit log. Exceptions are made on the server, not through this API.
@@ -187,7 +200,7 @@ The agent API's shape ([`schemas/v1/error.response.schema.json`](schemas/v1/erro
 | 409 | `host_not_active` | Re-enrolling a host that is pending, revoked, or retired |
 | 409 | `host_retired` | A new token for, or retiring, a retired host |
 | 413 | `payload_too_large` | Body over the limit |
-| 422 | `invalid_request` | An unknown field on a write (`details` names each); a list without `hostname` or with an unknown query parameter |
+| 422 | `invalid_request` | An unknown field on a write (`details` names each); a list without `hostname`, a range without `from` or `to`, or an unknown query parameter |
 | 422 | `hostname_mismatch` | Retire, when the body's hostname is not the host's |
 | 429 | `rate_limited` | Over a limit below; `Retry-After` says when to try again |
 | 503 | `overloaded` | A pre-registration waited too long for its lock; `Retry-After` says when to try again |

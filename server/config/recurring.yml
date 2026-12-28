@@ -208,6 +208,10 @@ production:
   vulnerability_quick_wins:
     class: VulnerabilityQuickWinsJob
     schedule: every hour at minute 20
+  # CIS-TREND (#552): the compliance totals of the UTC day that just ended, by distribution. Hourly for the same reason.
+  compliance_daily_totals:
+    class: ComplianceDailyTotalsJob
+    schedule: every hour at minute 10
   # VT-RISK-PAGE (#263): the recount of each host's findings on kernels that are not running after the upgrade that
   # added them, online and resumable; does nothing once it is finished.
   compliance_kernel_recount:

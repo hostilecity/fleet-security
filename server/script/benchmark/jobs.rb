@@ -65,6 +65,8 @@ module FleetBenchmark
         **triage_measurements(package_hosts),
         **decision_measurements(package_hosts),
         **risk_measurements(package_hosts),
+        # CIS-TREND #552: one grouped sum over the summaries, and the rule changes since the last rows.
+        "compliance: daily totals (per active host)" => [ active, -> { rolled_back { ComplianceDailyTotals.build!(day: Date.current) } } ],
         # Row deletes: the tables that are not partitioned, and the legacy partition of a converted table (ADR 0027).
         "retention prune, row deletes (rolled back; per row deleted)" => [ retention_rows, -> { rolled_back { Retention.prune! } } ],
         # Partitions past the window detached and dropped, each host's newest row moved forward first (ADR 0027).

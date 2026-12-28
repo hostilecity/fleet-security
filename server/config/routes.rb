@@ -67,6 +67,8 @@ Rails.application.routes.draw do
         # OP-COMPLIANCE (#348): the host's CIS-aligned summary and vulnerability bucket counts.
         get "hosts/:id/compliance", to: "compliance#show", format: false
       end
+      # CIS-TREND (#552): the fleet's daily compliance totals for a range of days.
+      get "compliance/daily-totals", to: "compliance_daily_totals#index", format: false
       match "", to: "base#not_found", via: :all
       match "*path", to: "base#not_found", via: :all, format: false
     end
