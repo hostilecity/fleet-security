@@ -61,6 +61,12 @@ The owner does this once, after the change above is deployed. **Never create a n
       - **Something is wrong:** choose **Cancel rollout**. The other VMs stay on their version.
 9. Optional: the name on Google's sign-in screen. In the Google Cloud console, open **Google Auth Platform > Branding** (it was "OAuth consent screen") of the project the server's client ID belongs to, and set **App name** to `Fleet Security`. Only the owner can: it is not in this repository, and sign-in works whatever it says.
 
+## Exceptions to CIS-aligned rules (#550)
+
+**No step.** Migration `20261227550001` adds three tables and four columns with a constant default, and rewrites no row. If it gives up because a lock was not granted within 3 s, run the deploy again.
+
+- **Rolling back.** The older code ignores exceptions and shows every failure as before; the database keeps the counts. An exception past its last day, or for a rule whose severity rose, is not ended or suspended until the newer version runs again. It covers nothing meanwhile.
+
 ## Lost CIS and matching jobs come back by themselves (#529)
 
 **No step.** Migration `20261225529001` adds the function `pending_config_snapshot_id` and the table `host_job_requests`, then looks at every host once, in batches of 10,000, and stores a request for each one whose latest report was never evaluated because its job was lost. It took 2 minutes at 1,000,000 hosts, so about 12 s at 100,000 and 1 s at 10,000. If it gives up because a lock was not granted within 3 s, run the deploy again: it starts over safely.

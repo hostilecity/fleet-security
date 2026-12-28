@@ -49,5 +49,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0041](0041-operator-api-reads.md) | Findings, packages, CIS results and CVEs through the operator API, under two new read scopes; changes are followed by transaction id, deletions included (proposed; extends 0033) | #553 |
 | [0042](0042-alerts.md) | Alert events written with the change, once; one message for each kind and 5 minutes; signed webhooks, at least once, only to addresses checked at every try (proposed) | #547 |
 | [0043](0043-one-fact-per-kernel-setting.md) | One fact per kernel setting and per module, a module's state as one word, and built-in drivers told from the kernel's own configuration (proposed) | #562 |
+| [0044](0044-cis-exceptions.md) | Exceptions to CIS-aligned rules for a host or a tag: a failure stays a failure and is counted as excepted beside, a higher severity suspends the exception, the counts are kept by the database (proposed) | #550 |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.

@@ -9,7 +9,8 @@
 #   off-profile host's CIS part otherwise reads as evaluated with every rule not applicable and no failures.
 # - cis: the rows of the host's Configuration tab (CisCompliance.tab_rows), so the counts are the tab's own, with the
 #   pass rate's formula (CisCompliance::Summary#pass_rate: not applicable and not evaluated left out, nil when nothing
-#   counts) and the keys of the failing rules. Bounded by the number of rules: no paging.
+#   counts) and the keys of the failing rules. Bounded by the number of rules: no paging. The failures an exception covers
+#   are counted beside, never taken out: failed and score are the same with and without exceptions (#550, ADR 0044).
 # - vulnerabilities: the host's summary row only (ADR 0026, as the fleet list and the Risk page read it): never a scan
 #   of its findings.
 #
@@ -112,7 +113,7 @@ class HostComplianceRead
   # its distribution from its inventory (HostDistribution, UB-API #405: a probe of its unique host_id index), so the os
   # and the distribution are read in the statement that reads the counts.
   # Whether a config report waits is read there too (pending_config_snapshot_id, #529: the test the pages' notices use), before
-  # the results. The kernel check and the baseline's facts are read there too (BaselineEvaluation, UB-DEVIATIONS).
+  # the results, and which failing rules an exception covers now (#550, the function the summaries count with). The kernel check and the baseline's facts are read there too (BaselineEvaluation, UB-DEVIATIONS).
   # last_evaluated_at (#447) is for the reads of findings: when the ones a host not evaluated now keeps are from.
   HOST_TEMPLATE = <<~SQL.squish.freeze
     SELECT h.id, h.enrollment_state, h.hostname, #{HostVulnerabilityEvaluation.kept_from_sql("e").fetch(:at)}, s.host_id IS NOT NULL, s.vuln_evaluated, s.vuln_fix, s.vuln_attention, s.vuln_low_risk, s.vuln_ignorable, s.vuln_open,
@@ -122,6 +123,7 @@ class HostComplianceRead
            EXISTS (SELECT 1 FROM host_compliance_recounts q WHERE q.host_id = h.id),
            EXISTS (SELECT 1 FROM finding_decisions d WHERE d.host_id = h.id AND d.ended_at IS NULL AND d.kind = 'control' AND d.expires_on < :today),
            CONFIG_PENDING,
+           EXCEPTED,
            #{HostDistribution::COMPLIANCE_SQL}
       FROM hosts h
       LEFT JOIN host_compliance_summaries s ON s.host_id = h.id
@@ -131,9 +133,10 @@ class HostComplianceRead
       LEFT JOIN host_inventories i ON i.host_id = h.id
      WHERE h.id IN (:ids)
   SQL
-  HOST_SQL = HOST_TEMPLATE.sub("CONFIG_PENDING", "pending_config_snapshot_id(h.id) IS NOT NULL").freeze
-  # For many hosts' vulnerability parts: without the config report that waits, which only the CIS part reads.
-  VULNERABILITIES_SQL = HOST_TEMPLATE.sub("CONFIG_PENDING", "NULL").freeze
+  HOST_SQL = HOST_TEMPLATE.sub("CONFIG_PENDING", "pending_config_snapshot_id(h.id) IS NOT NULL")
+    .sub("EXCEPTED", "ARRAY(SELECT DISTINCT r.key FROM cis_excepted_failures(ARRAY[h.id]) x JOIN cis_rules r ON r.id = x.cis_rule_id)").freeze
+  # For many hosts' vulnerability parts: without the config report that waits and the exceptions, which only the CIS part reads.
+  VULNERABILITIES_SQL = HOST_TEMPLATE.sub("CONFIG_PENDING", "NULL").sub("EXCEPTED", "NULL").freeze
 
   # { host id => read } of the hosts, for vulnerability_state: the host statement and the listener evidence read once for
   # all of them. fleet: the fleet-wide reasons, loaded before the findings or packages the answer is about.
@@ -173,7 +176,7 @@ class HostComplianceRead
   # Takes a row of the host statement.
   def use(row, listeners)
     @id, @enrollment_state, @hostname, @last_evaluated_at, @summary, @vuln_evaluated, fix, attention, low_risk, ignorable, @open, @evaluated_at, @ecosystem, @evaluated_set, @not_checked, @retriage_queued,
-      @package_set, @packages_received_at, @config_received_at, @superseded, os, kernel_not_matched, facts, current, dated_at, @queued, @control_lapsed, @config_pending, *distribution = row
+      @package_set, @packages_received_at, @config_received_at, @superseded, os, kernel_not_matched, facts, current, dated_at, @queued, @control_lapsed, @config_pending, @excepted, *distribution = row
     @distribution = HostDistribution.build(*distribution, enrollment_state:)
     @outside_profile = HostDistribution.outside_profile?(@distribution)
     @os = os.is_a?(String) ? JSON.parse(os) : os
@@ -218,13 +221,15 @@ class HostComplianceRead
                       results.any? { |result| result.is_a?(CisCompliance::Derived) && result.result == "not_applicable" }
     base = { "config_report_received_at" => iso(@config_received_at) }
     if stored.empty? && !nothing_applies
-      return { "evaluated" => false, **counts.transform_values { nil }, "score" => nil, "failing_rules" => nil, "evaluated_at" => nil, **base,
+      return { "evaluated" => false, **counts.transform_values { nil }, "score" => nil, "failing_rules" => nil, "excepted" => nil, "excepted_rules" => nil, "score_with_exceptions" => nil, "evaluated_at" => nil, **base,
                "caveats" => listed(CIS_CAVEATS, "not_evaluated" => true, "distribution_not_in_profile" => @outside_profile) }
     end
 
     counted = counts.values_at("passed", "failed", "not_readable").sum
-    { "evaluated" => true, **counts, "score" => counted.zero? ? nil : counts["passed"].fdiv(counted),
-      "failing_rules" => @rows.filter_map { |rule, result| rule.key if result&.result == "fail" }.sort,
+    failing = @rows.filter_map { |rule, result| rule.key if result&.result == "fail" }.sort
+    excepted = failing & @excepted # a failure in the rows just counted, whatever was evaluated since
+    { "evaluated" => true, **counts, "score" => counted.zero? ? nil : counts["passed"].fdiv(counted), "failing_rules" => failing,
+      "excepted" => excepted.size, "excepted_rules" => excepted, "score_with_exceptions" => counted.zero? ? nil : (counts["passed"] + excepted.size).fdiv(counted),
       "evaluated_at" => iso(stored.map(&:evaluated_at).max || @config_received_at), **base, "caveats" => listed(CIS_CAVEATS, cis_caveats) }
   end
 

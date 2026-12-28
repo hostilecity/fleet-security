@@ -149,7 +149,8 @@ RSpec.describe "Operator API compliance", type: :request do
 
     it "gives each part its own evaluated flag, and a part never evaluated no counts, not zeros" do
       empty = { "evaluated" => false, "passed" => nil, "failed" => nil, "not_readable" => nil, "not_applicable" => nil, "not_evaluated" => nil,
-                "score" => nil, "failing_rules" => nil, "evaluated_at" => nil, "config_report_received_at" => nil, "caveats" => [ { "code" => "not_evaluated", "scope" => "host" } ] }
+                "score" => nil, "failing_rules" => nil, "excepted" => nil, "excepted_rules" => nil, "score_with_exceptions" => nil, "evaluated_at" => nil, "config_report_received_at" => nil,
+                "caveats" => [ { "code" => "not_evaluated", "scope" => "host" } ] }
       none = { "evaluated" => false, "fix" => nil, "attention" => nil, "low_risk" => nil, "ignorable" => nil, "not_triaged" => nil, "evaluated_at" => nil,
                "package_report_received_at" => nil,
                "caveats" => [ { "code" => "not_evaluated", "scope" => "host" }, { "code" => "baseline_unknown", "scope" => "host" } ] } # no config report (UB-DEVIATIONS)

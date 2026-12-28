@@ -82,7 +82,7 @@ The import gives these rules a new version under the same keys, so a disabled ru
 
 46 rules in each file read the kernel (#562, FR-6.9): one for each `sysctl.*` and `kernel_module.*` fact. What the agent reads, and what each word means, is in [agent-config-facts.md](agent-config-facts.md#kernel-settings-and-modules).
 
-**Hosts that need what a rule switches off.** Disable the rule rather than editing it to pass:
+**Hosts that need what a rule switches off.** Make an [exception](#exceptions) for the host or its tag rather than editing the rule to pass:
 
 | Host | Rules it fails |
 |---|---|
@@ -146,7 +146,7 @@ Until a host's updated agent reports, the rules are **not readable** on it, neve
 
 **References.** 12 Debian rules name a recommendation; the other kernel rules name the section, because its number could not be confirmed.
 
-Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, and a container host forwards packets and loads `overlay`. On such hosts, disable the rule rather than editing it to pass. (Disabling one rule for some hosts only is not supported yet; disabling is fleet-wide.)
+Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, and a container host forwards packets and loads `overlay`. On such hosts, make an [exception](#exceptions) rather than editing the rule to pass. Disabling a rule is fleet-wide.
 
 Two areas have no rule yet, because a rule inspects one fact and these need two:
 
@@ -181,6 +181,27 @@ Two areas have no rule yet, because a rule inspects one fact and these need two:
 The Level 2 and our own rules are kept because `debian-13.yml` has the same rules. Disable them for a set limited to the benchmark's Level 1 Server recommendations.
 
 **Not yet covered.** Recommendations that need a fact the manifest does not have are listed in the pull request that added the file (#390's), as candidates for new facts ([config-facts.md](config-facts.md)).
+
+## Exceptions
+
+An exception says that a rule does not fit one host, or every host with a tag, until a day, and why ([ADR 0044](../decisions/0044-cis-exceptions.md)). The check still shows as failing there and still lowers the pass rate. It is counted as excepted beside.
+
+Until the dashboard has its pages, exceptions are kept from a shell on the server:
+
+```sh
+bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
+bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
+bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
+bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
+bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
+bin/rails cis_exceptions:end ID=12
+```
+
+- **A tag's exception follows the tag.** Hosts gain and lose it as their tags change, new hosts included.
+- **It ends after its last day (UTC)**, at most 365 days from the day it was made (`FLEET_CIS_EXCEPTION_MAX_DAYS`, [configuration.md](configuration.md)). To go on for longer, `replace` it.
+- **`SUSPENDED`** in the list: the rule was edited or imported with a higher severity, so its failures count in full again. `replace` accepts the new severity. `end` drops the exception.
+- **Only failures are excepted.** A check that is not readable stays not readable.
+- Each change is in the audit log under the rule, by "System" when made from the shell. `GET /api/operator/v1/cis-exceptions` lists them for other tools ([operator API](../api/operator/README.md#cis-exceptions-get-cis-exceptions)).
 
 ## Adding a rule
 

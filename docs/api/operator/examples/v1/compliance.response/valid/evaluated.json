@@ -13,6 +13,11 @@
       "ssh-max-auth-tries",
       "tmp-noexec"
     ],
+    "excepted": 1,
+    "excepted_rules": [
+      "auditd-enabled"
+    ],
+    "score_with_exceptions": 0.9516129032258065,
     "evaluated_at": "2026-12-05T08:00:04Z",
     "config_report_received_at": "2026-12-05T08:00:01Z",
     "caveats": []

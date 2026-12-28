@@ -37,6 +37,13 @@ module Audit
     RULE_EDITED = "rule.edited"
     RULE_ENABLED = "rule.enabled"
     RULE_DISABLED = "rule.disabled"
+    # Exceptions to a rule on a host or tag (CIS-EXCEPTIONS #550): made, changed and ended by an operator, or from the command
+    # line by the system; expired, suspended (the rule's severity rose) and ended with a retired host by the system.
+    RULE_EXCEPTION_RECORDED = "rule.exception_recorded"
+    RULE_EXCEPTION_CHANGED = "rule.exception_changed"
+    RULE_EXCEPTION_ENDED = "rule.exception_ended"
+    RULE_EXCEPTION_EXPIRED = "rule.exception_expired"
+    RULE_EXCEPTION_SUSPENDED = "rule.exception_suspended"
     ADVISORY_IMPORTED = "advisory.imported"
     ADVISORY_IMPORT_FAILED = "advisory.import_failed"
     ADVISORY_IMPORT_HELD_BACK = "advisory.import_held_back"

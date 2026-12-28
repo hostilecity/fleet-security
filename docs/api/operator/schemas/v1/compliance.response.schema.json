@@ -27,6 +27,9 @@
         "not_evaluated",
         "score",
         "failing_rules",
+        "excepted",
+        "excepted_rules",
+        "score_with_exceptions",
         "evaluated_at",
         "config_report_received_at",
         "caveats"
@@ -95,6 +98,34 @@
             "maxLength": 64
           },
           "description": "The keys of the rules that fail, sorted. Keys only, never rule text."
+        },
+        "excepted": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0,
+          "description": "Of failed, the rules that an exception in force on the host covers. They are still in failed and failing_rules, and still lower the score. A rule that could not be read is never excepted."
+        },
+        "excepted_rules": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "description": "The keys of those rules, sorted: a part of failing_rules."
+        },
+        "score_with_exceptions": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "(passed + excepted) / (passed + failed + not_readable); null when score is. Never show it without score."
         },
         "evaluated_at": {
           "type": [
@@ -174,6 +205,15 @@
           "failing_rules": {
             "type": "null"
           },
+          "excepted": {
+            "type": "null"
+          },
+          "excepted_rules": {
+            "type": "null"
+          },
+          "score_with_exceptions": {
+            "type": "null"
+          },
           "evaluated_at": {
             "type": "null"
           }
@@ -198,6 +238,12 @@
             "type": "integer"
           },
           "failing_rules": {
+            "type": "array"
+          },
+          "excepted": {
+            "type": "integer"
+          },
+          "excepted_rules": {
             "type": "array"
           },
           "evaluated_at": {

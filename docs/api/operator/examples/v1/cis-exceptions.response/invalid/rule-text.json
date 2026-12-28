@@ -1,0 +1,20 @@
+{
+  "exceptions": [
+    {
+      "id": 12,
+      "rule": "nginx-not-in-use",
+      "host": null,
+      "tag": "web",
+      "reason": "nginx is what these hosts are for.",
+      "severity": "low",
+      "created_at": "2026-12-27T09:30:00Z",
+      "expires_on": "2027-06-30",
+      "state": "in_force",
+      "suspended_at": null,
+      "suspended_severity": null,
+      "excepted_hosts": 30,
+      "title": "nginx is not running"
+    }
+  ],
+  "next_after": null
+}
