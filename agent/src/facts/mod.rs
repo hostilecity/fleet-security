@@ -26,7 +26,7 @@
 //!
 //! | Facts | Reader | Source |
 //! |---|---|---|
-//! | `sshd.*` (20) | [`sshd`] | `sshd -T`; `systemctl show` of the SSH units and their environment files, for options outside its configuration |
+//! | `sshd.*` (21) | [`sshd`] | `sshd -T`; `systemctl show` of the SSH units and their environment files, for options outside its configuration |
 //! | `login_defs.*` (5) | [`policy`] | `/etc/login.defs` |
 //! | `useradd.inactive` | [`policy`] | `/etc/default/useradd` |
 //! | `pwquality.*` (8) | [`policy`] | `pwquality.conf`, `pwquality.conf.d/*.conf`, the `pam_pwquality.so` line of `/etc/pam.d/common-password` |
@@ -42,6 +42,8 @@
 //! | `sysctl.*` (33), `sysctl_files.differences` | [`sysctl`] | `/proc/sys`; the `sysctl.d` directories |
 //! | `kernel_module.*` (13) | [`kernel_modules`] | `/proc/modules`, `/proc/filesystems`, `/boot/config-<release>`; the `modprobe.d` directories |
 //! | `mount.*` (26) | [`mounts`] | `/proc/1/mountinfo` |
+//! | `pam.*` (12) | [`pam`] | `/etc/pam.d/common-auth`, `common-password` and what they include; `faillock.conf`, `pwhistory.conf`; `/etc/login.defs` |
+//! | `sudo.*` (5) | [`sudo`] | `/etc/sudoers` and what it includes; `/etc/sudo.conf`, `/etc/nsswitch.conf`; which program `/usr/bin/sudo` leads to |
 //! | `file:<path>` | [`files`] | `stat(2)` |
 //! | `service:<unit>` | [`systemd`] | `systemctl show` |
 //!
@@ -62,8 +64,9 @@
 //!
 //! # Secrets
 //!
-//! No reader opens a file that holds secrets: [`host::read_file`] refuses them, the real host also
-//! refuses a path that resolves to one through a symlink, and the readers do not ask. `/etc/shadow` and `/etc/gshadow` are only `stat`ed; `/etc/passwd` is read for names, ids,
+//! No reader opens a file that holds credentials: [`host::read_file`] refuses them, the real host also
+//! refuses a path that resolves to one through a symlink, and the readers do not ask. sudo's rules name accounts and commands: only
+//! [`sudo`] may read them, and it gives words and counts. `/etc/shadow` and `/etc/gshadow` are only `stat`ed; `/etc/passwd` is read for names, ids,
 //! homes, and shells; `sshd -T` output is reduced to the listed keywords.
 
 pub mod apt;
@@ -78,12 +81,15 @@ pub mod kernel_modules;
 pub mod manifest;
 pub mod mounts;
 pub mod needrestart;
+pub mod pam;
+mod pam_stack;
 pub mod policy;
 pub mod pro;
 pub mod remote_login;
 pub mod software;
 pub mod sshd;
 mod sshd_options;
+pub mod sudo;
 pub mod sysctl;
 pub mod systemd;
 pub mod updates;
@@ -326,6 +332,12 @@ impl<'a> Ctx<'a> {
         host::read_file(self.host, path, max_bytes)
     }
 
+    /// A bounded read of one of sudo's rule files, which [`Ctx::read`] refuses ([`host::read_sudoers`]).
+    fn read_sudoers(&self, path: &str, max_bytes: u64) -> io::Result<Vec<u8>> {
+        self.in_time()?;
+        host::read_sudoers(self.host, path, max_bytes)
+    }
+
     pub fn stat(&self, path: &str) -> io::Result<Stat> {
         self.in_time()?;
         self.host.stat(std::path::Path::new(path))
@@ -424,9 +436,11 @@ enum Source {
     Sysctl,
     KernelModules,
     Mounts,
+    Pam,
+    Sudo,
 }
 
-const SOURCES: [Source; 19] = [
+const SOURCES: [Source; 21] = [
     Source::Sshd,
     Source::LoginDefs,
     Source::Useradd,
@@ -446,6 +460,8 @@ const SOURCES: [Source; 19] = [
     Source::Sysctl,
     Source::KernelModules,
     Source::Mounts,
+    Source::Pam,
+    Source::Sudo,
 ];
 
 impl Source {
@@ -471,6 +487,8 @@ impl Source {
             Self::Sysctl => sysctl::KEYS.to_vec(),
             Self::KernelModules => kernel_modules::keys().collect(),
             Self::Mounts => mounts::keys().collect(),
+            Self::Pam => pam::keys().collect(),
+            Self::Sudo => sudo::KEYS.to_vec(),
         }
     }
 
@@ -497,6 +515,8 @@ impl Source {
             Self::Sysctl => sysctl::read(ctx),
             Self::KernelModules => kernel_modules::read(ctx),
             Self::Mounts => mounts::read(ctx),
+            Self::Pam => pam::read(ctx),
+            Self::Sudo => sudo::read(ctx),
         }
     }
 }

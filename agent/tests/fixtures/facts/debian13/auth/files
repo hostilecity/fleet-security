@@ -1,0 +1,22 @@
+# /etc/pam.d/common-auth
+auth	[success=1 default=ignore]	pam_unix.so nullok
+auth	requisite			pam_deny.so
+auth	required			pam_permit.so
+# /etc/pam.d/common-password
+password	[success=1 default=ignore]	pam_unix.so obscure yescrypt
+password	requisite			pam_deny.so
+password	required			pam_permit.so
+# /etc/security/faillock.conf
+# /etc/security/pwhistory.conf
+# /etc/sudoers
+Defaults	env_reset
+Defaults	mail_badpass
+Defaults	secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Defaults	use_pty
+root	ALL=(ALL:ALL) ALL
+%sudo	ALL=(ALL:ALL) ALL
+@includedir /etc/sudoers.d
+# /etc/sudoers.d/90-cloud-init-users
+user1 ALL=(ALL) NOPASSWD:ALL
+# /etc/sudoers.d/README
+# /etc/sudo.conf

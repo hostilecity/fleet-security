@@ -541,6 +541,15 @@ fn assignments(line: &str) -> Option<Vec<(&str, &str)>> {
     Some(found)
 }
 
+/// Whether the agent's unit may show it another file at this path than the host has, or none.
+pub(super) fn may_be_hidden(ctx: &Ctx, path: &str) -> bool {
+    HIDDEN.iter().any(|dir| within(path, dir))
+        || (ctx
+            .stat(path)
+            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+            && through_link(ctx, path))
+}
+
 fn within(path: &str, dir: &str) -> bool {
     path.strip_prefix(dir)
         .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -681,7 +690,7 @@ mod tests {
                 .iter()
                 .filter(|(k, _)| k.starts_with("sshd."))
                 .collect();
-            assert_eq!(ssh.len(), 20);
+            assert_eq!(ssh.len(), 21);
             for (key, fact) in ssh {
                 assert_eq!(
                     *fact,
@@ -1306,7 +1315,7 @@ mod tests {
             let reasons: Vec<_> = ssh.map(|(_, fact)| fact.clone()).collect();
             assert_eq!(
                 reasons,
-                vec![Fact::Unreadable("another unit starts sshd: tunnel.service".into()); 20]
+                vec![Fact::Unreadable("another unit starts sshd: tunnel.service".into()); 21]
             );
         }
     }

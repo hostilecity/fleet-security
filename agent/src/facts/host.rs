@@ -155,6 +155,10 @@ pub trait Host: Send + Sync {
         let bytes = self.read(path, max_bytes)?;
         fsx::each_line_of(&mut bytes.as_slice(), max_bytes, visit)
     }
+    /// [`Host::read`] for sudo's rules, which that refuses on the real host.
+    fn read_sudoers(&self, path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+        self.read(path, max_bytes)
+    }
     /// File names in `dir` (not paths), sorted; what is not UTF-8 in one reads `\u{fffd}`, so it is seen but
     /// cannot be opened by that name. More than `max_entries` is an error.
     fn list(&self, dir: &Path, max_entries: usize) -> io::Result<Vec<String>>;
@@ -245,15 +249,32 @@ pub(super) fn refused() -> io::Error {
     )
 }
 
-/// Files whose contents are secret, or hold secrets: password hashes, group passwords, sudo rules,
-/// SSH host and user private keys, the old-password list, apt's repository passwords, and the Ubuntu Pro
-/// client's private directory (its machine token). The agent reads none of them, and the
-/// manifest's `file:` facts only `stat` them.
+/// Reads one of sudo's rule files through `host` for the `sudo.*` facts ([`super::sudo`]), the one reader that may. A file
+/// that holds credentials is refused here too, also when an include or a link leads to it.
+pub fn read_sudoers(host: &dyn Host, path: &str, max_bytes: u64) -> io::Result<Vec<u8>> {
+    if holds_credentials(path) {
+        return Err(refused());
+    }
+    host.read_sudoers(Path::new(path), max_bytes)
+}
+
+/// Files whose contents are secret, or hold secrets: what [`holds_credentials`] names, and sudo's rules, which
+/// name accounts, hosts and commands. The agent reads none of the first. It reads sudo's rules with [`read_sudoers`]
+/// only (CIS-AUTH), and reports words and counts of them. The manifest's `file:` facts only `stat` them all.
 pub fn is_secret_path(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path);
     let base = name.trim_end_matches('-');
-    matches!(base, "shadow" | "gshadow" | "opasswd" | "sudoers")
+    holds_credentials(path)
+        || matches!(base, "sudoers" | "sudoers-rs")
         || path.starts_with("/etc/sudoers.d")
+}
+
+/// Password hashes, group passwords, SSH host and user private keys, the old-password list, apt's repository
+/// passwords, and the Ubuntu Pro client's private directory (its machine token). No reader opens one.
+fn holds_credentials(path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let base = name.trim_end_matches('-');
+    matches!(base, "shadow" | "gshadow" | "opasswd")
         || path.starts_with("/etc/apt/auth.conf")
         || path.starts_with("/var/lib/ubuntu-advantage/private")
         || (name.starts_with("ssh_host_") && !name.ends_with(".pub"))
@@ -358,6 +379,16 @@ impl Host for RealHost {
             // the resolved path is what is read.
             let resolved = fs::canonicalize(path)?;
             if resolved.to_str().is_none_or(is_secret_path) {
+                return Err(refused());
+            }
+            fsx::read_regular(&resolved, max_bytes, Symlinks::Follow)
+        })
+    }
+
+    fn read_sudoers(&self, path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+        self.bounded(Op::Read, path, move |path| {
+            let resolved = fs::canonicalize(path)?;
+            if resolved.to_str().is_none_or(holds_credentials) {
                 return Err(refused());
             }
             fsx::read_regular(&resolved, max_bytes, Symlinks::Follow)
@@ -721,6 +752,7 @@ mod tests {
             "/etc/gshadow-",
             "/etc/security/opasswd",
             "/etc/sudoers",
+            "/etc/sudoers-rs",
             "/etc/sudoers.d/90-cloud-init-users",
             "/etc/ssh/ssh_host_ed25519_key",
             "/root/.ssh/id_ed25519",

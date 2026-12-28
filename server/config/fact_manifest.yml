@@ -11,7 +11,7 @@
 # `applies_to` names the distributions a fact is for (os-release IDs), and is left out for every one. `repositories: baseline`
 # publishes the vendor repositories of config/baselines/ with the fact (UB-AGENT-EVIDENCE).
 # `example` is a valid value, used by the specs and the docs; it is not published.
-manifest_version: 5
+manifest_version: 6
 
 facts:
   - key: sshd.permitrootlogin
@@ -831,6 +831,119 @@ facts:
     description: "Whether /var/log/audit is mounted with noexec. A mount inside it can differ. `set`, `not_set` or `not_mounted`."
     max_length: 32
     example: "set"
+
+  # Account lockout, password history, sudo and SSH access (CIS-AUTH, FR-6.9). Words, numbers and counts: no name, no rule.
+  - key: sshd.access_lists
+    type: string_list
+    since: 6
+    description: "Which of sshd's `allowgroups`, `allowusers`, `denygroups` and `denyusers` are set, for every connection. The names in them are not reported."
+    max_items: 4
+    item_max_length: 16
+    example: ["allowgroups"]
+  - key: pam.faillock.state
+    type: string
+    since: 6
+    description: "Whether the common-auth stack locks accounts with pam_faillock: it counts each password that pam_unix refuses, and lets nobody in to a locked account with one. `enforced`, `not_enforced` (a line is there, and one of the two does not hold) or `not_used`."
+    max_length: 32
+    example: "enforced"
+  - key: pam.faillock.deny
+    type: string
+    since: 6
+    description: "Failed passwords after which pam_faillock locks an account (`deny`), or `not_used`."
+    max_length: 32
+    example: "5"
+  - key: pam.faillock.unlock_time
+    type: string
+    since: 6
+    description: "Seconds until an account that pam_faillock locked can be used again (`unlock_time`), `never`, or `not_used`."
+    max_length: 32
+    example: "900"
+  - key: pam.faillock.root_unlock_time
+    type: string
+    since: 6
+    description: "The same for root: seconds, `never`, `exempt` (root is not locked: `even_deny_root` is not set), or `not_used`."
+    max_length: 32
+    example: "exempt"
+  - key: pam.pwhistory.state
+    type: string
+    since: 6
+    description: "Whether the common-password stack has pam_pwhistory check a new password before pam_unix stores it, and stops when it refuses. `enforced`, `not_enforced` or `not_used`."
+    max_length: 32
+    example: "enforced"
+  - key: pam.pwhistory.remember
+    type: string
+    since: 6
+    description: "Old passwords that pam_pwhistory remembers for a user (`remember`), or `not_used`."
+    max_length: 32
+    example: "24"
+  - key: pam.pwhistory.enforce_for_root
+    type: string
+    since: 6
+    description: "Whether pam_pwhistory also refuses a password that root sets (`enforce_for_root`). `set`, `not_set` or `not_used`."
+    max_length: 32
+    example: "set"
+  - key: pam.pwhistory.use_authtok
+    type: string
+    since: 6
+    description: "Whether pam_pwhistory takes the new password from the module before it (`use_authtok`). `set`, `not_set` or `not_used`."
+    max_length: 32
+    example: "set"
+  - key: pam.unix.nullok
+    type: string
+    since: 6
+    description: "Whether pam_unix has `nullok` in common-auth or common-password, which accepts an account without a password. `set`, `not_set` or `not_used`."
+    max_length: 32
+    example: "not_set"
+  - key: pam.unix.hash
+    type: string
+    since: 6
+    description: "How pam_unix hashes a new password in common-password: the method on its line (`yescrypt`, `sha512`), else the one of login.defs, else `not_set`. `not_used` without pam_unix."
+    max_length: 32
+    example: "yescrypt"
+  - key: pam.unix.remember
+    type: string
+    since: 6
+    description: "Whether pam_unix has its own `remember` in common-password. `set`, `not_set` or `not_used`."
+    max_length: 32
+    example: "not_set"
+  - key: pam.unix.use_authtok
+    type: string
+    since: 6
+    description: "Whether pam_unix takes the new password from the module before it in common-password (`use_authtok`). `set`, `not_set` or `not_used`."
+    max_length: 32
+    example: "set"
+  - key: sudo.use_pty
+    type: string
+    since: 6
+    description: "Whether the sudoers files set `use_pty`: `set`, `exceptions` (not for some users, hosts or commands), `off` or `not_set`."
+    max_length: 32
+    example: "set"
+  - key: sudo.logfile
+    type: string
+    since: 6
+    description: "Whether the sudoers files set `logfile`: `set`, `exceptions`, `off`, `not_set`, or `ignored` (it is set, and this host's sudo is sudo-rs, which has no log file). The path is not reported."
+    max_length: 32
+    example: "set"
+  - key: sudo.timestamp_timeout
+    type: string
+    since: 6
+    description: "Minutes for which sudo does not ask for the password again, the longest that a sudoers line gives anybody (`timestamp_timeout`). `never` when it asks once, `default` when no line sets it (15)."
+    max_length: 32
+    example: "default"
+  - key: sudo.nopasswd_rules
+    type: integer
+    since: 6
+    description: "How many rules in the sudoers files have the tag NOPASSWD. The rules are not reported."
+    minimum: 0
+    maximum: 1000000
+    example: 0
+  - key: sudo.no_authenticate_lines
+    type: integer
+    since: 6
+    description: "How many Defaults lines in the sudoers files have `!authenticate`. sudo-rs ignores them, and classic sudo does not."
+    minimum: 0
+    maximum: 1000000
+    example: 0
 
 # Each path becomes a fact `file:<path>` of type file_attributes: its mode, owner, and group, read with stat
 # only (never the contents), or null when the file does not exist.

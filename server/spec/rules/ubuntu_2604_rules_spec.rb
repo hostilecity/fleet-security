@@ -18,7 +18,7 @@ RSpec.describe "Starter rules: config/rules/ubuntu-26.04.yml" do
 
   it "validates as a whole, and covers Ubuntu 26.04 only" do
     expect(file.errors).to eq([])
-    expect(file.rules.size).to eq(145)
+    expect(file.rules.size).to eq(163)
     expect(file.platforms).to eq([ { "distribution" => "ubuntu", "versions" => [ "26.04" ] } ])
     expect(definitions.map(&:applies_to).uniq).to eq([ [ { "distribution" => "ubuntu", "versions" => [ "26.04" ] } ] ])
     expect(definitions.map(&:key)).to all(start_with("ubuntu-2604-"))
@@ -121,11 +121,13 @@ RSpec.describe "Starter rules: config/rules/ubuntu-26.04.yml" do
     end
 
     # These cite a section, not a recommendation, as docs/operations/cis-rules.md lists them (review of #395): five
-    # checks the benchmark does not make, and one that reads less than its recommendation asks.
+    # checks the benchmark does not make, and one that reads less than its recommendation asks. The login and sudo rules after them have a
+    # recommendation whose number could not be confirmed (CIS-AUTH).
     it "cites a section heading for exactly the rules the docs list as ours or partial" do
       headings = { "4" => true, "1.2.2" => true, "2.1" => true, "5.1" => true, "5.2" => true }
       cited = definitions.select { |rule| headings.key?(rule.reference.split.last) }.map { |rule| rule.key.delete_prefix("ubuntu-2604-") }
-      expect(cited).to match_array(%w[ssh-password-login-off firewall-enabled automatic-updates sudoers-access rsh-not-in-use dhcp-server-not-in-use])
+      expect(cited).to match_array(%w[ssh-password-login-off firewall-enabled automatic-updates sudoers-access rsh-not-in-use dhcp-server-not-in-use
+        sudo-use-pty sudo-log-file sudo-timeout sudo-no-nopasswd sudo-no-unauthenticated-defaults ssh-access-lists])
     end
 
     it "gives every rule its own title, in short sentences of our own, never claiming compliance" do

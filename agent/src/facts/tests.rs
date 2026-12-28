@@ -81,7 +81,7 @@ fn every_fact_of_the_manifest_is_in_the_result_and_none_is_unsupported() {
         .filter(|(k, f)| f.state() == State::Unsupported && !ubuntu_only(k))
         .map(|(k, _)| k.as_str())
         .collect();
-    // Only a named key with no reader may be unsupported (none today: the published manifest has 172
+    // Only a named key with no reader may be unsupported (none today: the published manifest has 190
     // facts and every one has a reader).
     assert!(
         unsupported
@@ -136,6 +136,11 @@ fn a_stock_debian_13_host() {
     assert_eq!(ok(&facts, "mount.tmp.partition"), json!("separate"));
     assert_eq!(ok(&facts, "mount.tmp.noexec"), json!("not_set"));
     assert_eq!(ok(&facts, "mount.home.nodev"), json!("not_mounted"));
+    // PAM and sudo: no lockout, and cloud-init's rule for the first user.
+    assert_eq!(ok(&facts, "pam.faillock.state"), json!("not_used"));
+    assert_eq!(ok(&facts, "pam.unix.nullok"), json!("set"));
+    assert_eq!(ok(&facts, "sudo.use_pty"), json!("set"));
+    assert_eq!(ok(&facts, "sudo.nopasswd_rules"), json!(1));
     // File attributes: owner and group by name, mode in octal.
     assert_eq!(
         ok(&facts, "file:/etc/shadow"),
@@ -265,7 +270,8 @@ fn each_source_is_read_once_per_collection() {
         "run /usr/bin/apt-config dump",
         "read /etc/login.defs",
         "read /etc/default/useradd",
-        "read /etc/pam.d/common-password",
+        "read /etc/pam.d/common-auth",
+        "read-sudoers /etc/sudoers",
         "read /etc/security/pwquality.conf",
     ] {
         assert_eq!(
@@ -275,7 +281,10 @@ fn each_source_is_read_once_per_collection() {
         );
     }
     // /etc/passwd is read for the accounts and again, once, for the owner names.
-    assert_eq!(log.iter().filter(|e| *e == "read /etc/passwd").count(), 2);
+    // And common-password for pwquality's options and for the stack around them.
+    for twice in ["read /etc/passwd", "read /etc/pam.d/common-password"] {
+        assert_eq!(log.iter().filter(|e| *e == twice).count(), 2, "{twice}");
+    }
 }
 
 #[test]
@@ -288,7 +297,6 @@ fn sensitive_files_are_only_ever_statted() {
         "/etc/shadow-",
         "/etc/gshadow",
         "/etc/gshadow-",
-        "/etc/sudoers",
     ] {
         let touching: Vec<&String> = log
             .iter()
@@ -299,6 +307,30 @@ fn sensitive_files_are_only_ever_statted() {
     }
     assert!(!log.iter().any(|e| e.starts_with("read ")
         && (e.contains("shadow") || e.contains("sudoers") || e.contains("_key"))));
+}
+
+#[test]
+fn sudos_rules_are_read_by_one_reader_only_and_never_for_its_file_fact() {
+    // CIS-AUTH: until then no reader opened them. The `sudo.*` facts need them, and nothing else may.
+    let (host, _) = collect_stock();
+    let reads = |log: Vec<String>| -> Vec<String> {
+        let read = |e: &String| e.contains("sudoers") && e.starts_with("read");
+        log.into_iter().filter(read).collect()
+    };
+    assert_eq!(
+        reads(host.log()),
+        [
+            "read-sudoers /etc/sudoers",
+            "read-sudoers /etc/sudoers.d/90-cloud-init-users",
+            "read-sudoers /etc/sudoers.d/README"
+        ]
+    );
+    let mut manifest = server_manifest_parsed();
+    manifest.facts.retain(|fact| !fact.key.starts_with("sudo."));
+    let host = FakeHost::debian13();
+    let facts = collect(&host, &manifest);
+    assert_eq!(facts["file:/etc/sudoers"].state(), State::Ok);
+    assert_eq!(reads(host.log()), Vec::<String>::new());
 }
 
 #[test]
@@ -314,6 +346,11 @@ fn a_reader_cannot_read_a_secret_file_even_if_it_asks() {
     ] {
         let error = ctx.read(path, 1024).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{path}");
+        // Nor can the reader of sudo's rules, unless it is one of them.
+        if !path.contains("sudoers") {
+            let error = ctx.read_sudoers(path, 1024).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{path}");
+        }
     }
     assert!(
         host.log().is_empty(),

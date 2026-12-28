@@ -10,12 +10,12 @@ There is one file per distribution and release, and each carries `platforms` (se
 
 | File | For | Rules | Keys | References |
 |---|---|---|---|---|
-| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 143 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
-| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 145 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
+| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 161 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
+| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 163 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
 
 Each rule applies to its own release only, so a Debian host shows every Ubuntu rule as not applicable, and the reverse; not applicable rules are left out of the pass rate, which therefore does not change when the other file is imported.
 
-`debian-13.yml`'s 143 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
+`debian-13.yml`'s 161 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
 
 - **SSH server**: root login, empty and password logins, host-based trust, `.rhosts`, user environment, PAM, attempt and session limits, login grace time, log level, banner, keep-alives, weak ciphers, key exchange methods, and MACs, forwarding, and access to `sshd_config`.
 - **Login and password policy**: password age limits and warning, the hashing method in `login.defs`, locking inactive accounts, default umask, and `pwquality` length, credits, character classes, and repeats.
@@ -26,6 +26,7 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 - **Kernel settings**: 33 `sysctl` values for processes, IPv4 and IPv6 ([below](#kernel-settings-and-modules)).
 - **Kernel modules**: 13 file systems, network protocols and USB storage that most servers do not need are switched off.
 - **Mounts**: seven directories are file systems of their own, with `nodev`, `nosuid` and `noexec` where the benchmark asks for them ([below](#partitions-and-mount-options)).
+- **Lockout, password history, sudo and SSH access**: what PAM does with failed and old passwords, what sudo asks for, and whether SSH has a list of who may log in ([below](#account-lockout-password-history-sudo-and-ssh-access)).
 
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
@@ -38,9 +39,9 @@ bin/rails rules:list
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:
 
 - no `cis_results` or `cis_result_changes` rows, and no evaluation work beyond reading the host's os;
-- a chunk is sized by the rules one platform can have (145 with both starter files, so 6 hosts a chunk), not by every rule.
+- a chunk is sized by the rules one platform can have (163 with both starter files, so 6 hosts a chunk), not by every rule.
 
-On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 145 rules for other systems"), and a filter that only they match offers them.
+On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 163 rules for other systems"), and a filter that only they match offers them.
 
 On the rules list, a rule's hosts are counted from their platform: Not applicable only where the host's os cannot match the rule. A host the rule can apply to that has not been evaluated for it yet (a new rule, a widened `applies_to`, a run not finished or failed) is "Not evaluated yet", and while any are left the list never says the rule passes on all hosts.
 
@@ -187,6 +188,87 @@ Disabling is for the whole fleet. If only some servers have one partition, leave
 **To apply the new rules,** follow the three steps [above](#kernel-settings-and-modules): the server, then every agent, then the import. They are the same import as the kernel rules'. If you import first, each host writes 26 lines of history more. Until a host's updated agent reports, the rules are **not readable** on it, never passed.
 
 **References.** 7 Debian rules name a recommendation that Tenable's public audit index shows. The others, and all of Ubuntu's, name the section. That index has the partitions of `/home`, `/var` and `/var/log/audit` at Level 2 Server.
+
+### Account lockout, password history, sudo and SSH access
+
+18 rules in each file read who gets in and how (#564, FR-6.9): 12 on `pam.*` facts, 5 on `sudo.*` facts and `ssh-access-lists`. What each word means is in [agent-config-facts.md](agent-config-facts.md#pam-sudo-and-ssh-access).
+
+- **A stock server passes 5 of the 18** on both systems (each one's cloud image, checked in `spec/rules/auth_rules_spec.rb`): `pam-unix-hashing`, `pam-unix-no-remember`, `sudo-use-pty`, `sudo-timeout` and `sudo-no-unauthenticated-defaults`. Neither system switches on lockout or password history. The op-works image was not measured.
+- **One missing module fails four rules.** Without `pam_faillock` or `pam_pwhistory`, its options read `not_used`. Start with `account-lockout` and `password-history`.
+- **A pass is about the stack in the title.** The packaged services include `common-auth` and `common-password`. One that somebody gave a file of its own is not looked at. SSH with a key asks PAM for no password, so a locked account still gets in with its key.
+- **`account-lockout` and `password-history` ask whether the module works,** not whether a line names it. They fail as `not_enforced` where the line is skipped, stands in the wrong place or has a control value that ignores it. This is stricter than a search for the line. Two cases that a search passes:
+  - `required pam_pwhistory.so` before a `pam_unix.so` without `use_authtok`: PAM says that the change failed, and the old password is stored all the same.
+  - `optional pam_faillock.so preauth`: failures are counted, and a locked account still gets in with the right password.
+- **`account-lockout-root` wants `even_deny_root`.** The benchmark also accepts `root_unlock_time` alone, and so does the manual of `pam_faillock`. In both systems' PAM it does nothing: with `deny = 3`, root was let in after six failures.
+- **`sudo-use-pty` wants the line.** Both systems' sudo does this without one too, but the host then states nothing.
+
+**Hosts that need what a rule forbids.** Disable the rule rather than editing it to pass:
+
+| Host | Rules it fails |
+|---|---|
+| Keeps Ubuntu's sudo-rs | `ubuntu-2604-sudo-log-file`: sudo-rs has no log file, and only choosing classic sudo changes that. Both log to syslog, which the journal keeps |
+| Is managed by Ansible or another tool that uses sudo without a password | `sudo-no-nopasswd` |
+| Was made from a cloud image | `sudo-no-nopasswd`, until the rule that cloud-init wrote for the first user is changed |
+| Lets people in by keys only | `account-lockout…` and `password-history…` still apply to the console and to sudo |
+
+**To switch lockout and password history on,** give `pam-auth-update` these three profiles and run it. It writes `common-auth`, `common-account` and `common-password`: do not edit those. Keep a second root session open until you have logged in again. The VM test uses exactly these on both systems.
+
+`/usr/share/pam-configs/faillock-check`:
+
+```
+Name: Refuse accounts locked after failed passwords
+Default: yes
+Priority: 1024
+Auth-Type: Primary
+Auth:
+	requisite pam_faillock.so preauth
+Account-Type: Primary
+Account:
+	required pam_faillock.so
+```
+
+`/usr/share/pam-configs/faillock-count`:
+
+```
+Name: Count failed passwords
+Default: yes
+Priority: 0
+Auth-Type: Primary
+Auth:
+	[default=die] pam_faillock.so authfail
+```
+
+`/usr/share/pam-configs/pwhistory`:
+
+```
+Name: Refuse passwords used before
+Default: yes
+Priority: 512
+Password-Type: Primary
+Password:
+	requisite pam_pwhistory.so use_authtok
+Password-Initial:
+	requisite pam_pwhistory.so
+```
+
+Then:
+
+1. In `/etc/security/faillock.conf`: `deny = 5`, `unlock_time = 900`, and `even_deny_root` if root is to be locked too.
+2. In `/etc/security/pwhistory.conf`: `remember = 24` and `enforce_for_root`.
+3. For `pam-unix-no-nullok`, take `nullok` out of `/usr/share/pam-configs/unix`. An update of `libpam-runtime` can bring it back: the rule then fails again.
+4. Run `sudo pam-auth-update --package`, and look at the result: `grep -v '^#' /etc/pam.d/common-auth`.
+
+`password-history-use-authtok` passes only once another module asks for the new password first (`libpam-pwquality`): `pam-auth-update` then writes `use_authtok` by itself. Unlock an account with `sudo faillock --user NAME --reset`.
+
+**Lockout can be used against you:** whoever can try passwords for a name can keep it locked. That is why `unlock_time` has a value in the example and not 0.
+
+**Not seen:** see [the facts](agent-config-facts.md#pam-sudo-and-ssh-access).
+
+**Tuning.** The numbers of these facts are text, because `not_used` is an answer too. So a rule compares them with a pattern: `[1-5]` is 1 to 5, and `2[4-9]|[3-9][0-9]|[1-9][0-9]{2,}` is 24 or more. For 3 to 10 failures write `[3-9]|10`.
+
+**To apply the new rules,** follow the three steps [above](#kernel-settings-and-modules): the server, then every agent, then the import. If you import first, each host writes 18 lines of history more. Until a host's updated agent reports, the rules are **not readable** on it, never passed.
+
+**References.** 3 Debian rules and 1 Ubuntu rule name a recommendation that Tenable's public audit index shows for that version of the benchmark. The others name the section.
 
 Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, a container host forwards packets and loads `overlay`, and a small virtual machine has one partition. On such hosts, disable the rule rather than editing it to pass. (Disabling one rule for some hosts only is not supported yet; disabling is fleet-wide.)
 

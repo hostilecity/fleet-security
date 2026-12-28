@@ -1,0 +1,4159 @@
+== main
+auth substack f0
+auth required pam_debug.so auth=success
+auth required pam_debug.so auth=success
+== f0
+auth substack f1
+auth substack f2
+== f1
+auth [auth_err=done auth_err=3 default=1] pam_debug.so auth=success
+auth [cred_err=bad success=bad auth_err=ignore maxtries=done default=ignore] pam_debug.so auth=user_unknown
+== f2
+auth [auth_err=3 default=3 success=ignore success=reset] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth optional pam_debug.so auth=no_module_data
+auth [default=1 service_err=ok success=die user_unknown=2 ignore=3] pam_debug.so auth=maxtries
+auth substack f0
+auth [maxtries=2 success=bad success=3 maxtries=die] pam_debug.so auth=auth_err
+auth [default=ignore symbol_err=1 success=2 ignore=ok success=die] pam_debug.so auth=auth_err
+auth [default=2 symbol_err=bad ignore=2 ignore=bad auth_err=2] pam_debug.so auth=ignore
+== f0
+auth [conv_err=done default=ok user_unknown=reset success=reset] pam_debug.so auth=auth_err
+auth [success=reset default=done] pam_debug.so auth=module_unknown
+auth [bad_item=1 session_err=ignore auth_err=bad user_unknown=2 default=done auth_err=3] pam_debug.so auth=ignore
+-> 7
+
+== main
+auth [authtok_recover_err=3 default=ignore buf_err=ignore success=ok] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=perm_denied
+auth substack f0
+auth [conv_err=done maxtries=2 auth_err=die ignore=2] pam_debug.so auth=auth_err
+auth [maxtries=die authtok_recover_err=2 auth_err=die success=die] pam_debug.so auth=conv_again
+== f0
+auth [ignore=1 module_unknown=ignore ignore=bad default=3] pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=success
+auth [default=1 open_err=ok authtok_expired=1 maxtries=die user_unknown=ignore new_authtok_reqd=die] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [authtok_recover_err=done authtok_lock_busy=ok new_authtok_reqd=3 auth_err=bad auth_err=bad] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 11
+
+== main
+auth sufficient pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+-> 0
+
+== main
+auth [no_module_data=reset bad_item=reset user_unknown=die] pam_debug.so auth=success
+auth [default=ok success=ok] pam_debug.so auth=success
+auth [default=done ignore=reset] pam_debug.so auth=maxtries
+auth [new_authtok_reqd=ignore no_module_data=1 new_authtok_reqd=reset maxtries=3 success=ignore] pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [default=ignore success=bad success=1] pam_debug.so auth=maxtries
+auth [authinfo_unavail=ignore authtok_disable_aging=ignore default=ok auth_err=1 maxtries=1 user_unknown=done] pam_debug.so auth=success
+-> 12
+
+== main
+auth [conv_err=ok success=ignore auth_err=1 default=ok user_unknown=ignore] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [authtok_err=ignore system_err=reset success=1 default=reset auth_err=1] pam_debug.so auth=success
+auth [default=1 system_err=done authtok_err=1 ignore=ok auth_err=reset success=3] pam_debug.so auth=ignore
+-> 11
+
+== main
+auth optional pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [buf_err=die default=done maxtries=2] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [maxtries=1 authtok_disable_aging=reset ignore=done success=1] pam_debug.so auth=success
+auth [user_unknown=ignore auth_err=ok default=bad success=ok] pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=success
+auth [default=ignore success=ignore success=1] pam_debug.so auth=ignore
+-> 0
+
+== main
+auth requisite pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth required pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=user_unknown
+auth [cred_insufficient=die buf_err=bad ignore=1 success=done] pam_debug.so auth=ignore
+auth [ignore=1 new_authtok_reqd=ok default=1] pam_debug.so auth=success
+auth [default=2 ignore=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth [maxtries=1 default=bad maxtries=1 user_unknown=reset auth_err=3] pam_debug.so auth=auth_err
+auth [default=die auth_err=bad success=ok] pam_debug.so auth=conv_again
+-> 6
+
+== main
+auth [default=bad authtok_expired=2 auth_err=ok] pam_debug.so auth=auth_err
+auth [default=reset open_err=2 authtok_lock_busy=1 auth_err=die] pam_debug.so auth=authinfo_unavail
+auth [session_err=ok user_unknown=3 new_authtok_reqd=3 auth_err=ignore] pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=new_authtok_reqd
+auth [success=3 authtok_err=1 ignore=2 auth_err=2 success=done default=ok] pam_debug.so auth=success
+auth [module_unknown=ok new_authtok_reqd=reset success=1] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [new_authtok_reqd=ignore auth_err=bad maxtries=reset] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth include f0
+auth [auth_err=2 default=done user_unknown=ignore success=ok] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=user_unknown
+auth substack f1
+auth optional pam_debug.so auth=ignore
+auth [service_err=1 default=done ignore=reset new_authtok_reqd=reset auth_err=2] pam_debug.so auth=new_authtok_reqd
+== f0
+auth requisite pam_debug.so auth=success
+== f1
+auth [conv_err=die cred_err=bad ignore=reset default=2 auth_err=1] pam_debug.so auth=ignore
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth required pam_debug.so auth=cred_err
+-> 17
+
+== main
+auth requisite pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=auth_err
+auth substack f0
+== f0
+auth [default=bad authtok_lock_busy=1 maxtries=ignore] pam_debug.so auth=success
+-> 7
+
+== main
+auth [new_authtok_reqd=1 success=die default=done ignore=die] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+@include f0
+auth [authtok_disable_aging=1 auth_err=reset] pam_debug.so auth=maxtries
+== f0
+auth include f1
+== f1
+auth [ignore=3 default=ok cred_err=die maxtries=ok success=die] pam_debug.so auth=maxtries
+-> 11
+
+== main
+auth include f0
+@include f1
+auth [authinfo_unavail=ignore symbol_err=3 success=reset success=die] pam_debug.so auth=success
+== f0
+auth sufficient pam_debug.so auth=service_err
+auth [success=2 success=done default=reset] pam_debug.so auth=success
+== f1
+auth [module_unknown=done new_authtok_reqd=done success=bad success=die] pam_debug.so auth=authtok_lock_busy
+auth optional pam_debug.so auth=perm_denied
+-> 0
+
+== main
+auth requisite pam_debug.so auth=maxtries
+auth [try_again=reset auth_err=bad default=bad user_unknown=2 success=bad] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=user_unknown
+auth [success=done default=done success=bad] pam_debug.so auth=new_authtok_reqd
+-> 11
+
+== main
+auth [open_err=3 success=ignore auth_err=die] pam_debug.so auth=success
+auth required pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [open_err=1 success=die default=done maxtries=3] pam_debug.so auth=incomplete
+auth substack f0
+auth [abort=3 maxtries=ok default=ignore auth_err=ignore success=ok] pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+== f0
+auth optional pam_debug.so auth=user_unknown
+auth include f1
+== f1
+auth [success=ok] pam_debug.so auth=success
+auth [user_unknown=ignore default=ignore] pam_debug.so auth=success
+-> 31
+
+== main
+auth [default=done auth_err=1] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth optional pam_debug.so auth=try_again
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth [session_err=die cred_insufficient=bad auth_err=ignore success=1] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=maxtries
+-> 0
+
+== main
+auth required pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth [user_unknown=3 success=1 default=1] pam_debug.so auth=success
+auth [open_err=ignore symbol_err=bad success=3 auth_err=die] pam_debug.so auth=cred_insufficient
+auth [default=3 success=done] pam_debug.so auth=module_unknown
+auth substack f0
+== f0
+auth [conv_again=reset success=2 user_unknown=2] pam_debug.so auth=new_authtok_reqd
+auth optional pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=authtok_disable_aging
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=ignore
+auth substack f0
+auth [default=ok ignore=1] pam_debug.so auth=auth_err
+auth [session_err=1 auth_err=ignore user_unknown=ok default=done] pam_debug.so auth=success
+auth [user_unknown=die ignore=die auth_err=die default=ignore] pam_debug.so auth=system_err
+auth [default=1 module_unknown=ok cred_expired=2 success=1] pam_debug.so auth=authtok_recover_err
+== f0
+auth requisite pam_debug.so auth=acct_expired
+auth [default=done try_again=reset new_authtok_reqd=bad] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [default=bad incomplete=2 auth_err=ignore ignore=3] pam_debug.so auth=conv_again
+auth [conv_again=2 authtok_lock_busy=die user_unknown=3 success=die success=done default=1] pam_debug.so auth=success
+auth [maxtries=ignore new_authtok_reqd=1 success=die default=reset] pam_debug.so auth=system_err
+auth required pam_debug.so auth=success
+auth substack f0
+auth include f1
+== f0
+auth [default=ignore user_unknown=ignore success=die maxtries=1] pam_debug.so auth=user_unknown
+auth [default=1 maxtries=1] pam_debug.so auth=success
+== f1
+auth substack f2
+auth requisite pam_debug.so auth=ignore
+auth [cred_err=bad default=reset success=die auth_err=1 success=1] pam_debug.so auth=success
+== f2
+auth optional pam_debug.so auth=success
+-> 6
+
+== main
+auth include f0
+auth [try_again=1 success=1 default=die success=bad] pam_debug.so auth=success
+auth requisite pam_debug.so auth=module_unknown
+auth substack f1
+auth optional pam_debug.so auth=success
+== f0
+auth optional pam_debug.so auth=success
+auth requisite pam_debug.so auth=maxtries
+== f1
+auth [authtok_disable_aging=done buf_err=done default=done success=ok success=done new_authtok_reqd=die] pam_debug.so auth=success
+-> 11
+
+== main
+auth requisite pam_debug.so auth=user_unknown
+auth [bad_item=bad no_module_data=ignore success=2] pam_debug.so auth=new_authtok_reqd
+auth [module_unknown=bad ignore=reset user_unknown=2 auth_err=die] pam_debug.so auth=service_err
+auth [conv_again=done success=bad auth_err=reset success=ok default=bad] pam_debug.so auth=success
+auth substack f0
+== f0
+auth [default=reset authtok_expired=reset module_unknown=die new_authtok_reqd=die auth_err=ignore maxtries=ignore] pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth [success=die default=3 session_err=1 user_unknown=1 auth_err=1 success=2] pam_debug.so auth=success
+-> 10
+
+== main
+auth [cred_unavail=die new_authtok_reqd=3 default=done maxtries=die success=reset] pam_debug.so auth=ignore
+auth [ignore=reset cred_insufficient=ok success=1 success=ignore] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=ignore
+auth [new_authtok_reqd=die authtok_err=1 default=1 success=ignore] pam_debug.so auth=auth_err
+auth [acct_expired=ignore success=1 auth_err=reset] pam_debug.so auth=buf_err
+auth [default=bad perm_denied=ok maxtries=2] pam_debug.so auth=success
+-> 25
+
+== main
+auth [module_unknown=ok success=die default=1] pam_debug.so auth=maxtries
+auth [new_authtok_reqd=reset default=bad cred_insufficient=die ignore=done new_authtok_reqd=die user_unknown=3] pam_debug.so auth=success
+auth [success=bad maxtries=3 default=3 ignore=reset] pam_debug.so auth=success
+-> 6
+
+== main
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth [authtok_recover_err=die user_unknown=2 new_authtok_reqd=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=module_unknown
+auth [default=die incomplete=1 auth_err=2 auth_err=die] pam_debug.so auth=auth_err
+auth [authtok_err=bad default=1 auth_err=reset] pam_debug.so auth=success
+-> 7
+
+== main
+auth include f0
+auth [user_unknown=bad default=done] pam_debug.so auth=auth_err
+auth [default=ignore new_authtok_reqd=bad success=bad auth_err=2] pam_debug.so auth=user_unknown
+@include f1
+== f0
+auth [auth_err=done] pam_debug.so auth=maxtries
+auth [symbol_err=2 success=die default=ok] pam_debug.so auth=success
+== f1
+auth [ignore=bad default=ok success=1] pam_debug.so auth=success
+auth [default=die auth_err=bad success=2] pam_debug.so auth=auth_err
+-> 11
+
+== main
+auth [service_err=2 authinfo_unavail=done default=reset auth_err=done] pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=auth_err
+auth [cred_insufficient=2 new_authtok_reqd=reset] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [new_authtok_reqd=ignore default=2 abort=3 success=1] pam_debug.so auth=maxtries
+-> 6
+
+== main
+@include f0
+== f0
+auth [no_module_data=done default=1 new_authtok_reqd=bad user_unknown=done] pam_debug.so auth=maxtries
+auth [ignore=bad maxtries=ignore default=ok] pam_debug.so auth=conv_err
+auth [acct_expired=done auth_err=reset success=2 user_unknown=2] pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth optional pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth [auth_err=1 success=1 default=bad] pam_debug.so auth=maxtries
+auth [cred_insufficient=bad authtok_expired=die user_unknown=1] pam_debug.so auth=success
+auth required pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=success
+-> 11
+
+== main
+auth [cred_insufficient=bad cred_unavail=bad success=done default=2 success=1] pam_debug.so auth=success
+auth [authtok_err=done auth_err=bad ignore=ignore user_unknown=bad default=die] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth required pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=success
+auth [success=bad success=ignore new_authtok_reqd=1 default=ok] pam_debug.so auth=acct_expired
+auth substack f0
+auth required pam_debug.so auth=auth_err
+== f0
+auth sufficient pam_debug.so auth=success
+auth [success=die default=reset] pam_debug.so auth=buf_err
+-> 12
+
+== main
+auth [new_authtok_reqd=done maxtries=reset default=bad success=ok] pam_debug.so auth=user_unknown
+auth [authinfo_unavail=3 auth_err=done success=ok success=ok] pam_debug.so auth=user_unknown
+auth [authtok_expired=ok new_authtok_reqd=bad success=die] pam_debug.so auth=success
+-> 10
+
+== main
+auth sufficient pam_debug.so auth=success
+auth [default=3 success=ignore] pam_debug.so auth=success
+auth [auth_err=die default=2 success=done auth_err=3] pam_debug.so auth=success
+auth [default=1 symbol_err=1 buf_err=1 auth_err=die] pam_debug.so auth=auth_err
+-> 0
+
+== main
+auth optional pam_debug.so auth=maxtries
+auth include f0
+auth [try_again=1 cred_err=ignore auth_err=1 default=ok success=ok] pam_debug.so auth=maxtries
+auth [authinfo_unavail=reset authtok_recover_err=bad new_authtok_reqd=done user_unknown=ignore default=ok] pam_debug.so auth=authtok_err
+auth [default=ok bad_item=done open_err=done success=3 maxtries=1] pam_debug.so auth=cred_insufficient
+auth substack f1
+== f0
+auth [success=3 default=done user_unknown=done maxtries=done] pam_debug.so auth=maxtries
+auth [cred_expired=ok user_unknown=2 default=2 success=3 ignore=ignore] pam_debug.so auth=abort
+auth optional pam_debug.so auth=success
+== f1
+auth substack f2
+auth [ignore=bad success=1 auth_err=ok default=ignore] pam_debug.so auth=perm_denied
+auth [default=ok cred_insufficient=reset authtok_disable_aging=3 success=2 user_unknown=3] pam_debug.so auth=authtok_expired
+== f2
+auth [default=reset system_err=3 success=3] pam_debug.so auth=success
+-> 11
+
+== main
+auth required pam_debug.so auth=auth_err
+@include f0
+auth [default=ignore auth_err=reset user_unknown=ok success=reset] pam_debug.so auth=success
+== f0
+auth optional pam_debug.so auth=user_unknown
+auth [success=bad default=die auth_err=1] pam_debug.so auth=ignore
+-> 7
+
+== main
+auth [authtok_expired=1 symbol_err=bad success=1 ignore=2 default=done success=ok] pam_debug.so auth=success
+auth [conv_again=bad user_unknown=3 success=reset default=2 maxtries=1] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=success
+-> 12
+
+== main
+auth [conv_err=die authtok_recover_err=bad ignore=reset auth_err=1 default=1] pam_debug.so auth=authtok_err
+-> 6
+
+== main
+auth required pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth [authtok_lock_busy=ignore success=reset default=1 maxtries=2] pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=maxtries
+== f0
+auth [ignore=1 default=die] pam_debug.so auth=success
+auth [authinfo_unavail=ok abort=1 success=1 default=1] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth [default=reset success=reset] pam_debug.so auth=ignore
+auth [abort=2 default=3 success=1 ignore=ignore user_unknown=die] pam_debug.so auth=success
+auth [auth_err=1 auth_err=ok ignore=1 default=ignore] pam_debug.so auth=success
+auth substack f0
+== f0
+auth substack f1
+auth [bad_item=die authtok_disable_aging=done success=1] pam_debug.so auth=maxtries
+== f1
+auth [default=die success=3 ignore=ok success=die] pam_debug.so auth=success
+auth [service_err=2 user_unknown=ignore success=ignore default=done maxtries=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth [user_unknown=ok default=2 ignore=1 auth_err=done user_unknown=die] pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+auth [try_again=3 success=2 user_unknown=2 default=ok] pam_debug.so auth=success
+@include f0
+@include f2
+== f0
+@include f1
+auth [symbol_err=reset new_authtok_reqd=1 auth_err=2] pam_debug.so auth=auth_err
+auth [perm_denied=ok success=1 default=bad] pam_debug.so auth=try_again
+== f1
+auth [module_unknown=3 auth_err=done success=1 default=2 success=ignore] pam_debug.so auth=auth_err
+auth [auth_err=done maxtries=ignore user_unknown=bad default=reset] pam_debug.so auth=symbol_err
+== f2
+auth requisite pam_debug.so auth=success
+-> 7
+
+== main
+auth requisite pam_debug.so auth=conv_again
+-> 30
+
+== main
+auth [auth_err=die success=done] pam_debug.so auth=service_err
+auth substack f0
+auth substack f1
+auth [default=2 session_err=reset auth_err=bad auth_err=ignore] pam_debug.so auth=maxtries
+auth requisite pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=auth_err
+== f0
+auth optional pam_debug.so auth=ignore
+== f1
+auth required pam_debug.so auth=auth_err
+auth substack f2
+auth [success=2 success=bad success=1 default=2 auth_err=ignore] pam_debug.so auth=success
+== f2
+auth [perm_denied=1 success=ok success=ok success=ok] pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth include f0
+auth requisite pam_debug.so auth=maxtries
+auth [default=ok module_unknown=die authtok_expired=3 success=reset success=die auth_err=ignore] pam_debug.so auth=user_unknown
+== f0
+auth required pam_debug.so auth=auth_err
+auth substack f1
+== f1
+auth requisite pam_debug.so auth=success
+-> 7
+
+== main
+auth [user_unknown=bad default=ignore maxtries=ok] pam_debug.so auth=success
+auth substack f0
+auth [conv_again=bad default=1 maxtries=3 user_unknown=2] pam_debug.so auth=authtok_lock_busy
+auth include f1
+auth required pam_debug.so auth=ignore
+auth include f2
+== f0
+auth optional pam_debug.so auth=user_unknown
+auth [conv_again=1 user_unknown=bad maxtries=1 user_unknown=2 new_authtok_reqd=ok default=die] pam_debug.so auth=cred_err
+== f1
+auth required pam_debug.so auth=maxtries
+auth [authtok_recover_err=reset success=reset success=die user_unknown=reset default=1] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=maxtries
+== f2
+auth [maxtries=ignore default=3 new_authtok_reqd=3 user_unknown=1] pam_debug.so auth=ignore
+auth [success=3 success=ok default=1] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth required pam_debug.so auth=ignore
+auth substack f0
+auth [default=2 new_authtok_reqd=die user_unknown=ok] pam_debug.so auth=authtok_expired
+== f0
+auth sufficient pam_debug.so auth=ignore
+-> 6
+
+== main
+auth substack f0
+auth [authinfo_unavail=ok maxtries=ignore maxtries=3 new_authtok_reqd=1 success=done] pam_debug.so auth=auth_err
+auth [system_err=2 conv_err=2 user_unknown=bad default=3] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=user_unknown
+auth [try_again=ok default=done authtok_disable_aging=done success=die new_authtok_reqd=2 success=1] pam_debug.so auth=auth_err
+== f0
+auth requisite pam_debug.so auth=success
+auth substack f1
+== f1
+auth [auth_err=ignore ignore=1 default=ignore] pam_debug.so auth=success
+auth [default=die session_err=done service_err=die auth_err=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=die acct_expired=1 success=ok auth_err=done success=ignore] pam_debug.so auth=authtok_disable_aging
+auth optional pam_debug.so auth=buf_err
+auth [acct_expired=1 default=die authtok_recover_err=ok user_unknown=bad maxtries=done ignore=ok] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth [default=1 auth_err=1] pam_debug.so auth=ignore
+-> 23
+
+== main
+auth [default=reset auth_err=3 success=bad] pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=success
+auth [success=reset auth_err=bad default=done] pam_debug.so auth=success
+auth substack f0
+auth substack f1
+auth [maxtries=ok default=ok maxtries=ok auth_err=1] pam_debug.so auth=symbol_err
+== f0
+auth [default=ignore try_again=ok user_unknown=1] pam_debug.so auth=ignore
+== f1
+auth [default=done buf_err=2 authtok_expired=3 new_authtok_reqd=2 success=reset success=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=3 service_err=ignore success=1] pam_debug.so auth=maxtries
+auth [auth_err=done new_authtok_reqd=die success=1] pam_debug.so auth=auth_err
+@include f0
+auth [abort=1 default=ok user_unknown=ok auth_err=1] pam_debug.so auth=user_unknown
+== f0
+auth [symbol_err=ok session_err=1 default=reset auth_err=1] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [no_module_data=1 auth_err=done auth_err=die success=done default=1 maxtries=1] pam_debug.so auth=user_unknown
+auth [try_again=die service_err=1 user_unknown=ignore] pam_debug.so auth=ignore
+auth [default=reset conv_again=1 auth_err=ignore] pam_debug.so auth=success
+-> 6
+
+== main
+auth required pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=success
+auth include f0
+== f0
+@include f1
+== f1
+auth sufficient pam_debug.so auth=authtok_disable_aging
+auth [default=reset incomplete=3 new_authtok_reqd=die] pam_debug.so auth=conv_again
+-> 6
+
+== main
+auth required pam_debug.so auth=ignore
+auth [user_unknown=1 maxtries=1 default=ignore] pam_debug.so auth=cred_err
+-> 6
+
+== main
+auth [new_authtok_reqd=done success=1 default=ignore] pam_debug.so auth=ignore
+auth [default=3 ignore=3 success=1] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [default=reset user_unknown=2] pam_debug.so auth=auth_err
+auth [perm_denied=die user_unknown=3 ignore=done auth_err=2] pam_debug.so auth=success
+auth [authtok_expired=bad auth_err=done maxtries=1 default=die success=die] pam_debug.so auth=success
+auth [buf_err=done new_authtok_reqd=bad default=done] pam_debug.so auth=success
+auth requisite pam_debug.so auth=no_module_data
+-> 6
+
+== main
+auth requisite pam_debug.so auth=maxtries
+auth [user_unknown=ignore] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=success
+auth substack f0
+auth [try_again=ok success=ignore] pam_debug.so auth=success
+== f0
+auth optional pam_debug.so auth=session_err
+-> 11
+
+== main
+auth [session_err=3 auth_err=1 default=reset] pam_debug.so auth=abort
+auth [user_unknown=die new_authtok_reqd=bad success=reset new_authtok_reqd=1 user_unknown=die default=2] pam_debug.so auth=success
+auth include f0
+auth sufficient pam_debug.so auth=success
+auth [user_unknown=1 success=1] pam_debug.so auth=success
+== f0
+@include f1
+== f1
+auth [success=3 success=bad default=2 new_authtok_reqd=done] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [module_unknown=2 success=bad success=1 success=1 default=done] pam_debug.so auth=auth_err
+auth [default=done success=2] pam_debug.so auth=new_authtok_reqd
+auth [success=ok ignore=2] pam_debug.so auth=new_authtok_reqd
+auth [user_unknown=reset maxtries=1 default=ignore success=3 user_unknown=ok] pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=authtok_lock_busy
+auth [try_again=ignore service_err=done success=1] pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth [default=bad authtok_recover_err=3 success=ignore] pam_debug.so auth=open_err
+auth substack f0
+auth required pam_debug.so auth=session_err
+== f0
+auth [ignore=reset success=die default=2] pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=3 default=3] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [authtok_disable_aging=die auth_err=2 auth_err=1 auth_err=done] pam_debug.so auth=auth_err
+auth [user_unknown=bad default=1] pam_debug.so auth=authtok_lock_busy
+auth sufficient pam_debug.so auth=ignore
+-> 7
+
+== main
+auth sufficient pam_debug.so auth=authtok_recover_err
+-> 6
+
+== main
+auth requisite pam_debug.so auth=auth_err
+auth [ignore=1 default=die] pam_debug.so auth=ignore
+-> 7
+
+== main
+auth sufficient pam_debug.so auth=ignore
+auth [try_again=ok default=done success=1 auth_err=1 maxtries=1] pam_debug.so auth=auth_err
+auth include f0
+auth optional pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=auth_err
+== f0
+auth requisite pam_debug.so auth=success
+auth [try_again=die ignore=bad default=reset success=3] pam_debug.so auth=authinfo_unavail
+auth sufficient pam_debug.so auth=success
+-> 0
+
+== main
+auth requisite pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=ignore
+auth [open_err=1 success=ignore new_authtok_reqd=3 maxtries=ignore] pam_debug.so auth=module_unknown
+auth [authtok_err=reset default=3 maxtries=3 success=ok new_authtok_reqd=done] pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth requisite pam_debug.so auth=success
+auth [system_err=ignore authtok_lock_busy=2 default=2 user_unknown=done new_authtok_reqd=1 auth_err=1] pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=authtok_disable_aging
+auth [bad_item=bad cred_unavail=2 success=1 success=reset new_authtok_reqd=die] pam_debug.so auth=user_unknown
+auth [authtok_expired=1 maxtries=ignore default=ok] pam_debug.so auth=auth_err
+auth [default=ignore success=ok maxtries=die ignore=2] pam_debug.so auth=new_authtok_reqd
+-> 10
+
+== main
+auth requisite pam_debug.so auth=success
+auth [default=reset service_err=2 authtok_err=1 maxtries=bad auth_err=reset] pam_debug.so auth=authtok_lock_busy
+auth [authtok_disable_aging=done default=ok success=bad] pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth substack f3
+== f0
+auth [perm_denied=done session_err=2 ignore=1 new_authtok_reqd=ignore success=ignore] pam_debug.so auth=ignore
+auth substack f1
+== f1
+auth [default=reset auth_err=ignore success=2] pam_debug.so auth=auth_err
+auth substack f2
+== f2
+auth [bad_item=1 success=1 default=ok ignore=done] pam_debug.so auth=abort
+auth optional pam_debug.so auth=new_authtok_reqd
+auth [authtok_expired=1 default=ignore authtok_err=1 success=ignore] pam_debug.so auth=success
+== f3
+auth substack f4
+auth optional pam_debug.so auth=auth_err
+auth [cred_insufficient=die success=ignore default=2 new_authtok_reqd=ignore] pam_debug.so auth=user_unknown
+== f4
+auth required pam_debug.so auth=no_module_data
+auth sufficient pam_debug.so auth=conv_err
+-> 6
+
+== main
+auth [authtok_lock_busy=ok default=1 success=3] pam_debug.so auth=auth_err
+auth [module_unknown=2 auth_err=done user_unknown=done] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=auth_err
+auth [cred_expired=reset success=reset auth_err=reset auth_err=2 default=ignore] pam_debug.so auth=conv_err
+auth [conv_again=ignore default=3 success=2 maxtries=die] pam_debug.so auth=maxtries
+auth [cred_expired=reset cred_err=done default=1 maxtries=2 ignore=1 success=2] pam_debug.so auth=auth_err
+-> 7
+
+== main
+@include f0
+auth [conv_err=1 default=1 module_unknown=1 success=bad] pam_debug.so auth=new_authtok_reqd
+== f0
+auth [symbol_err=1 new_authtok_reqd=3 default=done] pam_debug.so auth=cred_expired
+auth sufficient pam_debug.so auth=maxtries
+-> 16
+
+== main
+auth include f0
+== f0
+auth sufficient pam_debug.so auth=success
+auth sufficient pam_debug.so auth=maxtries
+auth [authtok_recover_err=reset try_again=done auth_err=1 default=2 new_authtok_reqd=2] pam_debug.so auth=session_err
+-> 0
+
+== main
+auth [auth_err=done success=bad success=done default=done] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=success
+auth optional pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=auth_err
+auth [default=1 success=die ignore=reset success=2] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=try_again
+-> 7
+
+== main
+auth substack f0
+auth requisite pam_debug.so auth=success
+auth substack f1
+auth sufficient pam_debug.so auth=success
+@include f4
+auth [cred_unavail=ok conv_err=3 auth_err=die success=bad default=1] pam_debug.so auth=success
+== f0
+auth sufficient pam_debug.so auth=ignore
+auth required pam_debug.so auth=ignore
+auth [default=1 maxtries=2] pam_debug.so auth=success
+== f1
+auth substack f2
+auth sufficient pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=auth_err
+== f2
+auth substack f3
+== f3
+auth [maxtries=reset default=ignore auth_err=1] pam_debug.so auth=auth_err
+auth [success=done user_unknown=3] pam_debug.so auth=auth_err
+== f4
+auth [conv_again=ok cred_expired=3 default=2 success=die new_authtok_reqd=3 auth_err=ignore] pam_debug.so auth=auth_err
+auth substack f5
+auth [default=1 ignore=ok ignore=2] pam_debug.so auth=maxtries
+== f5
+@include f6
+== f6
+auth requisite pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [default=bad ignore=bad] pam_debug.so auth=auth_err
+auth [default=reset auth_err=2 ignore=reset auth_err=reset maxtries=3 auth_err=die] pam_debug.so auth=try_again
+auth substack f0
+== f0
+auth [default=bad success=ok maxtries=1] pam_debug.so auth=success
+-> 0
+
+== main
+auth [default=reset symbol_err=1 no_module_data=reset maxtries=ok success=bad] pam_debug.so auth=success
+auth [default=ignore ignore=bad user_unknown=1] pam_debug.so auth=auth_err
+auth [maxtries=reset default=reset new_authtok_reqd=2 success=ignore] pam_debug.so auth=user_unknown
+auth [new_authtok_reqd=die default=2 success=ok auth_err=1] pam_debug.so auth=maxtries
+auth requisite pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [default=bad maxtries=2 new_authtok_reqd=3] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=auth_err
+auth [success=reset success=3 default=done] pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth optional pam_debug.so auth=auth_err
+-> 10
+
+== main
+auth sufficient pam_debug.so auth=ignore
+auth optional pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=no_module_data
+auth requisite pam_debug.so auth=ignore
+auth [maxtries=bad success=bad default=ok] pam_debug.so auth=cred_unavail
+auth sufficient pam_debug.so auth=success
+-> 15
+
+== main
+auth requisite pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=system_err
+auth [default=ignore new_authtok_reqd=reset] pam_debug.so auth=auth_err
+auth substack f0
+auth [acct_expired=3 system_err=reset default=die auth_err=ignore] pam_debug.so auth=new_authtok_reqd
+@include f3
+== f0
+auth optional pam_debug.so auth=success
+@include f1
+== f1
+auth substack f2
+== f2
+auth [success=3 ignore=ignore default=bad success=1] pam_debug.so auth=user_unknown
+auth [try_again=bad new_authtok_reqd=reset success=reset default=3 auth_err=bad] pam_debug.so auth=success
+auth [auth_err=1 success=1] pam_debug.so auth=success
+== f3
+auth requisite pam_debug.so auth=success
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=auth_err
+auth include f0
+auth [cred_expired=die default=ok authinfo_unavail=done success=ok] pam_debug.so auth=open_err
+auth [new_authtok_reqd=3 default=3 ignore=1] pam_debug.so auth=authtok_lock_busy
+auth sufficient pam_debug.so auth=auth_err
+== f0
+auth required pam_debug.so auth=conv_err
+-> 6
+
+== main
+auth [default=2 cred_err=1 cred_insufficient=1 success=done success=3 auth_err=done] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth optional pam_debug.so auth=ignore
+auth required pam_debug.so auth=authtok_lock_busy
+auth [new_authtok_reqd=2 success=3 success=bad default=bad] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth substack f0
+auth [success=bad default=done cred_insufficient=die ignore=reset] pam_debug.so auth=success
+auth required pam_debug.so auth=incomplete
+== f0
+auth [authtok_lock_busy=ok try_again=2 default=3 auth_err=1 success=1] pam_debug.so auth=auth_err
+auth [success=done try_again=reset ignore=1 default=1] pam_debug.so auth=user_unknown
+-> 31
+
+== main
+auth [default=1 conv_err=3 no_module_data=3 auth_err=reset] pam_debug.so auth=cred_err
+auth substack f0
+== f0
+auth required pam_debug.so auth=success
+auth required pam_debug.so auth=ignore
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=auth_err
+auth [auth_err=1 cred_unavail=3 success=reset ignore=die default=die] pam_debug.so auth=conv_err
+auth requisite pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth substack f0
+auth substack f1
+== f0
+auth [conv_err=1 default=ok bad_item=1 auth_err=reset] pam_debug.so auth=success
+== f1
+auth include f2
+== f2
+auth include f3
+auth [default=1 open_err=done authtok_recover_err=ignore ignore=2] pam_debug.so auth=ignore
+auth [incomplete=2 auth_err=ignore success=2 default=2 new_authtok_reqd=1] pam_debug.so auth=success
+== f3
+auth [auth_err=ok default=3 auth_err=ok] pam_debug.so auth=auth_err
+-> 19
+
+== main
+auth [user_unknown=done] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth sufficient pam_debug.so auth=no_module_data
+auth optional pam_debug.so auth=abort
+@include f0
+auth [auth_err=done auth_err=1 default=1 success=reset] pam_debug.so auth=success
+auth optional pam_debug.so auth=new_authtok_reqd
+auth substack f3
+== f0
+auth [default=ignore conv_err=3 user_unknown=1 success=reset maxtries=bad] pam_debug.so auth=cred_err
+auth include f1
+auth requisite pam_debug.so auth=new_authtok_reqd
+== f1
+auth [default=done module_unknown=bad success=ignore new_authtok_reqd=2 success=3 success=bad] pam_debug.so auth=user_unknown
+auth substack f2
+auth optional pam_debug.so auth=success
+== f2
+auth [authtok_recover_err=1 conv_err=ignore default=1 auth_err=bad ignore=reset] pam_debug.so auth=new_authtok_reqd
+== f3
+auth substack f4
+auth optional pam_debug.so auth=ignore
+== f4
+auth optional pam_debug.so auth=success
+auth include f5
+auth sufficient pam_debug.so auth=success
+== f5
+auth [success=ok authtok_err=1 success=3 success=3 ignore=1] pam_debug.so auth=auth_err
+auth [new_authtok_reqd=bad buf_err=ok new_authtok_reqd=2] pam_debug.so auth=auth_err
+-> 10
+
+== main
+auth optional pam_debug.so auth=ignore
+auth substack f0
+auth [service_err=ignore maxtries=ok default=3 auth_err=die] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=maxtries
+== f0
+auth [ignore=1 authtok_disable_aging=1 new_authtok_reqd=ignore default=1 success=1 ignore=3] pam_debug.so auth=success
+auth [ignore=die auth_err=1] pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [default=3 ignore=bad auth_err=die success=3 user_unknown=done] pam_debug.so auth=symbol_err
+auth [default=ok system_err=2 success=1 new_authtok_reqd=done] pam_debug.so auth=system_err
+auth [auth_err=die success=done success=bad] pam_debug.so auth=ignore
+@include f0
+auth [default=ok no_module_data=1 system_err=die auth_err=1 success=reset maxtries=done] pam_debug.so auth=success
+== f0
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+-> 0
+
+== main
+auth sufficient pam_debug.so auth=auth_err
+auth required pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth substack f0
+auth sufficient pam_debug.so auth=success
+== f0
+auth required pam_debug.so auth=authtok_err
+auth sufficient pam_debug.so auth=ignore
+-> 0
+
+== main
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth [default=ok maxtries=reset ignore=reset auth_err=1] pam_debug.so auth=auth_err
+@include f0
+auth [auth_err=ignore success=1] pam_debug.so auth=new_authtok_reqd
+auth [success=ok default=ok success=reset] pam_debug.so auth=maxtries
+== f0
+auth [system_err=done default=bad ignore=1 user_unknown=3 auth_err=ignore] pam_debug.so auth=success
+auth substack f1
+== f1
+auth [ignore=3 new_authtok_reqd=1 maxtries=reset success=ok default=bad] pam_debug.so auth=auth_err
+-> 0
+
+== main
+auth optional pam_debug.so auth=auth_err
+auth substack f0
+auth requisite pam_debug.so auth=maxtries
+== f0
+@include f1
+== f1
+auth optional pam_debug.so auth=open_err
+-> 11
+
+== main
+auth [cred_err=3 success=2 auth_err=ignore new_authtok_reqd=1] pam_debug.so auth=auth_err
+auth [success=bad default=1 success=ok] pam_debug.so auth=bad_item
+auth [authtok_err=ok default=ok cred_expired=die success=2 success=die ignore=ok] pam_debug.so auth=success
+-> 6
+
+== main
+auth [abort=done authtok_recover_err=bad maxtries=3 default=2 success=done auth_err=reset] pam_debug.so auth=new_authtok_reqd
+auth [default=bad open_err=done try_again=1 auth_err=bad] pam_debug.so auth=user_unknown
+auth [default=3 conv_again=reset ignore=1] pam_debug.so auth=success
+auth [default=bad ignore=3 maxtries=reset] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=success
+-> 7
+
+== main
+auth required pam_debug.so auth=auth_err
+-> 7
+
+== main
+@include f0
+auth [cred_expired=done default=die maxtries=1 success=1 success=reset new_authtok_reqd=2] pam_debug.so auth=cred_insufficient
+== f0
+auth substack f1
+auth [ignore=3 maxtries=done default=1 user_unknown=die] pam_debug.so auth=conv_err
+== f1
+auth substack f2
+auth optional pam_debug.so auth=user_unknown
+== f2
+auth [session_err=2 success=3 auth_err=ignore success=1] pam_debug.so auth=user_unknown
+auth [abort=ignore ignore=done default=ignore success=1 new_authtok_reqd=1] pam_debug.so auth=success
+auth [default=1 success=2 ignore=1 new_authtok_reqd=1] pam_debug.so auth=ignore
+-> 10
+
+== main
+auth [cred_unavail=1 try_again=1 success=ignore ignore=3 default=1] pam_debug.so auth=user_unknown
+auth [open_err=1 cred_expired=3 ignore=1 default=2] pam_debug.so auth=try_again
+-> 6
+
+== main
+auth [abort=die success=1 default=die] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [authtok_expired=1 ignore=3 success=die] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=auth_err
+auth [no_module_data=bad new_authtok_reqd=reset default=die success=2 success=1] pam_debug.so auth=auth_err
+@include f0
+== f0
+auth [user_unknown=reset success=reset user_unknown=reset auth_err=2] pam_debug.so auth=maxtries
+auth [success=1] pam_debug.so auth=buf_err
+-> 7
+
+== main
+auth include f0
+== f0
+auth [acct_expired=1 ignore=done auth_err=bad success=ok success=done default=bad] pam_debug.so auth=user_unknown
+auth [auth_err=reset maxtries=bad success=ignore default=3] pam_debug.so auth=maxtries
+-> 10
+
+== main
+auth [default=ignore perm_denied=ok auth_err=1] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+-> 0
+
+== main
+auth requisite pam_debug.so auth=success
+auth [default=bad new_authtok_reqd=bad auth_err=ignore auth_err=1] pam_debug.so auth=user_unknown
+auth [user_unknown=die default=2 success=reset maxtries=reset new_authtok_reqd=die] pam_debug.so auth=cred_unavail
+auth requisite pam_debug.so auth=auth_err
+auth substack f0
+== f0
+auth [try_again=ignore module_unknown=1 default=bad success=die new_authtok_reqd=bad] pam_debug.so auth=success
+auth [maxtries=1 default=die perm_denied=bad auth_err=reset maxtries=1 success=1] pam_debug.so auth=new_authtok_reqd
+-> 10
+
+== main
+@include f0
+auth substack f1
+== f0
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=cred_err
+== f1
+auth required pam_debug.so auth=incomplete
+auth substack f2
+== f2
+auth sufficient pam_debug.so auth=auth_err
+-> 31
+
+== main
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth requisite pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+auth [default=die authinfo_unavail=bad cred_expired=2 ignore=2] pam_debug.so auth=conv_err
+auth required pam_debug.so auth=auth_err
+auth substack f0
+auth optional pam_debug.so auth=ignore
+== f0
+auth substack f1
+auth [authtok_disable_aging=3 default=2 system_err=reset new_authtok_reqd=ok success=ok] pam_debug.so auth=new_authtok_reqd
+auth [service_err=1 buf_err=3 success=die default=ok new_authtok_reqd=done] pam_debug.so auth=success
+== f1
+auth sufficient pam_debug.so auth=user_unknown
+auth [authinfo_unavail=bad default=done buf_err=3 success=reset new_authtok_reqd=done maxtries=1] pam_debug.so auth=success
+auth [auth_err=done default=reset success=2 ignore=2] pam_debug.so auth=module_unknown
+-> 19
+
+== main
+auth required pam_debug.so auth=auth_err
+auth [authtok_expired=3 default=ignore symbol_err=bad user_unknown=1 new_authtok_reqd=ignore] pam_debug.so auth=new_authtok_reqd
+auth [conv_again=die user_unknown=1 auth_err=done] pam_debug.so auth=ignore
+auth [default=ignore no_module_data=reset ignore=ignore user_unknown=done auth_err=1] pam_debug.so auth=ignore
+-> 7
+
+== main
+auth required pam_debug.so auth=conv_err
+auth [ignore=ok default=ok auth_err=ignore auth_err=die] pam_debug.so auth=ignore
+auth required pam_debug.so auth=success
+-> 19
+
+== main
+auth [auth_err=3 default=ok] pam_debug.so auth=maxtries
+-> 11
+
+== main
+auth [service_err=2 new_authtok_reqd=ok success=1 default=done] pam_debug.so auth=success
+auth substack f0
+auth sufficient pam_debug.so auth=auth_err
+auth include f1
+== f0
+auth required pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=auth_err
+== f1
+auth sufficient pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=cred_insufficient
+auth [perm_denied=reset auth_err=ok new_authtok_reqd=ok success=1] pam_debug.so auth=success
+-> 8
+
+== main
+auth optional pam_debug.so auth=maxtries
+auth [success=done auth_err=ok default=2] pam_debug.so auth=success
+-> 0
+
+== main
+auth [auth_err=ok default=2] pam_debug.so auth=maxtries
+auth [auth_err=done user_unknown=2] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=success
+auth [ignore=bad conv_err=bad default=2 maxtries=2 success=2] pam_debug.so auth=ignore
+@include f0
+auth optional pam_debug.so auth=system_err
+== f0
+auth substack f1
+== f1
+auth substack f2
+== f2
+auth optional pam_debug.so auth=authtok_expired
+auth [ignore=ignore authtok_expired=reset success=ignore maxtries=done default=reset] pam_debug.so auth=authtok_disable_aging
+auth [bad_item=ignore auth_err=1 success=die user_unknown=bad default=bad] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [acct_expired=ignore authtok_disable_aging=bad default=bad maxtries=ok ignore=reset] pam_debug.so auth=authtok_disable_aging
+auth [default=1 success=done] pam_debug.so auth=new_authtok_reqd
+auth [default=die success=done maxtries=ignore] pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=success
+-> 23
+
+== main
+auth substack f0
+auth include f1
+== f0
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [no_module_data=die system_err=3 auth_err=3 default=reset] pam_debug.so auth=success
+auth [system_err=2 default=3 auth_err=bad] pam_debug.so auth=auth_err
+== f1
+auth include f2
+== f2
+auth required pam_debug.so auth=auth_err
+auth substack f3
+== f3
+auth requisite pam_debug.so auth=ignore
+auth [success=1 ignore=die default=reset] pam_debug.so auth=maxtries
+auth requisite pam_debug.so auth=success
+-> 7
+
+== main
+auth [maxtries=ignore default=3 new_authtok_reqd=3 ignore=bad new_authtok_reqd=3] pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=die success=bad user_unknown=1] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth include f0
+auth [auth_err=bad auth_err=ok default=ok] pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+== f0
+auth optional pam_debug.so auth=cred_err
+-> 0
+
+== main
+auth [default=ignore buf_err=2 cred_err=done user_unknown=3 success=2] pam_debug.so auth=user_unknown
+auth [success=ignore user_unknown=ignore default=3] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=user_unknown
+auth [try_again=done default=1 authtok_recover_err=die user_unknown=ignore] pam_debug.so auth=ignore
+auth substack f0
+auth include f2
+auth include f5
+auth substack f8
+== f0
+auth include f1
+auth optional pam_debug.so auth=auth_err
+== f1
+auth [cred_insufficient=3 new_authtok_reqd=1 default=ignore auth_err=1 maxtries=ignore] pam_debug.so auth=maxtries
+auth [user_unknown=ok default=3 success=reset auth_err=ok] pam_debug.so auth=success
+auth required pam_debug.so auth=success
+== f2
+auth [service_err=2 default=die auth_err=done] pam_debug.so auth=auth_err
+auth [module_unknown=2 success=ok new_authtok_reqd=reset default=bad user_unknown=ignore] pam_debug.so auth=authtok_disable_aging
+@include f3
+== f3
+@include f4
+== f4
+auth optional pam_debug.so auth=user_unknown
+== f5
+auth [try_again=done new_authtok_reqd=1 ignore=2 default=1 auth_err=done] pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth include f6
+== f6
+auth substack f7
+auth [bad_item=bad symbol_err=1 default=done maxtries=3 ignore=done] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=maxtries
+== f7
+auth requisite pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=user_unknown
+auth [authtok_recover_err=1 conv_err=die user_unknown=ok auth_err=bad success=reset] pam_debug.so auth=new_authtok_reqd
+== f8
+auth substack f9
+== f9
+auth required pam_debug.so auth=session_err
+-> 7
+
+== main
+auth [default=1 cred_expired=bad authtok_err=2 success=die success=ignore] pam_debug.so auth=success
+auth [default=1 maxtries=done] pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth substack f0
+auth [default=3 cred_insufficient=ok auth_err=done maxtries=ok success=ok] pam_debug.so auth=new_authtok_reqd
+@include f3
+== f0
+auth [auth_err=ok maxtries=ignore success=ignore default=reset] pam_debug.so auth=cred_err
+auth [success=1 default=2 auth_err=1] pam_debug.so auth=ignore
+auth substack f1
+== f1
+auth optional pam_debug.so auth=new_authtok_reqd
+auth [default=done new_authtok_reqd=bad authtok_err=ok success=die] pam_debug.so auth=user_unknown
+auth substack f2
+== f2
+auth [default=1 cred_insufficient=2 success=done] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=auth_err
+auth [cred_insufficient=1 auth_err=done success=3 default=ignore user_unknown=die] pam_debug.so auth=success
+== f3
+auth requisite pam_debug.so auth=auth_err
+auth [default=2 conv_err=bad incomplete=2 auth_err=1 maxtries=3] pam_debug.so auth=incomplete
+auth include f4
+== f4
+auth required pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=maxtries
+auth requisite pam_debug.so auth=service_err
+-> 6
+
+== main
+auth [success=1 default=1] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth required pam_debug.so auth=user_unknown
+auth [default=ok authtok_recover_err=reset success=1] pam_debug.so auth=success
+auth include f0
+auth [default=die maxtries=ok] pam_debug.so auth=success
+auth include f1
+== f0
+auth [cred_unavail=1 ignore=2 success=bad default=1] pam_debug.so auth=ignore
+== f1
+@include f2
+auth substack f5
+== f2
+auth include f3
+auth substack f4
+auth [new_authtok_reqd=2 authtok_recover_err=die success=done ignore=3] pam_debug.so auth=success
+== f3
+auth [buf_err=1 ignore=done default=1 success=1 user_unknown=done] pam_debug.so auth=success
+auth [cred_expired=2 authtok_lock_busy=bad default=ok user_unknown=ok] pam_debug.so auth=success
+== f4
+auth [open_err=done new_authtok_reqd=2 new_authtok_reqd=1 success=done ignore=ignore] pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=ok service_err=ok success=bad default=done] pam_debug.so auth=success
+auth [authtok_expired=3 default=done conv_err=1 maxtries=done user_unknown=bad] pam_debug.so auth=user_unknown
+== f5
+auth sufficient pam_debug.so auth=ignore
+-> 10
+
+== main
+auth required pam_debug.so auth=ignore
+-> 6
+
+== main
+auth requisite pam_debug.so auth=success
+auth [default=bad success=3] pam_debug.so auth=ignore
+auth [auth_err=ignore cred_insufficient=ignore success=reset ignore=done] pam_debug.so auth=success
+auth [default=ok user_unknown=bad success=done new_authtok_reqd=done] pam_debug.so auth=ignore
+auth [authtok_lock_busy=3 default=die user_unknown=ok success=done new_authtok_reqd=bad success=ignore] pam_debug.so auth=new_authtok_reqd
+auth [ignore=1 new_authtok_reqd=die default=1] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth required pam_debug.so auth=success
+auth substack f0
+== f0
+auth [success=reset new_authtok_reqd=die maxtries=ok] pam_debug.so auth=system_err
+auth [service_err=die default=bad authtok_disable_aging=1 ignore=done] pam_debug.so auth=new_authtok_reqd
+-> 4
+
+== main
+auth [new_authtok_reqd=2 service_err=reset default=die success=1] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth include f0
+auth include f4
+auth substack f5
+auth include f7
+auth optional pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+== f0
+auth substack f1
+@include f3
+== f1
+auth substack f2
+auth required pam_debug.so auth=success
+== f2
+auth [ignore=ignore auth_err=3 user_unknown=die success=ok] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=auth_err
+auth [default=done acct_expired=die maxtries=3 ignore=ok new_authtok_reqd=1] pam_debug.so auth=ignore
+== f3
+auth optional pam_debug.so auth=authtok_err
+auth optional pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+== f4
+auth requisite pam_debug.so auth=auth_err
+== f5
+auth [default=2 ignore=bad] pam_debug.so auth=user_unknown
+@include f6
+== f6
+auth requisite pam_debug.so auth=ignore
+== f7
+auth [cred_err=3 success=reset auth_err=2 default=bad maxtries=bad] pam_debug.so auth=no_module_data
+auth required pam_debug.so auth=success
+-> 11
+
+== main
+auth required pam_debug.so auth=user_unknown
+auth [default=1 no_module_data=die system_err=ignore success=ok] pam_debug.so auth=maxtries
+auth [cred_expired=1 system_err=ignore success=reset user_unknown=ok success=done default=1] pam_debug.so auth=system_err
+auth [cred_unavail=done symbol_err=2 default=1 new_authtok_reqd=bad auth_err=3] pam_debug.so auth=success
+auth [conv_err=done new_authtok_reqd=done success=ok default=bad] pam_debug.so auth=success
+-> 10
+
+== main
+auth [perm_denied=reset default=die new_authtok_reqd=reset ignore=1 auth_err=2] pam_debug.so auth=success
+auth [conv_err=reset auth_err=3 success=bad default=1] pam_debug.so auth=abort
+auth [cred_err=2 user_unknown=reset] pam_debug.so auth=ignore
+auth [symbol_err=ignore default=reset auth_err=die] pam_debug.so auth=success
+auth [session_err=reset authtok_err=ignore ignore=die new_authtok_reqd=done maxtries=bad default=reset] pam_debug.so auth=success
+auth [default=die authtok_disable_aging=reset success=bad ignore=die] pam_debug.so auth=incomplete
+-> 6
+
+== main
+auth required pam_debug.so auth=ignore
+auth include f0
+auth required pam_debug.so auth=success
+== f0
+auth substack f1
+== f1
+auth [authtok_err=die default=2 service_err=2 success=die new_authtok_reqd=2] pam_debug.so auth=auth_err
+auth [default=1 maxtries=bad auth_err=3] pam_debug.so auth=ignore
+auth required pam_debug.so auth=authtok_err
+-> 0
+
+== main
+auth requisite pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=maxtries
+-> 10
+
+== main
+auth optional pam_debug.so auth=success
+auth [try_again=ok success=ignore default=1 auth_err=done] pam_debug.so auth=auth_err
+@include f0
+auth required pam_debug.so auth=success
+auth [buf_err=reset default=ok no_module_data=ok success=done maxtries=done success=2] pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=user_unknown
+== f0
+auth [success=1 default=3 new_authtok_reqd=ignore] pam_debug.so auth=cred_expired
+auth [cred_unavail=done default=1 ignore=ok new_authtok_reqd=reset] pam_debug.so auth=ignore
+auth optional pam_debug.so auth=authtok_expired
+-> 7
+
+== main
+auth sufficient pam_debug.so auth=success
+auth [default=die authtok_expired=ok incomplete=1 auth_err=die] pam_debug.so auth=success
+auth [symbol_err=bad acct_expired=3 success=1 auth_err=1 default=ok new_authtok_reqd=reset] pam_debug.so auth=new_authtok_reqd
+auth [authinfo_unavail=done ignore=done default=1] pam_debug.so auth=authtok_disable_aging
+-> 0
+
+== main
+auth [acct_expired=2 default=2 user_unknown=die] pam_debug.so auth=maxtries
+auth [default=1 new_authtok_reqd=reset] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [no_module_data=2 open_err=3 auth_err=ignore default=ok user_unknown=3] pam_debug.so auth=success
+auth [new_authtok_reqd=3 auth_err=1 default=2] pam_debug.so auth=auth_err
+auth [authtok_err=1 acct_expired=2 ignore=bad default=ok auth_err=done] pam_debug.so auth=success
+auth [auth_err=reset default=2] pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth optional pam_debug.so auth=conv_err
+auth include f0
+auth [default=1 authtok_disable_aging=1 incomplete=die success=reset new_authtok_reqd=bad] pam_debug.so auth=user_unknown
+auth [default=bad new_authtok_reqd=2 user_unknown=1 success=ok] pam_debug.so auth=module_unknown
+auth required pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=user_unknown
+== f0
+auth requisite pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [ignore=ignore cred_expired=2 success=1 default=die] pam_debug.so auth=abort
+auth [default=reset maxtries=die no_module_data=1 ignore=1] pam_debug.so auth=maxtries
+auth [default=die cred_expired=bad auth_err=2 maxtries=reset success=die] pam_debug.so auth=success
+auth [default=bad new_authtok_reqd=1 success=bad] pam_debug.so auth=success
+auth include f0
+auth include f1
+== f0
+auth [auth_err=1 default=ok auth_err=reset success=bad] pam_debug.so auth=ignore
+== f1
+auth substack f2
+@include f3
+auth include f4
+== f2
+auth [cred_unavail=bad auth_err=1 success=2 new_authtok_reqd=3 default=bad] pam_debug.so auth=open_err
+auth requisite pam_debug.so auth=cred_unavail
+== f3
+auth requisite pam_debug.so auth=success
+auth required pam_debug.so auth=success
+auth required pam_debug.so auth=auth_err
+== f4
+auth [success=ignore auth_err=2 default=1 success=done] pam_debug.so auth=auth_err
+auth [default=1 success=3] pam_debug.so auth=cred_insufficient
+auth [default=ok acct_expired=2 maxtries=reset maxtries=die success=1] pam_debug.so auth=maxtries
+-> 26
+
+== main
+auth required pam_debug.so auth=session_err
+auth substack f0
+== f0
+auth [default=done no_module_data=3 module_unknown=bad ignore=3 success=bad user_unknown=3] pam_debug.so auth=success
+auth substack f1
+auth [ignore=ignore default=reset] pam_debug.so auth=auth_err
+== f1
+auth requisite pam_debug.so auth=auth_err
+-> 14
+
+== main
+auth [system_err=ok new_authtok_reqd=2 success=ok default=reset] pam_debug.so auth=ignore
+auth [default=ignore session_err=done maxtries=bad] pam_debug.so auth=success
+auth [cred_expired=ok cred_err=1 success=ignore default=ignore ignore=die user_unknown=die] pam_debug.so auth=maxtries
+auth [authtok_lock_busy=ignore ignore=reset auth_err=bad default=bad new_authtok_reqd=done] pam_debug.so auth=new_authtok_reqd
+auth [success=bad new_authtok_reqd=ignore auth_err=2 default=reset] pam_debug.so auth=authtok_lock_busy
+auth substack f0
+== f0
+auth [authtok_recover_err=1 user_unknown=1 maxtries=reset] pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=auth_err
+-> 12
+
+== main
+auth [user_unknown=ok no_module_data=bad default=die user_unknown=die] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=bad default=done auth_err=ok] pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+-> 6
+
+== main
+auth optional pam_debug.so auth=ignore
+auth substack f0
+== f0
+auth [perm_denied=1 auth_err=1 user_unknown=2 default=ignore] pam_debug.so auth=auth_err
+auth [default=ok maxtries=2] pam_debug.so auth=success
+auth required pam_debug.so auth=maxtries
+-> 11
+
+== main
+auth [cred_insufficient=done bad_item=ok new_authtok_reqd=1 ignore=ignore maxtries=ok] pam_debug.so auth=success
+auth substack f0
+== f0
+auth sufficient pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth [default=done maxtries=3] pam_debug.so auth=new_authtok_reqd
+auth [symbol_err=3 default=bad abort=1 auth_err=done] pam_debug.so auth=user_unknown
+auth substack f0
+== f0
+auth substack f1
+@include f2
+== f1
+auth [authtok_recover_err=3 session_err=done default=ignore auth_err=die] pam_debug.so auth=success
+auth [open_err=1 default=bad new_authtok_reqd=1] pam_debug.so auth=auth_err
+== f2
+auth optional pam_debug.so auth=ignore
+@include f3
+== f3
+auth sufficient pam_debug.so auth=authinfo_unavail
+auth [default=ignore authtok_disable_aging=reset authtok_recover_err=3 maxtries=done] pam_debug.so auth=success
+-> 12
+
+== main
+auth [ignore=die default=die new_authtok_reqd=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth [new_authtok_reqd=1 conv_err=ok user_unknown=reset default=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth required pam_debug.so auth=bad_item
+auth requisite pam_debug.so auth=auth_err
+-> 29
+
+== main
+auth [ignore=ignore module_unknown=ignore success=1 new_authtok_reqd=ok] pam_debug.so auth=success
+auth required pam_debug.so auth=abort
+auth [module_unknown=bad auth_err=done default=3 auth_err=die] pam_debug.so auth=user_unknown
+auth [bad_item=ok buf_err=3 default=3 ignore=die success=1 success=ok] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth [auth_err=bad default=2] pam_debug.so auth=ignore
+auth substack f0
+auth [default=reset buf_err=1 system_err=ignore new_authtok_reqd=2] pam_debug.so auth=user_unknown
+auth [user_unknown=3 maxtries=die default=1] pam_debug.so auth=abort
+@include f1
+== f0
+auth [default=die maxtries=1] pam_debug.so auth=ignore
+auth [default=1 maxtries=1 ignore=reset] pam_debug.so auth=new_authtok_reqd
+auth [service_err=ignore maxtries=bad maxtries=1] pam_debug.so auth=try_again
+== f1
+auth [service_err=die default=ignore session_err=ignore auth_err=ignore ignore=reset] pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=authtok_disable_aging
+-> 23
+
+== main
+auth [service_err=1 symbol_err=ok success=ok default=die auth_err=reset user_unknown=3] pam_debug.so auth=auth_err
+auth substack f0
+== f0
+auth [success=2] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [authinfo_unavail=die service_err=done default=ignore ignore=2] pam_debug.so auth=maxtries
+@include f0
+auth [default=reset maxtries=die success=reset] pam_debug.so auth=ignore
+auth include f1
+auth [authtok_expired=bad success=2 default=bad auth_err=reset] pam_debug.so auth=try_again
+auth required pam_debug.so auth=maxtries
+== f0
+auth [perm_denied=bad try_again=3 default=2 maxtries=ignore ignore=3 success=die] pam_debug.so auth=maxtries
+== f1
+auth [cred_err=1 success=bad new_authtok_reqd=1 maxtries=reset default=2] pam_debug.so auth=ignore
+auth [default=die success=reset success=2 success=ignore] pam_debug.so auth=authinfo_unavail
+auth [conv_err=ignore maxtries=reset default=ok ignore=bad] pam_debug.so auth=success
+-> 24
+
+== main
+auth [service_err=1 acct_expired=ignore default=ignore maxtries=1] pam_debug.so auth=buf_err
+auth optional pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=user_unknown
+auth [service_err=reset success=die default=ignore] pam_debug.so auth=success
+-> 10
+
+== main
+auth [success=2 auth_err=die ignore=ok user_unknown=ok maxtries=done default=ok] pam_debug.so auth=service_err
+-> 3
+
+== main
+auth [cred_err=bad auth_err=1 success=1 success=3] pam_debug.so auth=success
+auth required pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=bad_item
+auth substack f0
+auth [cred_err=ok default=ignore new_authtok_reqd=2 user_unknown=1 success=2] pam_debug.so auth=auth_err
+auth [default=bad auth_err=done] pam_debug.so auth=success
+== f0
+auth [incomplete=reset default=2 authtok_lock_busy=bad auth_err=ok] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth substack f0
+== f0
+auth optional pam_debug.so auth=success
+auth include f1
+== f1
+auth [default=ok ignore=reset new_authtok_reqd=2] pam_debug.so auth=success
+-> 0
+
+== main
+auth [success=ignore cred_insufficient=1 user_unknown=ok success=done default=bad success=ignore] pam_debug.so auth=acct_expired
+-> 13
+
+== main
+auth [symbol_err=3 success=2 new_authtok_reqd=1 default=ignore success=done] pam_debug.so auth=success
+auth [default=bad ignore=ignore auth_err=3 new_authtok_reqd=bad] pam_debug.so auth=success
+auth [bad_item=3 cred_unavail=done new_authtok_reqd=bad default=1 user_unknown=ok] pam_debug.so auth=auth_err
+auth [default=done user_unknown=done] pam_debug.so auth=success
+auth [cred_insufficient=1 default=bad user_unknown=done maxtries=1] pam_debug.so auth=authtok_err
+-> 0
+
+== main
+auth [auth_err=3 default=1] pam_debug.so auth=maxtries
+auth [default=1 success=bad maxtries=1] pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=ignore
+auth [authinfo_unavail=1 authtok_disable_aging=1 maxtries=done default=die user_unknown=die auth_err=3] pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth [module_unknown=2 default=bad system_err=die ignore=done] pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=auth_err
+auth [default=1 user_unknown=3 ignore=1 success=done] pam_debug.so auth=new_authtok_reqd
+-> 25
+
+== main
+auth [try_again=die no_module_data=1 default=1 ignore=reset] pam_debug.so auth=success
+auth [new_authtok_reqd=done default=ok maxtries=1 ignore=bad] pam_debug.so auth=new_authtok_reqd
+auth include f0
+auth [default=done success=bad auth_err=2 success=ignore] pam_debug.so auth=auth_err
+auth substack f1
+== f0
+auth [auth_err=1 ignore=reset success=1 default=3] pam_debug.so auth=cred_err
+== f1
+auth required pam_debug.so auth=user_unknown
+auth [bad_item=3 user_unknown=die user_unknown=bad default=reset ignore=bad] pam_debug.so auth=authtok_recover_err
+-> 6
+
+== main
+@include f0
+== f0
+auth substack f1
+== f1
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=success
+-> 12
+
+== main
+auth [success=die default=2 new_authtok_reqd=ok success=1] pam_debug.so auth=perm_denied
+auth requisite pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [cred_unavail=2 bad_item=1 success=bad new_authtok_reqd=ok auth_err=done default=1] pam_debug.so auth=success
+auth [user_unknown=done new_authtok_reqd=1] pam_debug.so auth=auth_err
+auth [cred_unavail=1 maxtries=1 success=3 default=done ignore=reset] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [default=2 user_unknown=1] pam_debug.so auth=success
+auth include f0
+@include f3
+auth [default=bad success=1] pam_debug.so auth=success
+@include f5
+== f0
+auth [auth_err=ignore success=2 success=1 default=ignore] pam_debug.so auth=cred_expired
+@include f1
+== f1
+auth required pam_debug.so auth=maxtries
+@include f2
+auth optional pam_debug.so auth=user_unknown
+== f2
+auth [symbol_err=1 success=3 new_authtok_reqd=done success=2 default=reset] pam_debug.so auth=ignore
+auth [open_err=ok auth_err=bad default=reset] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=bad_item
+== f3
+auth required pam_debug.so auth=user_unknown
+auth include f4
+== f4
+auth [authtok_recover_err=die conv_err=bad auth_err=done maxtries=ignore] pam_debug.so auth=authtok_expired
+== f5
+@include f6
+auth [success=2 default=2 maxtries=die] pam_debug.so auth=success
+== f6
+auth [cred_err=reset conv_err=bad auth_err=reset success=reset new_authtok_reqd=2 default=reset] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [module_unknown=2 success=3 ignore=die] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=auth_err
+auth include f0
+auth [conv_again=reset default=bad new_authtok_reqd=done] pam_debug.so auth=user_unknown
+auth [incomplete=ok auth_err=bad user_unknown=die default=ok maxtries=bad] pam_debug.so auth=ignore
+== f0
+auth substack f1
+== f1
+auth required pam_debug.so auth=cred_expired
+auth [service_err=ignore default=2 auth_err=ignore] pam_debug.so auth=user_unknown
+auth [maxtries=ok new_authtok_reqd=ignore default=1 auth_err=die maxtries=1] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth required pam_debug.so auth=authtok_err
+auth [ignore=die auth_err=3 default=2 success=ignore] pam_debug.so auth=auth_err
+auth [maxtries=1 success=done default=1] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [default=ignore success=1] pam_debug.so auth=user_unknown
+auth [maxtries=1 no_module_data=ignore ignore=2] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=auth_err
+@include f0
+auth substack f3
+== f0
+@include f1
+== f1
+auth include f2
+auth requisite pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=user_unknown
+== f2
+auth [success=done default=2 success=die maxtries=ok] pam_debug.so auth=cred_unavail
+auth [try_again=3 auth_err=done default=done maxtries=2] pam_debug.so auth=user_unknown
+== f3
+auth required pam_debug.so auth=ignore
+-> 7
+
+== main
+auth [default=3 conv_err=1 symbol_err=1 user_unknown=1] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=ignore
+auth [bad_item=ignore success=1 auth_err=2 default=ok success=ignore] pam_debug.so auth=success
+-> 6
+
+== main
+auth [new_authtok_reqd=ignore authtok_lock_busy=ok ignore=2 default=die] pam_debug.so auth=auth_err
+auth [abort=ok default=1 success=done ignore=ok maxtries=ok] pam_debug.so auth=open_err
+auth [success=2 default=reset user_unknown=3 success=2] pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth required pam_debug.so auth=user_unknown
+auth [system_err=ignore authtok_err=bad default=3 auth_err=1] pam_debug.so auth=user_unknown
+auth [success=die default=3 auth_err=done] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=maxtries
+auth substack f0
+auth substack f1
+== f0
+auth sufficient pam_debug.so auth=maxtries
+auth [perm_denied=ok default=reset success=ignore] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=module_unknown
+== f1
+auth [ignore=1 new_authtok_reqd=1 default=3 user_unknown=ok] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [bad_item=2 default=3 success=ignore ignore=ignore] pam_debug.so auth=auth_err
+@include f0
+@include f6
+auth optional pam_debug.so auth=new_authtok_reqd
+auth [default=ignore perm_denied=2 success=ok] pam_debug.so auth=success
+== f0
+@include f1
+auth [buf_err=bad acct_expired=ignore ignore=reset default=2 new_authtok_reqd=ignore auth_err=3] pam_debug.so auth=user_unknown
+auth include f3
+== f1
+auth substack f2
+auth requisite pam_debug.so auth=success
+auth [success=die default=reset] pam_debug.so auth=success
+== f2
+auth optional pam_debug.so auth=cred_err
+auth requisite pam_debug.so auth=success
+auth [authinfo_unavail=reset new_authtok_reqd=2 default=2 auth_err=bad ignore=3] pam_debug.so auth=incomplete
+== f3
+auth [success=3 success=3 auth_err=3 default=3] pam_debug.so auth=maxtries
+@include f4
+@include f5
+== f4
+auth [service_err=reset default=bad success=3] pam_debug.so auth=new_authtok_reqd
+auth [success=1 auth_err=ok ignore=bad default=1] pam_debug.so auth=success
+== f5
+auth sufficient pam_debug.so auth=auth_err
+auth [try_again=3 default=1 cred_expired=done new_authtok_reqd=ignore ignore=done auth_err=3] pam_debug.so auth=auth_err
+== f6
+auth sufficient pam_debug.so auth=success
+-> 6
+
+== main
+auth [acct_expired=bad authtok_recover_err=1 auth_err=ok default=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=2 service_err=ignore success=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth [maxtries=done success=ok] pam_debug.so auth=success
+auth substack f0
+auth [success=bad no_module_data=die success=ignore default=1 user_unknown=1 new_authtok_reqd=1] pam_debug.so auth=auth_err
+auth include f3
+auth substack f5
+auth [default=ignore success=done ignore=3 success=reset] pam_debug.so auth=auth_err
+== f0
+@include f1
+== f1
+auth include f2
+auth [success=1 auth_err=done default=reset maxtries=3] pam_debug.so auth=success
+== f2
+auth requisite pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=perm_denied
+== f3
+auth [default=die service_err=die authtok_disable_aging=1 maxtries=1] pam_debug.so auth=ignore
+auth substack f4
+auth [maxtries=ignore ignore=2 default=3 new_authtok_reqd=ok] pam_debug.so auth=success
+== f4
+auth [authtok_lock_busy=1 new_authtok_reqd=ok new_authtok_reqd=1 ignore=ok] pam_debug.so auth=success
+== f5
+auth [maxtries=3 auth_err=1] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=ignore authtok_expired=done conv_err=1 maxtries=ok success=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth [cred_unavail=1 auth_err=done default=1 success=die] pam_debug.so auth=success
+auth [service_err=bad default=done authtok_disable_aging=2 success=2] pam_debug.so auth=success
+auth optional pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth [default=reset ignore=ignore auth_err=done success=2] pam_debug.so auth=success
+== f0
+auth [default=done buf_err=1 maxtries=2] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth required pam_debug.so auth=success
+@include f0
+== f0
+auth sufficient pam_debug.so auth=success
+auth [default=ok new_authtok_reqd=1 success=ignore] pam_debug.so auth=auth_err
+-> 0
+
+== main
+auth optional pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth optional pam_debug.so auth=system_err
+auth [open_err=1 authinfo_unavail=done auth_err=1 maxtries=ok success=die default=done] pam_debug.so auth=success
+-> 6
+
+== main
+auth requisite pam_debug.so auth=maxtries
+auth [authinfo_unavail=1 default=die new_authtok_reqd=ignore] pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=auth_err
+auth [new_authtok_reqd=1 maxtries=1] pam_debug.so auth=success
+auth [auth_err=ok] pam_debug.so auth=success
+auth substack f0
+== f0
+auth include f1
+auth [default=1 success=2 ignore=bad user_unknown=reset] pam_debug.so auth=new_authtok_reqd
+== f1
+@include f2
+auth [default=3 cred_unavail=done success=bad success=ignore] pam_debug.so auth=conv_err
+auth [maxtries=die default=2 system_err=ok user_unknown=die] pam_debug.so auth=user_unknown
+== f2
+auth [default=2 success=1] pam_debug.so auth=success
+auth [success=reset maxtries=3 default=3] pam_debug.so auth=ignore
+-> 11
+
+== main
+auth [auth_err=ok authinfo_unavail=3 default=reset maxtries=ok auth_err=1 ignore=reset] pam_debug.so auth=user_unknown
+auth [conv_err=1 open_err=ignore default=reset success=1] pam_debug.so auth=ignore
+auth [system_err=done default=1 authtok_err=bad ignore=done auth_err=reset] pam_debug.so auth=cred_insufficient
+-> 6
+
+== main
+auth [success=reset new_authtok_reqd=ignore] pam_debug.so auth=success
+auth [conv_again=reset success=1 default=2 user_unknown=3] pam_debug.so auth=user_unknown
+auth [authtok_recover_err=3 cred_err=2 default=bad auth_err=3 user_unknown=reset] pam_debug.so auth=bad_item
+@include f0
+auth required pam_debug.so auth=maxtries
+== f0
+auth [authtok_lock_busy=done success=bad default=done success=done ignore=done] pam_debug.so auth=success
+-> 6
+
+== main
+auth [symbol_err=2 authtok_recover_err=die default=2 ignore=1 success=2] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth [default=1 authtok_lock_busy=die maxtries=1] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [symbol_err=ignore default=3 ignore=1 success=1] pam_debug.so auth=new_authtok_reqd
+auth [ignore=ok auth_err=ignore user_unknown=reset] pam_debug.so auth=try_again
+auth [conv_err=1 auth_err=die] pam_debug.so auth=maxtries
+auth [success=2 success=3 default=ignore] pam_debug.so auth=success
+-> 6
+
+== main
+auth [authtok_expired=reset default=die acct_expired=reset user_unknown=die ignore=done maxtries=bad] pam_debug.so auth=auth_err
+auth [system_err=3 authtok_err=ignore default=1 auth_err=ok] pam_debug.so auth=new_authtok_reqd
+auth [conv_again=reset buf_err=2 success=bad success=done default=3 maxtries=done] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth optional pam_debug.so auth=ignore
+auth [cred_err=bad default=bad maxtries=ok user_unknown=reset maxtries=reset] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth substack f0
+auth [session_err=3 default=3 auth_err=ignore user_unknown=ok] pam_debug.so auth=acct_expired
+== f0
+auth requisite pam_debug.so auth=success
+auth [success=bad default=die] pam_debug.so auth=success
+auth [success=bad auth_err=2 success=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth substack f0
+auth [cred_expired=ignore bad_item=ignore success=ignore default=done success=bad] pam_debug.so auth=cred_unavail
+auth [auth_err=reset success=3 default=done] pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=success
+== f0
+auth [default=2 user_unknown=2 maxtries=bad success=reset] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [success=ignore new_authtok_reqd=done default=ok] pam_debug.so auth=authtok_disable_aging
+auth [default=ok success=die auth_err=2 ignore=done] pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth [open_err=ok auth_err=die success=die default=1] pam_debug.so auth=success
+== f0
+auth [ignore=ignore default=3 ignore=ok new_authtok_reqd=2 success=bad] pam_debug.so auth=auth_err
+auth include f1
+== f1
+@include f2
+auth sufficient pam_debug.so auth=success
+== f2
+auth sufficient pam_debug.so auth=auth_err
+auth [authtok_lock_busy=reset new_authtok_reqd=ignore success=2 default=1 auth_err=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth [cred_insufficient=reset auth_err=1 default=1] pam_debug.so auth=user_unknown
+auth [success=1 new_authtok_reqd=2 default=reset success=reset] pam_debug.so auth=maxtries
+auth [authtok_err=1 ignore=3] pam_debug.so auth=ignore
+auth [ignore=1 new_authtok_reqd=1] pam_debug.so auth=buf_err
+-> 6
+
+== main
+auth [authtok_expired=done ignore=reset] pam_debug.so auth=new_authtok_reqd
+@include f0
+auth required pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=ignore
+auth [default=1 auth_err=1 new_authtok_reqd=reset] pam_debug.so auth=user_unknown
+== f0
+auth [module_unknown=done ignore=reset success=1 success=1] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth required pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth include f0
+auth optional pam_debug.so auth=ignore
+== f0
+auth required pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [buf_err=1 default=2 success=2 auth_err=bad] pam_debug.so auth=module_unknown
+auth [auth_err=ignore] pam_debug.so auth=auth_err
+auth [default=reset success=die user_unknown=ok] pam_debug.so auth=user_unknown
+@include f0
+auth optional pam_debug.so auth=ignore
+== f0
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+-> 0
+
+== main
+auth requisite pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth required pam_debug.so auth=ignore
+auth [symbol_err=reset perm_denied=ok ignore=1 auth_err=2] pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=ok cred_expired=ignore success=1 user_unknown=reset auth_err=ignore] pam_debug.so auth=authtok_err
+auth substack f0
+== f0
+auth [conv_err=reset authtok_disable_aging=ok default=ok auth_err=3 user_unknown=1 maxtries=done] pam_debug.so auth=new_authtok_reqd
+@include f1
+== f1
+auth sufficient pam_debug.so auth=success
+-> 12
+
+== main
+auth [session_err=bad service_err=bad new_authtok_reqd=die success=ok default=reset] pam_debug.so auth=success
+auth optional pam_debug.so auth=abort
+auth substack f0
+== f0
+auth sufficient pam_debug.so auth=ignore
+auth substack f1
+== f1
+auth [cred_unavail=bad default=3 auth_err=1] pam_debug.so auth=success
+auth optional pam_debug.so auth=authtok_recover_err
+-> 6
+
+== main
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=auth_err
+auth required pam_debug.so auth=ignore
+auth [default=reset bad_item=die new_authtok_reqd=ignore auth_err=1] pam_debug.so auth=success
+auth [new_authtok_reqd=die default=bad ignore=1] pam_debug.so auth=auth_err
+auth [maxtries=die default=ok] pam_debug.so auth=success
+-> 7
+
+== main
+auth required pam_debug.so auth=success
+auth [authtok_recover_err=3 acct_expired=1 default=2 new_authtok_reqd=done] pam_debug.so auth=maxtries
+auth substack f0
+auth optional pam_debug.so auth=maxtries
+auth [default=3 user_unknown=1 ignore=1 success=die] pam_debug.so auth=success
+== f0
+auth include f1
+== f1
+auth optional pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [incomplete=done default=bad auth_err=ok success=1] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [maxtries=reset incomplete=1 user_unknown=done auth_err=done] pam_debug.so auth=maxtries
+auth substack f0
+auth include f1
+auth [cred_unavail=1 authtok_err=ignore maxtries=done auth_err=die default=die] pam_debug.so auth=try_again
+== f0
+auth [bad_item=2 success=done auth_err=reset default=bad success=bad] pam_debug.so auth=buf_err
+auth sufficient pam_debug.so auth=authinfo_unavail
+auth [service_err=reset cred_err=2 default=2 new_authtok_reqd=ignore ignore=done] pam_debug.so auth=user_unknown
+== f1
+auth include f2
+auth [cred_insufficient=1 new_authtok_reqd=ignore success=ok default=ok] pam_debug.so auth=auth_err
+auth [default=die auth_err=done] pam_debug.so auth=new_authtok_reqd
+== f2
+auth [success=done] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth required pam_debug.so auth=ignore
+auth [cred_unavail=ok default=reset ignore=bad user_unknown=1] pam_debug.so auth=open_err
+-> 6
+
+== main
+auth [conv_again=ignore default=1 abort=done ignore=reset] pam_debug.so auth=new_authtok_reqd
+auth [default=done incomplete=2 service_err=ok auth_err=2 user_unknown=1] pam_debug.so auth=maxtries
+auth [default=done success=reset] pam_debug.so auth=success
+auth [default=bad maxtries=ignore] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=auth_err
+auth required pam_debug.so auth=new_authtok_reqd
+-> 7
+
+== main
+auth required pam_debug.so auth=success
+auth required pam_debug.so auth=perm_denied
+-> 6
+
+== main
+auth [cred_insufficient=1 default=die try_again=ignore success=reset user_unknown=ok] pam_debug.so auth=abort
+auth [cred_err=1 success=1 success=ok ignore=ignore] pam_debug.so auth=success
+auth [system_err=die default=2 success=1 user_unknown=1] pam_debug.so auth=ignore
+-> 26
+
+== main
+auth [default=ignore user_unknown=ok] pam_debug.so auth=success
+auth [symbol_err=reset ignore=die success=3 default=done] pam_debug.so auth=success
+auth [default=done authtok_err=1 cred_unavail=reset ignore=die maxtries=ok success=ignore] pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth [buf_err=3 auth_err=ok ignore=3 auth_err=2 default=ignore] pam_debug.so auth=auth_err
+== f0
+auth [open_err=2 default=1 success=ok user_unknown=reset maxtries=2] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth requisite pam_debug.so auth=success
+auth [success=1 success=die default=done new_authtok_reqd=ok] pam_debug.so auth=maxtries
+auth [cred_expired=ok no_module_data=2 new_authtok_reqd=ok maxtries=1 default=die] pam_debug.so auth=ignore
+auth [incomplete=3 auth_err=done success=2 success=1 default=die] pam_debug.so auth=user_unknown
+-> 11
+
+== main
+auth optional pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [no_module_data=2 try_again=bad maxtries=ignore new_authtok_reqd=1 default=2] pam_debug.so auth=maxtries
+@include f0
+== f0
+@include f1
+auth [default=bad conv_again=2 new_authtok_reqd=ignore ignore=ignore user_unknown=1] pam_debug.so auth=maxtries
+auth [module_unknown=ok conv_again=2 default=reset success=ok] pam_debug.so auth=buf_err
+== f1
+auth [auth_err=reset default=done auth_err=bad] pam_debug.so auth=new_authtok_reqd
+auth [perm_denied=ignore authtok_lock_busy=reset user_unknown=1 default=reset ignore=3] pam_debug.so auth=success
+auth [buf_err=2 new_authtok_reqd=ignore success=ignore auth_err=die default=reset] pam_debug.so auth=success
+-> 12
+
+== main
+auth [symbol_err=1 open_err=1 auth_err=done default=2] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=abort
+auth substack f0
+auth [auth_err=2 perm_denied=die success=done maxtries=done success=reset] pam_debug.so auth=auth_err
+auth [success=done] pam_debug.so auth=auth_err
+== f0
+auth [open_err=3 default=die success=ok maxtries=bad] pam_debug.so auth=bad_item
+auth required pam_debug.so auth=success
+-> 6
+
+== main
+@include f0
+auth substack f2
+auth [no_module_data=die success=ignore default=3] pam_debug.so auth=success
+auth required pam_debug.so auth=ignore
+== f0
+auth [new_authtok_reqd=1 open_err=reset default=reset user_unknown=2 success=bad] pam_debug.so auth=authtok_disable_aging
+auth substack f1
+== f1
+auth [ignore=die default=die auth_err=ignore success=2] pam_debug.so auth=success
+== f2
+@include f3
+auth substack f4
+auth [success=2 default=2] pam_debug.so auth=auth_err
+== f3
+auth required pam_debug.so auth=user_unknown
+auth [user_unknown=reset default=bad] pam_debug.so auth=success
+== f4
+auth requisite pam_debug.so auth=ignore
+-> 6
+
+== main
+auth substack f0
+auth [maxtries=ok new_authtok_reqd=2] pam_debug.so auth=auth_err
+== f0
+auth [cred_unavail=2 default=done symbol_err=bad success=ignore user_unknown=1 auth_err=ok] pam_debug.so auth=success
+@include f1
+== f1
+auth optional pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth substack f0
+auth [bad_item=reset success=1 auth_err=2 default=1 ignore=3] pam_debug.so auth=success
+@include f1
+auth optional pam_debug.so auth=ignore
+auth [session_err=ok default=done authtok_lock_busy=1 auth_err=die auth_err=ok maxtries=bad] pam_debug.so auth=new_authtok_reqd
+auth substack f3
+== f0
+auth sufficient pam_debug.so auth=success
+auth [authinfo_unavail=3 success=ignore user_unknown=2] pam_debug.so auth=user_unknown
+auth [cred_expired=ignore default=1 symbol_err=bad success=1 success=3 auth_err=reset] pam_debug.so auth=maxtries
+== f1
+auth sufficient pam_debug.so auth=auth_err
+auth include f2
+== f2
+auth [cred_err=ignore authtok_err=1 ignore=ok maxtries=reset default=bad] pam_debug.so auth=success
+== f3
+auth [default=reset success=bad auth_err=1 new_authtok_reqd=ignore] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [ignore=bad maxtries=die ignore=1] pam_debug.so auth=try_again
+auth include f0
+auth substack f1
+== f0
+auth [cred_expired=die success=reset new_authtok_reqd=reset ignore=1] pam_debug.so auth=incomplete
+== f1
+auth include f2
+auth [authtok_err=bad ignore=3 default=3 success=reset new_authtok_reqd=1] pam_debug.so auth=maxtries
+== f2
+auth [success=1 default=done success=1 auth_err=2] pam_debug.so auth=user_unknown
+auth [maxtries=3 buf_err=1 maxtries=ok default=ok auth_err=done success=done] pam_debug.so auth=success
+-> 31
+
+== main
+auth [auth_err=ok maxtries=3 ignore=1] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=no_module_data
+auth [success=1 default=reset maxtries=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth [open_err=reset maxtries=1] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [module_unknown=die default=2 cred_expired=die auth_err=2 user_unknown=done] pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [maxtries=2 default=ok ignore=1] pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+auth [default=1 cred_err=3 maxtries=ignore] pam_debug.so auth=success
+auth [no_module_data=bad success=done] pam_debug.so auth=success
+auth substack f0
+auth required pam_debug.so auth=success
+== f0
+auth [ignore=done success=ok default=3] pam_debug.so auth=success
+auth include f1
+== f1
+auth requisite pam_debug.so auth=success
+-> 0
+
+== main
+auth optional pam_debug.so auth=success
+auth [cred_expired=3 perm_denied=1 auth_err=3 ignore=2 new_authtok_reqd=die default=done] pam_debug.so auth=conv_err
+auth [default=done success=2 auth_err=2] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+-> 19
+
+== main
+auth requisite pam_debug.so auth=perm_denied
+auth [default=2 cred_insufficient=done authtok_disable_aging=2 new_authtok_reqd=reset auth_err=3 success=2] pam_debug.so auth=success
+auth substack f0
+auth include f1
+== f0
+auth [auth_err=1 default=2 auth_err=done] pam_debug.so auth=perm_denied
+auth requisite pam_debug.so auth=success
+== f1
+auth sufficient pam_debug.so auth=auth_err
+auth required pam_debug.so auth=open_err
+auth [abort=1 success=1 success=3 auth_err=1] pam_debug.so auth=cred_expired
+-> 6
+
+== main
+auth include f0
+== f0
+auth substack f1
+auth optional pam_debug.so auth=new_authtok_reqd
+== f1
+auth [success=die conv_err=done success=3 default=bad] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth [user_unknown=2 auth_err=ok default=1 new_authtok_reqd=ignore] pam_debug.so auth=authtok_err
+auth [service_err=done default=reset success=ok new_authtok_reqd=ignore] pam_debug.so auth=authtok_recover_err
+-> 6
+
+== main
+auth required pam_debug.so auth=success
+auth substack f0
+auth [symbol_err=done authinfo_unavail=2 default=reset maxtries=done auth_err=3 auth_err=2] pam_debug.so auth=open_err
+auth [acct_expired=2 default=reset maxtries=die] pam_debug.so auth=system_err
+auth [module_unknown=reset bad_item=2 auth_err=bad default=ignore success=die user_unknown=die] pam_debug.so auth=user_unknown
+auth [new_authtok_reqd=1 default=2 success=1 auth_err=1] pam_debug.so auth=authtok_err
+== f0
+@include f1
+auth optional pam_debug.so auth=success
+== f1
+@include f2
+== f2
+auth [auth_err=die default=ok authtok_recover_err=reset maxtries=bad success=1 success=ok] pam_debug.so auth=success
+auth [user_unknown=1 success=die default=done] pam_debug.so auth=ignore
+auth [default=reset cred_unavail=1 conv_again=reset maxtries=2 success=die] pam_debug.so auth=no_module_data
+-> 10
+
+== main
+auth substack f0
+== f0
+auth [session_err=die perm_denied=1 success=ok user_unknown=1 default=3] pam_debug.so auth=new_authtok_reqd
+auth [default=3 session_err=3 success=1 auth_err=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth substack f0
+auth optional pam_debug.so auth=new_authtok_reqd
+auth [default=ignore cred_insufficient=bad user_unknown=done auth_err=reset] pam_debug.so auth=user_unknown
+auth [buf_err=ignore service_err=done new_authtok_reqd=2 auth_err=1 default=1 success=ignore] pam_debug.so auth=authtok_expired
+== f0
+auth [system_err=bad new_authtok_reqd=ignore auth_err=bad default=ok] pam_debug.so auth=cred_err
+auth [authtok_disable_aging=3 open_err=ignore default=3 user_unknown=1] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth substack f0
+auth [default=2 perm_denied=1 success=2 auth_err=bad] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=auth_err
+auth required pam_debug.so auth=maxtries
+auth [auth_err=ok try_again=1 success=ignore success=bad default=1] pam_debug.so auth=success
+== f0
+auth [default=2 user_unknown=reset auth_err=3] pam_debug.so auth=auth_err
+auth [user_unknown=bad new_authtok_reqd=2 default=reset ignore=ok success=done] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+auth [default=reset success=ok] pam_debug.so auth=maxtries
+auth [try_again=die default=3 ignore=1] pam_debug.so auth=auth_err
+auth substack f0
+auth requisite pam_debug.so auth=auth_err
+auth [success=1 success=bad] pam_debug.so auth=auth_err
+== f0
+auth sufficient pam_debug.so auth=user_unknown
+auth substack f1
+auth sufficient pam_debug.so auth=new_authtok_reqd
+== f1
+auth [default=bad auth_err=1 auth_err=1 success=die] pam_debug.so auth=success
+auth substack f2
+auth [symbol_err=1 auth_err=ignore maxtries=1 default=3 new_authtok_reqd=reset] pam_debug.so auth=success
+== f2
+auth [abort=reset default=1 user_unknown=1 auth_err=1] pam_debug.so auth=open_err
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=success
+-> 0
+
+== main
+auth [acct_expired=ignore ignore=1 new_authtok_reqd=done auth_err=die] pam_debug.so auth=success
+auth optional pam_debug.so auth=authtok_disable_aging
+auth substack f0
+auth [ignore=bad auth_err=ignore default=reset] pam_debug.so auth=success
+auth [buf_err=reset success=1 auth_err=ok default=1 success=2] pam_debug.so auth=new_authtok_reqd
+auth substack f4
+== f0
+auth substack f1
+== f1
+auth [user_unknown=3 default=2 ignore=bad] pam_debug.so auth=ignore
+auth include f2
+@include f3
+== f2
+auth sufficient pam_debug.so auth=success
+auth [user_unknown=3 cred_insufficient=ignore default=ignore ignore=1 success=die] pam_debug.so auth=maxtries
+== f3
+auth requisite pam_debug.so auth=ignore
+auth optional pam_debug.so auth=auth_err
+auth required pam_debug.so auth=system_err
+== f4
+auth [success=bad ignore=2 new_authtok_reqd=1 default=ignore] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [default=die cred_insufficient=die module_unknown=done success=done user_unknown=die success=2] pam_debug.so auth=ignore
+auth [default=die perm_denied=ok user_unknown=ignore] pam_debug.so auth=ignore
+auth requisite pam_debug.so auth=success
+-> 6
+
+== main
+auth [conv_again=reset ignore=reset default=1 auth_err=ok auth_err=2] pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=cred_expired
+auth [module_unknown=die default=ok user_unknown=die success=bad auth_err=done] pam_debug.so auth=auth_err
+auth [default=ok success=done success=done] pam_debug.so auth=conv_again
+auth required pam_debug.so auth=auth_err
+auth [perm_denied=1 ignore=3 auth_err=ok default=bad] pam_debug.so auth=success
+-> 7
+
+== main
+auth [ignore=bad default=3 success=1 auth_err=ok] pam_debug.so auth=ignore
+auth include f0
+auth include f1
+auth sufficient pam_debug.so auth=auth_err
+auth [default=bad cred_unavail=1 new_authtok_reqd=1] pam_debug.so auth=success
+@include f3
+== f0
+auth [default=done user_unknown=die abort=die auth_err=1] pam_debug.so auth=ignore
+== f1
+auth include f2
+auth [maxtries=2 ignore=3 user_unknown=bad default=done] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=auth_err
+== f2
+auth [authtok_recover_err=ok default=3 auth_err=reset success=2] pam_debug.so auth=success
+auth optional pam_debug.so auth=auth_err
+== f3
+auth [default=2 no_module_data=die success=2 auth_err=reset] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth substack f0
+@include f3
+auth required pam_debug.so auth=success
+== f0
+auth [user_unknown=3 session_err=bad default=1 success=1 success=ok] pam_debug.so auth=user_unknown
+@include f1
+== f1
+auth [cred_unavail=ok new_authtok_reqd=die success=done default=bad auth_err=reset] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=ignore
+@include f2
+== f2
+auth [maxtries=done user_unknown=die success=bad default=3 maxtries=2] pam_debug.so auth=auth_err
+auth [default=ignore user_unknown=1 success=3 auth_err=1] pam_debug.so auth=success
+== f3
+auth [default=bad auth_err=ok success=1 ignore=1] pam_debug.so auth=auth_err
+auth [default=ignore maxtries=3] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=ignore
+auth [perm_denied=reset conv_again=ignore maxtries=done default=3 success=ignore ignore=1] pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth [auth_err=bad ignore=2] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [bad_item=die success=3 maxtries=done default=2 success=reset] pam_debug.so auth=maxtries
+auth [maxtries=done default=3] pam_debug.so auth=success
+-> 11
+
+== main
+auth [session_err=1 auth_err=1 new_authtok_reqd=reset default=done success=1 success=reset] pam_debug.so auth=cred_expired
+-> 16
+
+== main
+auth [cred_err=reset bad_item=ignore success=1] pam_debug.so auth=ignore
+auth [try_again=2 user_unknown=reset auth_err=done ignore=1 default=bad maxtries=die] pam_debug.so auth=conv_err
+auth optional pam_debug.so auth=success
+auth [default=3 ignore=1 success=3 auth_err=die] pam_debug.so auth=auth_err
+auth [default=ignore cred_unavail=reset auth_err=1 success=1] pam_debug.so auth=new_authtok_reqd
+auth [ignore=3 default=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth optional pam_debug.so auth=auth_err
+auth [success=ignore default=done] pam_debug.so auth=success
+auth [open_err=die success=ok maxtries=bad new_authtok_reqd=die default=bad] pam_debug.so auth=success
+auth [bad_item=reset auth_err=2 success=done maxtries=1 new_authtok_reqd=reset] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth include f0
+auth [default=done ignore=ignore maxtries=die auth_err=die] pam_debug.so auth=system_err
+auth include f3
+auth [success=2 default=bad success=1] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=success
+== f0
+@include f1
+auth [default=ignore conv_again=3 maxtries=ignore success=die] pam_debug.so auth=conv_err
+== f1
+auth optional pam_debug.so auth=success
+auth [cred_err=die default=bad success=1] pam_debug.so auth=auth_err
+auth substack f2
+== f2
+auth [maxtries=reset cred_expired=1 user_unknown=bad auth_err=3 new_authtok_reqd=ignore default=done] pam_debug.so auth=auth_err
+== f3
+@include f4
+auth include f5
+auth [conv_err=ignore new_authtok_reqd=ok ignore=bad] pam_debug.so auth=auth_err
+== f4
+auth requisite pam_debug.so auth=auth_err
+== f5
+auth sufficient pam_debug.so auth=success
+-> 6
+
+== main
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth substack f0
+auth [bad_item=ignore auth_err=1 default=3] pam_debug.so auth=cred_unavail
+auth [abort=1 auth_err=1 default=die] pam_debug.so auth=success
+auth [success=bad user_unknown=done default=die] pam_debug.so auth=ignore
+auth [auth_err=2 maxtries=2 default=ok] pam_debug.so auth=success
+auth [user_unknown=die success=1 default=3] pam_debug.so auth=success
+== f0
+auth [new_authtok_reqd=reset system_err=ok default=3 success=1] pam_debug.so auth=maxtries
+auth [authinfo_unavail=1 default=2 authtok_recover_err=2 user_unknown=bad ignore=1 auth_err=bad] pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=ignore
+-> 6
+
+== main
+auth substack f0
+== f0
+auth [maxtries=1 default=ignore ignore=bad] pam_debug.so auth=new_authtok_reqd
+auth [default=ignore conv_again=2 system_err=1 auth_err=2 success=done maxtries=die] pam_debug.so auth=maxtries
+-> 11
+
+== main
+auth [success=ignore auth_err=1 default=3 user_unknown=done] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth substack f0
+auth substack f1
+auth [conv_again=done default=1 cred_unavail=die success=done] pam_debug.so auth=success
+@include f3
+== f0
+auth [authtok_lock_busy=ignore auth_err=bad new_authtok_reqd=reset ignore=bad] pam_debug.so auth=user_unknown
+auth [default=2 acct_expired=ignore user_unknown=2] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=new_authtok_reqd
+== f1
+auth substack f2
+auth [auth_err=reset success=3 default=ok] pam_debug.so auth=success
+== f2
+auth requisite pam_debug.so auth=ignore
+auth optional pam_debug.so auth=cred_insufficient
+== f3
+auth required pam_debug.so auth=ignore
+auth [default=3 perm_denied=reset service_err=3 auth_err=1] pam_debug.so auth=success
+auth substack f4
+== f4
+auth requisite pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=reset ignore=ignore auth_err=1 success=done] pam_debug.so auth=success
+-> 0
+
+== main
+auth [bad_item=1 success=bad default=done] pam_debug.so auth=user_unknown
+auth substack f0
+auth sufficient pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth include f2
+== f0
+auth substack f1
+auth [cred_expired=die user_unknown=ignore default=die user_unknown=reset success=ignore maxtries=bad] pam_debug.so auth=success
+auth optional pam_debug.so auth=auth_err
+== f1
+auth [new_authtok_reqd=1 user_unknown=reset ignore=die default=3] pam_debug.so auth=auth_err
+== f2
+auth requisite pam_debug.so auth=maxtries
+auth [buf_err=bad open_err=ignore default=1 maxtries=1 ignore=1 auth_err=ok] pam_debug.so auth=maxtries
+-> 10
+
+== main
+auth [success=reset] pam_debug.so auth=ignore
+auth [authtok_err=3 symbol_err=3 user_unknown=done] pam_debug.so auth=auth_err
+auth include f0
+auth sufficient pam_debug.so auth=maxtries
+== f0
+auth substack f1
+== f1
+auth substack f2
+auth required pam_debug.so auth=module_unknown
+== f2
+auth requisite pam_debug.so auth=ignore
+-> 6
+
+== main
+auth include f0
+auth required pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=auth_err
+== f0
+auth [authtok_lock_busy=die user_unknown=bad default=1 success=bad] pam_debug.so auth=maxtries
+-> 7
+
+== main
+auth [authtok_disable_aging=die default=2 success=3] pam_debug.so auth=success
+auth [success=done new_authtok_reqd=ignore default=2] pam_debug.so auth=maxtries
+auth [perm_denied=2 maxtries=done success=ignore default=1] pam_debug.so auth=success
+auth [auth_err=ok default=3] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth substack f0
+auth [buf_err=done maxtries=1 auth_err=1 default=3] pam_debug.so auth=auth_err
+auth [default=bad authtok_expired=1 symbol_err=3 new_authtok_reqd=2] pam_debug.so auth=success
+== f0
+auth sufficient pam_debug.so auth=success
+auth [maxtries=die default=done] pam_debug.so auth=user_unknown
+@include f1
+== f1
+auth [auth_err=die success=die] pam_debug.so auth=ignore
+auth [default=1 incomplete=2 maxtries=ok user_unknown=die] pam_debug.so auth=bad_item
+-> 0
+
+== main
+auth [cred_expired=3 symbol_err=1 maxtries=die] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=success
+@include f0
+auth required pam_debug.so auth=system_err
+auth required pam_debug.so auth=session_err
+== f0
+auth [ignore=3 cred_insufficient=3 auth_err=bad auth_err=ignore] pam_debug.so auth=cred_insufficient
+auth [success=1 default=1] pam_debug.so auth=success
+auth [success=3 service_err=ok maxtries=done default=3] pam_debug.so auth=auth_err
+-> 10
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth include f0
+== f0
+auth [default=done incomplete=done success=done] pam_debug.so auth=authtok_recover_err
+-> 12
+
+== main
+auth required pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth [auth_err=1 success=1 default=3 success=3] pam_debug.so auth=new_authtok_reqd
+auth [user_unknown=done new_authtok_reqd=reset default=3 success=1 auth_err=reset] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=ignore
+-> 7
+
+== main
+auth [success=1 default=ok success=bad] pam_debug.so auth=success
+auth [default=1 auth_err=1 user_unknown=done auth_err=die auth_err=3] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=success
+auth include f0
+== f0
+auth [authtok_err=1 ignore=reset success=bad] pam_debug.so auth=success
+auth [service_err=reset success=done auth_err=ok] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=success
+-> 6
+
+== main
+auth include f0
+auth substack f1
+auth required pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=module_unknown
+auth [incomplete=1 bad_item=bad success=ok auth_err=reset default=3] pam_debug.so auth=maxtries
+== f0
+auth [auth_err=done success=1 default=1] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=success
+== f1
+auth substack f2
+auth [cred_expired=ignore ignore=ok maxtries=2 default=1] pam_debug.so auth=auth_err
+auth substack f4
+== f2
+auth [default=reset authtok_recover_err=3 success=3 success=reset] pam_debug.so auth=success
+@include f3
+== f3
+auth [default=ok conv_again=2 user_unknown=ignore success=3] pam_debug.so auth=authtok_lock_busy
+auth [session_err=ignore buf_err=1 maxtries=1 success=ok auth_err=reset default=1] pam_debug.so auth=ignore
+== f4
+auth [cred_insufficient=die user_unknown=die maxtries=ignore success=1 default=1] pam_debug.so auth=bad_item
+auth [default=ignore conv_err=3 user_unknown=2 success=die user_unknown=ignore auth_err=1] pam_debug.so auth=success
+-> 7
+
+== main
+auth [open_err=done user_unknown=bad auth_err=ignore] pam_debug.so auth=ignore
+auth [authtok_disable_aging=2 success=2 default=die auth_err=1 ignore=done] pam_debug.so auth=auth_err
+auth [conv_err=3 authtok_disable_aging=1 default=1 maxtries=ok] pam_debug.so auth=new_authtok_reqd
+auth [service_err=ignore default=1 authtok_recover_err=2 user_unknown=reset] pam_debug.so auth=perm_denied
+-> 6
+
+== main
+auth [user_unknown=1 success=ok] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth requisite pam_debug.so auth=authtok_recover_err
+auth optional pam_debug.so auth=auth_err
+auth [open_err=die default=ok user_unknown=done new_authtok_reqd=die maxtries=ignore success=bad] pam_debug.so auth=maxtries
+auth [try_again=3 maxtries=done default=3] pam_debug.so auth=success
+-> 21
+
+== main
+@include f0
+auth [service_err=1 auth_err=done success=ok default=done success=done] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=maxtries
+== f0
+auth [auth_err=ok] pam_debug.so auth=authtok_lock_busy
+auth optional pam_debug.so auth=success
+-> 22
+
+== main
+auth optional pam_debug.so auth=ignore
+@include f0
+== f0
+auth include f1
+auth [conv_err=die default=1 bad_item=2 success=1] pam_debug.so auth=success
+auth substack f2
+== f1
+auth [default=bad success=2] pam_debug.so auth=authinfo_unavail
+auth [system_err=1 ignore=3 auth_err=ok auth_err=3 default=done] pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+== f2
+auth [ignore=done authinfo_unavail=2 default=ok new_authtok_reqd=bad] pam_debug.so auth=user_unknown
+auth [try_again=die user_unknown=ok success=1] pam_debug.so auth=authtok_err
+auth [default=3 new_authtok_reqd=1 auth_err=reset] pam_debug.so auth=ignore
+-> 9
+
+== main
+auth substack f0
+auth sufficient pam_debug.so auth=user_unknown
+auth [maxtries=2 bad_item=done maxtries=reset default=1] pam_debug.so auth=auth_err
+== f0
+auth [default=1 auth_err=1 success=bad] pam_debug.so auth=success
+auth [no_module_data=2 auth_err=ignore new_authtok_reqd=reset default=die] pam_debug.so auth=acct_expired
+-> 6
+
+== main
+auth [cred_unavail=reset abort=1 default=bad success=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth [success=1 auth_err=2 success=die] pam_debug.so auth=maxtries
+auth [default=ignore conv_again=bad success=bad auth_err=ignore] pam_debug.so auth=success
+auth [default=die auth_err=1 ignore=ok auth_err=bad auth_err=1] pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=1 ignore=ok default=1 success=done] pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=success
+-> 11
+
+== main
+auth sufficient pam_debug.so auth=success
+auth requisite pam_debug.so auth=cred_err
+auth [default=reset authtok_err=1 new_authtok_reqd=ok] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=auth_err
+auth [system_err=ignore authtok_err=ok user_unknown=die default=die maxtries=die] pam_debug.so auth=new_authtok_reqd
+auth optional pam_debug.so auth=success
+-> 0
+
+== main
+auth [authtok_expired=bad success=3 auth_err=die user_unknown=done] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=incomplete
+auth [default=ignore abort=die authtok_err=reset success=reset ignore=ignore auth_err=3] pam_debug.so auth=success
+auth [default=1 success=die open_err=1 success=1 new_authtok_reqd=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=done success=ok] pam_debug.so auth=new_authtok_reqd
+auth [authtok_disable_aging=bad auth_err=die success=1 success=3 default=1] pam_debug.so auth=success
+auth [user_unknown=ok maxtries=die default=reset ignore=1] pam_debug.so auth=success
+auth requisite pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=auth_err
+-> 12
+
+== main
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth [authtok_recover_err=die ignore=3] pam_debug.so auth=success
+-> 0
+
+== main
+auth [auth_err=die success=bad] pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+auth [auth_err=2 default=ignore new_authtok_reqd=done] pam_debug.so auth=success
+auth required pam_debug.so auth=success
+-> 6
+
+== main
+auth requisite pam_debug.so auth=ignore
+auth [new_authtok_reqd=bad default=1 user_unknown=die maxtries=1] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth requisite pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=user_unknown
+auth [authtok_recover_err=done default=reset auth_err=1] pam_debug.so auth=new_authtok_reqd
+auth [symbol_err=ok user_unknown=bad user_unknown=die new_authtok_reqd=ok default=die] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+-> 11
+
+== main
+auth include f0
+@include f2
+auth requisite pam_debug.so auth=symbol_err
+auth [buf_err=bad success=ok default=ok success=2 new_authtok_reqd=2] pam_debug.so auth=success
+auth [no_module_data=ignore auth_err=bad default=3 user_unknown=reset ignore=bad] pam_debug.so auth=abort
+auth sufficient pam_debug.so auth=success
+== f0
+auth substack f1
+auth requisite pam_debug.so auth=module_unknown
+auth required pam_debug.so auth=user_unknown
+== f1
+auth [acct_expired=1 incomplete=ignore ignore=1 new_authtok_reqd=reset default=ignore success=3] pam_debug.so auth=ignore
+auth [open_err=2 success=2 default=bad auth_err=ok user_unknown=2] pam_debug.so auth=success
+== f2
+auth [auth_err=1 maxtries=bad success=reset default=bad] pam_debug.so auth=success
+auth [default=reset authtok_recover_err=die user_unknown=ok success=die maxtries=die] pam_debug.so auth=success
+auth substack f3
+== f3
+auth [service_err=2 authtok_disable_aging=done new_authtok_reqd=done success=1] pam_debug.so auth=ignore
+@include f4
+auth sufficient pam_debug.so auth=new_authtok_reqd
+== f4
+auth [new_authtok_reqd=done default=die incomplete=done success=1 new_authtok_reqd=bad] pam_debug.so auth=user_unknown
+auth [user_unknown=reset] pam_debug.so auth=ignore
+-> 28
+
+== main
+auth [user_unknown=1 default=ok auth_err=bad] pam_debug.so auth=success
+auth substack f0
+== f0
+auth substack f1
+auth include f2
+auth optional pam_debug.so auth=maxtries
+== f1
+auth [maxtries=1 success=bad default=1] pam_debug.so auth=success
+auth required pam_debug.so auth=success
+auth sufficient pam_debug.so auth=new_authtok_reqd
+== f2
+auth required pam_debug.so auth=success
+-> 6
+
+== main
+auth [auth_err=ignore success=1 user_unknown=done default=die] pam_debug.so auth=user_unknown
+auth [conv_again=bad auth_err=ok new_authtok_reqd=1 ignore=1] pam_debug.so auth=ignore
+auth [success=2 new_authtok_reqd=die auth_err=bad default=ignore] pam_debug.so auth=conv_again
+auth sufficient pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=auth_err
+auth [no_module_data=bad success=ok auth_err=die new_authtok_reqd=bad default=bad success=1] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth sufficient pam_debug.so auth=user_unknown
+auth requisite pam_debug.so auth=bad_item
+auth [authtok_expired=die maxtries=bad auth_err=2 default=3] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=user_unknown
+auth [module_unknown=1 success=1] pam_debug.so auth=user_unknown
+-> 29
+
+== main
+auth [success=done default=2 new_authtok_reqd=2 success=ignore] pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=auth_err
+auth [maxtries=ignore user_unknown=1 new_authtok_reqd=1] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [authtok_expired=reset default=2 success=bad auth_err=2] pam_debug.so auth=maxtries
+@include f0
+== f0
+auth include f1
+auth [bad_item=ok success=reset default=ok new_authtok_reqd=done] pam_debug.so auth=maxtries
+== f1
+auth required pam_debug.so auth=success
+-> 6
+
+== main
+auth substack f0
+auth [default=die cred_insufficient=bad success=ignore success=1] pam_debug.so auth=auth_err
+auth substack f1
+== f0
+auth [authtok_disable_aging=bad cred_err=reset ignore=done success=die new_authtok_reqd=done] pam_debug.so auth=maxtries
+== f1
+auth substack f2
+auth sufficient pam_debug.so auth=user_unknown
+auth [default=bad maxtries=1 authtok_err=reset success=1] pam_debug.so auth=maxtries
+== f2
+auth required pam_debug.so auth=new_authtok_reqd
+auth [module_unknown=bad success=2 auth_err=1 success=ignore default=ok user_unknown=1] pam_debug.so auth=user_unknown
+-> 11
+
+== main
+auth requisite pam_debug.so auth=success
+auth include f0
+auth optional pam_debug.so auth=user_unknown
+auth [service_err=ok perm_denied=ok default=die auth_err=ok] pam_debug.so auth=success
+== f0
+auth sufficient pam_debug.so auth=success
+-> 0
+
+== main
+auth [default=ignore acct_expired=1 auth_err=ok] pam_debug.so auth=module_unknown
+auth optional pam_debug.so auth=success
+auth [new_authtok_reqd=reset ignore=2 default=1 auth_err=2] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=user_unknown
+auth [auth_err=1] pam_debug.so auth=incomplete
+-> 0
+
+== main
+auth [buf_err=reset default=reset session_err=1 auth_err=bad ignore=1] pam_debug.so auth=success
+auth [default=1 new_authtok_reqd=done] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [system_err=ok conv_err=bad success=1 default=done maxtries=die] pam_debug.so auth=auth_err
+auth [open_err=1 default=ignore authtok_disable_aging=1 user_unknown=ignore] pam_debug.so auth=success
+auth [ignore=bad default=3 auth_err=1 user_unknown=2] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth [authtok_err=2 conv_again=reset new_authtok_reqd=3 user_unknown=bad default=1 success=done] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=auth_err
+auth [default=ignore try_again=1 success=done] pam_debug.so auth=success
+-> 0
+
+== main
+auth requisite pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=maxtries
+auth [perm_denied=bad cred_unavail=die success=reset new_authtok_reqd=1 default=1] pam_debug.so auth=success
+auth [ignore=die success=2 default=die] pam_debug.so auth=maxtries
+-> 10
+
+== main
+auth [symbol_err=done default=ignore cred_insufficient=3 success=ignore auth_err=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth optional pam_debug.so auth=success
+auth [authtok_disable_aging=3 default=1 authtok_recover_err=1 success=3 maxtries=3 success=ok] pam_debug.so auth=success
+auth [authtok_lock_busy=bad cred_err=3 maxtries=ok default=1 new_authtok_reqd=3] pam_debug.so auth=auth_err
+auth substack f0
+auth substack f1
+== f0
+auth [bad_item=die default=reset auth_err=reset success=1] pam_debug.so auth=authtok_lock_busy
+auth [session_err=3 authtok_disable_aging=1 success=1 default=3] pam_debug.so auth=success
+== f1
+auth requisite pam_debug.so auth=authtok_lock_busy
+-> 22
+
+== main
+auth [authtok_recover_err=3 default=ok success=2] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=auth_err
+auth [authtok_recover_err=ignore conv_again=1 auth_err=3 success=done default=2 success=bad] pam_debug.so auth=perm_denied
+auth [authtok_err=1 no_module_data=ignore success=2 success=1 user_unknown=ignore] pam_debug.so auth=success
+auth [success=done user_unknown=bad success=ok success=ok default=done] pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+-> 0
+
+== main
+auth [default=2 service_err=bad success=reset success=reset] pam_debug.so auth=conv_err
+auth [ignore=die ignore=reset default=reset success=2 auth_err=die] pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=reset auth_err=ignore default=reset] pam_debug.so auth=success
+auth substack f0
+auth optional pam_debug.so auth=ignore
+== f0
+auth substack f1
+auth substack f2
+auth [incomplete=die cred_unavail=bad ignore=die default=1] pam_debug.so auth=success
+== f1
+auth requisite pam_debug.so auth=user_unknown
+== f2
+auth [default=3 new_authtok_reqd=bad auth_err=ok maxtries=ignore] pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [default=bad incomplete=die conv_again=done ignore=1] pam_debug.so auth=auth_err
+auth substack f0
+auth substack f1
+auth optional pam_debug.so auth=ignore
+== f0
+auth requisite pam_debug.so auth=success
+auth required pam_debug.so auth=success
+auth requisite pam_debug.so auth=new_authtok_reqd
+== f1
+auth [session_err=2 default=1 success=reset maxtries=bad success=bad] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=authtok_recover_err
+-> 7
+
+== main
+auth substack f0
+auth required pam_debug.so auth=success
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth include f3
+auth [authtok_recover_err=2 maxtries=ok new_authtok_reqd=1 default=2] pam_debug.so auth=success
+auth [authtok_err=bad open_err=ok default=1 success=1] pam_debug.so auth=success
+== f0
+auth include f1
+auth include f2
+== f1
+auth sufficient pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=auth_err
+auth [success=bad user_unknown=1 default=3] pam_debug.so auth=auth_err
+== f2
+auth sufficient pam_debug.so auth=maxtries
+== f3
+auth include f4
+auth [success=2 default=1 auth_err=reset success=die] pam_debug.so auth=maxtries
+@include f5
+== f4
+auth [default=ignore no_module_data=ignore ignore=1] pam_debug.so auth=maxtries
+auth [default=1 maxtries=ok ignore=3] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=maxtries
+== f5
+auth substack f6
+== f6
+auth optional pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [default=ok no_module_data=done open_err=1 maxtries=done success=1] pam_debug.so auth=user_unknown
+auth [perm_denied=bad ignore=ignore success=bad default=bad] pam_debug.so auth=authtok_expired
+auth optional pam_debug.so auth=auth_err
+-> 27
+
+== main
+auth [default=2 user_unknown=1 session_err=1 auth_err=1] pam_debug.so auth=auth_err
+auth [authinfo_unavail=3 authtok_lock_busy=reset success=3 new_authtok_reqd=ignore ignore=die default=ignore] pam_debug.so auth=service_err
+auth sufficient pam_debug.so auth=system_err
+auth required pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [new_authtok_reqd=ok success=1] pam_debug.so auth=authtok_disable_aging
+auth [new_authtok_reqd=1 default=die incomplete=die user_unknown=1] pam_debug.so auth=success
+auth [conv_err=die default=bad auth_err=1] pam_debug.so auth=success
+-> 23
+
+== main
+auth requisite pam_debug.so auth=open_err
+-> 1
+
+== main
+auth [auth_err=die default=ok auth_err=1 auth_err=bad] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=ignore
+auth [cred_insufficient=ok authtok_disable_aging=1 success=3 ignore=ok] pam_debug.so auth=success
+auth [system_err=1 default=die cred_insufficient=1 success=die] pam_debug.so auth=success
+-> 6
+
+== main
+auth [bad_item=bad auth_err=reset auth_err=ignore] pam_debug.so auth=bad_item
+auth [auth_err=bad default=ignore] pam_debug.so auth=auth_err
+@include f0
+auth [success=3 new_authtok_reqd=1 default=die] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=auth_err
+== f0
+auth [new_authtok_reqd=1 default=1 auth_err=done] pam_debug.so auth=ignore
+-> 29
+
+== main
+auth [auth_err=die default=bad success=done] pam_debug.so auth=success
+-> 0
+
+== main
+auth [cred_expired=ignore abort=bad default=1 success=reset] pam_debug.so auth=auth_err
+auth [success=1] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=session_err
+-> 6
+
+== main
+auth [default=done session_err=reset ignore=ignore success=3] pam_debug.so auth=user_unknown
+auth [maxtries=1 authtok_lock_busy=3 success=done success=die] pam_debug.so auth=success
+auth substack f0
+auth substack f1
+auth [no_module_data=reset maxtries=bad success=die default=bad] pam_debug.so auth=authtok_disable_aging
+auth [maxtries=ignore success=ignore default=reset] pam_debug.so auth=ignore
+== f0
+auth optional pam_debug.so auth=new_authtok_reqd
+auth [open_err=die maxtries=3 default=3 auth_err=ignore success=die] pam_debug.so auth=user_unknown
+== f1
+@include f2
+@include f3
+== f2
+auth [cred_err=done try_again=bad user_unknown=ok default=done new_authtok_reqd=1] pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+auth [success=reset default=ignore auth_err=1 success=die] pam_debug.so auth=new_authtok_reqd
+== f3
+auth optional pam_debug.so auth=user_unknown
+auth optional pam_debug.so auth=auth_err
+-> 10
+
+== main
+auth sufficient pam_debug.so auth=success
+auth [user_unknown=reset default=1] pam_debug.so auth=auth_err
+auth [perm_denied=bad default=done auth_err=1 success=reset ignore=reset] pam_debug.so auth=success
+auth [default=1 cred_insufficient=bad perm_denied=ignore ignore=ignore new_authtok_reqd=3 maxtries=die] pam_debug.so auth=auth_err
+auth substack f0
+== f0
+auth include f1
+auth [default=reset symbol_err=die system_err=ok ignore=1] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=success
+== f1
+auth optional pam_debug.so auth=maxtries
+-> 0
+
+== main
+auth required pam_debug.so auth=service_err
+auth requisite pam_debug.so auth=success
+auth substack f0
+== f0
+auth substack f1
+auth substack f3
+== f1
+auth substack f2
+== f2
+auth requisite pam_debug.so auth=success
+auth [authtok_disable_aging=die default=die user_unknown=done ignore=3 success=2] pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=user_unknown
+== f3
+auth required pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=ignore
+-> 3
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [ignore=1 authtok_disable_aging=die success=bad default=die] pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=conv_err
+auth requisite pam_debug.so auth=user_unknown
+-> 12
+
+== main
+auth substack f0
+== f0
+auth [authtok_recover_err=2 default=3 authtok_disable_aging=1 success=reset] pam_debug.so auth=conv_err
+-> 6
+
+== main
+auth [success=ok new_authtok_reqd=1] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=module_unknown
+-> 7
+
+== main
+auth [cred_expired=done cred_insufficient=bad default=1 new_authtok_reqd=3 auth_err=done] pam_debug.so auth=auth_err
+auth include f0
+== f0
+auth [success=done ignore=ok success=done default=1] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [default=reset user_unknown=ok] pam_debug.so auth=cred_err
+auth [new_authtok_reqd=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth [auth_err=1 new_authtok_reqd=reset success=die default=ignore] pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=ignore
+auth [default=1 cred_err=1 success=bad maxtries=1] pam_debug.so auth=cred_unavail
+auth [default=die success=reset] pam_debug.so auth=success
+auth optional pam_debug.so auth=ignore
+-> 6
+
+== main
+auth include f0
+auth requisite pam_debug.so auth=success
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=success
+== f0
+auth substack f1
+== f1
+auth [acct_expired=reset new_authtok_reqd=2 default=reset success=done maxtries=1] pam_debug.so auth=auth_err
+auth [bad_item=3 default=die buf_err=3 success=1] pam_debug.so auth=success
+auth include f2
+== f2
+auth [default=2 authtok_expired=1 authtok_recover_err=1 user_unknown=done] pam_debug.so auth=acct_expired
+-> 12
+
+== main
+auth [default=3 maxtries=2] pam_debug.so auth=success
+auth [symbol_err=2 conv_again=die auth_err=ok default=1] pam_debug.so auth=ignore
+auth [user_unknown=3 default=2 auth_err=bad] pam_debug.so auth=system_err
+auth substack f0
+auth [abort=1 default=1 ignore=1] pam_debug.so auth=ignore
+auth optional pam_debug.so auth=maxtries
+== f0
+auth include f1
+auth include f3
+== f1
+auth substack f2
+== f2
+auth [bad_item=ignore ignore=1 default=bad new_authtok_reqd=1 maxtries=3] pam_debug.so auth=maxtries
+auth [default=ignore success=3] pam_debug.so auth=auth_err
+== f3
+auth [default=die cred_unavail=reset no_module_data=reset user_unknown=ok ignore=ok auth_err=done] pam_debug.so auth=success
+auth [conv_err=ok default=3 abort=3 user_unknown=die] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth substack f0
+== f0
+auth optional pam_debug.so auth=success
+auth [buf_err=1 cred_err=1 auth_err=die] pam_debug.so auth=success
+-> 6
+
+== main
+auth optional pam_debug.so auth=auth_err
+auth [user_unknown=1 try_again=1 success=bad default=done ignore=1] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [authtok_expired=done default=reset conv_again=reset success=1 ignore=2 new_authtok_reqd=1] pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [success=bad] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth substack f0
+auth [cred_unavail=ok system_err=ok maxtries=1 default=die new_authtok_reqd=ok] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=symbol_err
+auth [success=bad acct_expired=2 user_unknown=2 default=bad ignore=done] pam_debug.so auth=auth_err
+auth [auth_err=1 maxtries=3 default=die] pam_debug.so auth=authtok_disable_aging
+== f0
+auth substack f1
+auth optional pam_debug.so auth=ignore
+== f1
+auth include f2
+@include f3
+auth [default=bad user_unknown=bad maxtries=3] pam_debug.so auth=success
+== f2
+auth required pam_debug.so auth=ignore
+auth [conv_err=2 authtok_lock_busy=ignore maxtries=1 default=ok] pam_debug.so auth=auth_err
+== f3
+auth [cred_insufficient=ignore default=ignore module_unknown=3 new_authtok_reqd=ignore] pam_debug.so auth=conv_again
+-> 6
+
+== main
+@include f0
+== f0
+auth [try_again=ok authtok_disable_aging=bad success=ignore success=ignore] pam_debug.so auth=ignore
+auth include f1
+auth [default=done acct_expired=3 cred_err=reset maxtries=3 user_unknown=1] pam_debug.so auth=auth_err
+== f1
+auth required pam_debug.so auth=user_unknown
+auth [cred_unavail=ok success=bad default=reset ignore=2] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth substack f0
+auth [cred_expired=3 conv_again=1 new_authtok_reqd=2 default=bad success=ignore] pam_debug.so auth=success
+== f0
+auth sufficient pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth substack f0
+auth include f1
+auth [buf_err=reset default=reset symbol_err=bad maxtries=1] pam_debug.so auth=ignore
+@include f2
+auth required pam_debug.so auth=success
+== f0
+auth optional pam_debug.so auth=success
+== f1
+auth [default=2 success=ok auth_err=reset] pam_debug.so auth=success
+== f2
+auth [auth_err=ignore default=done auth_err=ok success=bad] pam_debug.so auth=auth_err
+auth [default=ignore maxtries=done] pam_debug.so auth=maxtries
+-> 7
+
+== main
+@include f0
+== f0
+auth [open_err=1 conv_err=1 auth_err=3 success=1] pam_debug.so auth=success
+-> 6
+
+== main
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth include f0
+auth [default=reset session_err=done new_authtok_reqd=1 ignore=1] pam_debug.so auth=ignore
+== f0
+auth [cred_insufficient=1 try_again=reset maxtries=done auth_err=done] pam_debug.so auth=session_err
+-> 6
+
+== main
+auth [system_err=3 authtok_err=1 auth_err=die success=done success=1] pam_debug.so auth=auth_err
+auth [authtok_lock_busy=bad default=done auth_err=ok new_authtok_reqd=3 ignore=1] pam_debug.so auth=perm_denied
+auth substack f0
+auth requisite pam_debug.so auth=ignore
+== f0
+auth [no_module_data=2 session_err=done default=3 success=bad user_unknown=bad maxtries=1] pam_debug.so auth=new_authtok_reqd
+auth [module_unknown=done bad_item=1 ignore=2 success=done] pam_debug.so auth=no_module_data
+@include f1
+== f1
+@include f2
+auth [authtok_lock_busy=1 new_authtok_reqd=reset auth_err=2 new_authtok_reqd=die default=die] pam_debug.so auth=success
+== f2
+auth [default=bad no_module_data=1 conv_err=1 maxtries=2] pam_debug.so auth=new_authtok_reqd
+-> 7
+
+== main
+auth [system_err=bad default=done bad_item=1 maxtries=die] pam_debug.so auth=auth_err
+auth substack f0
+auth [default=2 authtok_recover_err=bad auth_err=done] pam_debug.so auth=success
+auth [ignore=done default=2 authtok_expired=done new_authtok_reqd=ok success=3] pam_debug.so auth=auth_err
+auth requisite pam_debug.so auth=maxtries
+== f0
+auth required pam_debug.so auth=conv_err
+-> 7
+
+== main
+auth [success=bad incomplete=reset user_unknown=3 default=2 success=3] pam_debug.so auth=success
+auth [conv_err=2 system_err=bad success=ok] pam_debug.so auth=new_authtok_reqd
+auth include f0
+== f0
+auth [success=1 ignore=ignore default=reset success=die] pam_debug.so auth=auth_err
+@include f1
+auth [default=1 try_again=2 auth_err=done new_authtok_reqd=bad] pam_debug.so auth=success
+== f1
+auth required pam_debug.so auth=success
+auth [acct_expired=bad default=ignore user_unknown=bad] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [service_err=bad auth_err=ignore new_authtok_reqd=bad default=3] pam_debug.so auth=buf_err
+-> 6
+
+== main
+auth [user_unknown=1 auth_err=1 default=1] pam_debug.so auth=auth_err
+auth [no_module_data=2 success=ok] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [cred_expired=reset success=3 user_unknown=2 success=3] pam_debug.so auth=auth_err
+auth [default=done system_err=1 maxtries=1 success=ignore success=2] pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth [authtok_recover_err=1 perm_denied=reset ignore=reset success=ok default=bad] pam_debug.so auth=success
+== f0
+auth [incomplete=3 no_module_data=1 auth_err=1 user_unknown=die maxtries=reset] pam_debug.so auth=new_authtok_reqd
+-> 7
+
+== main
+auth [auth_err=bad new_authtok_reqd=1 maxtries=reset default=2] pam_debug.so auth=authtok_lock_busy
+auth required pam_debug.so auth=no_module_data
+-> 6
+
+== main
+auth [cred_insufficient=1 default=3 open_err=3 new_authtok_reqd=reset success=ignore] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=auth_err
+auth [conv_err=done default=1 new_authtok_reqd=bad auth_err=die ignore=1 new_authtok_reqd=1] pam_debug.so auth=new_authtok_reqd
+auth requisite pam_debug.so auth=acct_expired
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [perm_denied=3 auth_err=ignore maxtries=ignore] pam_debug.so auth=success
+auth include f0
+auth substack f1
+auth required pam_debug.so auth=success
+== f0
+auth [open_err=ok conv_err=1 maxtries=2 default=reset success=die] pam_debug.so auth=user_unknown
+auth [user_unknown=1 default=ignore] pam_debug.so auth=success
+== f1
+auth substack f2
+== f2
+auth [cred_insufficient=1 default=reset ignore=die user_unknown=ok success=bad] pam_debug.so auth=new_authtok_reqd
+auth optional pam_debug.so auth=symbol_err
+-> 12
+
+== main
+auth substack f0
+auth [authtok_expired=ignore auth_err=die] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=success
+auth [cred_expired=1 session_err=die success=done default=1 ignore=reset] pam_debug.so auth=user_unknown
+auth [new_authtok_reqd=bad cred_unavail=ok auth_err=1 auth_err=1 default=1] pam_debug.so auth=success
+auth include f1
+== f0
+auth [cred_expired=1 authtok_err=done auth_err=2 auth_err=done default=2 success=1] pam_debug.so auth=maxtries
+auth [incomplete=1 authtok_err=die auth_err=2 auth_err=die] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=ignore
+== f1
+auth [open_err=ignore default=3 maxtries=1 ignore=die auth_err=die] pam_debug.so auth=auth_err
+-> 10
+
+== main
+auth [maxtries=3 default=1] pam_debug.so auth=auth_err
+auth [user_unknown=1 auth_err=2] pam_debug.so auth=auth_err
+auth [conv_err=1 acct_expired=1 success=ignore user_unknown=1 default=reset new_authtok_reqd=ignore] pam_debug.so auth=buf_err
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=auth_err
+auth [success=2 user_unknown=3] pam_debug.so auth=ignore
+auth [cred_insufficient=reset default=1 auth_err=bad auth_err=ok] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [default=1 new_authtok_reqd=done user_unknown=bad new_authtok_reqd=2] pam_debug.so auth=auth_err
+auth [default=done new_authtok_reqd=ok] pam_debug.so auth=ignore
+auth [user_unknown=1] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [incomplete=2 success=1 maxtries=1 ignore=done] pam_debug.so auth=ignore
+auth sufficient pam_debug.so auth=auth_err
+-> 25
+
+== main
+auth substack f0
+auth [default=ok success=3 ignore=bad] pam_debug.so auth=ignore
+auth [success=done default=3 auth_err=2] pam_debug.so auth=ignore
+auth include f1
+auth [success=ignore success=ignore success=1] pam_debug.so auth=auth_err
+== f0
+auth [default=bad maxtries=1 auth_err=3 ignore=3] pam_debug.so auth=buf_err
+auth required pam_debug.so auth=maxtries
+auth required pam_debug.so auth=auth_err
+== f1
+auth [default=done success=1 auth_err=reset] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [success=done maxtries=3 auth_err=ignore default=1] pam_debug.so auth=success
+auth [new_authtok_reqd=die maxtries=ok default=reset new_authtok_reqd=ignore] pam_debug.so auth=success
+-> 0
+
+== main
+auth substack f0
+auth optional pam_debug.so auth=success
+auth [symbol_err=reset new_authtok_reqd=die default=3 success=1 success=ok] pam_debug.so auth=auth_err
+auth [ignore=1 auth_err=3 success=die default=bad] pam_debug.so auth=symbol_err
+== f0
+auth [open_err=die success=die new_authtok_reqd=done default=1 success=2] pam_debug.so auth=new_authtok_reqd
+@include f1
+== f1
+auth required pam_debug.so auth=new_authtok_reqd
+auth [new_authtok_reqd=3 default=3 ignore=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth [try_again=ok default=ignore cred_insufficient=2 success=ignore] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=authtok_recover_err
+auth sufficient pam_debug.so auth=success
+auth [open_err=2 default=done new_authtok_reqd=reset] pam_debug.so auth=auth_err
+-> 0
+
+== main
+auth include f0
+auth [authtok_err=1 maxtries=done success=2 default=die] pam_debug.so auth=ignore
+== f0
+auth [auth_err=die success=bad ignore=2 default=2] pam_debug.so auth=user_unknown
+auth [success=ignore default=reset] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth include f0
+auth [try_again=2 success=1 default=done] pam_debug.so auth=maxtries
+== f0
+auth optional pam_debug.so auth=user_unknown
+auth [success=1 success=ignore success=1 default=2] pam_debug.so auth=ignore
+auth substack f1
+== f1
+auth [success=1 default=done auth_err=1 success=die] pam_debug.so auth=success
+-> 6
+
+== main
+auth include f0
+auth requisite pam_debug.so auth=auth_err
+auth [authtok_lock_busy=1 success=done] pam_debug.so auth=user_unknown
+== f0
+auth [user_unknown=1 symbol_err=2 user_unknown=2 auth_err=die default=reset auth_err=1] pam_debug.so auth=try_again
+auth [maxtries=done auth_err=bad] pam_debug.so auth=success
+auth [default=reset new_authtok_reqd=1 maxtries=ok] pam_debug.so auth=success
+-> 7
+
+== main
+@include f0
+auth substack f2
+auth [conv_err=3 cred_unavail=reset success=done default=1 success=ok] pam_debug.so auth=success
+auth include f3
+auth requisite pam_debug.so auth=success
+== f0
+auth substack f1
+auth [success=1] pam_debug.so auth=success
+auth [session_err=die conv_again=reset ignore=done default=die success=ok auth_err=2] pam_debug.so auth=maxtries
+== f1
+auth [new_authtok_reqd=1 success=done ignore=2 default=bad] pam_debug.so auth=maxtries
+== f2
+auth required pam_debug.so auth=success
+== f3
+auth [cred_expired=bad default=2 authtok_lock_busy=1 maxtries=reset auth_err=done success=done] pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+@include f0
+auth [maxtries=1 auth_err=die] pam_debug.so auth=user_unknown
+== f0
+auth [acct_expired=ok buf_err=ignore maxtries=die ignore=1 auth_err=done] pam_debug.so auth=ignore
+auth [default=ok open_err=ignore ignore=reset] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth substack f0
+auth [symbol_err=ignore acct_expired=bad ignore=done auth_err=1 success=reset] pam_debug.so auth=user_unknown
+auth [cred_insufficient=3 try_again=ok auth_err=1] pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+== f0
+auth substack f1
+auth [maxtries=done new_authtok_reqd=1 auth_err=1] pam_debug.so auth=success
+== f1
+auth [auth_err=1] pam_debug.so auth=success
+auth required pam_debug.so auth=maxtries
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 6
+
+== main
+@include f0
+auth required pam_debug.so auth=maxtries
+auth [default=ok auth_err=done success=done] pam_debug.so auth=auth_err
+auth [user_unknown=ignore success=ignore success=ok default=reset] pam_debug.so auth=new_authtok_reqd
+auth [success=die ignore=die default=2] pam_debug.so auth=new_authtok_reqd
+auth [bad_item=1 maxtries=ignore auth_err=die default=3 ignore=reset] pam_debug.so auth=ignore
+== f0
+auth requisite pam_debug.so auth=symbol_err
+@include f1
+== f1
+auth [auth_err=die default=die auth_err=2] pam_debug.so auth=ignore
+-> 2
+
+== main
+auth include f0
+auth [conv_err=1 maxtries=1 success=done default=ignore auth_err=2] pam_debug.so auth=new_authtok_reqd
+auth [user_unknown=done success=ignore maxtries=2 user_unknown=ignore] pam_debug.so auth=user_unknown
+auth substack f1
+auth [open_err=1 default=2 no_module_data=die new_authtok_reqd=ignore maxtries=ok] pam_debug.so auth=auth_err
+== f0
+auth sufficient pam_debug.so auth=auth_err
+auth required pam_debug.so auth=authtok_lock_busy
+== f1
+auth [perm_denied=ok maxtries=done new_authtok_reqd=reset auth_err=ok default=bad] pam_debug.so auth=auth_err
+auth [buf_err=reset cred_unavail=die success=3 auth_err=die default=3] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [maxtries=bad success=done new_authtok_reqd=die] pam_debug.so auth=success
+-> 0
+
+== main
+auth [default=bad success=bad maxtries=3 ignore=die] pam_debug.so auth=success
+auth [auth_err=1] pam_debug.so auth=success
+auth [success=2 auth_err=die success=1 default=1] pam_debug.so auth=success
+auth required pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=ignore
+auth [default=ok authtok_expired=3 ignore=2] pam_debug.so auth=try_again
+-> 6
+
+== main
+auth [acct_expired=reset success=1 maxtries=die default=2 user_unknown=bad] pam_debug.so auth=success
+auth [default=3 ignore=done user_unknown=3 maxtries=ignore] pam_debug.so auth=auth_err
+auth [authinfo_unavail=2 bad_item=ok success=done success=1 ignore=done default=1] pam_debug.so auth=success
+auth [default=done bad_item=1 ignore=ignore success=done user_unknown=2] pam_debug.so auth=user_unknown
+auth substack f0
+auth required pam_debug.so auth=success
+== f0
+auth required pam_debug.so auth=user_unknown
+auth sufficient pam_debug.so auth=success
+-> 10
+
+== main
+auth [bad_item=3 perm_denied=bad auth_err=1 default=2] pam_debug.so auth=service_err
+@include f0
+auth sufficient pam_debug.so auth=success
+== f0
+auth sufficient pam_debug.so auth=success
+auth substack f1
+auth [incomplete=3 new_authtok_reqd=ignore maxtries=bad ignore=bad] pam_debug.so auth=new_authtok_reqd
+== f1
+auth optional pam_debug.so auth=user_unknown
+auth [default=ok user_unknown=1 success=die maxtries=done] pam_debug.so auth=user_unknown
+-> 0
+
+== main
+auth [auth_err=bad] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth optional pam_debug.so auth=auth_err
+auth [session_err=ok success=1 default=done] pam_debug.so auth=success
+auth requisite pam_debug.so auth=maxtries
+auth [new_authtok_reqd=done user_unknown=2 default=bad] pam_debug.so auth=success
+auth [default=reset cred_err=ok maxtries=2 ignore=bad] pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth [success=2 auth_err=ok default=bad] pam_debug.so auth=cred_unavail
+auth [default=3 maxtries=3] pam_debug.so auth=success
+-> 6
+
+== main
+auth substack f0
+auth [authinfo_unavail=3 success=ok success=die default=ignore auth_err=ok] pam_debug.so auth=success
+auth optional pam_debug.so auth=ignore
+auth [symbol_err=done try_again=1 default=die auth_err=reset] pam_debug.so auth=ignore
+auth [default=1 open_err=reset module_unknown=bad ignore=2 user_unknown=2] pam_debug.so auth=session_err
+== f0
+auth substack f1
+auth substack f2
+auth [no_module_data=3 cred_insufficient=2 user_unknown=die] pam_debug.so auth=success
+== f1
+auth required pam_debug.so auth=cred_err
+== f2
+auth [session_err=done maxtries=ignore success=2 auth_err=die new_authtok_reqd=1] pam_debug.so auth=success
+auth [default=1 auth_err=1] pam_debug.so auth=ignore
+auth substack f3
+== f3
+auth sufficient pam_debug.so auth=auth_err
+auth [default=1 auth_err=done user_unknown=reset] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=user_unknown
+-> 17
+
+== main
+auth sufficient pam_debug.so auth=success
+auth optional pam_debug.so auth=incomplete
+auth optional pam_debug.so auth=auth_err
+auth [success=bad default=3] pam_debug.so auth=user_unknown
+-> 0
+
+== main
+auth [maxtries=done success=1 default=die success=done] pam_debug.so auth=new_authtok_reqd
+auth [bad_item=2 session_err=3 user_unknown=ok new_authtok_reqd=bad auth_err=ok default=reset] pam_debug.so auth=authtok_expired
+-> 12
+
+== main
+auth [authinfo_unavail=1 auth_err=1 auth_err=reset default=ignore] pam_debug.so auth=maxtries
+auth include f0
+auth include f1
+auth substack f2
+auth [try_again=ok default=die authtok_disable_aging=3 success=die user_unknown=1 success=1] pam_debug.so auth=auth_err
+== f0
+auth [cred_err=1 cred_insufficient=3 default=die new_authtok_reqd=reset] pam_debug.so auth=success
+auth [new_authtok_reqd=2 default=1] pam_debug.so auth=success
+== f1
+auth [authtok_disable_aging=1 maxtries=die default=die] pam_debug.so auth=maxtries
+== f2
+auth substack f3
+== f3
+auth optional pam_debug.so auth=success
+auth substack f4
+== f4
+auth [acct_expired=die user_unknown=1 default=ignore maxtries=done] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=success
+auth [buf_err=1 new_authtok_reqd=ok user_unknown=done new_authtok_reqd=done default=ignore] pam_debug.so auth=success
+-> 6
+
+== main
+auth requisite pam_debug.so auth=module_unknown
+auth [default=1 user_unknown=1 acct_expired=die success=die] pam_debug.so auth=try_again
+auth substack f0
+== f0
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 28
+
+== main
+auth substack f0
+auth substack f1
+auth optional pam_debug.so auth=auth_err
+auth [buf_err=1 conv_err=3 user_unknown=3 success=1] pam_debug.so auth=authtok_recover_err
+== f0
+auth sufficient pam_debug.so auth=maxtries
+auth sufficient pam_debug.so auth=ignore
+auth required pam_debug.so auth=cred_expired
+== f1
+auth include f2
+== f2
+auth optional pam_debug.so auth=success
+auth [service_err=ok user_unknown=done success=bad default=reset auth_err=ignore] pam_debug.so auth=user_unknown
+@include f3
+== f3
+auth sufficient pam_debug.so auth=cred_insufficient
+auth [cred_unavail=2 user_unknown=bad default=reset success=bad maxtries=1] pam_debug.so auth=user_unknown
+-> 16
+
+== main
+auth [new_authtok_reqd=1] pam_debug.so auth=user_unknown
+auth include f0
+auth include f1
+auth include f3
+@include f5
+auth requisite pam_debug.so auth=authtok_err
+== f0
+auth [default=1 open_err=ok auth_err=1] pam_debug.so auth=maxtries
+auth [authinfo_unavail=3 auth_err=1 new_authtok_reqd=1 ignore=done] pam_debug.so auth=user_unknown
+auth [default=2 authtok_err=reset success=ok ignore=3] pam_debug.so auth=success
+== f1
+auth [auth_err=done success=1 maxtries=ok] pam_debug.so auth=success
+auth substack f2
+== f2
+auth required pam_debug.so auth=authinfo_unavail
+== f3
+auth requisite pam_debug.so auth=new_authtok_reqd
+@include f4
+auth sufficient pam_debug.so auth=new_authtok_reqd
+== f4
+auth [acct_expired=die ignore=die auth_err=ok default=ignore success=reset] pam_debug.so auth=cred_insufficient
+== f5
+auth optional pam_debug.so auth=user_unknown
+auth include f6
+auth sufficient pam_debug.so auth=user_unknown
+== f6
+auth include f7
+auth [abort=ok success=1 success=done] pam_debug.so auth=auth_err
+auth optional pam_debug.so auth=success
+== f7
+auth required pam_debug.so auth=authinfo_unavail
+-> 10
+
+== main
+auth substack f0
+auth sufficient pam_debug.so auth=module_unknown
+auth optional pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=cred_expired
+auth required pam_debug.so auth=success
+== f0
+auth [authtok_disable_aging=ignore default=reset success=2 success=reset] pam_debug.so auth=user_unknown
+auth substack f1
+== f1
+auth substack f2
+auth [default=reset no_module_data=1 bad_item=ignore success=1 user_unknown=1] pam_debug.so auth=new_authtok_reqd
+auth [cred_expired=2 bad_item=ok ignore=1 user_unknown=die auth_err=ok default=2] pam_debug.so auth=new_authtok_reqd
+== f2
+auth [default=1 authtok_disable_aging=1 success=3 auth_err=done success=ok maxtries=ignore] pam_debug.so auth=success
+-> 6
+
+== main
+auth [session_err=3 maxtries=ignore default=reset new_authtok_reqd=1] pam_debug.so auth=symbol_err
+auth [auth_err=2 user_unknown=done default=ok] pam_debug.so auth=success
+-> 0
+
+== main
+auth requisite pam_debug.so auth=success
+auth [default=done cred_insufficient=die ignore=1 new_authtok_reqd=3 success=2] pam_debug.so auth=auth_err
+auth [default=reset no_module_data=ok auth_err=die user_unknown=die] pam_debug.so auth=success
+auth [incomplete=ok default=bad success=1] pam_debug.so auth=ignore
+-> 7
+
+== main
+auth [maxtries=3 default=reset success=done success=done] pam_debug.so auth=user_unknown
+auth [auth_err=die user_unknown=ignore] pam_debug.so auth=user_unknown
+auth [try_again=ok authtok_recover_err=1 default=1 ignore=ok] pam_debug.so auth=auth_err
+auth [default=ignore user_unknown=3 system_err=ignore ignore=bad] pam_debug.so auth=new_authtok_reqd
+auth [default=3 cred_expired=2 maxtries=1 new_authtok_reqd=1 maxtries=reset] pam_debug.so auth=success
+auth [auth_err=bad success=2 default=done] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=authtok_disable_aging
+auth [default=die success=1] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [ignore=1 default=2 new_authtok_reqd=ok maxtries=ignore] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=success
+auth [authtok_expired=2 success=die maxtries=1 default=reset auth_err=3 success=die] pam_debug.so auth=cred_insufficient
+-> 6
+
+== main
+auth [bad_item=1 maxtries=die default=3 auth_err=1 ignore=3] pam_debug.so auth=ignore
+auth optional pam_debug.so auth=maxtries
+-> 6
+
+== main
+auth optional pam_debug.so auth=new_authtok_reqd
+-> 12
+
+== main
+auth required pam_debug.so auth=ignore
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=auth_err
+auth [default=1 user_unknown=done auth_err=1 success=bad] pam_debug.so auth=success
+auth [default=done success=1 new_authtok_reqd=die] pam_debug.so auth=module_unknown
+auth substack f0
+@include f1
+== f0
+auth optional pam_debug.so auth=success
+auth [cred_expired=bad perm_denied=3 auth_err=ok default=done] pam_debug.so auth=success
+== f1
+auth [success=die default=2] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=success
+-> 6
+
+== main
+auth substack f0
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth [default=1 conv_err=ok user_unknown=ok] pam_debug.so auth=success
+== f0
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth optional pam_debug.so auth=cred_err
+auth optional pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [authtok_recover_err=2 success=3 user_unknown=done] pam_debug.so auth=new_authtok_reqd
+auth [maxtries=bad] pam_debug.so auth=auth_err
+auth substack f0
+auth [success=ok maxtries=2 default=ok user_unknown=ok auth_err=2] pam_debug.so auth=maxtries
+auth substack f1
+== f0
+auth [symbol_err=1 cred_insufficient=3 success=2 user_unknown=2 default=ignore maxtries=ok] pam_debug.so auth=success
+== f1
+auth include f2
+== f2
+auth [symbol_err=ignore default=3 success=bad] pam_debug.so auth=success
+-> 6
+
+== main
+auth [auth_err=ignore success=done default=1 maxtries=1] pam_debug.so auth=maxtries
+auth substack f0
+== f0
+auth [maxtries=1 success=die default=2] pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=system_err
+auth [authtok_disable_aging=reset default=1 success=1] pam_debug.so auth=conv_again
+-> 6
+
+== main
+@include f0
+auth [maxtries=die conv_err=3 default=die user_unknown=done] pam_debug.so auth=auth_err
+auth include f3
+auth include f4
+== f0
+auth include f1
+auth required pam_debug.so auth=new_authtok_reqd
+== f1
+auth sufficient pam_debug.so auth=ignore
+auth include f2
+auth [default=bad user_unknown=1 success=ignore auth_err=2] pam_debug.so auth=ignore
+== f2
+auth [default=2 auth_err=die] pam_debug.so auth=try_again
+auth optional pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+== f3
+auth sufficient pam_debug.so auth=user_unknown
+== f4
+auth substack f5
+== f5
+auth [conv_err=reset success=done success=done] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [success=1 cred_insufficient=1 new_authtok_reqd=2 user_unknown=ignore success=ok] pam_debug.so auth=user_unknown
+auth include f0
+auth required pam_debug.so auth=authtok_err
+auth required pam_debug.so auth=auth_err
+auth [authtok_err=1 session_err=3 success=ok default=3 ignore=1 success=done] pam_debug.so auth=user_unknown
+== f0
+auth [service_err=2 default=ok success=reset new_authtok_reqd=ok] pam_debug.so auth=success
+-> 6
+
+== main
+@include f0
+auth requisite pam_debug.so auth=new_authtok_reqd
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth optional pam_debug.so auth=success
+auth [success=1 maxtries=reset] pam_debug.so auth=success
+@include f2
+== f0
+auth substack f1
+auth [user_unknown=done default=1 maxtries=done user_unknown=2 success=reset] pam_debug.so auth=ignore
+== f1
+auth [default=2 no_module_data=done cred_unavail=3 success=die] pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+auth [conv_err=ignore buf_err=done new_authtok_reqd=1 default=ignore] pam_debug.so auth=success
+== f2
+auth requisite pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [perm_denied=1 success=ignore] pam_debug.so auth=new_authtok_reqd
+auth required pam_debug.so auth=maxtries
+@include f0
+auth [system_err=bad service_err=die default=done auth_err=2] pam_debug.so auth=try_again
+== f0
+auth [user_unknown=reset service_err=3 auth_err=1] pam_debug.so auth=authtok_expired
+auth sufficient pam_debug.so auth=user_unknown
+-> 12
+
+== main
+auth optional pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+auth sufficient pam_debug.so auth=authtok_err
+auth substack f0
+== f0
+auth required pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [open_err=reset user_unknown=die maxtries=1 success=done] pam_debug.so auth=auth_err
+auth sufficient pam_debug.so auth=user_unknown
+auth substack f0
+== f0
+auth requisite pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=abort
+auth optional pam_debug.so auth=success
+-> 7
+
+== main
+auth [success=3 default=reset success=done] pam_debug.so auth=auth_err
+auth [success=done authtok_disable_aging=ok auth_err=1 default=3 success=ignore] pam_debug.so auth=success
+auth [success=2 success=3 maxtries=die] pam_debug.so auth=auth_err
+auth required pam_debug.so auth=abort
+auth required pam_debug.so auth=user_unknown
+-> 7
+
+== main
+auth sufficient pam_debug.so auth=new_authtok_reqd
+auth [ignore=3 default=3 success=die] pam_debug.so auth=acct_expired
+-> 12
+
+== main
+auth [default=ok new_authtok_reqd=ok success=ok] pam_debug.so auth=success
+@include f0
+auth [authtok_err=3 service_err=ok auth_err=bad] pam_debug.so auth=success
+auth [new_authtok_reqd=1 default=1] pam_debug.so auth=success
+auth substack f1
+== f0
+auth [default=1 authtok_recover_err=2 try_again=die success=die] pam_debug.so auth=maxtries
+== f1
+auth optional pam_debug.so auth=authtok_recover_err
+auth required pam_debug.so auth=ignore
+auth [conv_err=3 default=ok maxtries=die success=2 auth_err=done] pam_debug.so auth=session_err
+-> 0
+
+== main
+auth include f0
+auth sufficient pam_debug.so auth=success
+@include f1
+auth [cred_err=die default=bad auth_err=3 success=done] pam_debug.so auth=success
+== f0
+auth [service_err=1 user_unknown=bad auth_err=1] pam_debug.so auth=success
+== f1
+auth sufficient pam_debug.so auth=success
+auth include f2
+auth optional pam_debug.so auth=auth_err
+== f2
+auth [buf_err=2 default=die user_unknown=ignore success=ignore] pam_debug.so auth=success
+auth requisite pam_debug.so auth=authtok_disable_aging
+-> 6
+
+== main
+auth [success=bad success=1 default=done] pam_debug.so auth=auth_err
+auth [authtok_lock_busy=ok default=bad module_unknown=die success=bad new_authtok_reqd=reset] pam_debug.so auth=auth_err
+auth [success=1 default=ok] pam_debug.so auth=maxtries
+auth required pam_debug.so auth=maxtries
+-> 7
+
+== main
+auth [success=ok bad_item=reset success=ok ignore=done new_authtok_reqd=ignore default=1] pam_debug.so auth=success
+auth required pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [authtok_disable_aging=2 auth_err=1 default=1 success=3 success=1] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=auth_err
+auth include f0
+== f0
+auth [symbol_err=3 new_authtok_reqd=1 maxtries=3 default=die success=bad ignore=ignore] pam_debug.so auth=bad_item
+auth required pam_debug.so auth=service_err
+auth [symbol_err=1 success=reset default=bad] pam_debug.so auth=success
+-> 29
+
+== main
+auth substack f0
+auth [success=3 new_authtok_reqd=reset success=ignore default=ok] pam_debug.so auth=authtok_disable_aging
+== f0
+@include f1
+@include f4
+== f1
+auth include f2
+@include f3
+== f2
+auth optional pam_debug.so auth=conv_again
+auth [default=ignore try_again=1 auth_err=2 success=1 maxtries=reset] pam_debug.so auth=success
+== f3
+auth required pam_debug.so auth=auth_err
+auth [default=1 success=1 maxtries=1 success=reset] pam_debug.so auth=ignore
+== f4
+auth substack f5
+auth sufficient pam_debug.so auth=new_authtok_reqd
+== f5
+auth [default=reset auth_err=done] pam_debug.so auth=no_module_data
+-> 12
+
+== main
+auth [success=reset maxtries=ok new_authtok_reqd=ignore] pam_debug.so auth=success
+auth optional pam_debug.so auth=success
+auth include f0
+== f0
+@include f1
+auth [success=ok cred_expired=ok auth_err=die success=1 default=1 ignore=reset] pam_debug.so auth=maxtries
+auth [authtok_expired=reset auth_err=die] pam_debug.so auth=ignore
+== f1
+auth [buf_err=done default=2 user_unknown=bad auth_err=1] pam_debug.so auth=perm_denied
+auth requisite pam_debug.so auth=authtok_lock_busy
+auth [default=die new_authtok_reqd=bad user_unknown=die success=ok] pam_debug.so auth=success
+-> 0
+
+== main
+@include f0
+== f0
+@include f1
+auth [no_module_data=done authtok_disable_aging=bad ignore=1 default=1 user_unknown=die auth_err=1] pam_debug.so auth=success
+== f1
+auth [default=2 user_unknown=reset success=bad success=2] pam_debug.so auth=auth_err
+auth [symbol_err=ok maxtries=2 user_unknown=done auth_err=done] pam_debug.so auth=symbol_err
+auth [default=ignore auth_err=done] pam_debug.so auth=service_err
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=acct_expired
+auth [default=ok success=done auth_err=ok] pam_debug.so auth=user_unknown
+auth required pam_debug.so auth=ignore
+auth optional pam_debug.so auth=ignore
+auth [user_unknown=die maxtries=3 success=die] pam_debug.so auth=success
+-> 6
+
+== main
+auth [default=reset ignore=1] pam_debug.so auth=success
+auth sufficient pam_debug.so auth=auth_err
+auth [service_err=bad open_err=3 success=done success=1 default=ignore new_authtok_reqd=2] pam_debug.so auth=auth_err
+auth substack f0
+auth [maxtries=reset new_authtok_reqd=reset] pam_debug.so auth=bad_item
+== f0
+auth [maxtries=bad user_unknown=bad success=2 default=3 new_authtok_reqd=1] pam_debug.so auth=maxtries
+auth requisite pam_debug.so auth=success
+auth [open_err=reset default=2 auth_err=ok success=reset new_authtok_reqd=die] pam_debug.so auth=auth_err
+-> 11
+
+== main
+auth [success=1 new_authtok_reqd=3 success=2] pam_debug.so auth=auth_err
+auth [service_err=done ignore=3 default=done success=done auth_err=2] pam_debug.so auth=success
+auth [abort=1 default=done new_authtok_reqd=1] pam_debug.so auth=auth_err
+auth [try_again=done success=bad new_authtok_reqd=ok default=ok] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth substack f0
+auth include f2
+auth requisite pam_debug.so auth=maxtries
+== f0
+auth substack f1
+auth [symbol_err=1 cred_err=bad user_unknown=bad] pam_debug.so auth=maxtries
+auth [success=done module_unknown=1 default=ignore success=2] pam_debug.so auth=success
+== f1
+auth [cred_expired=ignore default=die success=die] pam_debug.so auth=ignore
+auth optional pam_debug.so auth=ignore
+auth [cred_unavail=ok authtok_lock_busy=3 user_unknown=1 ignore=die auth_err=3 default=ignore] pam_debug.so auth=success
+== f2
+auth [authinfo_unavail=die success=die new_authtok_reqd=reset default=done] pam_debug.so auth=ignore
+auth [auth_err=reset ignore=2 default=1 success=done auth_err=3] pam_debug.so auth=success
+-> 6
+
+== main
+auth sufficient pam_debug.so auth=module_unknown
+auth [default=done cred_expired=done maxtries=die ignore=1 maxtries=ok] pam_debug.so auth=success
+-> 0
+
+== main
+auth [default=ignore symbol_err=1 auth_err=2 success=1] pam_debug.so auth=new_authtok_reqd
+auth substack f0
+auth optional pam_debug.so auth=success
+== f0
+auth [symbol_err=3 success=bad success=2 user_unknown=done default=2] pam_debug.so auth=cred_err
+auth [try_again=1 bad_item=bad default=3 auth_err=1] pam_debug.so auth=user_unknown
+auth [bad_item=3 new_authtok_reqd=reset] pam_debug.so auth=auth_err
+-> 0
+
+== main
+auth [module_unknown=die authtok_expired=1 success=1 user_unknown=1 default=ok ignore=ok] pam_debug.so auth=success
+auth [new_authtok_reqd=bad default=ok] pam_debug.so auth=auth_err
+auth [conv_err=1 default=1 authtok_recover_err=ignore auth_err=die success=die] pam_debug.so auth=auth_err
+-> 7
+
+== main
+auth [success=3 default=2] pam_debug.so auth=success
+-> 6
+
+== main
+auth [auth_err=ignore success=ignore auth_err=ok] pam_debug.so auth=user_unknown
+-> 10
+
+== main
+auth [no_module_data=ok new_authtok_reqd=2 default=reset] pam_debug.so auth=cred_err
+auth [cred_expired=ignore default=ok authtok_err=done auth_err=done] pam_debug.so auth=success
+auth required pam_debug.so auth=auth_err
+auth [default=2 cred_expired=3 authtok_recover_err=bad success=ignore auth_err=2] pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [ignore=1] pam_debug.so auth=success
+auth substack f0
+auth optional pam_debug.so auth=success
+auth [system_err=reset success=done maxtries=bad default=ok] pam_debug.so auth=auth_err
+== f0
+auth requisite pam_debug.so auth=user_unknown
+auth [module_unknown=ignore cred_unavail=done default=ignore ignore=2] pam_debug.so auth=auth_err
+-> 6
+
+== main
+auth [no_module_data=1 conv_err=ignore auth_err=bad default=ignore user_unknown=done success=2] pam_debug.so auth=auth_err
+auth [no_module_data=bad incomplete=reset default=1 ignore=2] pam_debug.so auth=new_authtok_reqd
+auth [default=3 success=done ignore=ok] pam_debug.so auth=success
+auth [default=2 success=done auth_err=ignore success=die] pam_debug.so auth=success
+-> 7
+
+== main
+auth [success=reset] pam_debug.so auth=ignore
+-> 6
+
+== main
+auth [module_unknown=3 abort=3 success=ignore auth_err=die] pam_debug.so auth=success
+auth [try_again=1 new_authtok_reqd=done default=2] pam_debug.so auth=success
+auth [default=ignore auth_err=done new_authtok_reqd=done] pam_debug.so auth=ignore
+auth optional pam_debug.so auth=success
+-> 6
+
+== main
+auth required pam_debug.so auth=authtok_lock_busy
+auth required pam_debug.so auth=success
+auth substack f0
+auth optional pam_debug.so auth=ignore
+== f0
+auth [buf_err=die success=die default=die success=1 maxtries=die] pam_debug.so auth=user_unknown
+auth [abort=1 default=ignore conv_again=1 auth_err=1 user_unknown=done] pam_debug.so auth=maxtries
+auth [default=die conv_again=die maxtries=1 new_authtok_reqd=reset auth_err=2] pam_debug.so auth=success
+-> 22
+
+== main
+auth [default=done new_authtok_reqd=die] pam_debug.so auth=success
+auth [auth_err=reset default=2 success=die] pam_debug.so auth=success
+auth [default=die perm_denied=ok maxtries=bad success=done auth_err=1 ignore=bad] pam_debug.so auth=user_unknown
+-> 0
+
+== main
+auth [default=bad auth_err=done cred_insufficient=reset new_authtok_reqd=reset success=1 user_unknown=done] pam_debug.so auth=auth_err
+auth [incomplete=die default=2 cred_expired=1 auth_err=3 success=reset maxtries=done] pam_debug.so auth=auth_err
+auth substack f0
+auth include f1
+== f0
+auth requisite pam_debug.so auth=ignore
+== f1
+auth optional pam_debug.so auth=success
+auth [authtok_lock_busy=2 success=3 success=die auth_err=done default=die] pam_debug.so auth=new_authtok_reqd
+auth [default=ignore success=ignore new_authtok_reqd=bad auth_err=done] pam_debug.so auth=conv_again
+-> 7
+
+== main
+auth [default=done auth_err=3 auth_err=ignore] pam_debug.so auth=system_err
+auth requisite pam_debug.so auth=try_again
+auth requisite pam_debug.so auth=success
+auth optional pam_debug.so auth=ignore
+auth [success=ok new_authtok_reqd=done success=3 default=1 user_unknown=die] pam_debug.so auth=new_authtok_reqd
+-> 4
+
+== main
+auth sufficient pam_debug.so auth=auth_err
+auth [ignore=ignore success=done default=1] pam_debug.so auth=conv_err
+-> 6
+
+== main
+auth [success=bad maxtries=die user_unknown=die] pam_debug.so auth=success
+auth requisite pam_debug.so auth=success
+auth [default=3 success=2 maxtries=ignore] pam_debug.so auth=cred_insufficient
+auth [authtok_lock_busy=die authtok_recover_err=1 ignore=bad default=2 new_authtok_reqd=reset user_unknown=3] pam_debug.so auth=abort
+-> 6
+
+== main
+auth include f0
+== f0
+auth [session_err=ignore authtok_recover_err=ignore success=ignore auth_err=2] pam_debug.so auth=authinfo_unavail
+auth [default=bad maxtries=bad new_authtok_reqd=ignore user_unknown=done success=3] pam_debug.so auth=auth_err
+auth [default=1 auth_err=1] pam_debug.so auth=user_unknown
+-> 6
+
+== main
+auth [default=ok authtok_recover_err=3 ignore=ignore] pam_debug.so auth=ignore
+auth [default=ok maxtries=3 user_unknown=bad] pam_debug.so auth=success
+auth [authtok_err=ignore cred_err=1 user_unknown=3 ignore=3 default=reset new_authtok_reqd=reset] pam_debug.so auth=success
+auth [buf_err=3 new_authtok_reqd=ignore default=reset success=reset] pam_debug.so auth=success
+auth optional pam_debug.so auth=maxtries
+auth [ignore=ignore auth_err=bad success=die] pam_debug.so auth=success
+-> 6
+

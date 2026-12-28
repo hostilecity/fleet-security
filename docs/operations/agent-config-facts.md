@@ -2,7 +2,7 @@
 
 The agent sends a configuration report ([FR-2.1](../backlog/specs/p2-agent-facts.md), `POST /api/v1/reports/config`) to the server: the value of each configuration fact in the server's manifest ([config-facts.md](config-facts.md)), or the reason it could not give one. This page says what the agent reads for each fact, how to see what it reported, and what the states mean.
 
-The agent runs as root under the systemd sandbox ([`agent/contrib/README.md`](../../agent/contrib/README.md)): it can read configuration files, but it has no network administration capability, writes nothing outside its state directory, and never reads password hashes, private keys, or file contents beyond the settings listed here. A configuration file that is a symlink to a secret file (such as a drop-in linked to `/etc/shadow`) is refused rather than opened, and that fact is `unreadable`.
+The agent runs as root under the systemd sandbox ([`agent/contrib/README.md`](../../agent/contrib/README.md)): it can read configuration files, but it has no network administration capability, writes nothing outside its state directory, and never reads password hashes, private keys, or file contents beyond the settings listed here. It reads sudo's rules for the `sudo.*` facts, and reports nothing of them but words and counts. A configuration file that is a symlink to a secret file (such as a drop-in linked to `/etc/shadow`) is refused rather than opened, and that fact is `unreadable`.
 
 ## When it reports
 
@@ -21,7 +21,7 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 
 | Facts | Read from | Notes |
 |---|---|---|
-| `sshd.*` (20) | `sshd -T` (`/usr/sbin/sshd`), 10 second limit; `sshd -G` when `-T` says `/run/sshd` is missing (below); `systemctl show` of the SSH units, for options outside the configuration (below) | The effective values, not the file. Lists are split on commas; `without-password` is reported as `prohibit-password`. Without `sshd`, all are `unreadable`. |
+| `sshd.*` (21) | `sshd -T` (`/usr/sbin/sshd`), 10 second limit; `sshd -G` when `-T` says `/run/sshd` is missing (below); `systemctl show` of the SSH units, for options outside the configuration (below) | The effective values, not the file. Lists are split on commas; `without-password` is reported as `prohibit-password`. Without `sshd`, all are `unreadable`. |
 | `login_defs.*` (5), `useradd.inactive` | `/etc/login.defs`, `/etc/default/useradd` | The last assignment wins, as in `shadow`. A setting that is not set is `unreadable` ("not set") rather than a guessed default; `useradd.inactive` is `-1` when absent, which is `useradd`'s own default. |
 | `pwquality.*` (8) | `/etc/security/pwquality.conf.d/*.conf` by name, then `/etc/security/pwquality.conf`, then the `pam_pwquality.so` line in `/etc/pam.d/common-password` | As libpwquality reads them, a later setting wins: a PAM option over the files, the main file over every drop-in, a later drop-in over an earlier one. `retry` comes from the PAM line only. A `conf=` option makes them all `unreadable`, since the agent does not follow it. Without `pam_pwquality` set up, they are `unreadable`. |
 | `auto_updates.installed`, `.enabled` | `/usr/bin/unattended-upgrade` exists; `apt-config dump`; `systemctl show` of `apt-daily.timer` and `apt-daily-upgrade.timer` | `enabled` needs `APT::Periodic::Enable` not `0`, `Update-Package-Lists` and `Unattended-Upgrade` set to run (`always`, or above 0 with an optional `s`, `m`, `h`, or `d`), and both timers active and enabled (`UnitFileState=enabled`; `enabled-runtime` and `static` do not count). |
@@ -40,6 +40,8 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 | `sysctl_files.differences` | `*.conf` in `/etc/sysctl.d`, `/run/sysctl.d`, `/usr/local/lib/sysctl.d` and `/usr/lib/sysctl.d` | The settings above that run with another value than these files give them, each with both values and the file. |
 | `kernel_module.*` (13) | `/proc/modules`, `/proc/filesystems`, `/boot/config-<release>`; `*.conf` in `/etc/modprobe.d`, `/run/modprobe.d`, `/usr/local/lib/modprobe.d` and `/usr/lib/modprobe.d` | One word, explained below. `modprobe` is not run. |
 | `mount.*` (26) | `/proc/1/mountinfo` | For `/tmp`, `/dev/shm`, `/home`, `/var`, `/var/tmp`, `/var/log` and `/var/log/audit`: whether the path is a file system of its own, and whether `nodev`, `nosuid` and `noexec` are set there. See "Mounts" below. |
+| `pam.*` (12) | `/etc/pam.d/common-auth`, `common-password` and what they include; `/etc/security/faillock.conf`, `pwhistory.conf`; `/etc/login.defs` | Account lockout, password history and the options of `pam_unix`. See "PAM, sudo and SSH access" below. |
+| `sudo.*` (5) | `/etc/sudoers` and what it includes; where `/usr/bin/sudo` leads; `/etc/sudo.conf`, `/etc/nsswitch.conf` | Words and counts, and nothing of a rule. sudo is not run. See below. |
 | `file:<path>` | `stat` only | `{mode, owner, group}`; `null` for a file that does not exist. `/etc/shadow`, `/etc/gshadow`, and other secret paths are never opened, and the test suite asserts it. Paths that are not canonical absolute paths are `unsupported`. |
 | `service:<unit>` | `systemctl show` | `{active, enabled}`; `null` for a unit that does not exist. Unit names are validated before use and passed after `--`. |
 
@@ -47,7 +49,7 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 
 **SSH stopped.** The same happens on a Debian or Ubuntu host whose `ssh.service` is stopped: `/run/sshd` goes with the service, and the `sshd.*` facts are then the settings sshd **would start with**, not those of a running server. `service:ssh.service` says whether it is running (with `ssh.socket`, "inactive" only means that nobody has connected yet).
 
-**Options outside sshd's configuration** (#491). An option on the service's command line overrides `sshd_config`, and neither `sshd -T` nor `-G` shows it. The agent does not apply such options. When it finds one, all 20 `sshd.*` facts are `unreadable`, so no SSH check passes or fails on a value sshd is not using.
+**Options outside sshd's configuration** (#491). An option on the service's command line overrides `sshd_config`, and neither `sshd -T` nor `-G` shows it. The agent does not apply such options. When it finds one, all 21 `sshd.*` facts are `unreadable`, so no SSH check passes or fails on a value sshd is not using.
 
 - **Where it looks:** the command line systemd has loaded for `ssh.service`, `sshd.service`, `ssh@.service` and `sshd@.service`, drop-ins included, and each variable on it (`$SSHD_OPTS`) in the unit's environment files, the unit's environment and systemd's own.
 - **What is allowed:** `-D`, `-e`, `-i`, `-4`, `-6` and a port (`-p 2222` or `-p2222`), which change no reported setting; and on the command line `-o AuthorizedKeysFile`, which no fact reports and which Ubuntu 26.04's systemd passes for `sshd@.service`. Everything else counts. So a host with Ubuntu's `ec2-instance-connect` package has unreadable SSH facts: its drop-in for `ssh.service` passes `-o AuthorizedKeysCommand` and `-o AuthorizedKeysCommandUser` (26.04's 1.1.17-0ubuntu2, read 2026-12-22).
@@ -129,6 +131,57 @@ Each path has a `mount.<path>.partition` fact and one for each option the benchm
 
 **Check one by hand:** `findmnt -o TARGET,SOURCE,FSTYPE,OPTIONS --mountpoint /home` (nothing printed: `not_mounted`; two lines: the last counts).
 
+## PAM, sudo and SSH access
+
+**PAM** (`pam.*`). Each fact reads `/etc/pam.d/common-auth` or `common-password`, with every file they include. Options come from `/etc/security/faillock.conf` or `pwhistory.conf`, and an option on the module's own line wins.
+
+| Fact | Word | Meaning |
+|---|---|---|
+| `pam.faillock.state` | `enforced` | Each password that `pam_unix` refuses is counted, and a locked account does not get in with the right one |
+| | `not_enforced` | A line names the module, and one of the two does not hold |
+| | `not_used` | No line names it |
+| `pam.pwhistory.state` | `enforced` | `pam_unix` stores a new password only after `pam_pwhistory` has seen it, and not once that has refused it |
+| | `not_enforced`, `not_used` | As above. `remember = 0` is `not_enforced` too |
+| `pam.faillock.deny`, `.unlock_time`; `pam.pwhistory.remember` | a number, `not_used` | The option in effect, or the module's default. `never` for an `unlock_time` of 0 |
+| `pam.faillock.root_unlock_time` | a number, `never`, `exempt`, `not_used` | `exempt`: root is not locked out, since `even_deny_root` is missing |
+| `pam.unix.hash` | `yescrypt`, `sha512`, … | The method on the `pam_unix` line of `common-password`; without one, the first `ENCRYPT_METHOD` of `login.defs`; else `not_set`, which is DES |
+| the others | `set`, `not_set`, `not_used` | Whether the option is there. `pam.unix.nullok` covers both stacks |
+
+**How `state` is found.** The agent follows every way through the stack by libpam's own rules, with each other module returning anything it could. No password is tried. The VM test tries them, on both systems, and compares.
+
+**What makes a PAM fact `unreadable`:**
+
+- A line that PAM would refuse, or that the agent does not understand. PAM then fails the whole service.
+- A `conf=` option, or an include from outside `/etc/pam.d`.
+- Two lines of one module that differ in the option. With `deny=3` on one `pam_faillock` line and 10 on the other, nobody is ever locked out.
+
+**sudo** (`sudo.*`). The agent reads `/etc/sudoers` and every file it includes, in sudo's order. **It reports words, a number of minutes and two counts: no account, host, command, path or line.** A reason gives a line's number, and calls every other file than `/etc/sudoers` "a file that /etc/sudoers includes", because such a file is often named after somebody. `visudo -c` names it.
+
+| Fact | Word | Meaning |
+|---|---|---|
+| `sudo.use_pty`, `sudo.logfile` | `set` | The last line for everybody sets it, and no line for some switches it off |
+| | `exceptions` | A line for some users, hosts or commands switches it off |
+| | `off`, `not_set` | The last line for everybody switches it off; no line names it |
+| | `ignored` | `logfile` only: it is set, and this host's sudo is sudo-rs, which has none |
+| `sudo.timestamp_timeout` | a number, `never`, `default` | The longest that a line gives anybody. `default` is 15 minutes in both systems' sudo and in sudo-rs |
+| `sudo.nopasswd_rules` | a count | Rules with the tag `NOPASSWD`. A comment after a `"` or `^` in the same rule can be counted too |
+| `sudo.no_authenticate_lines` | a count | `Defaults` lines with `!authenticate`. sudo-rs ignores them. On Ubuntu classic sudo is installed beside it as `sudo.ws`, and obeys |
+
+**What makes all five `unreadable`:** sudo drops a line it cannot parse and a file that others than root can write to, and goes on without them. So a setting in one of those is not in effect. The agent does not say which: it reports none of the five. So it does when sudo takes rules from elsewhere too (`sudoers: files sss` in `/etc/nsswitch.conf`, a `Plugin` line in `/etc/sudo.conf`), and when `/etc/sudoers-rs` exists, which sudo-rs reads instead while `sudo.ws` reads `/etc/sudoers`.
+
+**SSH** (`sshd.access_lists`): which of `allowusers`, `allowgroups`, `denyusers` and `denygroups` `sshd -T` prints. The names in them are not reported.
+
+**Not seen:**
+
+- A service with a PAM file of its own that does not include `common-auth` or `common-password`, and what a service has around the include.
+- `fail_interval`: failures further apart than that (15 minutes by default) are not added up. `local_users_only` leaves accounts from a directory out of the lockout.
+- Accounts that already have no password or a weakly hashed one.
+- `exempt_group`, `rootpw`, `targetpw` and `timestamp_type` in sudoers, and rules that `NOPASSWD` leaves alone but that give a shell.
+- `sudo.ws` where sudo-rs is the default: `use_pty` and the timeout are the same lines for it, and it writes the log file that sudo-rs does not.
+- Whom an SSH list lets in (`AllowUsers *`), and one inside a `Match` block.
+
+**Check one by hand:** `grep -v '^#' /etc/pam.d/common-auth`; `sudo faillock --user NAME`; `sudo cvtsudoers -f json`; `sudo sshd -T | grep -E '^(allow|deny)(users|groups)'`.
+
 ## The three states
 
 - `ok`: the agent read the value, and it satisfies the manifest's type and limits.
@@ -142,7 +195,7 @@ No fact is ever left out. A report that is over the server's size limit turns th
 Server side: the server stores each report as the host's configuration snapshot ([P2-S02](../backlog/specs/p2-config-reports.md)), with every fact's state and reason. Agent side, `journalctl -u fleet-agent` shows one line per report with the reason it was sent, the manifest version, the number of facts, and how many were `unreadable` or `unsupported` (for example):
 
 ```
-collected the configuration facts reason=startup manifest_version=5 facts=172 unreadable=2 unsupported=0 shrunk=0
+collected the configuration facts reason=startup manifest_version=6 facts=190 unreadable=2 unsupported=0 shrunk=0
 config report sent reason=startup attempt=1 request_id=... duplicate=false
 ```
 
@@ -152,7 +205,7 @@ The agent's unit grants only `CAP_DAC_READ_SEARCH`, so it cannot run `ufw status
 
 ## Checking a reader on a real host
 
-The readers are tested over both systems. The Debian 13 fixtures (`agent/tests/fixtures/facts/debian13/`) are modelled on its file formats and command output; they were not captured from a running host, except `kernel/` and `mountinfo`, from its stock cloud image. The Ubuntu 26.04 LTS ones (`agent/tests/fixtures/ubuntu/facts/`) were captured from a VM running Ubuntu's stock server cloud image, which is not op-works' hardened image ([UB-SPIKE's results](ub-spike-results.md)).
+The readers are tested over both systems. The Debian 13 fixtures (`agent/tests/fixtures/facts/debian13/`) are modelled on its file formats and command output; they were not captured from a running host, except `kernel/`, `mountinfo` and `auth/`, from its stock cloud image. The Ubuntu 26.04 LTS ones (`agent/tests/fixtures/ubuntu/facts/`) were captured from a VM running Ubuntu's stock server cloud image, which is not op-works' hardened image ([UB-SPIKE's results](ub-spike-results.md)).
 
 On that stock image nine facts are `unreadable`, because the host states nothing, not because they cannot be read: `login_defs.umask` (26.04's `login.defs` has no `UMASK` line) and the eight `pwquality.*` facts (`libpam-pwquality` is not installed). Setting `UMASK` and installing and configuring pwquality makes them readable.
 

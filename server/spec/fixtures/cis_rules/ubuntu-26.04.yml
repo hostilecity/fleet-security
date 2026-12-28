@@ -633,3 +633,21 @@ ubuntu-2604-var-log-audit-partition: { pass: "separate", fail: "not_mounted", al
 ubuntu-2604-var-log-audit-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
 ubuntu-2604-var-log-audit-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
 ubuntu-2604-var-log-audit-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-account-lockout: { pass: "enforced", fail: "not_used", also_fail: ["not_enforced"] }
+ubuntu-2604-account-lockout-attempts: { pass: "5", fail: "6", also_pass: ["1", "3"], also_fail: ["0", "10", "55", "not_used"] }
+ubuntu-2604-account-lockout-time: { pass: "900", fail: "600", also_pass: ["never", "1000", "604800"], also_fail: ["899", "90", "not_used"] }
+ubuntu-2604-account-lockout-root: { pass: "900", fail: "exempt", also_pass: ["60", "never"], also_fail: ["59", "6", "not_used"] }
+ubuntu-2604-password-history: { pass: "enforced", fail: "not_used", also_fail: ["not_enforced"] }
+ubuntu-2604-password-history-length: { pass: "24", fail: "10", also_pass: ["30", "400"], also_fail: ["23", "5", "not_used"] }
+ubuntu-2604-password-history-root: { pass: "set", fail: "not_set", also_fail: ["not_used"] }
+ubuntu-2604-password-history-use-authtok: { pass: "set", fail: "not_set", also_fail: ["not_used"] }
+ubuntu-2604-pam-unix-no-nullok: { pass: "not_set", fail: "set", also_pass: ["not_used"] }
+ubuntu-2604-pam-unix-hashing: { pass: "yescrypt", fail: "md5", also_pass: ["sha512"], also_fail: ["not_set", "sha256", "bigcrypt", "not_used"] }
+ubuntu-2604-pam-unix-no-remember: { pass: "not_set", fail: "set", also_pass: ["not_used"] }
+ubuntu-2604-pam-unix-use-authtok: { pass: "set", fail: "not_set", also_fail: ["not_used"] }
+ubuntu-2604-sudo-use-pty: { pass: "set", fail: "not_set", also_fail: ["off", "exceptions"] }
+ubuntu-2604-sudo-log-file: { pass: "set", fail: "not_set", also_fail: ["off", "exceptions", "ignored"] }
+ubuntu-2604-sudo-timeout: { pass: "default", fail: "60", also_pass: ["15", "0", "2.5", "14.5"], also_fail: ["never", "15.5", "16", "150"] }
+ubuntu-2604-sudo-no-nopasswd: { pass: 0, fail: 1, also_fail: [12] }
+ubuntu-2604-sudo-no-unauthenticated-defaults: { pass: 0, fail: 1, also_fail: [3] }
+ubuntu-2604-ssh-access-lists: { pass: ["allowgroups"], fail: [], also_pass: [["allowusers", "denyusers"]] }

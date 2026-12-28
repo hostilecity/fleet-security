@@ -465,6 +465,66 @@
     "value": "ubuntu_auto",
     "reason": null
   },
+  "pam.faillock.deny": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.faillock.root_unlock_time": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.faillock.state": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.faillock.unlock_time": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.enforce_for_root": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.remember": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.state": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.pwhistory.use_authtok": {
+    "state": "ok",
+    "value": "not_used",
+    "reason": null
+  },
+  "pam.unix.hash": {
+    "state": "ok",
+    "value": "yescrypt",
+    "reason": null
+  },
+  "pam.unix.nullok": {
+    "state": "ok",
+    "value": "set",
+    "reason": null
+  },
+  "pam.unix.remember": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
+  "pam.unix.use_authtok": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
   "pro.attached": {
     "state": "ok",
     "value": false,
@@ -757,6 +817,11 @@
     "value": 0,
     "reason": null
   },
+  "sshd.access_lists": {
+    "state": "ok",
+    "value": [],
+    "reason": null
+  },
   "sshd.allowtcpforwarding": {
     "state": "ok",
     "value": "yes",
@@ -882,6 +947,31 @@
   "sshd.x11forwarding": {
     "state": "ok",
     "value": true,
+    "reason": null
+  },
+  "sudo.logfile": {
+    "state": "ok",
+    "value": "not_set",
+    "reason": null
+  },
+  "sudo.no_authenticate_lines": {
+    "state": "ok",
+    "value": 0,
+    "reason": null
+  },
+  "sudo.nopasswd_rules": {
+    "state": "ok",
+    "value": 1,
+    "reason": null
+  },
+  "sudo.timestamp_timeout": {
+    "state": "ok",
+    "value": "default",
+    "reason": null
+  },
+  "sudo.use_pty": {
+    "state": "ok",
+    "value": "set",
     "reason": null
   },
   "sysctl.fs.protected_hardlinks": {
