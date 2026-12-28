@@ -12,7 +12,7 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 
 - `ops/compose/`: `compose.yaml`, `fleet.env.example`, `fleet` (bash, checked by shellcheck). The PostgreSQL set-up script creates the role `cmdb` (`NOSUPERUSER NOCREATEROLE CREATEDB`, for the restore drill) and the four `cmdb_production*` databases.
 - Compose project `fleet-security`, with its own volumes. The included database is a Compose profile; without it, `app` and `jobs` do not wait for a `postgres` service.
-- `FLEET_BIND_ADDRESS` is required: private, loopback, shared (100.64.0.0/10) or IPv6 unique local. Published as `address:443`, to the app's 3443.
+- `FLEET_BIND_ADDRESS` is required: an IPv4 address that is private, loopback or shared (100.64.0.0/10). IPv6 is refused for now (ADR 0049, section 3). Published as `address:443`, to the app's 3443.
 - **Secrets:** one file each in `secrets/`, mode 0400, owned by the user of the container that reads it (1000 for the app). Compose mounts them. Its file-based secrets ignore `uid` and `mode`, so the host file must be right. As with backups today, a person whose account is uid 1000 on that machine can read them: the guide says to avoid that. `bin/docker-entrypoint` reads `NAME_FILE` into `NAME` for a fixed list and stops when both are set. `docker exec` bypasses the entrypoint, so `fleet` runs every `bin/rails` command through it.
 - `jobs` gets no TLS file. `app` and `jobs` never get the superuser's password.
 - The server requires `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` at boot. `init` asks for the secret without showing it.

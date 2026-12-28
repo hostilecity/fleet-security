@@ -1425,8 +1425,8 @@
     - "A cloud-init example installs and enrolls a VM at first boot with only that VM's own one-time token."
     - "A signed apt repository is offered, or the ADR says why the agent's own update channel rules it out."
   blocked_by: []
-  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Whether an apt repository is wanted, given ADR 0018."]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md, docs/decisions/0049-self-hosted-install.md]
+  questions: []
 
 - key: CIS-KERNEL
   title: "FR-6.9: sysctl and kernel module facts and rules"
@@ -1691,8 +1691,8 @@
     - "A `doctor` command checks settings, database rights, clock, certificates, hostnames and outbound access, and says how to fix each."
     - "Signed, versioned images are published with an SBOM and provenance, and upgrade and rollback are documented and tested."
   blocked_by: []
-  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Where images are published (proposed: ghcr.io/hostilecity)."]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md, docs/decisions/0049-self-hosted-install.md]
+  questions: []
 
 - key: SELF-HOST-AIRGAP
   title: "FR-6.15: run without internet access"
@@ -1705,8 +1705,8 @@
     - "One command or upload imports it as a whole or not at all, and an older bundle is refused."
     - "Data sources shows the bundle's date and warns when it is stale."
   blocked_by: [SELF-HOST, ACCESS-OIDC]
-  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Who holds the bundle key."]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md, docs/decisions/0049-self-hosted-install.md]
+  questions: []
 
 - key: OPS-SCALE
   title: "FR-6.15: high availability guide, tested at 10,000 and 100,000 hosts"
