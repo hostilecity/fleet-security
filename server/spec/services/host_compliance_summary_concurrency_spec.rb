@@ -211,7 +211,7 @@ RSpec.describe HostComplianceSummary do
     finding.join
     expect(summary).to have_attributes(enrollment_state: "retired", vuln_high: 1)
     expect(summary(other)).to have_attributes(enrollment_state: "revoked", status_rank: 5, vuln_low: 1)
-    expect(FleetCompliance.totals.vulns.values_at("high", "low")).to eq([ 0, 0 ])
+    expect(%w[high low].map { |severity| FleetRisk.new.totals.severity(severity) }).to eq([ 0, 0 ])
     expect(described_class.drift).to be_empty
   end
 end

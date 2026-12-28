@@ -14,8 +14,8 @@
 # same whatever the fleet size and however deep the page; the fleet-wide counts are one sum over the summaries. A page
 # is a fixed number of queries: the rows, their last reports, the count of a filtered list, the totals, and the tags.
 #
-# The fleet list and the Risk page read the same summaries through the class methods below (with_counts, rows_for,
-# totals): every count, the vulnerability ones too, for the fleet list's columns and panel. Findings kept from an
+# The fleet list and the Risk page read the same summaries through the class methods below (with_counts, rows_for): every
+# count, the vulnerability ones too, for the fleet list's columns. Findings kept from an
 # earlier evaluation are still open there, and still counted, as on the host's tab.
 #
 # Not evaluated is never zero. CIS-aligned checks are not evaluated on a host with no pass, fail, or not readable result
@@ -106,23 +106,9 @@ class FleetCompliance
     def config_report_pending? = !host.pending_config_snapshot_id.nil?
   end
 
-  # Fleet-wide open counts over every active host, whatever the filters, so they equal the sum of the unfiltered table.
-  # buckets: open findings per bucket (kept findings of hosts not evaluated now included, as the severity counts);
-  # work_items: the work items of the hosts_scored hosts (evaluated, every open finding triaged). The fleet list's panel.
-  # reboot_unknown_hosts: the scored hosts whose agent could not tell whether a reboot is required, with none among their
-  # work items: they may have one more than is counted (#503).
-  # off_profile_hosts and off_profile_kept: the active hosts outside the fleet profile that have open findings, and those
-  # findings, which are kept from their last evaluation and not re-checked (UB-DASH; approved mockup ubuntu/fleet.html).
-  # cis_pending: the evaluated hosts whose latest config report waits (#529), at least that many when cis_pending_more.
-  Totals = Data.define(:hosts, :cis_evaluated, :cis_passed, :cis_counted, :cis, :cis_pending, :cis_pending_more, :vulns_evaluated, :vulns, :buckets, :work_items, :hosts_scored,
-                       :reboot_unknown_hosts, :off_profile_hosts, :off_profile_kept) do
-    def cis_failed = cis.values.sum
-    def vulns_open = vulns.values.sum
-    def pass_rate = cis_counted.positive? ? cis_passed.fdiv(cis_counted) : nil
-    def vulns_not_evaluated = hosts - vulns_evaluated
-  end
-
-  # The Compliance page's: the CIS part of Totals, and by_distribution: { summary distribution => [active hosts, CIS
+  # The Compliance page's: fleet-wide counts over every active host, whatever the filters, so they equal the sum of the unfiltered
+  # table. cis_pending: the evaluated hosts whose latest config report waits (#529), at least that many when cis_pending_more.
+  # by_distribution: { summary distribution => [active hosts, CIS
   # evaluated] } for the distributions with an active host (UB-DASH), from the same statement.
   # excepted: the failures an exception covers, by severity, a part of cis. silent: the evaluated hosts not heard from for
   # SILENT_AFTER, counted as last known.
@@ -205,26 +191,6 @@ class FleetCompliance
   PENDING_SUMS = [ "(SELECT count(*) FILTER (WHERE pending_config_snapshot_id(w.host_id) IS NOT NULL) FROM (#{PENDING_HOSTS} LIMIT #{PENDING_LIMIT}) w)",
                    "(SELECT count(*) FROM (#{PENDING_HOSTS} OFFSET #{PENDING_LIMIT} LIMIT 1) w)" ].freeze
 
-  # Read from the partial index of the hosts whose reboot state is not known, not from every summary.
-  REBOOT_UNKNOWN_HOSTS = "(SELECT count(*) FROM host_applicability a JOIN host_compliance_summaries s ON s.host_id = a.host_id WHERE a.reboot_unknown_reason IS NOT NULL " \
-                         "AND s.enrollment_state = 'active' AND s.exposure_tier IS NOT NULL AND NOT s.work_reboot)".freeze
-
-  # One sum over the active hosts' summaries, every count: the fleet list's panel.
-  def self.totals
-    sums = [ *CIS_SUMS, "count(*) FILTER (WHERE vuln_evaluated)", *VULN_SEVERITIES.map { |s| "sum(vuln_#{s})" },
-             *BUCKETS.values.map { |column| "sum(#{column})" }, "sum(work_items)", "count(*) FILTER (WHERE exposure_tier IS NOT NULL)", REBOOT_UNKNOWN_HOSTS,
-             "count(*) FILTER (WHERE #{OFF_PROFILE} AND vuln_open > 0)", "sum(vuln_open) FILTER (WHERE #{OFF_PROFILE})" ]
-    pending, more, *values = active_sums([ *PENDING_SUMS, *sums ])
-    cis = cis_totals_from(values, pending:, more:)
-    vulns_evaluated = values.shift
-    vulns = VULN_SEVERITIES.zip(values.shift(VULN_SEVERITIES.size)).to_h
-    buckets = BUCKETS.keys.zip(values.shift(BUCKETS.size)).to_h
-    work_items, hosts_scored, reboot_unknown_hosts, off_profile_hosts, off_profile_kept = values
-    Totals.new(**cis.to_h.except(:by_distribution, :excepted, :silent), vulns_evaluated:, vulns:, buckets:, work_items:, hosts_scored:, reboot_unknown_hosts:, off_profile_hosts:, off_profile_kept:)
-  end
-
-  OFF_PROFILE = "distribution = '#{Ecosystems::DISTRIBUTION_OTHER}'".freeze
-
   # One sum over the active hosts' summaries, CIS counts only: the Compliance page's. Grouped by distribution in the
   # same statement, so the totals line says how many hosts of each it counts (UB-DASH); the fleet's totals are the
   # groups' sums (a plain GROUP BY, which can scan in parallel as the ungrouped sum did).
@@ -245,16 +211,12 @@ class FleetCompliance
     Ecosystems.supported.index(distribution) || (Ecosystems.supported.size + after.fetch(distribution, 3))
   end
 
-  def self.active_sums(sums)
-    HostComplianceSummary.where(enrollment_state: "active").pick(*sums.map { |sql| Arel.sql("COALESCE(#{sql}, 0)") }).map(&:to_i)
-  end
-
   def self.cis_totals_from(values, pending:, more:, by_distribution: {}, excepted: {}, silent: 0)
     hosts, cis_evaluated, cis_passed, cis_counted = values.shift(4)
     CisTotals.new(hosts:, cis_evaluated:, cis_passed:, cis_counted:, cis: CIS_SEVERITIES.zip(values.shift(CIS_SEVERITIES.size)).to_h,
                   cis_pending: pending, cis_pending_more: more.positive?, by_distribution:, excepted:, silent:)
   end
-  private_class_method :active_sums, :cis_totals_from
+  private_class_method :cis_totals_from
 
   def self.tags = FleetList.tags_of(HostComplianceSummary.where(enrollment_state: "active"))
 

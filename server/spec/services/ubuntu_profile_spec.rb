@@ -275,7 +275,7 @@ RSpec.describe "Ubuntu 26.04 LTS in the fleet profile" do
       { "https://feeds.example.lan/osv/osv-all.tar.xz" => [ "#advisory_freshness", "Ubuntu 26.04 LTS advisory data has never been updated from the feed or a full import" ],
         nil => [ "#advisory_freshness", "Ubuntu 26.04 LTS has never been updated from a full import" ] }.each do |url, (css, notice)|
         Advisories.config.ubuntu_feed_url = url
-        get "/hosts"
+        get "/risk"
         expect(page.at_css(css).text.squish).to include(notice)
         get "/data-sources"
         row = page.css("#ecosystems tbody tr").find { |tr| tr.text.include?("Ubuntu:26.04:LTS") }

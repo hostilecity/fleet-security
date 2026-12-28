@@ -71,7 +71,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Not known Last package report 5 days ago")
     expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Last package report 5 days ago")
     get "/hosts"
-    expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not known last package report 5 days ago", "Not known last package report 5 days ago" ])
+    expect([ fleet_cell(host, "exposure"), fleet_cell(host, "work") ]).to eq([ "Not known Last package report 5 days ago" ] * 2)
     get "/hosts", params: { vulns: "nothing_to_install" } # the filter claims no more than the cells (review of #305, S6)
     expect(page.at_css("tr#row_host_#{host.id}")).to be_nil
 
@@ -80,54 +80,55 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Fixes waiting 10 points · 0 need attention · as of the package report 5 days ago")
     expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item 1 upgrade · clears 1 finding progress withheld: last package report 5 days ago")
     get "/hosts"
-    expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6])
-      .to eq([ "Fixes waiting 10 points · 0 need attention as of the package report 5 days ago", "1 work item 1 upgrade as of the package report 5 days ago" ])
+    expect([ fleet_cell(host, "exposure"), fleet_cell(host, "work") ]).to eq([ "Fixes waiting As of 5 days ago", "1 item 1 update" ])
+    FleetLayout.update!(operator, columns: %w[work]) # without the Exposure column, the date is beside the work
+    get "/hosts"
+    expect(fleet_cell(host, "work")).to eq("1 item 1 update As of 5 days ago")
     Setting.update_vulnerability_badges!(actor: Audit::SYSTEM, report_max_age: "7")
     get tab
     expect(words(page.at_css("#progress_text"))).to start_with("0 of 1 work item done")
   end
 
-  it "says Nothing to install with what needs attention, and the run, on the fleet list; withholds it while the advisory data is stale" do
+  it "says Nothing to install on the fleet list, with what needs attention beside it; withholds the run while the advisory data is stale" do
     findings!(host, "medium", rule: "N4")
     backdate(no_fixable_critical_since: 41.days)
     get "/hosts"
-    expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install 1 finding needs attention, no fix yet No fixable critical for 41 days")
+    expect(fleet_cell(host, "work")).to eq("Nothing to install")
+    expect(fleet_cell(host, "exposure")).to end_with("1 needs attention")
     AdvisoryImport.update_all(finished_at: 10.days.ago)
-    get "/hosts"
-    expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install 1 finding needs attention, no fix yet")
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: the advisory data is out of date")
   end
 
   # UB-PROFILE (review of #420): every per-host freshness read goes by the profile's verdicts ecosystem, so a +pro key is
   # never looked up literally, which would find no status and show the run on stale data.
-  it "withholds the run of a +pro-keyed host while Ubuntu's advisory data is stale, on the fleet list, the Risk page and the tab" do
+  it "withholds the run of a +pro-keyed host while Ubuntu's advisory data is stale, on the Risk page and the tab" do
     findings!(host, "medium", rule: "N4")
     backdate(no_fixable_critical_since: 41.days)
     HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS+pro")
     at = 1.hour.ago
     AdvisoryImport.create!(origin: "file", source: "ubuntu.zip", full: true, state: "succeeded", ecosystems: %w[Ubuntu:26.04:LTS Ubuntu:Pro:26.04:LTS],
                            started_at: at, finished_at: at)
-    cell = -> { get "/hosts"; words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)")) }
+    cell = -> { get "/hosts"; fleet_cell(host, "work") }
     longest = -> { get "/risk"; words(page.at_css("#longest_run")) }
     # UB-TRACKERS: with no Ubuntu triage the host's own tracker is not available, so the run is withheld and the work
     # says so; Debian's tracker, current here, is not what decides it.
-    expect(cell.call).to eq("Nothing to install 1 finding needs attention, no fix yet not checked against Ubuntu's triage")
+    expect(cell.call).to eq("Nothing to install Not checked against Ubuntu's triage")
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: Ubuntu's triage data is out of date or not imported")
     # A Ubuntu triage import of every pocket of the release (UB-TRIAGE-SOURCE) makes the host's own tracker current.
     TriageImport.create!(tracker: "ubuntu", origin: "file", source: "vex", state: "succeeded", releases: UbuntuTriage.pockets("resolute"), started_at: at, finished_at: at)
-    expect(cell.call).to eq("Nothing to install 1 finding needs attention, no fix yet No fixable critical for 41 days")
+    expect(cell.call).to eq("Nothing to install")
     expect(longest.call).to eq("Longest run: Media server No fixable critical for 41 days")
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("No fixable critical for 41 days") # fresh: shown, not withheld for want of a status
     AdvisoryImport.where(source: "ubuntu.zip").update_all(finished_at: 10.days.ago) # Debian's data stays current
-    expect(cell.call).to eq("Nothing to install 1 finding needs attention, no fix yet")
+    expect(cell.call).to eq("Nothing to install")
     expect(longest.call).to start_with("No run can be shown now")
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: the advisory data is out of date")
     AdvisoryImport.where(source: "ubuntu.zip").delete_all # no Ubuntu data at all: no status, still withheld
-    expect([ cell.call, longest.call ]).to match([ "Nothing to install 1 finding needs attention, no fix yet", start_with("No run can be shown now") ])
+    expect([ cell.call, longest.call ]).to match([ "Nothing to install", start_with("No run can be shown now") ])
     stale = Advisories::Freshness.stale_by_profile(Advisories::Freshness.statuses)
     expect(stale.values_at("Debian:13", "Ubuntu:26.04:LTS+pro", nil)).to eq([ false, true, true ]) # nil: a host not evaluated yet
   end
@@ -141,10 +142,10 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: Debian's triage data is out of date or not imported")
     expect(words(page.at_css("#glance_work"))).to eq("Work remaining 0 work items Nothing to install · not re-checked against Debian's tracker since 2026-11-01")
     get "/hosts"
-    expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install not re-checked against Debian's tracker since 2026-11-01")
+    expect(fleet_cell(host, "work")).to eq("Nothing to install Not re-checked against Debian's tracker since 2026-11-01")
     findings!(host, "low", rule: "F1")
     get "/hosts"
-    expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("1 work item 1 upgrade not re-checked against Debian's tracker since 2026-11-01")
+    expect(fleet_cell(host, "work")).to eq("1 item 1 update Not re-checked against Debian's tracker since 2026-11-01")
   end
 
   # #300, owner decision 2026-12-04: in the tab's Progress beside the run only, from the summary row, withheld while
@@ -442,7 +443,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Known exploited 20 points · 1 known exploited · 0 need attention · not re-checked against KEV since 2026-11-01")
     expect(page.at_css("#score_tier").text.squish).to include("The tier and points are not re-checked against KEV since 2026-11-01: findings those sources would move to Needs attention or Fix available may be counted lower until they are.")
     get "/hosts"
-    expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(6)"))).to eq("Known exploited 20 points · 0 need attention not re-checked against KEV since 2026-11-01")
+    expect(fleet_cell(host, "exposure")).to eq("Known exploited 20 points Not re-checked against KEV since 2026-11-01")
   end
 
   it "shows no tier, points, or score breakdown on a host that is not evaluated or not triaged yet" do
@@ -452,7 +453,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(page.at_css("#score")).to be_nil
     expect(page.at_css("#run_badge")).to be_nil
     get "/hosts"
-    expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not triaged yet", "Not counted yet" ])
+    expect([ fleet_cell(host, "exposure"), fleet_cell(host, "work") ]).to eq([ "Not triaged yet", "Not counted yet" ])
   end
 
   it "lists the reboot the agent reports as required as a work item, with the packages that asked for it" do
@@ -467,7 +468,8 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
   describe "a host whose agent could not tell whether a reboot is required" do
     let(:reason) { "libc-at-boot.json was damaged; <b>a reboot clears this</b>" }
     let(:row) { "tr#row_host_#{host.id}" }
-    let(:work_cell) { words(page.at_css("#{row} td:nth-child(7)")) }
+
+    def work_cell = fleet_cell(host, "work")
 
     def inventory(warnings: [ { "field" => "reboot_required", "message" => reason } ], **fields)
       record_inventory(host, warnings:, reboot_required: nil, reboot_required_packages: nil, **fields)
@@ -498,7 +500,8 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(words(page.at_css("#work_none"))).to eq("1 finding still needs attention (below).")
       expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Reboot required: Not known · 1 finding needs attention, no fix yet")
       get "/hosts"
-      expect(work_cell).to eq("Not known Reboot required: Not known 1 finding needs attention, no fix yet")
+      expect(work_cell).to eq("Not known Reboot required: Not known")
+      expect(fleet_cell(host, "exposure")).to include("1 needs attention")
     end
 
     it "says so beside the work that is known" do
@@ -510,7 +513,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(words(page.at_css("#progress_text"))).to eq("0 of 1 work item done. 1 is left.")
       expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item 1 upgrade · clears 1 finding · Reboot required: Not known 0 of 1 0 of 1 done in 30 days")
       get "/hosts"
-      expect(work_cell).to eq("1 work item 1 upgrade Reboot required: Not known")
+      expect(work_cell).to eq("1 item 1 update Reboot required: Not known")
     end
 
     it "says nothing of it when a reboot is work already: a newer kernel is installed" do
@@ -520,7 +523,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
         get path
         expect(words(page.at_css("main"))).not_to include("Reboot required"), path
       end
-      expect(work_cell).to eq("1 work item a reboot")
+      expect(work_cell).to eq("1 item reboot")
     end
 
     it "leaves the host out of the fleet list's Nothing to install filter until its agent can tell" do

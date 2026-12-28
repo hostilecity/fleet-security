@@ -14,28 +14,24 @@ class HostsController < ApplicationController
 
   def index
     @fleet = FleetList.new(params.permit(*FleetList::PARAMS))
+    @layout = FleetLayout.of(current_operator)
     @hosts = @fleet.hosts
-    @tallies = FleetList.tallies(by_distribution: @fleet.distribution_only?) # the status strip, and the hosts per distribution (UB-DASH)
-    @counts = @tallies.statuses
-    # "Likely terminated" (#343): the rows' flag and the note under the counts, from one cutoff; nil while the flag is off.
+    # "Likely terminated" (#343): the rows' flag, the count and its warning, from one cutoff; nil while the flag is off.
     @terminated_after = LikelyTerminated.after
-    @terminated_cutoff = LikelyTerminated.cutoff(after: @terminated_after)
-    @likely_terminated = LikelyTerminated.count(cutoff: @terminated_cutoff)
-    # Review of #345, S2: the warning when half of the active hosts are flagged, from the counts already read.
-    @terminated_active = LikelyTerminated.active_in(@counts)
-    @terminated_widespread = LikelyTerminated.widespread?(@likely_terminated, @terminated_active)
-    @total = @fleet.filtered? ? @fleet.total(@tallies) : @counts.values.sum
+    @terminated_cutoff = LikelyTerminated.cutoff(now: @fleet.now, after: @terminated_after)
+    @counts = FleetList.view_counts(terminated_before: @terminated_cutoff, now: @fleet.now) # the views' tabs, and what the notes say
+    @total = @fleet.total(@counts)
+    @saved_views = current_operator.saved_views.on(FleetLayout::PAGE).to_a
+    @current_view = @saved_views.find { |view| view.query == @fleet.view_query }
     @tags = FleetList.tags
     @awaiting_approval = OnboardingRequest.awaiting.count
-    @advisory_freshness = Advisories::Freshness.statuses
-    # The compliance panel and the two compliance columns (P2-D05, owner decision Q8); only active hosts are tracked.
-    @compliance = FleetCompliance.rows_for(@hosts.select { |host| host.enrollment_state == "active" })
-    @compliance_totals = FleetCompliance.totals
+    @compliance = FleetCompliance.rows_for(@hosts.select { |host| host.enrollment_state == "active" }) # only active hosts are tracked
     @rules_defined = CisRule.exists?
     # The Exposure and Work cells' honesty rules (VT-SCORES #262), read once a page.
-    @signal_statuses = Signals::Freshness.statuses
-    @scores = { sources: { signals: @signal_statuses, trackers: DebianTriage::Freshness.statuses, advisories: @advisory_freshness }, badges: Setting.vulnerability_badges, package_interval: ReportSchedule.intervals.fetch("packages"),
-                advisories_stale: Advisories::Freshness.stale_by_profile(@advisory_freshness) }
+    @advisory_freshness = Advisories::Freshness.statuses
+    @scores = { sources: { signals: Signals::Freshness.statuses, trackers: DebianTriage::Freshness.statuses, advisories: @advisory_freshness },
+                badges: Setting.vulnerability_badges, package_interval: ReportSchedule.intervals.fetch("packages") }
+    @task_limit = TaskSettings.max_hosts_per_batch
   end
 
   def show

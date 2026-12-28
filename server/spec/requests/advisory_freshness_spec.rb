@@ -14,7 +14,7 @@ RSpec.describe "Advisory data freshness", :signed_in, type: :request do
   it "warns when no full refresh has ever succeeded, whatever partial imports and failures there were" do
     refreshed(at: 1.hour.ago, full: false)
     refreshed(at: 1.hour.ago, state: "failed", ecosystems: [])
-    get "/hosts"
+    get "/risk"
     expect(indicator["class"]).to eq("notice")
     expect(indicator.text.squish).to include("Vulnerability data has never been refreshed.", "Debian 13 advisory data has never been updated from the feed or a full import")
     # states-empty.html#freshness: the warning links to the fix, the data sources page (P2-D06).
@@ -25,7 +25,7 @@ RSpec.describe "Advisory data freshness", :signed_in, type: :request do
   it "warns when the data is older than the threshold, with when it was last updated" do
     at = Time.current - Advisories.config.max_age - 1.hour
     refreshed(at:)
-    get "/hosts"
+    get "/risk"
     expect(indicator.text.squish).to include("Vulnerability data is out of date.", "Debian 13 advisory data was last updated 2 days ago (#{at.utc.strftime('%Y-%m-%d %H:%M UTC')})")
     expect(indicator.at_css("a").text).to eq("See the data sources")
   end
@@ -35,7 +35,7 @@ RSpec.describe "Advisory data freshness", :signed_in, type: :request do
     Advisories.config.feed_url = Advisories.config.ubuntu_feed_url = nil
     refreshed(at: 5.days.ago)
     ubuntu_refreshed(at: 5.days.ago)
-    get "/hosts"
+    get "/risk"
     expect(indicator["class"]).to eq("notice info")
     expect(indicator.text.squish).to eq("Automatic advisory refresh is off. No feed is configured on the server, so advisory data changes only when you upload a file. " \
                                         "Debian 13 was last updated 5 days ago, which is older than 48 hours. Ubuntu 26.04 LTS was last updated 5 days ago, which is older than 48 hours. Upload a file.")
@@ -49,7 +49,7 @@ RSpec.describe "Advisory data freshness", :signed_in, type: :request do
     saved = Advisories.config.ubuntu_feed_url
     Advisories.config.ubuntu_feed_url = nil
     refreshed(at: 5.days.ago)
-    get "/hosts"
+    get "/risk"
     expect(page.at_css("#advisory_freshness_off").text.squish).to include("Automatic advisory refresh is off for Ubuntu.", "No feed is configured on the server for it",
                                                                            "Ubuntu 26.04 LTS has never been updated from a full import")
     expect(indicator.text.squish).to include("Vulnerability data is out of date.", "Debian 13 advisory data was last updated 5 days ago")
@@ -61,10 +61,10 @@ RSpec.describe "Advisory data freshness", :signed_in, type: :request do
   it "says when the data was last updated, without a warning, while it is fresh" do
     refreshed(at: 3.hours.ago)
     ubuntu_refreshed(at: 3.hours.ago)
-    get "/hosts"
+    get "/risk"
     expect(indicator["class"]).to eq("muted")
-    expect(indicator.text.squish).to eq("Advisory data last updated: Debian 13 about 3 hours ago, Ubuntu 26.04 LTS about 3 hours ago. " \
-                                        "Known exploited (CISA KEV): not imported yet. Exploit prediction (FIRST EPSS): not imported yet.") # #257
+    expect(indicator.text.squish).to start_with("Advisory data last updated: Debian 13 about 3 hours ago, Ubuntu 26.04 LTS about 3 hours ago. ")
+      .and end_with("Known exploited (CISA KEV): not imported yet. Exploit prediction (FIRST EPSS): not imported yet.") # #257
   end
 
   it "uses the configured threshold" do
@@ -72,5 +72,19 @@ RSpec.describe "Advisory data freshness", :signed_in, type: :request do
     ubuntu_refreshed(at: 3.hours.ago)
     expect(Advisories::Freshness.statuses(max_age: 2.hours).first.stale).to be(true)
     expect(Advisories::Freshness.stale?(max_age: 4.hours)).to be(false)
+  end
+
+  # UX-FLEET (#542): the fleet list says it in a line, and only while its findings may be incomplete.
+  it "says on the fleet list what is out of date or was never imported, and nothing while all is current" do
+    get "/hosts"
+    expect(indicator.text.squish).to eq("Findings may be missing. Advisory data: Debian 13 never imported, Ubuntu 26.04 LTS never imported. Data sources")
+    expect(indicator.at_css("a")["href"]).to eq("/data-sources")
+    refreshed(at: 5.days.ago)
+    ubuntu_refreshed(at: 3.hours.ago)
+    get "/hosts"
+    expect(indicator.text.squish).to eq("Findings may be missing. Advisory data: Debian 13 last updated 5 days ago. Data sources")
+    refreshed(at: 1.hour.ago)
+    get "/hosts"
+    expect(indicator).to be_nil
   end
 end

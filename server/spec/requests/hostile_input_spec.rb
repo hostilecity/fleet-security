@@ -30,10 +30,10 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
     # The bars (#550, UX-OVERVIEW #541) and the overview's lines: shapes drawn from counts, with no text inside.
     expect(doc.css("svg.stack-bar *, svg.spark *").map(&:name).uniq - %w[rect line polyline circle]).to be_empty, "unexpected content in a drawing on #{path}"
-    # The icons of the navigation (UX-SHELL) and of a page's main button (#550): constant markup, each exactly one of the helper's.
-    icons = doc.css("header.rail svg.icon, .page-head .actions > a.btn > svg.icon")
+    # The icons of the navigation (UX-SHELL), of a page's main button (#550) and of the fleet list's controls (#542): constant markup, each exactly one of the helper's.
+    icons = doc.css("header.rail svg.icon, .page-head .actions > a.btn > svg.icon, .views .pop > summary > svg.icon, .toolbar .pop > summary > svg.icon, #chips .chip > a > svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
-    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation and the page's buttons on #{path}"
+    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation and the page's controls on #{path}"
     expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.stack-bar):not(.spark):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"
@@ -353,6 +353,26 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         expect_no_injected_markup("POST /hosts/retire-likely-terminated")
       end
 
+      it "escapes the fleet list's every column, a view's name, what a refused one holds, and the tags' form (#542)" do
+        FleetLayout.update!(operator, columns: FleetLayout::COLUMNS.keys)
+        post "/hosts/views", params: { name: text.first(60), query: { q: text.first(100) }.to_query }
+        expect(response).to have_http_status(:redirect).or have_http_status(:unprocessable_content)
+        expect_no_injected_markup("POST /hosts/views")
+        [ "/hosts", "/hosts?q=#{CGI.escape(text.first(100))}", "/hosts/tags?host_ids[]=#{host.id}&list=#{CGI.escape(text.first(200))}" ].each do |path|
+          get path
+          expect(response).to have_http_status(:ok), path
+          expect_no_injected_markup(path)
+        end
+        expect_shown_as_text(text, "/hosts/tags")
+        post "/hosts/tags", params: { host_ids: [ host.id ], add: text.first(200), list: text.first(200) }
+        expect_no_injected_markup("POST /hosts/tags")
+        post "/hosts/views", params: { name: text, query: text }
+        expect(response).to have_http_status(:unprocessable_content)
+        expect_no_injected_markup("POST /hosts/views, refused")
+        patch "/hosts/layout", params: { density: text, columns: [ text ], query: text }
+        expect(response).to redirect_to(%r{/hosts(\?|\z)})
+      end
+
       it "renders every view with the value escaped" do
         pages.each do |path, shown|
           get path
@@ -554,7 +574,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
   it "names the same views the dashboard has, so a new one cannot be forgotten here" do
     shown = %w[overview#show hosts#index hosts#show hosts#edit hosts#new compliance#index compliance#hosts cis_exceptions#index cis_exceptions#new cis_exceptions#effect cis_exceptions#edit cves#index cves#show risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
                host_vulnerabilities#show host_vulnerabilities#package finding_decisions#new finding_decisions#edit
-               host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new
+               host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new host_tags#edit
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new
                second_factors#show second_factors#setup second_factors#new_recovery_codes task_settings#show task_settings#confirm_remove
                tasks#index task_creations#type task_creations#parameters task_creations#targets task_creations#confirm task_batches#show

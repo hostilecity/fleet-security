@@ -5,7 +5,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
   # Page notices, without the hidden live-update banner and the flash.
   def notice = page.at_css(".notice:not(.flash):not([data-live-status-target])")
 
-  def row_names = page.css("tbody tr td:first-child > a:first-child").map(&:text)
+  def row_names = fleet_names
 
   def words(node) = node.text.squish
 
@@ -16,7 +16,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       get "/hosts"
       expect(response).to have_http_status(:ok)
       expect(response.body).to include("No hosts in the fleet.")
-      expect(page.css("#fleet_counts .count").map(&:text)).to eq(%w[0 0 0 0 0 0])
+      expect(page.css(".views .n").map(&:text)).to eq(%w[0 0 0 0])
     end
 
     context "with hosts" do
@@ -29,121 +29,124 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         record_inventory(media)
       end
 
-      it "lists every fleet column, with retired hosts neither listed nor counted" do
-        # "Last seen" is relative to the clock, so render at the heartbeat's instant: a slow runner must not
-        # turn "less than 5 seconds ago" into "less than 10 seconds ago" (#69).
-        travel_to(media.reload.last_seen_at) { get "/hosts" }
-        row = page.at_css("tr#row_host_#{media.id}")
-        # The hostname and tags are under the name (VT-SCORES #262, VT-D06), and Exposure and Work replace Open vulnerabilities.
-        expect(row.css("td").map { |td| td.text.squish }).to eq(
-          [ "Media server#{media.hostname}media", "Online", "less than 5 seconds ago", "Debian 13Baseline not known",
-            "Not evaluated: no rules are defined", "Not evaluated: no package report yet", "Not known", "0.1.0" ]
+      it "lists each host with its figures and its agent, with retired hosts neither listed nor counted" do
+        travel_to(media.reload.last_seen_at.ceil + 6.seconds) { get "/hosts" } # what it says is relative to the clock (#69)
+        expect(page.css("thead th").map { |th| th.text.squish }.drop(1)).to eq([ "Host", "Exposure", "Work", "CIS checks", "Distribution", "Agent" ])
+        expect(%w[name exposure work cis distribution agent].map { |column| fleet_cell(media, column) }).to eq(
+          [ "Media server #{media.hostname}", "Not evaluated No package report yet", "Not known", "Not known No rules are defined", "Debian 13 Baseline not known", "Online 6 seconds ago" ]
         )
-        expect(row.at_css("td:first-child .host-line").text).to eq(media.hostname)
-        expect(page.css("thead th").map { |th| th.text.squish }).to eq([ "Name", "Status", "Last seen", "Distribution", "CIS pass rate", "Exposure", "Work", "Agent" ])
         expect(row_names).to eq([ "Lab sandbox", "Media server" ])
+        expect(page.at_css("tr#row_host_#{media.id} .name")["href"]).to eq("/hosts/#{media.id}")
         expect(response.body).not_to include("Retired box")
-        expect(page.css("#fleet_counts .count").map(&:text)).to eq(%w[1 0 0 0 1 0])
+        expect(words(page.at_css("#about_list"))).to include("Retired hosts are not listed or counted.")
+        expect(page.css(".views nav a").map { |a| [ words(a), a["href"], a["aria-current"] ] }).to eq([ [ "All hosts2", "/hosts", "page" ], [ "Act first0", "/hosts?exposure=act_first", nil ],
+                                                                                                       [ "Reboot waiting0", "/hosts?work=reboot", nil ], [ "Silent or not evaluated1", "/hosts?silent=or_not_evaluated", nil ] ])
       end
 
       it "marks a host whose agent is in recovery mode beside its status (#180)" do
         media.update_columns(agent_recovery_since: Time.current, agent_recovery_reason: "the agent kept failing")
         get "/hosts"
-        status = page.at_css("tr#row_host_#{media.id} td:nth-child(2)")
-        expect(status.text.squish).to eq("OnlineRecovering")
-        expect(status.at_css(".recovering")["title"]).to include("recovery mode")
+        expect(fleet_cell(media, "agent")).to end_with("Recovering")
+        expect(page.at_css("tr#row_host_#{media.id} .c-agent .recovering")["title"]).to include("recovery mode")
         expect(page.css(".recovering").size).to eq(1)
       end
 
       it "marks unreported values as unavailable" do
+        FleetLayout.update!(operator, columns: FleetLayout::COLUMNS.keys)
         get "/hosts"
-        cells = page.css("tr#row_host_#{pending.id} td").map { |td| td.text.squish }
-        expect(cells).to include("Pending enrollment", "Never", "Not reported", "—")
+        expect(FleetLayout::COLUMNS.keys.map { |column| fleet_cell(pending, column) }).to eq([ "Not tracked", "Not tracked", "Not tracked", "Not reported", "Pending enrollment", "lab", "Not reported", "Not tracked" ])
+        expect(page.at_css("tr#row_host_#{pending.id} .c-tags a")["href"]).to eq("/hosts?tag=lab")
       end
 
       it "keeps search, filters, and sort in the URL and composes them" do
         get "/hosts", params: { q: "server", tag: "media", status: "online", sort: "status", dir: "desc" }
         expect(row_names).to eq([ "Media server" ])
-        expect(page.at_css("input[name=q]")["value"]).to eq("server")
+        expect(page.at_css("#q")["value"]).to eq("server")
         expect(page.at_css("select[name=tag] option[selected]").text).to eq("media")
         expect(page.at_css("select[name=status] option[selected]")["value"]).to eq("online")
-        expect(page.at_css("input[name=sort]")["value"]).to eq("status")
-        expect(page.at_css("th[aria-sort=descending]").text).to eq("Status")
+        expect(page.at_css("#sort option[selected]")).to have_attributes(text: "Agent state, descending")
+        expect(page.at_css("th[aria-sort=descending]").text).to eq("Agent")
+        expect(fleet_chips).to eq([ "Search: server", "Agent: Online", "Tag: media" ])
+        expect(page.css("#chips a").map { |a| [ a["aria-label"], query(a) ] }).to eq([
+          [ "Remove filter: Search: server", { "status" => "online", "tag" => "media", "sort" => "status", "dir" => "desc" } ],
+          [ "Remove filter: Agent: Online", { "q" => "server", "tag" => "media", "sort" => "status", "dir" => "desc" } ],
+          [ "Remove filter: Tag: media", { "q" => "server", "status" => "online", "sort" => "status", "dir" => "desc" } ]
+        ])
+        # The search keeps the filters, and the filters the search.
+        expect(page.css("form.search input[type=hidden]").to_h { |i| [ i["name"], i["value"] ] }).to eq("status" => "online", "tag" => "media", "sort" => "status", "dir" => "desc")
+        expect(page.css("#filters input[type=hidden]").to_h { |i| [ i["name"], i["value"] ] }).to eq("q" => "server")
         name_link = page.at_css("th a[href*='sort=name']")["href"]
         expect(Rack::Utils.parse_query(URI(name_link).query)).to eq("q" => "server", "tag" => "media", "status" => "online", "sort" => "name", "dir" => "asc")
       end
 
       it "explains when nothing matches, with a way back" do # not "vm-99": factory hostnames are vm-N, so that matched once the sequence passed 99
         get "/hosts", params: { q: "no-such-host", tag: "media" }
-        expect(page.at_css(".empty strong").text).to eq(%(No hosts match "no-such-host" with tag "media".))
+        expect(page.at_css("#no_match strong").text).to eq("No hosts match.")
         expect(page.at_css(".empty a")["href"]).to eq("/hosts")
       end
 
-      it "filters to the hosts without recovery mode, with a labelled select and plain wording (#232)" do
+      it "filters to the hosts without recovery mode, and says so when there is none (#232)" do
         get "/hosts"
-        select = page.at_css("label select[name=recovery]")
-        expect(select.parent.text.squish).to start_with("Recovery mode")
-        expect(select.css("option").map { |o| [ o["value"], o.text ] }).to eq([ [ "", "Any" ], %w[missing Not\ set\ up] ])
-        expect(select.at_css("option[selected]")).to be_nil
-        get "/hosts", params: { recovery: "missing", sort: "status" }
-        expect(row_names).to eq([ "Media server" ]) # it does not report recovery mode
-        expect(page.at_css("select[name=recovery] option[selected]")["value"]).to eq("missing")
-        expect(query(page.at_css("th a[href*='sort=name']"))).to include("recovery" => "missing")
+        expect(page.css("select#health option").map { |o| [ o["value"], o.text ] }).to eq([ [ "", "Any" ], [ "restarts", "Restarted more than 3 times in 24 hours" ], [ "recovery", "Recovery mode not set up" ] ])
+        [ { recovery: "missing" }, { health: "recovery" } ].each do |params| # the field's value, and the parameter of links from before
+          get "/hosts", params: { **params, sort: "status" }
+          expect(row_names).to eq([ "Media server" ]) # it does not report recovery mode
+          expect(page.at_css("select#health option[selected]")["value"]).to eq("recovery")
+          expect(fleet_chips).to eq([ "Recovery mode not set up" ])
+          expect(query(page.at_css("th a[href*='sort=name']"))).to include("recovery" => "missing")
+        end
         media.update_columns(agent_recovery_coverage: "set_up")
         get "/hosts", params: { recovery: "missing", tag: "media" }
-        expect(page.at_css(".empty strong").text).to eq(%(No hosts match tag "media" with recovery mode not set up.))
+        expect(page.at_css("#no_match strong").text).to eq("No hosts match.")
         # The filter alone, and every host covered: said as the good news it is (review of #235).
         get "/hosts", params: { recovery: "missing" }
-        expect(words(page.at_css("#all_recovery_set_up"))).to eq("Every active host that has sent a heartbeat has recovery mode set up. Show the whole fleet")
+        expect(words(page.at_css("#all_recovery_set_up"))).to eq("Every active host that has sent a heartbeat has recovery mode set up. Show all hosts")
         expect(page.at_css("#all_recovery_set_up a")["href"]).to eq("/hosts")
       end
 
-      it "filters to the agents in a restart loop, with a labelled select and plain wording (#251)" do
-        get "/hosts"
-        select = page.at_css("label select[name=restarts]")
-        expect(select.parent.text.squish).to start_with("Restarted")
-        expect(select.css("option").map { |o| [ o["value"], o.text ] }).to eq([ [ "", "Any" ], [ "loop", "More than 3 times in 24 hours" ] ])
+      it "filters to the agents in a restart loop (#251), and keeps both agent filters when both are set" do
         get "/hosts", params: { restarts: "loop" }
-        expect(words(page.at_css("#no_restart_loops"))).to eq("No agent restarted more than 3 times in 24 hours. Show the whole fleet")
+        expect(words(page.at_css("#no_restart_loops"))).to eq("No agent restarted more than 3 times in 24 hours. Show all hosts")
         media.update_columns(agent_restarted_at: 1.hour.ago, agent_recent_restarts: [ 1.hour.ago ] * 4, agent_restart_loop_at: 1.hour.ago)
-        get "/hosts", params: { restarts: "loop", sort: "status" }
-        expect(row_names).to eq([ "Media server" ])
-        expect(page.at_css("select[name=restarts] option[selected]")["value"]).to eq("loop")
-        expect(query(page.at_css("th a[href*='sort=name']"))).to include("restarts" => "loop")
-        get "/hosts", params: { restarts: "loop", tag: "nope" }
-        expect(page.at_css(".empty strong").text).to eq(%(No hosts match tag "nope" with restarted more than 3 times in 24 hours.))
+        [ { restarts: "loop" }, { health: "restarts" } ].each do |params|
+          get "/hosts", params: { **params, sort: "status" }
+          expect(row_names).to eq([ "Media server" ])
+          expect(page.at_css("select#health option[selected]")["value"]).to eq("restarts")
+          expect(query(page.at_css("th a[href*='sort=name']"))).to include("restarts" => "loop")
+        end
+        get "/hosts", params: { restarts: "loop", recovery: "missing" }
+        expect(fleet_chips).to eq([ "Agent restarted more than 3 times in 24 hours", "Recovery mode not set up" ])
+        expect(page.at_css("#filters input[name=recovery]")["value"]).to eq("missing") # the field shows one; the other is sent along
       end
 
-      it "draws no pager when the fleet fits one page, as on the approved mockup" do
+      it "links to no other page when the fleet fits one, and says how many there are and which come last" do
         get "/hosts"
-        expect(page.at_css("#fleet_pager")).to be_nil
+        expect(words(page.at_css("#fleet_pager"))).to eq("2 hosts. The 1 host not evaluated comes last.")
+        expect(page.css("#fleet_pager a")).to be_empty
       end
 
       it "pages a large fleet by keyset, keeping the search, filters, and sort in every link (#193)" do
         stub_const("FleetList::PER_PAGE", 1)
         get "/hosts", params: { sort: "name", dir: "desc" }
         expect(row_names).to eq([ "Media server" ])
-        expect(words(page.at_css("#fleet_pager"))).to eq("Previous 1 host shown of 2 Next")
-        expect(query(page.at_css("#fleet_pager a[rel=next]"))).to eq("dir" => "desc", "after" => media.id.to_s)
+        expect(words(page.at_css("#fleet_pager"))).to eq("1 to 1 of 2 Next")
+        expect(query(page.at_css("#fleet_pager a[rel=next]"))).to eq("sort" => "name", "dir" => "desc", "after" => media.id.to_s)
         get "/hosts", params: { sort: "name", dir: "desc", after: media.id }
         expect(row_names).to eq([ "Lab sandbox" ])
-        expect(query(page.at_css("#fleet_pager a[rel=prev]"))).to eq("dir" => "desc", "before" => pending.id.to_s)
-        expect(page.at_css("#fleet_pager span.off[aria-disabled=true]").text).to eq("Next")
+        expect(query(page.at_css("#fleet_pager a[rel=prev]"))).to eq("sort" => "name", "dir" => "desc", "before" => pending.id.to_s)
+        expect(words(page.at_css("#fleet_pager"))).to eq("2 to 2 of 2 Previous")
         expect(page.css("thead a").map { |a| query(a).key?("after") }.uniq).to eq([ false ]) # a new sort starts at the first page
-        get "/hosts", params: { q: "a" }
-        expect(words(page.at_css("#fleet_pager"))).to eq("Previous 1 host shown of 2 matching Next")
+        get "/hosts", params: { dir: "desc" } # a link from when the list was by name
+        expect(row_names).to eq([ "Media server" ])
+        create(:host, name: "Lab too")
+        get "/hosts", params: { q: "a", sort: "name", after: pending.id }
+        expect(words(page.at_css("#fleet_pager"))).to eq("1 of 3 shown Previous Next") # a page in the middle does not know its place
         get "/hosts", params: { tag: "lab", after: pending.id }
         expect(words(page.at_css("#page_gone"))).to eq("No hosts are left on this page. The hosts it listed have changed or left these filters. Go to the first page")
         expect(query(page.at_css("#page_gone a"))).to eq("tag" => "lab")
       end
-
-      it "links status counts to the filtered list" do
-        get "/hosts"
-        expect(page.css("#fleet_counts a").map { |a| a["href"] }).to eq(%w[online stale offline awaiting pending revoked].map { |s| "/hosts?status=#{s}" })
-      end
     end
 
-    # The compliance panel and the CIS pass rate and open vulnerabilities columns (P2-D05, owner decision Q8).
     context "with compliance results" do
       let!(:rules) { compliance_rules(2).values.flatten }
       let!(:media) { enrolled_host(name: "Media server").first }
@@ -152,8 +155,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       let!(:dns) { enrolled_host(name: "DNS resolver").first }
       let!(:pending) { create(:host, name: "Lab sandbox") }
 
-      # Each cell's text with the link and the detail line apart; the screen-reader reason follows "Not evaluated" as it reads.
-      def cells(host) = page.css("tr#row_host_#{host.id} td").map { |td| td.xpath(".//text()").map(&:text).join(" ").squish.gsub(" :", ":") }
+      def cells(host) = %w[cis exposure work].map { |column| fleet_cell(host, column) }
 
       before do
         failing = %w[high-0 medium-0 low-0]
@@ -168,41 +170,28 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         findings!(dns, "high", state: "resolved")
       end
 
-      it "sums up open CIS-aligned failures and vulnerability findings, linking to the Compliance view" do
+      it "shows each host's checks, exposure and work; not evaluated and not tracked are words, never zero" do
         get "/hosts"
-        panel = page.at_css("#compliance_summary")
-        expect(panel.at_css("a")["href"]).to eq("/compliance")
-        expect(panel.at_css("p").text.squish).to eq(
-          "4 open CIS-aligned check failures (1 critical, 1 high) on 3 of 4 hosts evaluated. 5 open vulnerability findings (1 critical, 1 high) on 3 of 4 hosts evaluated."
-        )
-        # VT-SCORES (#262, VT-D06): the same findings by bucket, with the work items, each linking to the fleet list's filter
-        # (the Compliance page's until #335), the current one marked.
-        expect(words(panel.at_css("#fleet_buckets"))).to eq("1 fix available (1 work item on 3 scored hosts) · 1 needs attention · 1 low risk · 2 ignorable: open findings of the 4 active hosts, 3 evaluated now.")
-        expect(panel.css("#fleet_buckets a").map { |a| a["href"] }).to eq(%w[fix attention low_risk ignorable].map { |b| "/hosts?vulns=#{b}" })
-        expect(panel.css("#fleet_buckets a[aria-current]")).to be_empty
-        get "/hosts", params: { vulns: "low_risk" }
-        expect(page.at_css("#fleet_buckets a[aria-current=true]").text).to eq("1 low risk")
+        expect(cells(media)).to eq([ "62.5% 3 failing", "Exposed, no fix 24 points, 1 needs attention Not checked against KEV, EPSS, or Debian's tracker", "1 item 1 update Not checked against Debian's tracker" ])
+        expect(cells(web)).to eq([ "87.5% 1 failing", "Low 2 points Not checked against KEV, EPSS, or Debian's tracker", "Nothing to install Not checked against Debian's tracker" ])
+        expect(page.at_css("tr#row_host_#{media.id} .tier.t3")).not_to be_nil
+        expect(cells(backup)).to eq([ "100% None failing", "Minimal 0 points Not checked against KEV, EPSS, or Debian's tracker", "Nothing to install Not checked against Debian's tracker" ])
+        expect(cells(dns)).to eq([ "Not known No config report yet", "Not evaluated Waiting for its first report", "Not known" ])
+        expect(cells(pending)).to eq([ "Not tracked", "Not tracked", "Not tracked" ])
+        # What qualifies a figure stays in the compact rows; the rest leaves them.
+        expect(page.css("tr#row_host_#{media.id} .sub.keep").map(&:text)).to eq([ "24 points, 1 needs attention", "Not checked against KEV, EPSS, or Debian's tracker", "Not checked against Debian's tracker" ])
       end
 
-      it "shows each host's pass rate, exposure, and work, linked to its tabs; not evaluated and not tracked are words, never zero" do
+      it "says how many checks are excepted, which still count as failing, and how many are not readable" do
+        HostComplianceSummary.where(host_id: media.id).update_all(cis_excepted_high: 1, cis_not_readable: 2)
         get "/hosts"
-        # VT-SCORES (#262): the tier, the points, and how many findings need attention; the work items and what they are.
-        expect(cells(media)[4..6]).to eq([ "62.5% 3 failing, 1 high", "Exposed, no fix 24 points · 1 finding needs attention not checked against KEV, EPSS, or Debian's tracker", "1 work item 1 upgrade not checked against Debian's tracker" ])
-        expect(cells(web)[4..6]).to eq([ "87.5% 1 failing, 1 critical", "Low 2 points · 0 need attention not checked against KEV, EPSS, or Debian's tracker", "Nothing to install not checked against Debian's tracker" ])
-        expect(page.at_css("tr#row_host_#{media.id} .tier.t3")).not_to be_nil
-        expect(cells(backup)[4..6]).to eq([ "100% None failing", "Minimal 0 points · 0 need attention not checked against KEV, EPSS, or Debian's tracker", "Nothing to install not checked against Debian's tracker" ])
-        expect(cells(dns)[4..6]).to eq([ "Not evaluated: no config report yet", "Not evaluated: no inventory yet, so the distribution is not known", "Not known" ])
-        expect(cells(pending)[4..6]).to eq([ "Not tracked", "Not tracked", "Not tracked" ])
-        expect(page.at_css("tr#row_host_#{media.id} td:nth-child(5) a")["href"]).to eq("/hosts/#{media.id}/config#results")
-        expect(page.at_css("tr#row_host_#{media.id} td:nth-child(6) a")["href"]).to eq("/hosts/#{media.id}/vulnerabilities#score")
-        expect(page.at_css("tr#row_host_#{media.id} td:nth-child(7) a")["href"]).to eq("/hosts/#{media.id}/vulnerabilities#work")
-        expect(page.css("tr#row_host_#{dns.id} .not-eval").size).to eq(3)
+        expect(fleet_cell(media, "cis")).to end_with("3 failing, 1 excepted, 2 not readable")
       end
 
       it "sorts by pass rate and by open vulnerabilities, with hosts that are not evaluated or not tracked last" do
         get "/hosts", params: { sort: "cis" }
         expect(row_names).to eq([ "Media server", "Web A", "Backup target", "DNS resolver", "Lab sandbox" ])
-        expect(page.at_css("th[aria-sort=ascending]").text).to eq("CIS pass rate")
+        expect(page.at_css("th[aria-sort=ascending]").text).to eq("CIS checks")
         expect(page.at_css("caption").text).to eq("Hosts, CIS pass rate ascending")
         get "/hosts", params: { sort: "cis", dir: "desc" }
         expect(row_names).to eq([ "Backup target", "Web A", "Media server", "DNS resolver", "Lab sandbox" ])
@@ -217,39 +206,36 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         expect(page.at_css("th[aria-sort=descending]").text).to eq("Exposure")
         expect(page.at_css("caption").text).to eq("Hosts, highest exposure first: by tier, then points")
         expect(query(page.at_css("th a[href*='sort=exposure']"))).to eq("sort" => "exposure")
+        get "/hosts" # and it is the order without a choice
+        expect(row_names.first(3)).to eq([ "Media server", "Web A", "Backup target" ])
         get "/hosts", params: { sort: "work" }
         expect(row_names).to eq([ "Media server", "Backup target", "Web A", "DNS resolver", "Lab sandbox" ])
         expect(page.at_css("caption").text).to eq("Hosts, most work first")
       end
 
-      it "filters by vulnerabilities: known exploited, nothing to install, not evaluated (VT-SCORES #262), each bucket and each severity (#335)" do
+      it "filters by exposure, findings and work, each a field, together or from the one parameter of links from before (#262, #335)" do
         findings!(web, "low", rule: "F1", kev: true)
         get "/hosts"
-        select = page.at_css("label select[name=vulns]")
-        expect(select.css("optgroup").map { |g| [ g["label"], g.css("option").map { |o| o["value"] } ] }).to eq([
-          [ "Exposure and work", %w[known_exploited exposed_no_fix fixes_waiting low_exposure minimal_exposure no_exposure reboot new_kernel nothing_to_install not_evaluated] ],
-          [ "By triage bucket", %w[fix attention low_risk ignorable] ],
-          [ "By severity", %w[critical high medium low unknown] ]
-        ])
-        expect(select.css("option").map(&:text)).to eq([
-          "All hosts", "Known exploited (not ignorable)", "Exposed, no fix", "Fixes waiting", "Low", "Minimal", "Not evaluated or not triaged yet", "Waiting for a reboot", "Waiting for a new kernel",
-          "Nothing to install", "Not evaluated",
-          "Has findings in Fix available", "Has findings in Needs attention", "Has findings in Low risk", "Has findings in Ignorable",
-          "Has open critical findings", "Has open high findings", "Has open medium findings", "Has open low findings", "Has open findings of unknown severity"
-        ])
-        expect(FleetList::VULN_FILTER_GROUPS.values.flatten).to match_array(FleetList::VULN_FILTERS.keys)
-        { "known_exploited" => [ "Web A" ], "attention" => [ "Media server" ], "fix" => [ "Media server", "Web A" ], "low_risk" => [ "Web A" ], "ignorable" => [ "Web A" ],
+        values = ->(id) { page.css("select##{id} option").to_h { |o| [ o["value"], o.text ] } }
+        expect(values.("exposure")).to eq("" => "Any", "act_first" => "Known exploited, or exposed with no fix", "known_exploited" => "Known exploited", "exposed_no_fix" => "Exposed, no fix", "fixes_waiting" => "Fixes waiting",
+                                          "low_exposure" => "Low", "minimal_exposure" => "Minimal", "no_exposure" => "Not evaluated or not triaged yet", "not_evaluated" => "Not evaluated")
+        expect(values.("findings")).to eq("" => "Any", "fix" => "Fix available", "attention" => "Needs attention", "low_risk" => "Low risk", "ignorable" => "Ignorable", "critical" => "Critical severity",
+                                          "high" => "High severity", "medium" => "Medium severity", "low" => "Low severity", "unknown" => "Unknown severity")
+        expect(values.("work")).to eq("" => "Any", "nothing_to_install" => "Nothing to install", "reboot" => "Reboot waiting", "new_kernel" => "New kernel waiting")
+        { "act_first" => [ "Media server", "Web A" ], "known_exploited" => [ "Web A" ], "attention" => [ "Media server" ], "fix" => [ "Media server", "Web A" ], "low_risk" => [ "Web A" ], "ignorable" => [ "Web A" ],
           "critical" => [ "Web A" ], "high" => [ "Media server" ], "medium" => [ "Media server" ], "low" => [ "Web A" ],
           "nothing_to_install" => [ "Backup target" ], "not_evaluated" => [ "DNS resolver" ] }.each do |filter, names|
-          get "/hosts", params: { vulns: filter }
-          expect(row_names).to eq(names), filter
-          expect(page.at_css("select[name=vulns] option[selected]")["value"]).to eq(filter)
+          field = { "exposure" => FleetList::EXPOSURE_FILTERS, "findings" => FleetList::FINDINGS_FILTERS, "work" => FleetList::WORK_FILTERS }.find { |_, all| all.key?(filter) }.first
+          [ { vulns: filter }, { field => filter } ].each do |params|
+            get "/hosts", params: { **params, sort: "name" }
+            expect(row_names).to eq(names), filter
+            expect(page.at_css("select##{field} option[selected]")["value"]).to eq(filter)
+            expect(query(page.at_css("th a[href*='sort=exposure']"))).to eq(field => filter, "sort" => "exposure")
+          end
         end
-        expect(query(page.at_css("th a[href*='sort=name']"))).to include("vulns" => "not_evaluated")
-        get "/hosts", params: { vulns: "known_exploited", q: "backup" }
-        expect(page.at_css(".empty strong").text).to eq(%(No hosts match "backup" with vulnerabilities "Known exploited (not ignorable)".))
-        get "/hosts", params: { vulns: "unknown" }
-        expect(page.at_css(".empty strong").text).to eq(%(No hosts match vulnerabilities "Has open findings of unknown severity".))
+        get "/hosts", params: { exposure: "known_exploited", findings: "low", work: "reboot" }
+        expect(page.at_css("#no_match")).to be_present
+        expect(fleet_chips).to eq([ "Exposure: Known exploited", "Findings: Low severity", "Reboot waiting" ])
       end
 
       # #335: a bucket or a severity reads the summaries' counts, kept findings of a host not evaluated now included, as the
@@ -272,17 +258,16 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         get "/hosts"
         expect(row_names).to include("Old proxy")
         get "/hosts", params: { vulns: "attention" }
-        expect(row_names).to eq([ "Git mirror", "Media server" ])
+        expect(row_names).to contain_exactly("Git mirror", "Media server")
         note = page.at_css("#vulns_filter_note")
-        expect(words(note)).to eq("2 active hosts in the fleet are not evaluated now. Each is listed here only for the findings kept from its last evaluation, if any, " \
-                                  "so it may have findings this list does not show. Show every host not evaluated")
-        expect(query(note.at_css("a"))).to eq("vulns" => "not_evaluated")
+        expect(words(note)).to eq("2 hosts are not evaluated now and may have findings this list does not show. Show them")
+        expect(query(note.at_css("a"))).to eq("exposure" => "not_evaluated")
         get "/hosts", params: { vulns: "high", tag: "x", q: "zzz", sort: "cis" } # the count is the fleet's, so the link drops the search and tag (review of #336, N1)
-        expect(query(page.at_css("#vulns_filter_note a"))).to eq("vulns" => "not_evaluated")
+        expect(query(page.at_css("#vulns_filter_note a"))).to eq("exposure" => "not_evaluated")
         get "/hosts", params: { vulns: "high" }
-        expect(row_names).to eq([ "Git mirror", "Media server" ])
+        expect(row_names).to contain_exactly("Git mirror", "Media server")
         get "/hosts", params: { vulns: "fix" } # the kept Fix available finding lists the host not scored (review of #336, S1 a)
-        expect(row_names).to eq([ "Git mirror", "Media server" ])
+        expect(row_names).to contain_exactly("Git mirror", "Media server")
         (FleetList::BUCKET_FILTERS.keys + FleetList::SEVERITY_FILTERS.keys).each do |filter|
           get "/hosts", params: { vulns: filter }
           expect(row_names).not_to include("Old proxy"), filter
@@ -305,26 +290,6 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         end
         expect(sql.grep(/vulnerability_findings/)).to be_empty
       end
-
-      it "says when nothing is evaluated yet instead of counting zero" do
-        CisResult.delete_all
-        HostVulnerabilityEvaluation.delete_all
-        VulnerabilityFinding.delete_all
-        get "/hosts"
-        expect(page.at_css("#compliance_summary p").text.squish).to eq(
-          "CIS-aligned checks are not evaluated on any of the 4 active hosts: none has a pass, fail, or not readable result. " \
-          "Vulnerabilities are not evaluated on any of the 4 active hosts now."
-        )
-      end
-    end
-
-    it "shows no compliance panel without active hosts, and says when no rules are defined" do
-      create(:host, name: "Lab sandbox")
-      get "/hosts"
-      expect(page.at_css("#compliance_summary")).to be_nil
-      enrolled_host
-      get "/hosts"
-      expect(page.at_css("#compliance_summary p").text.squish).to start_with("CIS-aligned checks are not evaluated: no rules are defined.")
     end
 
     it "escapes operator- and agent-supplied text (P1-S12)" do
@@ -346,12 +311,15 @@ RSpec.describe "Hosts", :signed_in, type: :request do
     end
 
     it "runs a fixed number of queries whatever the fleet size, and renders 50 hosts in under 2 seconds" do
+      stub_const("FleetList::PER_PAGE", 50) # twice the page, for the requirement's 50 hosts (NFR-3)
       3.times { |i| enrolled_host(tags: [ "t#{i}" ]).first.then { |h| record_heartbeat(h) && record_inventory(h) } }
       get "/hosts" # warm up
       few = count_queries { get "/hosts" }
       47.times { |i| enrolled_host(tags: [ "t#{i % 7}", "lab" ]).first.then { |h| record_heartbeat(h) && record_inventory(h) } }
       many = count_queries { get "/hosts" }
       expect(many).to eq(few)
+      25.times { |i| expect(SavedView.save_for(operator, page: "hosts", name: "View #{i}", query: "q=#{i}")).to be_persisted }
+      expect(count_queries { get "/hosts" }).to eq(few) # nor how many views the operator has
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       get "/hosts"
       elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started

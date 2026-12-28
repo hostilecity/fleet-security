@@ -339,3 +339,5 @@ The seeded Debian template holds no kernel and no shim, so these checksums do no
 | `VulnerabilityQuickWins.build!` | 0.34 s |
 | At 50 hosts (the spec, test mode) | 23 statements, as at 10 hosts; 0.04 s |
 | Measured again after the review (#622), the machine shared with other work: 7,725 hosts with a known exploited flaw, 30% of hosts that cannot take updates | `GET /` 0.50 to 0.65 s; its own reads about 0.4 s: the packages' hosts and findings, and which hosts can take the update, 225 to 265 ms; which steps fix a known exploited flaw 98 ms. `/hosts?fix=known_exploited` 0.35 to 0.40 s |
+
+**Fleet list (#542, UX-FLEET).** 2026-12-28, the same machine and 10,000 hosts as the overview's (345 not evaluated, 250 silent), medians of 7, the statements of `FleetList` alone. The tabs' counts: 24 ms. A first page and the one after it: 4 and 11 ms by exposure, 3 and 20 ms for "Act first", 13 and 52 ms for "Silent or not evaluated", whose two groups no index has in order. With every host silent, as after an outage: 65 and 155 ms, and the counts 40 ms. A filtered total: under 1 ms, or 5 ms for that view.

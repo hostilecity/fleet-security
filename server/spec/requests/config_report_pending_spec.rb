@@ -28,7 +28,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     get config_host_path(host)
     tab = { config: page.at_css("#config_report_pending").present?, tile: text("#glance_cis").include?(line), sentence: text("#results_section").include?("when last evaluated") }
     get hosts_path
-    fleet = { fleet_row: text("#row_host_#{host.id}").include?(line), panel: page.at_css("#compliance_summary #cis_pending").present? }
+    fleet = { fleet_row: text("#row_host_#{host.id}").include?(line) }
     get compliance_path
     fleet.merge!(lowest: text("#lowest_host_#{host.id}").to_s.include?(line), count: page.at_css("#fleet_pass_rate #cis_pending").present?)
     get compliance_hosts_path
@@ -114,7 +114,6 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     expect(text("#compliance_host_#{other.id}")).to include("passes 2 of 2 checks", "None open")
     get hosts_path
     expect(text("#row_host_#{host.id}")).to include("None failing when last evaluated")
-    expect(page.at_css("#row_host_#{host.id} .none-open")).to be_nil
 
     get compliance_hosts_path(status: "clean")
     expect(page.css("#compliance_table tbody tr").pluck("id")).to eq([ "compliance_host_#{other.id}" ])
@@ -128,7 +127,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     get compliance_hosts_path
     expect(text("#compliance_host_#{host.id}")).to include("passed 1 of 2 checks", line)
     get hosts_path
-    expect(text("#row_host_#{host.id}")).to include("1 failing when last evaluated, 1 high", line)
+    expect(text("#row_host_#{host.id}")).to include("1 failing when last evaluated", line)
   end
 
   it "says on the rule's page only what is not of the latest report, when a rule change evaluated one rule on it" do
@@ -150,7 +149,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     let(:hosts) { Array.new(3) { |i| reporting_host(name: "vm-1#{i}") } }
 
     def words
-      [ compliance_path, hosts_path ].map { |path| get(path) && text("#cis_pending") }.uniq
+      [ compliance_path, compliance_hosts_path ].map { |path| get(path) && text("#cis_pending") }.uniq
     end
 
     it "is in the singular, the plural, and at least so many past the limit" do

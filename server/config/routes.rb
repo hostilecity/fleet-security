@@ -104,6 +104,11 @@ Rails.application.routes.draw do
       collection do
         get "retire-likely-terminated", to: "likely_terminated_retirements#new", as: :retire_likely_terminated
         post "retire-likely-terminated", to: "likely_terminated_retirements#create"
+        # UX-FLEET (#542): the list's saved views, how the operator wants it drawn, and the tags of the hosts ticked in it.
+        resources :saved_views, path: "views", only: %i[create update destroy]
+        patch "layout", to: "fleet_layouts#update", as: :layout
+        get "tags", to: "host_tags#edit", as: :edit_tags
+        post "tags", to: "host_tags#update"
       end
       # Each destructive action is a confirmation page (GET) and a CSRF-protected POST (FR-S.4, P1-D04).
       member do

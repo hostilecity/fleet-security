@@ -74,46 +74,4 @@ module ComplianceHelper
 
     safe_join([ report_age("config", row.config_received_at), report_age("packages", row.packages_received_at) ], tag.br)
   end
-
-  # "1 critical, 3 high" for the fleet list's summary panel.
-  def critical_and_high(counts) = "#{counts['critical']} critical, #{counts['high']} high"
-
-  # The worst severity with something open, when it is critical or high: "1 critical", "2 high", or nil.
-  def worst_severe(counts)
-    severity = %w[critical high].find { |s| counts[s].positive? }
-    "#{counts[severity]} #{severity}" if severity
-  end
-
-  # The fleet list's CIS pass rate cell (owner decision Q8): a link to the host's results.
-  def fleet_cis_cell(host, row, rules_defined)
-    return tag.span("Not tracked", class: "muted") unless row
-    unless row.cis_evaluated?
-      # A host outside the fleet profile says why in words (UB-DASH, approved mockup ubuntu/fleet.html), and so does one
-      # being rebuilt (#430: never hidden); the others as before.
-      return safe_join([ tag.span("Not evaluated", class: "not-eval"), tag.span(cis_reason_line(row, rules_defined), class: "reason-line") ]) if rules_defined && (row.reenrolled || (off_profile?(row.host) && row.config_report?))
-
-      return tag.span(safe_join([ "Not evaluated", tag.span(": #{cis_reason_line(row, rules_defined).downcase_first}", class: "visually-hidden") ]), class: "not-eval")
-    end
-
-    pending = row.config_report_pending?
-    none = pending ? "None failing when last evaluated" : tag.span("None failing", class: "none-open")
-    detail = row.cis_failed.zero? ? none : [ "#{row.cis_failed} failing#{' when last evaluated' if pending}", worst_severe(row.cis) ].compact.join(", ")
-    safe_join([ link_to(pass_percent(row.pass_rate), config_host_path(host, anchor: "results")), tag.span(detail, class: "rate-detail"), (config_report_pending_line if pending) ].compact)
-  end
-
-  # The fleet list panel's line of bucket totals (VT-SCORES #262, VT-D06; on the Compliance page until #335):
-  # "412 fix available (61 work items) · 47 need attention · 11,280 low risk · 23,173 ignorable", each count a link
-  # (with the hosts whose reboot state is not known: fleet_work_words; link: bucket => path, the fleet list's filter), the current filter marked. Findings, so they add up to the open count.
-  BUCKET_WORDS = { "fix" => "fix available", "attention" => "need attention", "low_risk" => "low risk", "ignorable" => "ignorable" }.freeze
-  def bucket_totals_line(totals, link, current: nil)
-    parts = FleetCompliance::BUCKETS.keys.map do |bucket|
-      words = "#{number_with_delimiter(totals.buckets[bucket])} #{BUCKET_WORDS.fetch(bucket)}"
-      words = "#{totals.buckets[bucket] == 1 ? '1 needs' : "#{number_with_delimiter(totals.buckets[bucket])} need"} attention" if bucket == "attention"
-      item = link_to(words, link.call(bucket), "aria-current": (current == bucket ? "true" : nil))
-      bucket == "fix" ? safe_join([ item, " (#{fleet_work_words(totals, "#{totals.hosts_scored} scored #{'host'.pluralize(totals.hosts_scored)}")})" ]) : item
-    end
-    # Which hosts each number covers (review of #305, S6): the findings are every active host's open ones, kept findings
-    # of hosts not evaluated now included, as the severity counts above; the work items only scored hosts'.
-    safe_join([ safe_join(parts, " · "), ": open findings of the #{pluralize(totals.hosts, 'active host')}, #{totals.vulns_evaluated} evaluated now." ])
-  end
 end

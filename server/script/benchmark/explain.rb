@@ -39,11 +39,11 @@ module FleetBenchmark
         "fleet list /hosts (one page view)" => lambda {
           list = FleetList.new
           hosts = list.hosts.to_a
-          FleetList.counts
+          FleetList.view_counts(terminated_before: LikelyTerminated.cutoff)
           FleetList.tags
           FleetCompliance.rows_for(hosts.select { |h| h.enrollment_state == "active" })
-          FleetCompliance.totals
         },
+        "fleet list, silent or not evaluated (first page)" => -> { FleetList.new(silent: FleetList::SILENT_OR_NOT_EVALUATED).hosts.to_a },
         # The one sort without an index (ADR 0026, #192): the first page, and the page after it.
         "fleet list sorted by last seen (first and second page)" => lambda {
           first = FleetList.new(sort: "last_seen").hosts.to_a
@@ -68,11 +68,11 @@ module FleetBenchmark
         },
         # UB-DASH (#392): the distribution filter, each value, on the summary's indexed copy (first page and filtered count),
         # and the Distribution sort (first page and the page after it).
-        "fleet list ?distribution= each value (first page and the grouped strip each)" => lambda {
+        "fleet list ?distribution= each value (first page and count each)" => lambda {
           FleetDistributions.values.each_key do |distribution|
             list = FleetList.new(distribution:)
             list.hosts.to_a
-            list.total(FleetList.tallies(by_distribution: true)) # the strip's count, grouped, answers "of N" (review of #437)
+            list.total
           end
         },
         "fleet list sorted by distribution (first and second page)" => lambda {

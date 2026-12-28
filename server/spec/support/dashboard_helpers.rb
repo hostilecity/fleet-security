@@ -58,6 +58,13 @@ end
 module PageHelpers
   # The response as an HTML document, for CSS queries.
   def page = Nokogiri::HTML(response.body)
+
+  # The fleet list's hosts in order, one of its cells in words, and how many hosts it says there are.
+  def fleet_names = page.css("tr[id^=row_host_] .c-name > .name").map(&:text)
+  def fleet_cell(host, column) = page.at_css("tr#row_host_#{host.id} .c-#{column}")&.xpath(".//text()")&.map(&:text)&.join(" ")&.squish&.gsub(/ ([,.:])/, '\1')
+  def fleet_total = page.at_css("#fleet_pager .muted")&.text.to_s[/([\d,]+)(?: hosts?| shown)?(?:\.|\z)/, 1].to_s.delete(",").to_i
+  # The filters in use, as their chips say, and a sort's words.
+  def fleet_chips = page.css("#chips .chip").map { |chip| chip.text.squish }
 end
 
 # Dashboard pages as the signed-in operator@example.com: tag a group :signed_in.

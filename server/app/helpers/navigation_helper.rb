@@ -12,7 +12,7 @@ module NavigationHelper
     Group.new(label: nil, entries: [
       Entry.new(label: "Overview", icon: :overview, path: :root_path, covers: %w[overview]),
       Entry.new(label: "Hosts", icon: :hosts, path: :hosts_path,
-                covers: %w[hosts host_actions host_configs host_packages host_tasks host_vulnerabilities finding_decisions likely_terminated_retirements approvals])
+                covers: %w[hosts host_actions host_configs host_packages host_tasks host_vulnerabilities finding_decisions likely_terminated_retirements approvals saved_views fleet_layouts host_tags])
     ]),
     Group.new(label: "Risk", entries: [
       Entry.new(label: "Findings", icon: :findings, path: :risk_path, covers: %w[risk#show]),
@@ -39,12 +39,15 @@ module NavigationHelper
   # Drawn on a 20 by 20 grid (docs/mockups/enterprise/components.html). Constant markup, never data.
   ICONS = {
     agents: '<rect x="5.5" y="5.5" width="9" height="9"/><path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/>',
+    close: '<path d="m5 5 10 10M15 5 5 15"/>',
+    columns: '<rect x="3" y="4" width="14" height="12"/><path d="M8 4v12M12.5 4v12"/>',
     audit: '<rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/>',
     cves: '<path d="M3 3.5h6.75l7.25 7.25-6.25 6.25L3 9.25z"/><circle class="solid" cx="6.5" cy="7" r="1.2"/>',
     data: '<ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/>',
     decisions: '<path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/>',
     exceptions: '<circle cx="10" cy="10" r="6.75" stroke-dasharray="3.2 2.1"/><path d="M7 10h6"/>',
     down: '<path d="m5 7.5 5 5 5-5"/>',
+    filter: '<path d="M2.5 5h15M5.5 10h9M8.5 15h3"/>',
     findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
     hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
     load: '<path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0M10 11.5l3.25-4.25M3.2 14.5h2.3M14.5 14.5h2.3M10 4v2"/>',

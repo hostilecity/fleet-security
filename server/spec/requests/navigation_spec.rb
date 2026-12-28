@@ -67,7 +67,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
   # step or a confirmation from the page it follows, which is named here.
   it "leads to every page of its own in at most two steps" do
     steps = {
-      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
+      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/hosts/tags" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
       "/tasks/new/confirm" => "a step of New task", "/agents/rollouts/new" => "the start form's confirmation", "/data-sources/refresh" => "Refresh now, while a feed can be refreshed",
       "/settings/second-factor/setup" => "from Your second factor", "/settings/second-factor/recovery-codes/new" => "from Your second factor, once set up",
       "/settings/service-credentials/new" => "the button on Service credentials", "/compliance/exceptions/effect" => "a part of the exception form",
