@@ -194,7 +194,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         expect(cells(dns)[4..6]).to eq([ "Not evaluated: no config report yet", "Not evaluated: no inventory yet, so the distribution is not known", "Not known" ])
         expect(cells(pending)[4..6]).to eq([ "Not tracked", "Not tracked", "Not tracked" ])
         expect(page.at_css("tr#row_host_#{media.id} td:nth-child(5) a")["href"]).to eq("/hosts/#{media.id}/config#results")
-        expect(page.at_css("tr#row_host_#{media.id} td:nth-child(6) a")["href"]).to eq("/hosts/#{media.id}/vulnerabilities#score")
+        expect(page.at_css("tr#row_host_#{media.id} td:nth-child(6) a")["href"]).to eq("/hosts/#{media.id}#score")
         expect(page.at_css("tr#row_host_#{media.id} td:nth-child(7) a")["href"]).to eq("/hosts/#{media.id}/vulnerabilities#work")
         expect(page.css("tr#row_host_#{dns.id} .not-eval").size).to eq(3)
       end
@@ -370,7 +370,8 @@ RSpec.describe "Hosts", :signed_in, type: :request do
     end
     let(:host) { enrolled }
 
-    def section(heading) = page.xpath("//section[h2[normalize-space()='#{heading}']]").first
+    # A part of "About this host", or a section.
+    def section(heading) = page.xpath("//details[summary/h3[normalize-space()='#{heading}']] | //section[.//h2[normalize-space()='#{heading}']]").first
 
     def facts(heading) = section(heading).css("dt").to_h { |dt| [ dt.text, dt.next_element.text.squish ] }
 
@@ -380,17 +381,17 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       get "/hosts/#{host.id}"
       expect(response).to have_http_status(:ok)
       expect(page.at_css("h1").text).to eq("Media server")
-      expect(page.at_css("#status_host_#{host.id} .lamp").text).to eq("Online")
-      expect(facts("Inventory")).to include(
+      expect(page.at_css("#status_host_#{host.id} .lamp").text).to match(/\AOnline, .* ago\z/)
+      expect(facts("System")).to include(
         "Hostname" => "vm-01.example.lan", "Operating system" => "Debian GNU/Linux 13 (trixie) (debian 13)",
         "Kernel" => "6.12.0-example-amd64", "Architecture" => "x86_64", "CPU model" => "Example Virtual CPU", "CPU cores" => "4",
         "Total memory" => "8 GiB", "Available memory" => "6 GiB", "Uptime" => "1 day", "Boot ID" => "00000000-0000-4000-8000-0000000000b1",
         "Machine ID" => "0123456789abcdef0123456789abcdef", "Agent" => "0.1.0"
       )
-      disks = section("Inventory").css("table").first.css("tbody tr").map { |tr| tr.css("td").map { |td| td.text.squish } }
+      disks = section("Disks").css("table").first.css("tbody tr").map { |tr| tr.css("td").map { |td| td.text.squish } }
       expect(disks).to eq([ [ "/", "ext4", "32 GiB", "20 GiB" ], [ "/srv/media files", "xfs", "1 TiB", "512 GiB" ] ])
-      expect(section("Inventory").css(".meter span").map { |s| s["class"] }).to eq(%w[w-75 w-65 w-50]) # 62.5% rounds to the nearest 5% step
-      network = section("Inventory").css("table").last.css("tbody tr").map { |tr| tr.css("td").map { |td| td.xpath(".//text()").map(&:text).join(" ").squish } }
+      expect(page.at_css("#about").css(".meter span").map { |s| s["class"] }).to eq(%w[w-75 w-65 w-50]) # 62.5% rounds to the nearest 5% step
+      network = section("Network").css("table").first.css("tbody tr").map { |tr| tr.css("td").map { |td| td.xpath(".//text()").map(&:text).join(" ").squish } }
       expect(network).to eq([ [ "ens18", "192.0.2.10/24 2001:db8::10/64", "Default route" ], [ "ens19", "198.51.100.10/24", "No" ] ])
       expect(response.body).not_to match(/style=/)
     end
@@ -427,7 +428,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
     end
 
     it "says whether recovery mode is set up, with the next step for each case (#232, review of #235)" do
-      section = -> { page.at_css("#agent_updates #recovery_coverage_host_#{host.id}") }
+      section = -> { page.at_css("#enrollment #recovery_coverage_host_#{host.id}") }
       get "/hosts/#{host.id}"
       expect(section.call).to be_nil # no heartbeat yet
       record_heartbeat(host)
@@ -462,7 +463,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
     end
 
     it "shows the agent's restarts and how it last stopped, and explains a restart loop (#251)" do
-      section = -> { page.at_css("#agent_updates #agent_process_host_#{host.id}") }
+      section = -> { page.at_css("#enrollment #agent_process_host_#{host.id}") }
       get "/hosts/#{host.id}"
       expect(section.call).to be_nil # no heartbeat yet
       record_heartbeat(host)
@@ -498,8 +499,8 @@ RSpec.describe "Hosts", :signed_in, type: :request do
     it "shows unreadable facts as not available with the agent's warning" do
       record_inventory(host, name: "unreadable-facts")
       get "/hosts/#{host.id}"
-      expect(facts("Inventory")["Machine ID"]).to eq("Not available/etc/machine-id: permission denied")
-      expect(section("Inventory").at_css("p.unavailable").text).to eq("Not available/proc/self/mounts: read timed out after 5s")
+      expect(facts("System")["Machine ID"]).to eq("Not available/etc/machine-id: permission denied")
+      expect(section("Disks").at_css("p.unavailable").text).to eq("Not available/proc/self/mounts: read timed out after 5s")
     end
 
     it "shows each unreadable part of the CPU and memory on its own, with its warning (review of #53)" do
@@ -507,20 +508,20 @@ RSpec.describe "Hosts", :signed_in, type: :request do
                              warnings: [ { "field" => "cpu_model", "message" => "/proc/cpuinfo: no model name" },
                                          { "field" => "memory_available_bytes", "message" => "/proc/meminfo: MemAvailable missing" } ])
       get "/hosts/#{host.id}"
-      expect(facts("Inventory")).to include("CPU model" => "Not available/proc/cpuinfo: no model name", "CPU cores" => "4",
+      expect(facts("System")).to include("CPU model" => "Not available/proc/cpuinfo: no model name", "CPU cores" => "4",
                                             "Total memory" => "8 GiB", "Available memory" => "Not available/proc/meminfo: MemAvailable missing")
 
       record_inventory(host, memory_total_bytes: nil, warnings: [ { "field" => "memory_total_bytes", "message" => "/proc/meminfo: MemTotal missing" } ])
       get "/hosts/#{host.id}"
-      expect(facts("Inventory")).to include("Total memory" => "Not available/proc/meminfo: MemTotal missing", "Available memory" => "6 GiB")
-      available = section("Inventory").xpath(".//dt[.='Available memory']/following-sibling::dd[1]").first
+      expect(facts("System")).to include("Total memory" => "Not available/proc/meminfo: MemTotal missing", "Available memory" => "6 GiB")
+      available = section("System").xpath(".//dt[.='Available memory']/following-sibling::dd[1]").first
       expect(available.css(".meter")).to be_empty # no meter without both values
     end
 
     it "shows notes as literal text with their line breaks, never as markup (review of #53)" do
       host.edit!({ notes: %(See <a href="https://example.com">the runbook</a> and <b>bold</b>\nSecond line <img src=x>) }, actor: operator)
       get "/hosts/#{host.id}"
-      notes = section("Enrollment").at_css("dd.notes")
+      notes = section("Agent and enrollment").at_css("dd.notes")
       expect(notes.css("a, b, img")).to be_empty
       expect(notes.css("br").size).to eq(1)
       expect(notes.text.squish).to eq(%(See <a href="https://example.com">the runbook</a> and <b>bold</b> Second line <img src=x>))
@@ -555,9 +556,9 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       record_inventory(host)
       get "/hosts/#{host.id}"
       credential = host.agent_credentials.sole
-      expect(facts("Enrollment")).to include("State" => "Active", "Credential" => "Active, key #{credential.key_id}",
+      expect(facts("Agent and enrollment")).to include("State" => "Active", "Credential" => "Active, key #{credential.key_id}",
                                              "Description" => "Jellyfin and the download stack.", "Notes" => "Line one Line two")
-      expect(section("Enrollment").at_css("dd.notes br")).to be_present
+      expect(section("Agent and enrollment").at_css("dd.notes br")).to be_present
       entries = section("Audit entries").css("td").map { |td| td.text.squish.sub(/, \d{4}-.*/, "") }
       expect(entries).to eq([ "First inventory receivedBy the host", "EnrolledBy the host", "Enrollment token issuedBy Example Operator", "Host createdBy Example Operator" ])
     end
@@ -567,7 +568,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.1.0", schema_version: 1)
       host.agent_credentials.update_all(created_at: Time.utc(2026, 10, 14, 10)) # a tie, as under a frozen test clock
       get "/hosts/#{host.id}"
-      expect(facts("Enrollment")["Credential"]).to eq("Active, key #{host.agent_credentials.active.sole.key_id}")
+      expect(facts("Agent and enrollment")["Credential"]).to eq("Active, key #{host.agent_credentials.active.sole.key_id}")
     end
 
     it "shows a pending host's enrollment state and token expiry instead of liveness" do
@@ -576,8 +577,8 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       expect(page.at_css(".host-head .lamp").text).to eq("Pending enrollment")
       expect(page.at_css(".host-head").text).not_to include("Last seen")
       expect(notice.at_css("strong").text).to eq("Pre-registered. Waiting for the installer to use its token.")
-      expect(facts("Enrollment")).to include("State" => "Pending", "Credential" => "Never issued", "Token" => /\AExpires \d{4}-/)
-      expect(section("Inventory").text).to include("No inventory yet.")
+      expect(facts("Agent and enrollment")).to include("State" => "Pending", "Credential" => "Never issued", "Token" => /\AExpires \d{4}-/)
+      expect(section("About this host").text).to include("No inventory yet.")
     end
 
     it "explains re-enrollment in progress, naming the credential still in use" do
@@ -591,7 +592,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       host.revoke!(actor: Audit::SYSTEM)
       get "/hosts/#{host.id}"
       expect(page.at_css(".host-head .lamp").text).to eq("Credential revoked")
-      expect(facts("Enrollment")["Credential"]).to match(/\ARevoked \d{4}-.*, key /)
+      expect(facts("Agent and enrollment")["Credential"]).to match(/\ARevoked \d{4}-.*, key /)
       host.retire!(actor: Audit::SYSTEM)
       get "/hosts/#{host.id}"
       expect(notice.at_css("strong").text).to eq("This host is retired.")
@@ -616,7 +617,7 @@ RSpec.describe "Hosts", :signed_in, type: :request do
       expect(page.css("script:not([type])").map(&:text).grep(/alert/)).to eq([])
       expect(page.css("img[onerror]")).to be_empty
       expect(page.at_css("h1").text).to eq(HOSTILE)
-      expect(facts("Inventory")["CPU model"]).to eq(HOSTILE)
+      expect(facts("System")["CPU model"]).to eq(HOSTILE)
     end
 
     it "answers an unknown host with 404" do

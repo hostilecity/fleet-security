@@ -2,14 +2,17 @@
 <% stable = @inventory&.stable || {} %>
 <% volatile = @inventory&.volatile || {} %>
 <% warnings = @inventory&.warnings || [] %>
+<% scores = @summary.scores %>
+<%# The agent's own trouble, which its other figures hide: a restart loop still heartbeats, and one without recovery mode may never come back. %>
+<%= render "hosts/restart_loop", host: @host %>
 <div class="columns">
 <div>
-  <section class="sheet" aria-labelledby="inventory_heading">
-    <h2 id="inventory_heading">Inventory</h2>
-    <% if @inventory.nil? %>
-      <p class="muted">No inventory yet. It appears after the agent enrolls and sends its first report.</p>
-    <% else %>
-      <p class="muted">Reported <%= seen_ago(@inventory.received_at).downcase_first %>. Collected by the agent at <%= utc(@inventory.collected_at) %>.</p>
+  <% if @actions %><%= render "hosts/next", host: @host, summary: @summary, actions: @actions, signals: @signals %><% end %>
+  <section aria-labelledby="about_h" id="about">
+    <div class="group-head"><h2 id="about_h">About this host</h2><% if @inventory %><span class="muted" id="inventory_age">Reported <%= seen_ago(@inventory.received_at).downcase_first %></span><% end %></div>
+    <% if @inventory.nil? %><p id="no_inventory" class="muted">No inventory yet. It appears after the agent enrolls and sends its first report.</p><% else %>
+    <details class="more" id="system" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect" open><summary><h3>System</h3><span class="muted"><%= system_brief(@summary, stable) %></span></summary>
+    <div class="inner">
       <dl class="facts">
         <dt>Hostname</dt><%= inventory_fact(stable["hostname"], warnings, "hostname", mono: true) %>
         <dt>Operating system</dt>
@@ -45,7 +48,10 @@
         <dt>Machine ID</dt><%= inventory_fact(stable["machine_id"], warnings, "machine_id", mono: true) %>
         <dt>Agent</dt><%= inventory_fact(stable["agent_version"], warnings, "agent_version", mono: true) %>
       </dl>
-      <h3>Disks</h3>
+      <p class="hint">Collected by the agent at <%= utc(@inventory.collected_at) %>.</p>
+    </div></details>
+    <details class="more" id="disks" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Disks</h3><span class="muted"><%= disks_brief(stable, volatile) %></span></summary>
+    <div class="inner">
       <% if stable["disks"].nil? %>
         <p class="unavailable">Not available<% if (why = inventory_warning(warnings, "disks")) %><span class="why"><%= why %></span><% end %></p>
       <% elsif stable["disks"].empty? %>
@@ -59,7 +65,9 @@
           <% end %>
         </tbody></table></div>
       <% end %>
-      <h3>Network</h3>
+    </div></details>
+    <details class="more" id="network" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Network</h3><span class="muted"><%= network_brief(stable) %></span></summary>
+    <div class="inner">
       <% if stable["network_interfaces"].nil? %>
         <p class="unavailable">Not available<% if (why = inventory_warning(warnings, "network_interfaces")) %><span class="why"><%= why %></span><% end %></p>
       <% elsif stable["network_interfaces"].empty? %>
@@ -72,11 +80,43 @@
           <% end %>
         </tbody></table></div>
       <% end %>
+    </div></details>
     <% end %>
-  </section>
-
-  <section aria-labelledby="history_heading">
-    <h2 id="history_heading">Inventory history</h2>
+    <details class="more" id="enrollment" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Agent and enrollment</h3><span class="muted"><%= agent_brief(@host, @summary.now) %></span></summary>
+    <div class="inner">
+    <dl class="facts">
+      <dt>State</dt><dd><%= @host.enrollment_state.capitalize %></dd>
+      <dt>Credential</dt>
+      <% if @credential.nil? %>
+        <dd class="muted">Never issued</dd>
+      <% else %>
+        <dd><%= @credential.active? ? "Active" : "Revoked #{utc(@credential.revoked_at)}" %>, key <code><%= @credential.key_id %></code></dd>
+        <dt>Last used</dt><dd><%= seen_ago(@credential.last_used_at) %></dd>
+      <% end %>
+      <% if @host.enrollment_state == "pending" %>
+        <dt>Token</dt><dd><%= @token ? "Expires #{utc(@token.expires_at)}" : "Expired" %></dd>
+      <% end %>
+      <dt>First seen</dt><dd><%= @host.first_seen_at ? seen_ago(@host.first_seen_at) : "Never" %></dd>
+      <dt>Description</dt><dd><%= @host.description.presence || tag.span("None", class: "muted") %></dd>
+      <dt>Notes</dt><dd class="notes"><%= @host.notes.presence ? simple_format(h(@host.notes), {}, wrapper_tag: "span", sanitize: false) : tag.span("None", class: "muted") %></dd>
+    </dl>
+    <%= render "hosts/agent_process", host: @host %>
+    <h4 id="updates_heading">Agent updates</h4>
+    <%= render "hosts/recovery_coverage", host: @host %>
+    <%= render "hosts/agent_process", host: @host %>
+    <% if @update_history.empty? %>
+      <p class="muted">This host has not been part of a rollout.</p>
+    <% else %>
+      <div class="table-wrap"><table><tbody>
+        <% @update_history.each do |member| %>
+          <tr id="<%= dom_id(member) %>"><td><%= agent_update_summary(member, member.rollout) %><br><span class="muted"><%= agent_update_detail(member, member.rollout, @update_results[member.rollout_id]) %></span></td></tr>
+        <% end %>
+      </tbody></table></div>
+    <% end %>
+    <p><%= link_to "Agent versions and rollouts", agents_path %></p>
+    </div></details>
+    <details class="more" id="history" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Inventory history</h3><span class="muted"><%= @history.empty? ? "No snapshots yet" : pluralize(@history.size, "snapshot") %></span></summary>
+    <div class="inner">
     <p class="muted">A snapshot is kept only when a stable field changes. Free space, available memory, and uptime change too often to record.</p>
     <% if @history.empty? %>
       <p class="muted">No snapshots yet.</p>
@@ -104,33 +144,9 @@
         <% end %>
       </tbody></table></div>
     <% end %>
-  </section>
-</div>
-
-<div>
-  <%= render "hosts/baseline", baseline: @summary.baseline, host: @host, summary: @summary if @summary.baseline %>
-  <section class="sheet" aria-labelledby="enrollment_heading">
-    <h2 id="enrollment_heading">Enrollment</h2>
-    <dl class="facts">
-      <dt>State</dt><dd><%= @host.enrollment_state.capitalize %></dd>
-      <dt>Credential</dt>
-      <% if @credential.nil? %>
-        <dd class="muted">Never issued</dd>
-      <% else %>
-        <dd><%= @credential.active? ? "Active" : "Revoked #{utc(@credential.revoked_at)}" %>, key <code><%= @credential.key_id %></code></dd>
-        <dt>Last used</dt><dd><%= seen_ago(@credential.last_used_at) %></dd>
-      <% end %>
-      <% if @host.enrollment_state == "pending" %>
-        <dt>Token</dt><dd><%= @token ? "Expires #{utc(@token.expires_at)}" : "Expired" %></dd>
-      <% end %>
-      <dt>First seen</dt><dd><%= @host.first_seen_at ? seen_ago(@host.first_seen_at) : "Never" %></dd>
-      <dt>Description</dt><dd><%= @host.description.presence || tag.span("None", class: "muted") %></dd>
-      <dt>Notes</dt><dd class="notes"><%= @host.notes.presence ? simple_format(h(@host.notes), {}, wrapper_tag: "span", sanitize: false) : tag.span("None", class: "muted") %></dd>
-    </dl>
-  </section>
-  <%= render "hosts/report_requests", host: @host, requests: @report_requests, availability: @availability %>
-  <section aria-labelledby="status_heading">
-    <h2 id="status_heading">Status history</h2>
+    </div></details>
+    <details class="more" id="status_history" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Status history</h3><span class="muted"><%= @status_events.empty? ? "None" : "Last change #{utc(@status_events.first.occurred_at)}" %></span></summary>
+    <div class="inner">
     <% if @status_events.empty? %>
       <p class="muted"><%= @host.enrollment_state == "active" ? "No heartbeats yet." : "Liveness applies to active hosts only." %></p>
     <% else %>
@@ -140,9 +156,9 @@
         <% end %>
       </tbody></table></div>
     <% end %>
-  </section>
-  <section aria-labelledby="audit_heading">
-    <h2 id="audit_heading">Audit entries</h2>
+    </div></details>
+    <details class="more" id="audit" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h3>Audit entries</h3><span class="muted"><%= @audit_entries.empty? ? "None" : "Last #{utc(@audit_entries.first.occurred_at)}" %></span></summary>
+    <div class="inner">
     <% if @audit_entries.empty? %>
       <p class="muted">None.</p>
     <% else %>
@@ -153,21 +169,23 @@
       </tbody></table></div>
     <% end %>
     <p><%= link_to "All entries for this host", audit_path(host_id: @host.id), id: "host_audit_link" %></p>
+    </div></details>
   </section>
-  <section aria-labelledby="updates_heading" id="agent_updates">
-    <h2 id="updates_heading">Agent updates</h2>
-    <%= render "hosts/recovery_coverage", host: @host %>
-    <%= render "hosts/agent_process", host: @host %>
-    <% if @update_history.empty? %>
-      <p class="muted">This host has not been part of a rollout.</p>
-    <% else %>
-      <div class="table-wrap"><table><tbody>
-        <% @update_history.each do |member| %>
-          <tr id="<%= dom_id(member) %>"><td><%= agent_update_summary(member, member.rollout) %><br><span class="muted"><%= agent_update_detail(member, member.rollout, @update_results[member.rollout_id]) %></span></td></tr>
-        <% end %>
-      </tbody></table></div>
-    <% end %>
-    <p><%= link_to "Agent versions and rollouts", agents_path %></p>
-  </section>
+</div>
+
+<div>
+  <% if @exposure && !points_unknown?(@summary) %>
+    <%= render "hosts/score", summary: @summary, exposure: @exposure, signals: @signals %>
+  <% elsif @host.enrollment_state == "active" %>
+    <section id="score_unknown" aria-labelledby="score_unknown_h">
+      <div class="group-head"><h2 id="score_unknown_h">Exposure not known</h2></div>
+      <p class="small muted"><%= if !@summary.vulnerabilities_evaluated? then not_evaluated_words(@summary)
+                                 elsif @exposure then "The last package report is from #{utc(@summary.received['packages'])}, which is too old to say that it has no exposure."
+                                 else "Its findings wait for their first triage." end %> <%= link_to "See its vulnerabilities", vulnerabilities_host_path(@host) %></p>
+    </section>
+  <% end %>
+  <%= render "hosts/baseline", baseline: @summary.baseline, host: @host, summary: @summary if @summary.baseline %>
+  <%= render "hosts/activity", host: @host, summary: @summary, activity: @activity %>
+  <%= render "hosts/report_requests", host: @host, requests: @report_requests, availability: @availability %>
 </div>
 </div>

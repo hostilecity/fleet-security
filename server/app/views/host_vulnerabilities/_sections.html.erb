@@ -1,20 +1,29 @@
 <%# One native <details> per bucket, in epic decision 16's order: Fix available and Needs attention open by default, Low
-    risk and Ignorable closed (VT-HOST-TAB #260, mockup host-vulns.html). Counts in the summaries are the bucket's whole
-    count; a filter says how many of them it keeps. keep-open stops a live refresh from closing one the operator
-    opened. locals: host, sections, counts, link_params, open, filtered, signals, triage, triage_status, triage_os,
+    risk and Ignorable closed (VT-HOST-TAB #260; UX-HOST #543, approved mockup enterprise/host-vulns.html). Each heading has the bucket's whole
+    count, whatever the filters, and says how many of them a filter keeps; with one bucket chosen, the others are headings with a link.
+    keep-open stops a live refresh from closing one the operator opened. locals: host, sections, counts, words (bucket_words), link_params, open, filtered, signals, triage, triage_status, triage_os,
     listeners (VulnerabilityTriage::HostFacts.listener_coverage), due_elsewhere (decisions due whose advisory has no
     finding in Needs attention), ecosystem (the profile the words follow, words_profile: the distribution's
     name, the controls and the kernel fix note), pro_counted (the Pro-only
-    fix line is drawn above). %>
-<% common = { host:, sections:, signals:, triage:, triage_status:, triage_os:, link_params:, open: } %>
+    fix line is drawn above), update (HostNextActions' package update, or nil), untriaged_only (no finding has a bucket yet),
+    listed (false while a filter cannot be applied, so nothing is listed). %>
+<% listed = local_assigns.fetch(:listed, true) %>
 <% ecosystem = local_assigns[:ecosystem] %>
 <% distribution = Ecosystems.family(ecosystem) || "Debian" %>
-<% kept = ->(n, total) { filtered && n != total ? " (#{number_with_delimiter(n)} match the filters)" : "" } %>
+<% common = { host:, sections:, signals:, triage:, triage_status:, triage_os:, link_params:, open:, distribution:, ecosystem: } %>
+<% kept = ->(n, total) { n if filtered && n != total } %>
+<% closed = lambda do |name|
+     tag.div(class: "bucket closed", id: HostVulnerabilitiesHelper::BUCKET_IDS.fetch(name)) do
+       safe_join([ bucket_head(name, counts[name], words[name]), (link_to(safe_join([ "Show", tag.span(" #{name == 'untriaged' ? 'findings not triaged yet' : bucket_name(name)}", class: "visually-hidden") ]),
+                   vulnerabilities_host_path(host, link_params.except(:bucket, :rule).merge(bucket: name, anchor: HostVulnerabilitiesHelper::BUCKET_IDS.fetch(name))), class: "show") if listed && counts[name].positive?) ].compact, " ")
+     end
+   end %>
 <div data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect" id="bucket_sections">
-<% if sections.shown?("fix") %>
+<% if listed && sections.shown?("fix") %>
   <% fix = sections.kernel.finding_count + sections.packages.finding_count %>
+  <div class="bucket-box">
   <details class="bucket" id="fix" open>
-    <summary><h2><%= bucket_tag("fix") %></h2><span class="muted"><%= pluralize(number_with_delimiter(counts["fix"]), "finding") %><%= kept.(fix, counts["fix"]) %> · a fix for this release: an upgrade, a new kernel package, or a reboot</span></summary>
+    <summary><%= bucket_head("fix", counts["fix"], words["fix"], kept: kept.(fix, counts["fix"])) %></summary>
     <div class="inner">
       <%= render "host_vulnerabilities/page_notice", groups: sections.kernel, id: "kernel_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <%= render "host_vulnerabilities/page_notice", groups: sections.packages, id: "fix_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
@@ -27,31 +36,39 @@
         <% if sections.packages.package_count.positive? %>
           <%= render "host_vulnerabilities/bucket_groups", **common, groups: sections.packages, id: "fix_list", caption: "Fix available, by package", action: :upgrade, cursor: "fix", pager_label: "Fix available pages", anchor: "fix" %>
         <% end %>
-        <p class="state-note">The kernel comes first because its action differs: a kernel update is a new package, which the update task does not install, and it fixes nothing until the host boots it. A row's fix comes from the advisory data (F1), or from <%= distribution == "Ubuntu" ? "Ubuntu's triage" : "Debian's tracker" %> when the advisory data has not caught up (F2). Whether the host's mirror has the fix yet is not known.</p>
       <% end %>
     </div>
   </details>
+  <% if update && !update.blocked && !update.task %>
+    <p class="bucket-action"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %></p>
+  <% end %>
+  </div>
+<% elsif !untriaged_only %>
+  <%= closed.("fix") %>
 <% end %>
-<% if sections.shown?("attention") %>
+<% if listed && sections.shown?("attention") %>
   <% attention = sections.attention %>
   <details class="bucket" id="attn" open>
-    <summary><h2><%= bucket_tag("attention") %></h2><span class="muted"><%= pluralize(number_with_delimiter(counts["attention"]), "finding") %><%= kept.(attention.finding_count, counts["attention"]) %> · no fix for this release, and evidence it can be exploited here</span></summary>
+    <summary><%= bucket_head("attention", counts["attention"], words["attention"], kept: kept.(attention.finding_count, counts["attention"])) %></summary>
     <div class="inner">
       <%= render "host_vulnerabilities/page_notice", groups: attention, id: "attention_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <% if attention.groups.empty? %>
         <p class="muted" id="attention_none"><%= filtered ? "No findings in Needs attention match." : "Nothing here." %></p>
       <% else %>
-        <div class="table-wrap"><table id="attention_list"><caption class="visually-hidden">Needs attention, by advisory</caption>
-          <thead><tr><th scope="col">Advisory and packages</th><th scope="col">Severity</th><th scope="col">Signals</th><th scope="col">Why this bucket</th><th scope="col">Decision</th></tr></thead><tbody>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Needs attention, by advisory"><table id="attention_list" class="findings by-package"><caption class="visually-hidden">Needs attention, by advisory</caption>
+          <thead><tr><th scope="col">Package and advisory</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here, and the decision</th><th scope="col" class="num">Findings</th></tr></thead><tbody>
           <% attention.groups.each do |group| %>
             <% first = group.findings.first %>
-            <tr><td><%= advisory_cell(group.advisory) %>
-                <span class="state-note"><%= group.packages.size == 1 ? "" : "#{group.packages.size} packages: " %><%= safe_join(group.findings.map { |f| f.package }.uniq.map { |p| link_to(p, package_vulnerabilities_host_path(host, package: p), class: "mono") }, ", ") %></span>
-                <% if triage %><%= triage_lines(first, triage[first], page: :tab, status: triage_status, os: triage_os) %><% end %></td>
+            <% names = group.findings.map(&:package).uniq %>
+            <% versions = group.findings.map(&:installed_version).uniq %>
+            <tr><th scope="row"><%= safe_join(names.map { |package| link_to(package, package_vulnerabilities_host_path(host, package:), class: "mono") }, ", ") %>
+                <span class="advisory"><%= advisory_cell(group.advisory) %></span>
+                <% if triage %><%= triage_lines(first, triage[first], page: :tab, status: triage_status, os: triage_os) %><% end %></th>
               <td><%= severity_tag(group.advisory.severity) %></td>
-              <td><%= advisory_signals(group, sections) %></td>
-              <td><%= safe_join(group.findings.map { |f| triage_reason(f, sections, signals, pro_counted:) }.uniq(&:to_s)) %></td>
-              <td class="decision"><%= decision_cell(host, group.advisory, sections.decisions) %></td></tr>
+              <td class="versions"><span class="mono installed"><%= versions.one? ? versions.first : "Several" %></span><span class="state-note"><%= safe_join(group.findings.map { |finding| no_fix_words(finding) }.uniq(&:to_s), tag.br) %></span></td>
+              <td><div class="signals"><%= advisory_signals(group, sections) %></div><%= safe_join(group.findings.map { |f| triage_reason(f, sections, signals, pro_counted:) }.uniq(&:to_s)) %>
+                <div class="decision"><%= decision_cell(host, group.advisory, sections.decisions) %></div></td>
+              <td class="num"><%= number_with_delimiter(group.findings.size) %></td></tr>
           <% end %>
           </tbody></table></div>
         <% if attention.paged? %>
@@ -91,14 +108,17 @@
       <% if (note = listeners_note(listeners)) %><p class="state-note" id="listeners_note"><%= note %></p><% end %>
     </div>
   </details>
+<% elsif !untriaged_only %>
+  <%= closed.("attention") %>
 <% end %>
 <% %w[low_risk ignorable].each do |name| %>
-  <% next unless sections.shown?(name) %>
+  <% next if untriaged_only %>
+  <% next concat(closed.(name)) unless listed && sections.shown?(name) %>
   <% rows = sections.rules.for(name) %>
   <% chosen = sections.rule && VulnerabilityTriage::RULES[sections.rule] == name %>
   <% anchor = HostVulnerabilitiesHelper::BUCKET_IDS.fetch(name) %>
   <details class="bucket" id="<%= anchor %>"<%= " open" if chosen || sections.bucket == name %>>
-    <summary><h2><%= bucket_tag(name) %></h2><span class="muted"><%= pluralize(number_with_delimiter(counts[name]), "finding") %><%= kept.(rows.sum(&:count), counts[name]) %> · <%= name == "low_risk" ? "no fix for this release; local only, needs a login or a user's action, low severity or minor, no exploitation signal or exposure is known, or under a recorded control" : "#{distribution} or this host's own state says it does not apply here" %></span></summary>
+    <summary><%= bucket_head(name, counts[name], words[name], kept: kept.(rows.sum(&:count), counts[name])) %></summary>
     <div class="inner">
       <% if rows.empty? %>
         <p class="muted" id="<%= anchor %>_none"><%= filtered ? "No findings in #{bucket_name(name)} match." : "Nothing here." %></p>
@@ -124,9 +144,9 @@
     </div>
   </details>
 <% end %>
-<% if sections.untriaged %>
+<% if listed && sections.untriaged %>
   <details class="bucket" id="untriaged" open>
-    <summary><h2><span class="bk none">Not triaged yet</span></h2><span class="muted"><%= pluralize(number_with_delimiter(counts["untriaged"]), "finding") %><%= kept.(sections.untriaged.finding_count, counts["untriaged"]) %> · the background re-triage after an upgrade has not reached them</span></summary>
+    <summary><%= bucket_head("untriaged", counts["untriaged"], words["untriaged"], kept: kept.(sections.untriaged.finding_count, counts["untriaged"])) %></summary>
     <div class="inner">
       <%= render "host_vulnerabilities/page_notice", groups: sections.untriaged, id: "untriaged_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <% if sections.untriaged.package_count.zero? %>
@@ -138,5 +158,7 @@
       <% end %>
     </div>
   </details>
+<% elsif counts["untriaged"].positive? %>
+  <%= closed.("untriaged") %>
 <% end %>
 </div>

@@ -1,0 +1,3 @@
+<%# locals: (parameters:, entry:) %>
+<ol class="list"><li><span class="mono"><%= parameters.fetch("service") %></span> stops and starts again. Connections it is serving are dropped.</li><li>The host reports whether it runs again.</li></ol>
+<p>A VM that does not list <span class="mono"><%= parameters.fetch("service") %></span> in its own allowlist refuses it. It restarts nothing else and changes no file. Once started it cannot be cancelled. It stops itself after <%= task_duration(entry.timeout) %>.</p>

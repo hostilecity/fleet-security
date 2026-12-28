@@ -9,6 +9,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
 
   let(:host) { enrolled_host(name: "Media server").first.tap { |h| package_set!(h) && vulns_evaluated!(h) } }
   let(:tab) { "/hosts/#{host.id}/vulnerabilities" }
+  let(:overview) { "/hosts/#{host.id}" } # the score is on the host's own page since UX-HOST (#543)
 
   def words(node) = node&.xpath(".//text()")&.map(&:text)&.join(" ")&.squish
 
@@ -31,25 +32,29 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     VulnerabilityWorkEvent.create!(host:, kind: "upgrade", subject: "curl", findings_cleared: 3, occurred_at: 2.days.ago)
     get tab
     expect(response).to have_http_status(:ok)
-    expect(page.css("#host_summary > *").map { |tile| tile.at_css(".label").text }).to eq([ "CIS-aligned checks", "Vulnerability exposure", "Work remaining", "Last reports received" ])
-    expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Exposed, no fix 27 points · 1 finding needs attention")
-    expect(page.at_css("#glance_exposure")["href"]).to eq("#{tab}#score")
+    expect(page.css("#host_summary > *").map { |tile| tile.at_css(".label").text }).to eq([ "Exposure", "Work", "CIS checks", "Last reports" ])
+    expect(words(page.at_css("#glance_exposure"))).to eq("Exposure Exposed, no fix 27 points, 1 needs attention")
+    expect(page.at_css("#glance_exposure")["href"]).to eq("/hosts/#{host.id}#score")
     expect(page.at_css("#glance_exposure .tier.t3")).not_to be_nil
-    expect(words(page.at_css("#glance_work"))).to eq("Work remaining 2 work items 1 upgrade and a reboot · clears 2 findings 1 of 3 1 of 3 done in 30 days")
-    expect(page.at_css("#glance_work meter").to_h.slice("min", "max", "value")).to eq("min" => "0", "max" => "3", "value" => "1")
+    expect(words(page.at_css("#glance_work"))).to eq("Work 2 items 1 update and a reboot")
+    expect(words(page.at_css("#progress_text"))).to start_with("1 of 3 work items done")
+    expect(page.at_css("#progress_meter").to_h.slice("min", "max", "value")).to eq("min" => "0", "max" => "3", "value" => "1")
 
-    # The score breakdown: advisories by worst bucket, with their points, adding up to the tile's.
-    expect(words(page.at_css("#score_heading"))).to eq("Why 27 points: Exposed, no fix")
+    # The score breakdown, on the host's own page: advisories by worst bucket, with their points, adding up to the figure.
+    get overview
+    expect(words(page.at_css("#score_heading"))).to eq("Why Exposed, no fix")
+    expect(words(page.at_css("#score_points"))).to eq("27 points")
     expect(page.css("#score_table tbody tr").map { |tr| words(tr) }).to eq([
       "Needs attention 1 high 1 20", "Fix available, a kernel step 1 low 1 1", "Fix available, package upgrades 1 medium 1 4",
       "Low risk 1 critical 1 2", "Ignorable 1 critical 1 0"
     ])
     expect(words(page.at_css("#score_table tfoot"))).to eq("Total 27")
     expect(page.at_css("#score_pending")).to be_nil
-    expect(page.at_css("#score_tier").text.squish).to start_with("The tier is Exposed, no fix: a critical or high advisory needs attention and has no fix.")
+    expect(page.at_css("#score_tier").text.squish).to start_with("A critical or high advisory needs attention and has no fix.")
     expect(page.css("#score_rules tbody tr").size).to eq(7) # the five buckets and the two listener rows
 
     # The run: no fixable critical since the host was scored.
+    get tab
     expect(words(page.at_css("#run_badge"))).to eq("No fixable critical for less than a day")
     backdate(no_fixable_critical_since: 12.days)
     get tab
@@ -59,7 +64,9 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     backdate(fixable_critical_since: 3.days)
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("12-day run · 1 fixable critical, 4 days left")
-    shown = %w[#host_summary #score #badges].map { |id| words(page.at_css(id)) }.join(" ")
+    shown = %w[#host_summary #badges].map { |id| words(page.at_css(id)) }.join(" ")
+    get overview
+    shown += words(page.at_css("#score")) + words(page.at_css("#next"))
     expect(shown).not_to match(/\b(secure|safe|clean|compliant|protected)\b/i) # VT-M5 rule 1
   end
 
@@ -68,17 +75,22 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: last package report 5 days ago")
     expect(page.at_css("#run_badge.withheld")).not_to be_nil
-    expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Not known Last package report 5 days ago")
-    expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Last package report 5 days ago")
+    expect(words(page.at_css("#glance_exposure"))).to eq("Exposure Not known Last package report 5 days ago")
+    expect(words(page.at_css("#glance_work"))).to eq("Work Not known Last package report 5 days ago")
     get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not known last package report 5 days ago", "Not known last package report 5 days ago" ])
     get "/hosts", params: { vulns: "nothing_to_install" } # the filter claims no more than the cells (review of #305, S6)
     expect(page.at_css("tr#row_host_#{host.id}")).to be_nil
 
     findings!(host, "high", rule: "F1", source: "openssl")
+    day = 5.days.ago.utc.then { |at| at.strftime(at.year == Time.current.utc.year ? "%-d %B" : "%-d %B %Y") }
+    get overview
+    expect(words(page.at_css("#score_points"))).to eq("10 points on #{day}")
+    expect(words(page.at_css("#next_caveats"))).to start_with("From the package report of ")
     get tab
-    expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Fixes waiting 10 points · 0 need attention · as of the package report 5 days ago")
-    expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item 1 upgrade · clears 1 finding progress withheld: last package report 5 days ago")
+    expect(words(page.at_css("#glance_exposure"))).to eq("Exposure on #{day} Fixes waiting 10 points, none need attention")
+    expect(words(page.at_css("#glance_work"))).to eq("Work on #{day} 1 item 1 update")
+    expect(words(page.at_css("#progress_withheld"))).to start_with("Withheld: its last package report is older than 3 days")
     get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6])
       .to eq([ "Fixes waiting 10 points · 0 need attention as of the package report 5 days ago", "1 work item 1 upgrade as of the package report 5 days ago" ])
@@ -139,7 +151,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     TriageImport.update_all(finished_at: Time.utc(2026, 11, 1, 9)) # F2's fixes come from it: it may hold fixes not counted
     get tab
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: Debian's triage data is out of date or not imported")
-    expect(words(page.at_css("#glance_work"))).to eq("Work remaining 0 work items Nothing to install · not re-checked against Debian's tracker since 2026-11-01")
+    expect(words(page.at_css("#glance_work"))).to eq("Work 0 items Nothing to install, not re-checked against Debian's tracker since 2026-11-01")
     get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(7)"))).to eq("Nothing to install not re-checked against Debian's tracker since 2026-11-01")
     findings!(host, "low", rule: "F1")
@@ -281,19 +293,19 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
   # runs. The tiles and the fleet list stay unchanged. The tab's statements are the same with the note and without, and
   # the freshness is read twice, as before #355 (the controller, before the summary, and the tiles' qualifiers): a
   # third read, in every state, fails here (review of #362, S3).
-  it "notes a re-check beside the tab's tier and points while a re-triage waits, runs, or failed, in the same statements" do
+  it "notes a re-check beside the tier and points while a re-triage waits, runs, or failed, in the same statements" do
     note = -> { words(page.at_css("#score #score_retriage")) }
     reads = 0
     allow(Signals::Freshness).to receive(:statuses).and_wrap_original { |m, *a, **k| (reads += 1) && m.call(*a, **k) }
     statements = lambda do
       reads = 0
-      count_queries { get tab }.tap { expect(reads).to eq(2) }
+      count_queries { get overview }.tap { expect(reads).to eq(2) }
     end
     retriaged!
     fixable = findings!(host, "high", rule: "F1", kev: false).first
     fixable.advisory.update!(advisory_id: "DEBIAN-CVE-2026-98001")
-    get tab
-    expect(words(page.at_css("#score_heading"))).to eq("Why 10 points: Fixes waiting")
+    get overview
+    expect(words(page.at_css("#score_heading"))).to eq("Why Fixes waiting")
     expect(page.at_css("#score_retriage")).to be_nil
     quiet = statements.()
 
@@ -302,8 +314,8 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     import_kev(kev_file("CVE-2026-99999", "CVE-2026-98001"))
     pending = statements.()
     expect(note.()).to eq("Tier and points: re-check in progress, may read lower.")
-    expect(page.at_css("#score_heading + #score_retriage.state-note")).not_to be_nil # beside the tier and points, under the heading
-    expect(words(page.at_css("#score_heading"))).to eq("Why 10 points: Fixes waiting") # the heading is unchanged
+    expect(page.at_css("#score_points + #score_retriage.state-note")).not_to be_nil # beside the tier and points, under the heading
+    expect(words(page.at_css("#score_heading"))).to eq("Why Fixes waiting") # the heading is unchanged
     expect(words(page.at_css("#host_summary"))).not_to include("re-check") # not on the tiles
     expect(pending).to eq(quiet)
 
@@ -319,16 +331,16 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
 
     run.update!(state: "finished")
     fixable.update!(kev: true) # what the run's transitions write
-    get tab
+    get overview
     expect(page.at_css("#score_retriage")).to be_nil
-    expect(words(page.at_css("#score_heading"))).to eq("Why 20 points: Known exploited")
+    expect(words(page.at_css("#score_heading"))).to eq("Why Known exploited")
     # Review of #362, S2: an EPSS change waiting for the daily run can move findings between buckets (rules N2 and I5),
     # so the tier and points can read lower too; the Risk page's known exploited count leaves it out (risk_spec.rb).
     TriageSignalChange.record!(:epss, cve_ids: [ "CVE-2026-98002" ])
-    expect(statements.()).to eq(quiet)
+    expect(statements.()).to eq(quiet + 1) # one more names the known exploited flaw
     expect(note.()).to eq("Tier and points: re-check in progress, may read lower.")
     TriageSignalChange.delete_all
-    get tab
+    get overview
     expect(page.at_css("#score_retriage")).to be_nil
   end
 
@@ -338,20 +350,20 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
   # HostSummary already loads: the statements are the same with the marker and without. A marker older than the job's
   # retries says how long it has waited and where a failed job shows; it never drops on age.
   it "notes the host's own queued re-triage beside the tier and points and withholds No known exploited exposure, in the same statements" do
-    note = -> { words(page.at_css("#score #score_retriage")) }
-    kev_badge = -> { words(page.at_css("#progress #kev_badge")) }
-    statements = -> { count_queries { get tab } }
+    note = -> { get(overview) && words(page.at_css("#score #score_retriage")) }
+    kev_badge = -> { get(tab) && words(page.at_css("#progress #kev_badge")) }
+    statements = -> { [ tab, overview ].map { |path| count_queries { get path } } }
     retriaged!
     findings!(host, "critical", rule: "I1", kev: true) # Ignorable now; a kernel change can move it out (rule I1)
     findings!(host, "high", rule: "N4")
-    get tab
+    get overview
     expect(page.at_css("#score_retriage")).to be_nil
     expect(kev_badge.()).to eq("No known exploited exposure")
     quiet = statements.()
     # As on main before #364 (the marker is read from the evaluation row HostSummary loads). UB-OSV adds the refused records'
     # read to Advisories::Freshness.statuses, which the tier qualifier reuses (honesty rule 9), and fetches the held-back
     # refreshes in one statement instead of two.
-    expect(quiet).to eq(47)
+    expect(quiet.first).to eq(46)
 
     allow(VulnerabilityMatchJob).to receive(:perform_later)
     HostVulnerabilityEvaluation.transaction { VulnerabilityTriage::HostFacts.changed!(host.id) }
@@ -359,6 +371,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     expect(statements.()).to eq(quiet)
     expect(note.()).to eq("Tier and points: this host's re-check after its kernel or listeners changed is queued, may read lower.")
     expect(kev_badge.()).to eq("Known exploited badge withheld: this host's findings wait for a re-triage after its kernel or listeners changed")
+    get tab
     expect(page.at_css("#kev_badge.withheld")).not_to be_nil
     expect(words(page.at_css("#host_summary"))).not_to include("re-check") # not on the tiles
     get "/hosts"
@@ -370,6 +383,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(statements.()).to eq(quiet)
       expect(note.()).to eq("Tier and points: this host's re-check after its kernel or listeners changed has been queued for 16 minutes, " \
                             "may read lower until it runs (if its job failed, it is listed on Failed jobs ).")
+      get overview
       expect(page.at_css("#score_retriage a")["href"]).to eq("/jobs/failed")
       expect(kev_badge.()).to start_with("Known exploited badge withheld: this host's findings wait")
     end
@@ -392,7 +406,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     HostPackageSet.where(host_id: host.id).update_all(package_set_id: reported)
 
     HostVulnerabilityEvaluation.where(host_id: host.id).update_all(retriage_requested_at: nil) # what the host's transitions write
-    expect(statements.()).to eq(quiet)
+    expect(statements.()).to eq(quiet) # the host's own page last
     expect(page.at_css("#score_retriage")).to be_nil
     expect(kev_badge.()).to eq("No known exploited exposure")
   end
@@ -415,14 +429,18 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     get tab
     expect(words(page.at_css("#kev_badge"))).to eq("Known exploited badge withheld: the latest package report is not evaluated yet")
     # Review of #362, S1: the score says so too, as it still counts the old set (no statement: the summary's rows).
-    expect(words(page.at_css("#score_heading"))).to eq("Why 0 points: Minimal")
+    get "/hosts/#{reported.id}"
+    expect(words(page.at_css("#score_heading"))).to eq("Why Minimal")
+    expect(words(page.at_css("#next_none"))).not_to include("Nothing to do")
     expect(words(page.at_css("#score_retriage"))).to eq("Tier and points: the latest package report is not evaluated yet, may read lower.")
 
     VulnerabilityMatcher.match!([ reported.id ]) # the job runs: the KEV advisory is counted, and the tier says so
     get tab
     expect(HostComplianceSummary.find_by(host_id: reported.id)).to have_attributes(exposure_tier: 4, vuln_kev_advisories: 1)
     expect(page.at_css("#kev_badge")).to be_nil
-    expect(words(page.at_css("#score_heading"))).to eq("Why 2 points: Known exploited") # an advisory of unknown severity, doubled
+    get "/hosts/#{reported.id}"
+    expect(words(page.at_css("#score_heading"))).to eq("Why Known exploited")
+    expect(words(page.at_css("#score_points"))).to eq("2 points") # an advisory of unknown severity, doubled
     expect(page.at_css("#score_retriage")).to be_nil
   end
 
@@ -439,7 +457,8 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     findings!(host, "high", rule: "F1", kev: true)
     SignalImport.where(signal: "kev").update_all(finished_at: Time.utc(2026, 11, 1, 9))
     get tab
-    expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Known exploited 20 points · 1 known exploited · 0 need attention · not re-checked against KEV since 2026-11-01")
+    expect(words(page.at_css("#glance_exposure"))).to eq("Exposure Known exploited A known exploited flaw in acme, not re-checked against KEV since 2026-11-01")
+    get overview
     expect(page.at_css("#score_tier").text.squish).to include("The tier and points are not re-checked against KEV since 2026-11-01: findings those sources would move to Needs attention or Fix available may be counted lower until they are.")
     get "/hosts"
     expect(words(page.at_css("tr#row_host_#{host.id} td:nth-child(6)"))).to eq("Known exploited 20 points · 0 need attention not re-checked against KEV since 2026-11-01")
@@ -448,9 +467,12 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
   it "shows no tier, points, or score breakdown on a host that is not evaluated or not triaged yet" do
     findings!(host, "high") # no bucket yet
     get tab
-    expect(words(page.at_css("#glance_exposure"))).to eq("Vulnerability exposure Not triaged yet The re-triage after an upgrade has not reached this host yet")
-    expect(page.at_css("#score")).to be_nil
+    expect(words(page.at_css("#glance_exposure"))).to eq("Exposure Not triaged yet Its findings wait for their first triage")
     expect(page.at_css("#run_badge")).to be_nil
+    get overview
+    expect(page.at_css("#score")).to be_nil
+    expect(words(page.at_css("#score_unknown"))).to start_with("Exposure not known")
+    expect(words(page.at_css("#next_none"))).to start_with("Not known what to do. Still open: 1 finding not triaged yet")
     get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not triaged yet", "Not counted yet" ])
   end
@@ -460,7 +482,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     get tab
     expect(words(page.at_css("#work_reboot_flag"))).to start_with("Reboot : the host reports that one is required, for libc6 , <b>dbus</b> .")
     expect(page.at_css("#work_reboot_flag b")).to be_nil # escaped
-    expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item a reboot · clears 0 findings 0 of 1 0 of 1 done in 30 days")
+    expect(words(page.at_css("#glance_work"))).to eq("Work 1 item A reboot")
   end
 
   # #503: the agent sent null with a warning, so it could not tell. The words are a task result's (#501).
@@ -480,7 +502,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(words(page.at_css("dd#reboot_unknown"))).to eq("Not known #{reason}")
       expect(page.at_css("dd#reboot_unknown").previous_element.text).to eq("Reboot required")
       expect(page.at_css("#reboot_unknown b")).to be_nil # escaped
-      expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Reboot required: Not known")
+      expect(words(page.at_css("#glance_work"))).to eq("Work Not known Reboot not known")
       get tab
       expect(words(page.at_css("#work_heading"))).to eq("Work remaining: not known")
       expect(words(page.at_css("#reboot_unknown"))).to eq("Reboot required: Not known #{reason}")
@@ -496,7 +518,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       inventory
       get tab
       expect(words(page.at_css("#work_none"))).to eq("1 finding still needs attention (below).")
-      expect(words(page.at_css("#glance_work"))).to eq("Work remaining Not known Reboot required: Not known · 1 finding needs attention, no fix yet")
+      expect(words(page.at_css("#glance_work"))).to eq("Work Not known Reboot not known, 1 finding needs attention, no fix yet")
       get "/hosts"
       expect(work_cell).to eq("Not known Reboot required: Not known 1 finding needs attention, no fix yet")
     end
@@ -508,7 +530,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       expect(words(page.at_css("#work_heading"))).to eq("Work remaining: 1 work item")
       expect(words(page.at_css("#reboot_unknown"))).to eq("Reboot required: Not known #{reason}")
       expect(words(page.at_css("#progress_text"))).to eq("0 of 1 work item done. 1 is left.")
-      expect(words(page.at_css("#glance_work"))).to eq("Work remaining 1 work item 1 upgrade · clears 1 finding · Reboot required: Not known 0 of 1 0 of 1 done in 30 days")
+      expect(words(page.at_css("#glance_work"))).to eq("Work 1 item 1 update, reboot not known")
       get "/hosts"
       expect(work_cell).to eq("1 work item 1 upgrade Reboot required: Not known")
     end
@@ -538,7 +560,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
       record_inventory(host, warnings: [ { "field" => "kernel_build", "message" => "timed out" } ])
       get "/hosts/#{host.id}"
       expect(words(page.at_css("main"))).not_to include("Reboot required")
-      expect(words(page.at_css("#glance_work"))).to start_with("Work remaining 0 work items Nothing to install")
+      expect(words(page.at_css("#glance_work"))).to start_with("Work 0 items Nothing to install")
       get tab
       expect(words(page.at_css("#work"))).to include("Work remaining: 0 work items Nothing to install.").and include("Nothing to install, and nothing done in the last 30 days.")
       get "/hosts"

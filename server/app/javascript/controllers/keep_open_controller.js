@@ -5,7 +5,17 @@ import { Controller } from "@hotwired/stimulus"
 // removal of "open" is stopped, so a refresh can still open a group (a text search opens what it finds). Turbo 8's
 // morph (Idiomorph) names a removal "remove" in turbo:before-morph-attribute (review of #253, B1); the spec drives
 // Turbo's own morph code, so a change of that name fails it.
+//
+// A disclosure that holds what the address names (#work, #score) opens when the page is drawn: a browser does that when it loads a page, and
+// Turbo's visits do not (UX-HOST #543).
 export default class extends Controller {
+  connect() {
+    const target = document.getElementById(window.location.hash.slice(1))
+    if (!(this.element instanceof HTMLDetailsElement) || !target || !this.element.contains(target)) return
+    this.element.open = true
+    target.scrollIntoView()
+  }
+
   protect(event) {
     const { attributeName, mutationType } = event.detail
     if (event.target instanceof HTMLDetailsElement && attributeName === "open" && mutationType === "remove") event.preventDefault()

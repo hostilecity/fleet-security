@@ -63,4 +63,28 @@ RSpec.describe "keep-open controller" do
       "opened_by_refresh" => { "id" => "g", "open" => "" }, "other_attribute" => { "id" => "g" }, "other_element" => {}
     )
   end
+
+  let(:anchor_harness) { <<~JS }
+    globalThis.HTMLDetailsElement = class { constructor(holds) { this.holds = holds; this.open = false } contains(node) { return node.id === this.holds } }
+    const { default: KeepOpen } = await import("data:text/javascript," + encodeURIComponent(process.argv[1].replace(/^import \\{ Controller \\}.*$/m, "class Controller {}")))
+    const opened = (hash, element) => {
+      let scrolled = false
+      globalThis.window = { location: { hash } }
+      globalThis.document = { getElementById: (id) => id === "work" ? { id, scrollIntoView: () => { scrolled = true } } : null }
+      const controller = new KeepOpen()
+      controller.element = element
+      controller.connect()
+      return [element.open === true, scrolled]
+    }
+    console.log(JSON.stringify({ holds: opened("#work", new HTMLDetailsElement("work")), other: opened("#work", new HTMLDetailsElement("score")),
+                                 none: opened("", new HTMLDetailsElement("work")), unknown: opened("#x", new HTMLDetailsElement("work")), box: opened("#work", { contains: () => true }) }))
+  JS
+
+  it "opens the disclosure that holds what the address names, and no other (UX-HOST #543)" do
+    controller = Rails.root.join("app/javascript/controllers/keep_open_controller.js").read
+    out, err, status = Open3.capture3("node", "--input-type=module", "-e", anchor_harness, controller)
+    raise "node failed: #{err}" unless status.success?
+
+    expect(JSON.parse(out)).to eq("holds" => [ true, true ], "other" => [ false, false ], "none" => [ false, false ], "unknown" => [ false, false ], "box" => [ false, false ])
+  end
 end

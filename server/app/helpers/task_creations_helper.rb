@@ -105,6 +105,20 @@ module TaskCreationsHelper
   # The catalog's time limit and expiry in words: "5 minutes", "24 hours".
   def task_duration(duration) = human_duration(duration.to_i)
 
+  # The confirmation's heading and button: what will be done, in the words of the page that led here.
+  def task_confirm_title(entry, parameters)
+    case entry.type
+    when "apply_package_updates" then "Update all packages"
+    when "restart_service" then safe_join([ "Restart ", tag.span(parameters["service"], class: "mono") ])
+    else entry.name
+    end
+  end
+
+  def task_confirm_button(entry, count)
+    verb = { "apply_package_updates" => "Update", "restart_service" => "Restart it on" }.fetch(entry.type, "Refresh reports on")
+    "#{verb} #{pluralize(count, 'host')}"
+  end
+
   private
 
   def host_state_words(host)

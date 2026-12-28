@@ -48,6 +48,7 @@ class HostsController < ApplicationController
     @report_requests = @host.report_requests.includes(:requested_by).order(requested_at: :desc, id: :desc).limit(REPORT_REQUEST_LIMIT)
     @availability = ReportRequests.availability(host: @host)
     load_update_history
+    load_next_actions
   end
 
   # Pre-register a host for an unattended install (P1-D04, DEC-17): the host is created pending with a
@@ -81,6 +82,24 @@ class HostsController < ApplicationController
   def host_params = params.expect(host: FIELDS)
 
   def editable_host = Host.in_fleet.find(params[:id]) # retired hosts are kept as they were
+
+  # The exploitation signals' freshness, read before the summary, so a re-check that commits in between never leaves an old count beside
+  # "nothing waits" (HostVulnerabilitiesController, review of #352, N2). Only the host's own page shows it.
+  def load_host_tab
+    @signals = Signals::Freshness.statuses
+    super
+  end
+
+  # Do next, why the host has its tier, and what changed (UX-HOST #543), for an active host: nothing can be done from here on another.
+  def load_next_actions
+    @activity = HostActivity.new(@host, summary: @summary)
+    return unless @host.enrollment_state == "active"
+
+    @decisions = HostDecisions.new(@host.id)
+    @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions),
+                                          profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff))
+    @exposure = HostExposure.new(@host.id) if @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
+  end
 
   # Newest first, each with the changes from the snapshot before it.
   def history

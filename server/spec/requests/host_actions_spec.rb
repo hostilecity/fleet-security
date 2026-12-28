@@ -282,10 +282,11 @@ RSpec.describe "Host actions", :signed_in, type: :request do
     it "offers the actions that apply to the host's state" do
       active = enrolled_host.first
       get "/hosts/#{active.id}"
-      expect(page.css(".host-head .actions a").map(&:text)).to eq([ "Run a task on this host", "Edit", "Re-enroll", "Revoke credential", "Retire" ])
+      expect(page.css(".host-head .actions a").map(&:text)).to eq([ "Run a task", "Edit details", "Re-enroll", "Audit entries", "Revoke credential", "Retire host" ])
+      expect(page.css(".host-head .actions .apart a").map(&:text)).to eq([ "Revoke credential", "Retire host" ]) # what ends something, apart
       pending = create(:host)
       get "/hosts/#{pending.id}"
-      expect(page.css(".host-head .actions a").map(&:text)).to eq([ "Edit", "Re-enroll", "Retire" ])
+      expect(page.css(".host-head .actions a").map(&:text)).to eq([ "Edit details", "Re-enroll", "Audit entries", "Retire host" ])
     end
   end
 
@@ -316,7 +317,7 @@ RSpec.describe "Host actions", :signed_in, type: :request do
         entry = AuditEntry.for_target(host).where(action: Audit::Actions::HOST_REPORT_REQUESTED).sole
         expect([ entry.actor_type, entry.actor_id, entry.changeset["report_types"] ]).to eq([ "operator", operator.id, [ nil, %w[config packages] ] ])
         expect(page.css("#report_requests tr").map { |row| row.text.squish }).to all(include("Waiting for the agent's next heartbeat", "operator@example.com"))
-        expect(page.at_css("#audit_heading").parent.text).to include("Fresh reports requested")
+        expect(page.at_css("#audit").text).to include("Fresh reports requested")
       end
 
       record_heartbeat(host)

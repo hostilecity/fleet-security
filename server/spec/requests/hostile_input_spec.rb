@@ -30,10 +30,11 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
     # The overview's bar and lines (UX-OVERVIEW #541): shapes drawn from counts, with no text inside.
     expect(doc.css("svg.stack-bar *, svg.spark *").map(&:name).uniq - %w[rect line polyline circle]).to be_empty, "unexpected content in a drawing on #{path}"
-    # The navigation's icons (UX-SHELL): constant markup, only in the rail, each exactly one of the helper's.
-    icons = doc.css("header.rail svg.icon")
+    # The navigation's icons (UX-SHELL), and the few on a page's own controls (UX-HOST #543): constant markup, each exactly one of the helper's.
+    icons = doc.css("svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
-    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation on #{path}"
+    own = doc.css("main svg.icon").reject { |svg| svg.at_xpath("ancestor::summary | ancestor::*[@class='search']") }
+    expect(own).to be_empty, "an icon outside the navigation and a control on #{path}"
     expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon):not(.stack-bar):not(.spark), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"

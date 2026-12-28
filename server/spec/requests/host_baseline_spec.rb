@@ -62,12 +62,12 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
     let(:both) { { "pro.attached" => true, "pro.services" => %w[esm-apps esm-infra] } }
 
     it "matches" do
-      expect(panel(debian!)).to eq(drawn("d-match"))
-      expect(panel(ubuntu!)).to eq(drawn("u-match"))
-      expect(panel(ubuntu!(both))).to eq(drawn("u-pro"))
+      expect(panel(debian!)).to eq(drawn("d-match").sub("Package sources ", "Package sources Matches the baseline ")) # UX-HOST (#543): the word first
+      expect(panel(ubuntu!)).to eq(drawn("u-match").sub(/Matches the op-works baseline \(as of (.*?)\)\./, "Matches the baseline As of \\1."))
+      expect(panel(ubuntu!(both))).to eq(drawn("u-pro").sub(/Matches the op-works baseline \(as of (.*?)\)\./, "Matches the baseline As of \\1."))
       packages = vendor.("download.docker.com", "docker-ce", "docker-ce-cli", "containerd.io") + vendor.("apt.postgresql.org", "libpq5")
       # The agent's list is sorted, so the names are too.
-      expect(panel(debian!({ "apt.vendor_packages" => packages })).gsub("containerd.io, docker-ce, docker-ce-cli", "docker-ce, docker-ce-cli, containerd.io")).to eq(drawn("d-vendor"))
+      expect(panel(debian!({ "apt.vendor_packages" => packages })).gsub("containerd.io, docker-ce, docker-ce-cli", "docker-ce, docker-ce-cli, containerd.io")).to eq(drawn("d-vendor").sub("Package sources ", "Package sources Matches the baseline "))
       expect(page.at_css("#baseline .matches")).to be_present
     end
 
@@ -162,7 +162,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
     it "does not match a rebuilt Ubuntu host on the previous machine's kernel check" do
       host = ubuntu!
       kernel = HostInventory.where(host:).pick(Arel.sql("stable ->> 'kernel_version'"))
-      expect(panel(host)).to include("Matches the op-works baseline")
+      expect(panel(host)).to include("Matches the baseline")
       travel 1.minute
       token = Enrollment::IssueToken.call(host:, actor: Audit::SYSTEM)
       Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.5.2", schema_version: 1)
@@ -195,7 +195,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       expect(stored.call).to eq(2)
       HostPackageSet.where(host:).update_all(received_at: Time.current)
       kernel_checked!(host, false, at: 1.second.from_now)
-      expect(panel(host)).to include("Matches the op-works baseline")
+      expect(panel(host)).to include("Matches the baseline")
       expect(HostComplianceSummary.find(host.id).baseline_state).to eq(0)
       # A new kernel on the same machine, not matched yet.
       record_inventory(host, os: { "id" => "ubuntu", "version_id" => "26.04", "pretty_name" => "x" }, kernel_version: "7.0.0-99-generic")
@@ -206,7 +206,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
 
     it "says what the mockup has no words for" do
       expect(panel(ubuntu!({ "pro.attached" => true }))).to include("Ubuntu Pro: attached, no ESM service. Contract expiry is not checked yet.", "Ubuntu Pro is attached without esm-infra and esm-apps.")
-      expect(panel(ubuntu!(both.merge("pro.contract_expires" => "2027-01-31")))).to include("esm-infra and esm-apps. Contract expires 2027-01-31. Matches the op-works baseline")
+      expect(panel(ubuntu!(both.merge("pro.contract_expires" => "2027-01-31")))).to include("esm-infra and esm-apps. Contract expires 2027-01-31. Matches the baseline")
       expect(panel(ubuntu!({ "needrestart.mode" => "i" }))).to include("needrestart is not in list mode (effective mode: i). needrestart_not_list")
       expect(panel(ubuntu!(kernel: nil))).to include("Not known: the running kernel has not been checked yet. baseline_unknown")
       expect(panel(ubuntu!({ "snaps.count" => 1 }))).to include("1 snap installed. Packages from these sources are not checked: snaps are outside dpkg. snaps_installed")

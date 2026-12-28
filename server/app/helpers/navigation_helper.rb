@@ -38,6 +38,7 @@ module NavigationHelper
     data: '<ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/>',
     decisions: '<path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/>',
     down: '<path d="m5 7.5 5 5 5-5"/>',
+    filter: '<path d="M3 5.5h14M5.75 10h8.5M8.5 14.5h3"/>',
     findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
     hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
     load: '<path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0M10 11.5l3.25-4.25M3.2 14.5h2.3M14.5 14.5h2.3M10 4v2"/>',
@@ -45,6 +46,7 @@ module NavigationHelper
     overview: '<rect x="2.5" y="4.5" width="15" height="11"/><g class="solid"><circle cx="6.25" cy="8.25" r="1.2"/><circle cx="10" cy="8.25" r="1.2"/><circle cx="13.75" cy="8.25" r="1.2"/></g><path d="M5 12.25h10"/>',
     results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
     rules: '<rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/>',
+    search: '<circle cx="8.75" cy="8.75" r="5"/><path d="m12.5 12.5 4 4"/>',
     settings: '<path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/>',
     tasks: '<rect x="3" y="3.5" width="14" height="13"/><path class="solid" d="M8.25 6.9v6.2l4.75-3.1z"/>'
   }.transform_values(&:html_safe).freeze

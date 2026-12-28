@@ -12,10 +12,10 @@
 <div class="work" id="work">
   <section class="sheet" aria-labelledby="work_heading">
     <% if untriaged.positive? && untriaged == open %>
-    <h2 id="work_heading">Work remaining: not counted yet</h2>
+    <h3 id="work_heading">Work remaining: not counted yet</h3>
       <p id="work_not_triaged">No open finding on this host is triaged yet, so its work cannot be counted. The re-triage that runs in the background after an upgrade reaches it soon.</p>
     <% else %>
-    <h2 id="work_heading">Work remaining: <%= reboot_unknown && work.remaining.zero? ? "not known" : pluralize(work.remaining, "work item") %></h2>
+    <h3 id="work_heading">Work remaining: <%= reboot_unknown && work.remaining.zero? ? "not known" : pluralize(work.remaining, "work item") %></h3>
     <% if untriaged.positive? %><p class="state-note" id="work_partial"><%= pluralize(number_with_delimiter(untriaged), "finding") %> not triaged yet <%= untriaged == 1 ? "is" : "are" %> not counted here.</p><% end %>
     <% if work.remaining.zero? %>
       <% still = ("#{pluralize(number_with_delimiter(attention), 'finding')} still #{attention == 1 ? 'needs' : 'need'} attention (below)" if attention.positive?) %>
@@ -24,15 +24,15 @@
     <% else %>
       <ul id="work_items">
         <% if work.upgrades.any? %>
-          <li><strong><%= pluralize(work.upgrades.size, "package upgrade") %></strong> <%= work.upgrades.size == 1 ? "clears" : "clear" %> <%= pluralize(number_with_delimiter(work.upgrade_findings), "finding") %>:
+          <li><strong><%= pluralize(work.upgrades.size, "package upgrade") %></strong> <%= work.upgrades.size == 1 ? "has" : "have" %> <%= work.upgrade_findings == 1 ? "the fix for" : "fixes for" %> <%= pluralize(number_with_delimiter(work.upgrade_findings), "finding") %>:
             <%= safe_join(work.upgrades.first(shown).map { |u| safe_join([ tag.span(u.source, class: "mono"), (safe_join([ " (", safe_join(u.packages.map { |p| tag.span(p, class: "mono") }, ", "), ")" ]) unless u.packages == [ u.source ]) ].compact) }, ", ") %><%= ", and #{work.upgrades.size - shown} more" if work.upgrades.size > shown %>.
             <%= upgrades_install_words(work.upgrades.first(shown), local_assigns[:ecosystem]) %></li>
         <% end %>
         <% if work.kernel_install %>
-          <li><strong>Install the new kernel package</strong> (<code>apt full-upgrade</code>), then reboot. It clears <%= pluralize(work.kernel_install.advisories, "kernel advisory", plural: "kernel advisories") %> on the running kernel<%= kernel_modules_words(work.kernel_install, local_assigns[:ecosystem]) %>. The update task installs no new packages, so this step is manual.</li>
+          <li><strong>Install the new kernel package</strong> (<code>apt full-upgrade</code>), then reboot. It has fixes for <%= pluralize(work.kernel_install.advisories, "kernel advisory", plural: "kernel advisories") %> on the running kernel<%= kernel_modules_words(work.kernel_install, local_assigns[:ecosystem]) %>. The update task installs no new packages, so this step is manual.</li>
         <% end %>
         <% if work.reboot %>
-          <li><strong>Reboot</strong> into the newer kernel, which is installed but not running. It clears <%= pluralize(work.reboot.advisories, "kernel advisory", plural: "kernel advisories") %> on the running kernel<%= kernel_modules_words(work.reboot, local_assigns[:ecosystem]) %>: an installed kernel does nothing until it is booted.</li>
+          <li><strong>Reboot</strong> into the newer kernel, which is installed but not running. It has fixes for <%= pluralize(work.reboot.advisories, "kernel advisory", plural: "kernel advisories") %> on the running kernel<%= kernel_modules_words(work.reboot, local_assigns[:ecosystem]) %>: an installed kernel does nothing until it is booted.</li>
         <% elsif work.reboot_flag_only? %>
           <li id="work_reboot_flag"><strong>Reboot</strong>: the host reports that one is required<%= safe_join([ ", for ", safe_join(work.reboot_packages.first(shown).map { |p| tag.span(p, class: "mono") }, ", ") ]) if work.reboot_packages.present? %>. Until then, updated libraries may still be loaded in running programs.</li>
         <% end %>
@@ -43,13 +43,18 @@
       <p id="decisions_due"><% if work.decisions_due.positive? %><strong><%= pluralize(work.decisions_due, "advisory", plural: "advisories") %> <%= work.decisions_due == 1 ? "needs" : "need" %> a decision</strong><%= " (#{work.accepted} more #{work.accepted == 1 ? 'has' : 'have'} an accepted risk)" if work.accepted.positive? %><% else %>No decision is due; <%= pluralize(work.accepted, "advisory", plural: "advisories") %> in Needs attention <%= work.accepted == 1 ? "has" : "have" %> an accepted risk<% end %>. A decision is not work: there may be nothing to do. In Needs attention: record a control, or accept the risk until a date.</p>
     <% end %>
     <% if work.upgrades.any? && host.enrollment_state == "active" %>
-      <p class="actions"><%= link_to "Apply package updates on this host…", new_task_parameters_path(type: "apply_package_updates", target: { host_ids: [ host.id ] }), class: "btn quiet", id: "apply_updates" %></p>
-      <p class="state-note">Opens the task flow with this host filled in. It covers the package upgrades only: it installs every pending upgrade, no new packages (so not a new kernel), and never reboots. Second factor and confirmation as for any task.</p>
+      <% if local_assigns[:task] || local_assigns[:blocked] %>
+        <p id="apply_updates_blocked"><%= local_assigns[:task] ? safe_join([ link_to("An update", task_path(local_assigns[:task])), " is already waiting or running." ]) : HostNextHelper::BLOCKED.fetch(blocked) %></p>
+        <% if local_assigns[:blocked] == "not_enabled" %><%= render "overview/enable_updates", id: "enable_updates" %><% end %>
+      <% elsif summary.vulnerabilities_evaluated? %>
+        <p class="actions"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn quiet", id: "apply_updates" %></p>
+      <% end %>
+      <p class="state-note">The update covers the packages only: it installs every pending upgrade, no new packages (so not a new kernel), and never reboots. Second factor and confirmation as for any task.</p>
     <% end %>
     <% end %>
   </section>
   <section class="sheet" aria-labelledby="progress_heading" id="progress">
-    <h2 id="progress_heading">Progress, last 30 days</h2>
+    <h3 id="progress_heading">Progress, last 30 days</h3>
     <% if (why = progress_withheld(summary, max_age: summary.badges[:report_max_age]) || ("no open finding is triaged yet, so work remaining is not known." if untriaged.positive? && untriaged == open) || ("it is not known whether a reboot is required." if reboot_unknown && work.remaining.zero?)) %>
       <p id="progress_withheld">Withheld: <%= why %></p>
     <% elsif work.nothing? %>

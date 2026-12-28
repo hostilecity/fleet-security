@@ -98,9 +98,8 @@ class HostVulnerabilitiesController < ApplicationController
                                                                                 untriaged: @bucket_counts["untriaged"], decisions: @decisions, ecosystem: @words_profile)
       @work = HostVulnerabilityWork.new(@host.id, decisions: @decisions)
       @listeners = @listening ? @listening.coverage : VulnerabilityTriage::HostFacts.listener_coverage(@host.id)
-      # Why the host has its points (VT-SCORES #262), for a scored host only: a host not evaluated, or not triaged
-      # yet, has no points to explain.
-      @exposure = HostExposure.new(@host.id) if @summary.scores&.scored?
+      # The package update, for the button in Fix available: whether this host can take it now (UX-HOST #543).
+      @update = HostNextActions.new(@host, summary: @summary, work: @work, decisions: @decisions, profile: @words_profile).update
     end
     @resolved_groups = (groups(scope.where(state: "resolved"), :resolved) unless @state == "open")
     # Debian's triage for the open and reopened rows drawn on the page (T5); none on the resolved list, nor for a Fix
