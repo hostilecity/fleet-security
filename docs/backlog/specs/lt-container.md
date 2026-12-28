@@ -2,13 +2,13 @@
 
 Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
 
-**Proposed**, not yet approved by the owner: [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
+**Accepted by the owner 2026-12-27:** [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
 
 **What the owner gets:** one GitHub variable and a deploy turn load testing on, and the new tab says whether it is ready. Nothing can be started yet.
 
 ## The image
 
-- The `Dockerfile` names the finished app stage `app` and gets a last stage, `loadtest`, with Debian's `postgresql` package on top: without recommended packages, and without the cluster Debian makes by itself. `/data` and the two socket folders in it belong to user 1000.
+- The `Dockerfile` names the finished app stage `app` and gets a last stage, `loadtest`, with Debian's `postgresql` package on top: without recommended packages, and without the cluster Debian makes by itself. `/data` belongs to user 1000.
 - **Every build names its stage,** since a build without `--target` takes the last one: `--target app` in `deploy.sh`, `deploy-ci.yml`, `server/README.md` and the `Dockerfile`'s own comment.
 - **Tag `fleet-cmdb-loadtest:<sha>`,** built only when load testing is on. After each deploy the older ones are removed as the app's are, and all of them when it is off.
 - **Size:** about 200 MB on top of the app's image, from the packages' sizes. Measure it and the build time here.
@@ -19,9 +19,9 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 - **Variable `FLEET_LOAD_TEST`** (`true`, `false` or unset), checked by `cd.yml` as `FLEET_JOBS_CONTAINER` is.
 - **First, before anything is built:** `docker rm -f fleet-cmdb-loadtest`, by that fixed name, whatever the variable says. That ends a running test and frees its disk.
-- **On,** once the new app answers, the container starts. If it does not, the deploy warns and still succeeds.
+- **On:** both volumes are made before the app starts. Once the new app answers, the container starts. If it does not, the deploy warns and still succeeds.
 
-**No network.** The container runs with `--network none`: it has no interface but its own loopback, on every Docker version. It and the app talk through two Unix sockets, each in a small volume that only its owner can write to:
+**No network.** The container runs with `--network none`: it has no interface but its own loopback, on every Docker version. It and the app talk through two Unix sockets, each in a volume that only its owner can write to:
 
 | Volume | The app | The test | Socket |
 |---|---|---|---|
@@ -29,6 +29,19 @@ Implementation details for the GitHub issue with this key. The issue states only
 | `fleet-cmdb_loadtest_copy` | `:ro` | writes | the copy's, for the simulated pages |
 
 Nobody else can open them, so there is no token. The app's own container keeps its network. The jobs container gets neither volume.
+
+**The volumes are in memory only,** made new at each deploy, with their owner, since the app's image has no such folder and a plain volume would belong to root:
+`docker volume create -o type=tmpfs -o device=tmpfs -o o=size=1m,uid=1000,gid=1000,mode=0755 <name>`. If that fails, the app starts without them.
+
+**The app always starts.** Puma ends when it cannot open a listener, so load testing must never give it one that fails. `config/puma.rb` clears away what is not a socket, opens a trial socket in the folder, and adds the listener only if that worked. Otherwise it logs a warning, and the tab says "not answering". Tried with the real `config/puma.rb` on Docker 24.0.7 and 29.9:
+
+| The folder | The app | Its socket |
+|---|---|---|
+| as made above; also with two web processes, and after a kill | starts | works |
+| full of data; a file, a folder, a dead link or an old socket in the way | starts | works |
+| missing | starts | none (`ENOENT`) |
+| owned by root | starts | none (`EACCES`) |
+| no room for a new entry | starts | none (`ENOSPC`) |
 
 | `docker run` | Value |
 |---|---|
@@ -52,21 +65,23 @@ Nobody else can open them, so there is no token. The app's own container keeps i
 
 ## The endpoint
 
-- With load testing on, Puma also listens on the app's socket. `HostSeparation` knows such a request by `env["puma.socket"]` being a `UNIXSocket`, which no header can fake. Over that socket only `/load-test/check-in` exists; everywhere else that path is a `404`. So the test can reach nothing else of the app.
-- The body is held to 16 KB and checked against a schema.
+- With load testing on, Puma also listens on the app's socket. `HostSeparation` knows such a request by `env["puma.socket"]` being a `UNIXSocket`, which no header can fake. It checks that first, before it trusts any forwarded header, since Puma gives these requests the address 127.0.0.1. Over that socket only `/load-test/check-in` exists; everywhere else that path is a `404`. So the test can reach nothing else of the app.
+- **At most 16 KB,** refused before the body is read: Puma sets its body limit for each connection, so `config/puma.rb` can give this socket its own. Of 60 MB sent, 128 KB were taken, then came a `413`. The rest of the app keeps its limit. The body is checked against a schema.
+- **One at a time per web process.** A second gets a `503` at once.
 - The last check-in is kept in a table of one row, which the tab reads.
 
 ## The tab
 
-**Load test** joins the menu after Agents: turned off, ready, or not answering (nothing heard for 30 seconds).
+**Load test** joins the menu after Agents: in today's top bar, and in the grouped navigation of UX-SHELL (#539) in **Operations**, after Agents, whichever is on `main` by then. The tab shows turned off, ready, or not answering (nothing heard for 30 seconds).
 
 ## Test notes
 
 - **Deploy CI,** from inside the container: `lo` is the only interface and there is no route; the real PostgreSQL, the app over the network, an internet address and the server's own address do not answer; over the socket, the check-in does and every other path is a `404`; the app's volume cannot be written. The limits, the weight, the kernel's order and the log limits are as set. No production secret is in its settings. Memory and cores read as the runner's. Two deploys in a row leave one load-test image. Turned off, no container, image or volume of it is left.
+- Deploy CI: the app starts and serves the dashboard and the agent API with the socket's folder missing, owned by root and full, and the tab says "not answering".
 - Request specs: the check-in on every host name over HTTP and HTTPS is a `404`.
 - The [threat model](../../decisions/phase-3-threat-model.md) gains the endpoint, the container, and what remains: whoever controls the copy controls what is shown under `/load-test/fleet`.
 - `install-server.md`, `configuration.md`, `scaling.md`, and in `upgrades.md` what to run after a rollback to before this feature: remove the container, its image and its two volumes by name. Until then the idle container stays, without data.
 
 ## Open questions
 
-None of its own. The default limits are in the pull request's list for the owner.
+None. The default limits are the owner's decision (2026-12-27).

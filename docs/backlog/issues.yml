@@ -1834,8 +1834,7 @@
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: ["Whether the agent may report authorised key fingerprints."]
 
-# Load testing (ADR 0039, DEC-39, FR-S.8), asked for by the owner 2026-12-27. Proposed: created on GitHub only once the
-# owner approves. No gate. Built in order. LT-CONTAINER to LT-WARNING are the first step: up to 1,000 hosts, end to end.
+# Load testing (ADR 0039, DEC-39, FR-S.8), asked for and accepted by the owner 2026-12-27. No gate. Built in order. LT-CONTAINER to LT-WARNING are the first step: up to 1,000 hosts, end to end.
 
 - key: LT-CONTAINER
   title: "FR-S.8: one limited container for the load test, and its tab"
@@ -1844,13 +1843,12 @@
   covers: [FR-S.8, AC-5.3]
   goal: "A deploy setting starts one limited container without a network, and the new tab says whether load testing is off or ready."
   done:
-    - "With FLEET_LOAD_TEST=true the container runs with its limits, holds no production secret, and reaches the app's check-in and nothing else: no network at all (Deploy CI); without it nothing of it exists."
-    - "The check-in is answered only over the app's own Unix socket, which serves nothing else, and is a 404 everywhere else (request specs)."
-    - "The tab shows off with the steps to turn it on, ready, and not answering."
+    - "With FLEET_LOAD_TEST=true the container runs with its limits, no production secret and no network, so it reaches the app's check-in and nothing else (Deploy CI); without it nothing of it exists."
+    - "The check-in is answered only over the app's own Unix socket, which serves nothing else, one at a time for each web process, and more than 16 KB is refused before it is read (specs)."
+    - "The real app always starts: with the socket's folder missing, owned by root or full, it serves the dashboard and the agent API without the socket, logs a warning, and the tab says not answering (Deploy CI)."
   blocked_by: []
   decisions: [docs/decisions/0039-load-test.md]
-  questions:
-    - "Are the default limits right: all cores but half of one, half of the memory (3 to 8 GB), and 10 GB or a tenth of the disk kept free?"
+  questions: []
 
 - key: LT-FILL
   title: "AC-5.2, AC-5.4: start and stop a load test safely"
@@ -1859,7 +1857,7 @@
   covers: [FR-S.8, FR-S.3, NFR-4, AC-5.2, AC-5.4]
   goal: "An operator starts a test of up to 1,000 hosts, watches it being set up in batches, and it ends on request, by its time limit, or by itself when the real server suffers, with nothing left."
   done:
-    - "After Stop during a large insert, a killed container, a deploy, or a disk filled until the test's PostgreSQL stops for good, no data of the test is left, and the real databases hold one summary and its audit entries (Deploy CI)."
+    - "After Stop during a large insert, a killed container, a deploy, or a disk filled until the test's PostgreSQL stops for good, no data of the test is left (Deploy CI); the supervisor exits even when it cannot write or send its result."
     - "Each rule of the automatic stop ends a test on one side of its threshold and not on the other, and the tab names it with the time and the figure (specs)."
     - "A test the disk or the free memory cannot take is refused before the start, with what it needs and what is free."
   blocked_by: [LT-CONTAINER]
@@ -1874,12 +1872,12 @@
   goal: "While a test runs, a signed-in operator opens the simulated fleet's dashboard from the tab, read-only and marked as simulated on every page."
   done:
     - "Every page on the read-only list opens under /load-test/fleet with working links and GET forms, and none offers an action; every other request is refused (a spec over all routes)."
-    - "The real server sets every security header, only its own script runs, and no cookie passes either way, whatever the copy answers (specs with a hostile answer)."
-    - "A slow copy holds at most one request thread of a web process, for at most 5 seconds in all (spec)."
+    - "The real server sets every security header, only its own script runs, no cookie passes either way, and the copy's socket is opened only if it is a real socket (specs with a hostile copy)."
+    - "A slow copy holds at most one request thread of a web process, for at most 5 seconds in all; a refresh that fails keeps the page and says since when (specs)."
   blocked_by: [LT-FILL]
   decisions: [docs/decisions/0039-load-test.md]
   questions:
-    - "Is a refresh every 10 seconds enough, and may the simulated dashboard leave out Settings and every page that changes something?"
+    - "Does the owner agree with the words shown when a refresh fails, \"Not updated since 14:05 UTC\"? They are new since his approval."
 
 - key: LT-AGENTS
   title: "AC-5.1: simulated agents, live numbers and a summary"

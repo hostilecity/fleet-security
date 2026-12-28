@@ -1,6 +1,6 @@
 # ADR 0039: A load test that runs a simulated copy of the server beside the real one
 
-- Status: Proposed
+- Status: Accepted (approved by the owner, 2026-12-27, through the lead; PR #534)
 - Decision issue: DEC-39
 - Requirements: `FR-S.8`, `FR-S.3`, `FR-S.4`, `NFR-3`, `NFR-4`, `AC-5.1` to `AC-5.6`
 - Builds on: [ADR 0019](0019-scale-direction.md), [ADR 0025](0025-first-scale-step.md) (an optional second container), [ADR 0026](0026-dashboard-summaries-and-keyset-pages.md)
@@ -14,6 +14,17 @@ The owner asked (2026-12-27) for a load test, started and stopped from its own t
 3. "just put a warning on the fleet load test screen if the server isnt scaled right for the test".
 4. The server can be made as large as the tests need.
 
+On 2026-12-27 the owner approved this design with its screens and wording, and with it these points:
+
+- a PostgreSQL server just for the test, inside its container, and not the existing one;
+- one GitHub variable and a deploy turn load testing on;
+- the simulated dashboard is read-only and has no Settings;
+- it refreshes every 10 seconds, not at once;
+- the default limits: all cores but half of one, half of the memory (3 to 8 GB), and 10 GB or a tenth of the disk kept free;
+- the warning also says when the server's settings, and not its size, hold it back.
+
+One text came after the approval, "Not updated since 14:05 UTC" on a simulated page whose refresh failed. The owner sees it with the issue that builds it ([LT-SIM-DASH](../backlog/specs/lt-sim-dash.md)).
+
 The hard part is the shared machine: the real server, its PostgreSQL and the owner's other apps run on it, and the database does much of the work. A throwaway prototype tested the risky parts ([Measurements](#measurements)).
 
 ## Decision
@@ -24,9 +35,10 @@ With the variable `FLEET_LOAD_TEST` set to `true`, each deploy starts one more c
 
 - **One limit covers all of it.** All of the server's cores but half of one, at a low priority, so the real server goes first. Half of the server's memory, from 3 to 8 GB, with no swap. Both follow the server's size at each deploy. When the server runs out of memory, the kernel ends the test's processes first.
 - **All its data is in one folder of the container's own,** the database included. The volumes hold only the sockets. So the clean-up can delete that whole folder and can reach nothing else.
-- **No network at all** (`--network none`), on every Docker version. It and the app talk through two Unix sockets in two small shared volumes, each writable on one side only. Over its socket the test can reach one path of the app, and nothing else: not the real PostgreSQL, the internet, or the server's own services.
+- **No network at all** (`--network none`), on every Docker version. It and the app talk through two Unix sockets in two small shared volumes in memory, each writable on one side only. Over its socket the test can reach one path of the app, and nothing else: not the real PostgreSQL, the internet, or the server's own services.
 - **No production secret,** and no token: nobody else can open the sockets. It gets placeholders where the app insists on a value.
 - **Its image** is the app's with a PostgreSQL server added, about 200 MB more (estimate), built only when load testing is on, with older ones removed. The app's own image does not change.
+- **It can never keep the real server from starting.** If the socket cannot be opened, the server starts without it, and only load testing is off.
 - **The web app never gets the Docker socket.** It asks for a test; the supervisor does the work.
 
 **Why not the existing PostgreSQL.** The limits would not cover it, a full write-ahead log would stop the real database too, the test would need about 30 of its connections and a password for it, and the owner would have a superuser step to do. Dropping the wrong database would be prevented only by care or by role ownership.
@@ -76,7 +88,7 @@ It is there from the first test an operator can start.
 At `/load-test/fleet` on the dashboard's own hostname, behind the usual sign-in. The real server passes each request on. So it needs no new hostname, certificate or sign-in set-up.
 
 - **Read-only, without Settings.** Only GET is passed on. Pages that only change something are not there, and no page shows a button for one. Every page has a banner.
-- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. Nothing the copy sends can run as the operator. No cookie passes either way.
+- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. If that fails, the page says since when it is old. Nothing the copy sends can run as the operator. No cookie passes either way.
 - **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit.
 
 ### Is the server large enough?
@@ -139,7 +151,7 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 - **The agents** used 1.5 to 1.9 ms of CPU a request, most of it for HTTPS: about a fifth of a core at 5,459 hosts. So Ruby is enough.
 - **Memory:** the test's processes held 1.1 GB with two web processes; the rest of what it used was file cache. The idle supervisor needs about 25 MB.
 - **A second app on the machine** answered its slowest request in 10 ms normally, and in about 150 ms while a test was filling, on the real PostgreSQL or on its own. While a test ran, it was 190 ms on the real PostgreSQL without limits and 10 ms with this design's.
-- **Without a network,** in Docker 24.0.7 and 29.9: the container had only its loopback, and nothing outside it answered. Over the socket, every path but the check-in was a `404`, and neither side could write to the other's volume.
+- **Without a network,** in Docker 24.0.7 and 29.9: the container had only its loopback, and nothing outside it answered. Over the socket, every path but the check-in was a `404`, and neither side could write to the other's volume. With the real Puma settings the app started with the socket's folder missing, owned by root, full, or with something in the way.
 - **A full disk:** with its write-ahead log out of space, PostgreSQL stopped with a PANIC and did not start again. Deleting the folder freed the disk, and a new server started in it. The same after the container was killed, and after the supervisor exited during an insert of 40 million rows: 2 seconds later no process, no folder and no shared memory was left.
 - **The dashboard without its JavaScript:** 13 pages, the menu, sorting and the search form worked in a browser under a policy that allows only the reload script. Focus, scroll position, selected text, open sections and typed text survived the refreshes. A page made to attack ran nothing and could send no form elsewhere.
 - **Pauses during the set-up** help a little: of 1,500 small requests of a second app, 0 to 10 took over 50 ms, against 7 to 13 without them. The longest were 48 to 181 ms against 72 to 263. This was a plain insert into a table with four indexes, in 75-second runs.
@@ -167,4 +179,5 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 - Off by default. On, it costs about 25 MB of memory and 200 MB of disk.
 - The benchmark's seeding code runs in production mode for the first time. It refuses any database but the test's own.
 - A rollback to a commit from before this feature leaves the idle container in place, with no test data. `upgrades.md` has the one command that removes it.
+- **Two issues of [ADR 0040](0040-self-hosted-enterprise.md) look alike and stay apart:** UX-DEMO (#546) seeds a small believable fleet on a developer's machine to look at, and OPS-SCALE (#583) publishes figures and a tested layout with several servers. The load test finds the limit of the server it runs on. OPS-SCALE may use its figures later.
 - Built by the seven issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).

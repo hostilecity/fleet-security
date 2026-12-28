@@ -42,7 +42,7 @@ milestones:
     description: "More distributions and architectures, discovery, patch orchestration and combined exposure (FR-6.16 to FR-6.18, ADR 0040)."
     stub_extras: true
   - title: "Load testing"
-    description: "Asked for by the owner 2026-12-27: a load test started from the dashboard, on a separate, limited copy of the server (ADR 0039, DEC-39, FR-S.8). Seven issues built in order: up to 1,000 hosts end to end comes first (LT-CONTAINER to LT-WARNING), a million last. No gate. Exit criteria: AC-5.1 to AC-5.6."
+    description: "Asked for and accepted by the owner 2026-12-27: a load test started from the dashboard, on a separate, limited copy of the server (ADR 0039, DEC-39, FR-S.8). Seven issues built in order: up to 1,000 hosts end to end comes first (LT-CONTAINER to LT-WARNING), a million last. No gate. Exit criteria: AC-5.1 to AC-5.6."
     stub_extras: true
 
 labels:

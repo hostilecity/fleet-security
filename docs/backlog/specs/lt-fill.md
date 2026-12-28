@@ -2,7 +2,7 @@
 
 Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
 
-**Proposed**, not yet approved by the owner: [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
+**Accepted by the owner 2026-12-27:** [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
 
 **What the owner gets:** start a test of up to 1,000 hosts, watch it being set up, and stop it. Every protection of the real server is there from the first start. The hosts are all offline and cannot be looked at yet.
 
@@ -41,7 +41,7 @@ Only the sizes built so far are shown: up to 1,000 here.
 
 ## The clean-up
 
-**Every test ends the same way, a crash included:** the supervisor writes the result to `/data/ended.json` and exits. The kernel then ends every process in the container and empties its `/dev/shm`. Docker starts the container again, and the supervisor deletes the folder before it does anything else. Its first check-in brings the result, and only then is that file deleted.
+**Every test ends the same way, a crash included:** the supervisor sends the result in a last check-in, writes it to `/data/ended.json` too, and exits, **whether or not either worked** (the disk may be full). The kernel then ends every process in the container and empties its `/dev/shm`. Docker starts the container again, and the supervisor deletes the folder before it does anything else. Its first check-in brings the file's result, if there is one, and only then is the file deleted. Without any result the run is closed as interrupted.
 
 - Deleting the folder while something still runs does not work: PostgreSQL waits for its clients, and a large insert goes on writing after the main process is killed.
 - Temporary files go into the folder too (`TMPDIR`).
@@ -64,6 +64,7 @@ The rules are ADR 0039's.
 
 - **Deploy CI:** start 300 hosts, count them, stop; the folder is gone and the real databases gained one run and two audit entries. The same after each of: Stop during a large insert, killing the container during a batch, a deploy during a test, and a disk that fills up (a small `tmpfs` as `/data`) until PostgreSQL stops for good. Each time, `/dev/shm` is empty and no process but the supervisor is left.
 - A spec for each rule on both sides of its threshold. With the app paused, a test ends within a minute.
+- A spec: with `/data` full and the app not answering, the supervisor still exits.
 - Specs: the fill refuses any other database; the folder's path cannot be changed.
 - Measure what a fill of 1,000 realistic hosts does to a second app, and put it in the PR.
 
