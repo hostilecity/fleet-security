@@ -3,7 +3,7 @@
 #
 # - record! runs in the transaction of the change it describes, so neither can be committed without the other.
 # - Nothing is written unless a rule that sends now takes the kind at that severity. With no rule, a change that would
-#   raise an event costs one read of an empty table, and any other change costs nothing.
+#   raise an event costs one read of an empty table, and one that can end an event an index probe.
 # - Once: a condition (kind, host, subject) has one event until clear! ends it. A unique index keeps that, so a job run
 #   again, or one that runs twice, adds nothing. Losing sight of a condition is not its end: a check that could not be
 #   read, or a host that is not evaluated, clears nothing.

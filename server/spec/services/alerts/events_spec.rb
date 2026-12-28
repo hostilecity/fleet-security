@@ -124,6 +124,11 @@ RSpec.describe Alerts do
         expect(alert_events(Alerts::HOST_OFFLINE)).to match_array(hosts.map { |host| [ host.id, "" ] })
       end
 
+      it "waits an hour at most, however long the stale threshold is (re-check of #595)" do
+        clock = LivenessClock.tick!(2.days.from_now, stale: 7.days)
+        expect(clock.held_until - clock.held_since).to eq(1.hour)
+      end
+
       it "does not wait after a deploy's short gap" do
         travel_back
         HostLiveness.update_all(last_seen_at: 1.hour.ago)
@@ -336,6 +341,30 @@ RSpec.describe Alerts do
         clear_enqueued_jobs
         start_run("advisories", matching)
         in_queue_order
+        expect(AlertEvent.count).to eq(1)
+      end
+
+      it "is raised for a host that rebooted into an old, vulnerable kernel, when the pass comes before its own job (re-check of #595)" do
+        kernels = %w[6.12.48 6.12.41].map { |version| [ "linux-image-#{version}+deb13-amd64", "#{version}-1", "linux-signed-amd64" ] }
+        rebooted = debian_host(packages: kernels)
+        record_inventory(rebooted, kernel_version: "6.12.48+deb13-amd64")
+        import_advisories(osv_record(id: "DEBIAN-CVE-2026-92001", package: "linux", fixed: "6.12.48-1"))
+        match(rebooted)
+        expect(VulnerabilityFinding.active.where(host: rebooted, kev: true).pluck(:bucket)).to eq([ VulnerabilityTriage::BUCKETS.fetch("ignorable") ])
+        AlertEvent.delete_all
+
+        match(rebooted, quiet: -> { true })
+        expect(AlertEvent.count).to eq(0)
+        record_inventory(rebooted, kernel_version: "6.12.41+deb13-amd64")
+        match(rebooted, quiet: -> { true })
+        expect(alert_events(Alerts::KNOWN_EXPLOITED)).to eq([ [ rebooted.id, advisory.id.to_s ] ])
+      end
+
+      it "is raised for a host that moved to another profile since" do
+        import
+        clear_enqueued_jobs
+        HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS+pro")
+        match(host, quiet: -> { true })
         expect(AlertEvent.count).to eq(1)
       end
 

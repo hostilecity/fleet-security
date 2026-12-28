@@ -30,7 +30,7 @@ The first command prints the signing secret **once**. Give it to the receiver.
 
 - **Once.** Each is told once, and again only after it was over. There is no message when it ends.
 - **What a new rule tells you.** Only what changes after you made it, except stale data and jobs that failed within the last hour, which it finds within 5 minutes. Those two it learns of only if no other rule was told already. Look at the dashboard once for what is already wrong.
-- **After the server was down** for more than 5 minutes, hosts that turn Offline are told only once they had 15 minutes (the stale threshold) to report again, so a server outage does not look like a fleet outage.
+- **After the server was down** for more than 5 minutes, hosts that turn Offline are told only once they had time to report again: the stale threshold, 15 minutes by default, and at most an hour, so a server outage does not look like a fleet outage.
 - **CISA's list.** The first one ever loaded raises nothing for findings you already have. Clearing it ends nothing.
 - **Not told:** what a new host's first evaluation finds, the first result of a newly enabled check, and what an upgrade finds by going over old data (unless new advisories or a new list arrive meanwhile). The dashboard shows them.
 
