@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_605001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_607001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -818,6 +818,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_605001) do
     t.datetime "ended_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "hosts_online"
+    t.float "requests_due"
+    t.float "requests_answered"
+    t.integer "response_ms"
+    t.datetime "all_online_at"
+    t.integer "lowest_online"
+    t.boolean "fell_behind", default: false, null: false
+    t.boolean "own_limit", default: false, null: false
     t.index "(((state)::text <> 'finished'::text))", name: "index_load_test_runs_one_unfinished", unique: true, where: "((state)::text <> 'finished'::text)"
     t.index ["started_by_id"], name: "index_load_test_runs_on_started_by_id"
     t.index ["stopped_by_id"], name: "index_load_test_runs_on_stopped_by_id"

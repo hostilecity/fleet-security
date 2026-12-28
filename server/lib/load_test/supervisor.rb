@@ -83,13 +83,13 @@ module LoadTest
       nil
     end
 
-    def report(ended = nil)
+    def report(ended = nil, numbers: @copy&.filled)
       disk, free = ask("df", "-B1", "--output=size,avail", "/data").lines.last.split.map(&:to_i)
       {
         state:, instance: Socket.gethostname, boot: @boot, cores: Etc.nprocessors, memory_bytes: memory.fetch("MemTotal"), memory_free_bytes: memory.fetch("MemAvailable"),
         disk_bytes: disk, disk_free_bytes: free, deploy_cores: ENV["LOAD_TEST_DEPLOY_CORES"].to_i, deploy_memory_bytes: ENV["LOAD_TEST_DEPLOY_MEMORY_MB"].to_i * Limits::MB,
         limit_bytes: ENV["LOAD_TEST_LIMIT_MB"].to_i * Limits::MB, answer_ms: @answer_ms, left_bytes: (disk_used if @left),
-        **(@run ? { run: @run.fetch("id"), hosts_done: @copy.hosts_done, disk_used_bytes: disk_used } : {}), ended:
+        **(@run ? { run: @run.fetch("id"), hosts_done: @copy.hosts_done, disk_used_bytes: disk_used, **(numbers ? @copy.numbers : {}) } : {}), ended:
       }.compact
     end
 
@@ -139,7 +139,7 @@ module LoadTest
       ended = @copy.ended
       @output.puts("[load test] #{ended} ended by itself:", @copy.last_lines) if ended
       @running_at ||= now if @copy.filled
-      figures = report
+      figures = report(numbers: false)
       {
         unanswered: now - @answered_at, slow: @slow, ended:, disk_bytes: figures[:disk_bytes], disk_free_bytes: figures[:disk_free_bytes],
         disk_used_bytes: figures[:disk_used_bytes], disk_needed_bytes: Limits.disk_needed(@run["hosts"], @run["data"]), memory_free_bytes: figures[:memory_free_bytes],

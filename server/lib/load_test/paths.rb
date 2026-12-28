@@ -7,6 +7,10 @@ module LoadTest
     SOCKETS = "#{DATA}/sockets".freeze       # PostgreSQL's, the only way to it
     PROGRESS = "#{DATA}/hosts-done".freeze   # the fill writes how many hosts it has made
     ANSWER = "#{DATA}/answer-ms".freeze      # the supervisor writes how long the real server's last answer took
+    BODIES = "#{DATA}/agents.json".freeze    # what the simulated agents send, written by the fill
+    NUMBERS = "#{DATA}/numbers.json".freeze  # and what came of it in the last minute
+    CERTIFICATE = "#{DATA}/certificate.pem".freeze # of the copy's agent API, made for each test, with its key
+    KEY = "#{DATA}/key.pem".freeze
     ENDED = "/data/ended.json".freeze        # a finished test's result, until the app has it
     PAGES = "/run/load-test/copy/copy.sock".freeze # the copy's dashboard, for the app (LoadTest::SimulatedPage::SOCKET)
   end

@@ -951,10 +951,16 @@ td.wraps .honest { flex-wrap: wrap; }
 .run-line { display: flex; flex-wrap: wrap; gap: 0.25rem 1.25rem; align-items: center; margin: 0; color: var(--ink-soft); }
 .run-line .lamp { color: var(--ink); font-weight: 700; }
 
+/* The main figure and the tiles */
 .answer { background: var(--ink); color: var(--panel); border-radius: 6px; padding: 1.125rem 1.375rem; margin: 0 0 1rem; }
 .answer .big { display: block; font-size: 2.25rem; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .answer .detail { display: block; color: #c9d5d1; margin-top: 0.25rem; }
 .answer.small .big { font-size: 1.5rem; }
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.75rem; margin: 0 0 1rem; }
+.figure { background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; padding: 0.75rem 1rem; }
+.figure .label { display: block; font-size: 0.875rem; color: var(--ink-soft); }
+.figure .big { display: block; font-size: 1.75rem; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.figure .detail { display: block; font-size: 0.875rem; color: var(--ink-soft); }
 .real { display: flex; flex-wrap: wrap; gap: 0.25rem 1.5rem; align-items: center; padding: 0.75rem 1rem; margin: 0 0 1rem; background: var(--sheet); border: 1px solid var(--rule); border-radius: 6px; }
 .real h2 { margin: 0; font-size: 1rem; }
 .progress-card { max-width: 46rem; }
@@ -963,6 +969,7 @@ td.wraps .honest { flex-wrap: wrap; }
 @media (max-width: 34rem) {
   .lt-form { padding: 1rem; }
   .answer .big { font-size: 1.625rem; }
+  .figure .big { font-size: 1.375rem; }
   .past thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   .past, .past tbody, .past tr, .past td { display: block; }
   .past tr { padding: 0.625rem 0.875rem; border-bottom: 1px solid var(--rule); }
@@ -978,4 +985,7 @@ td.wraps .honest { flex-wrap: wrap; }
 .sim-banner { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; padding: 0.625rem 1.5rem; background: #f6d98a; color: #3a2a00; border-bottom: 2px solid #7a5410; }
 .sim-banner a { color: #3a2a00; font-weight: 700; }
 .bar.simulated { background: #4a3a12; }
-@media (max-width: 52rem) { .sim-banner { padding: 0.5rem 1rem; } }
+@media (max-width: 52rem) {
+  .figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sim-banner { padding: 0.5rem 1rem; }
+}

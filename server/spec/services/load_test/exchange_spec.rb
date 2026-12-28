@@ -2,6 +2,44 @@ require "rails_helper"
 
 # What a check-in does to a test, and what the container is told (FR-S.8).
 RSpec.describe LoadTest::Exchange do
+  describe "what the agents measured" do
+    let(:run) { load_test_run(state: "running", running_at: Time.current, instance: "0123456789ab", boot: "00000000000000aa") }
+
+    before { allow(LoadTest::RealServer).to receive_messages(failing: [], gone_offline_since: 0) }
+
+    def measured(online, **more)
+      exchange(run, state: "running", hosts_online: online, requests_due: 6.0, requests_answered: 5.9, response_ms: 48, own_limit: false, behind: false, **more)
+      run.reload
+    end
+
+    it "is kept, with the fewest hosts online since the first time that all were" do
+      freeze_time
+      expect(measured(120)).to have_attributes(hosts_online: 120, requests_due: 6.0, requests_answered: 5.9, response_ms: 48, all_online_at: nil, lowest_online: nil)
+      expect(measured(300)).to have_attributes(all_online_at: Time.current, lowest_online: 300, kept_all?: true)
+      expect(measured(290)).to have_attributes(lowest_online: 290, kept_all?: false)
+      expect(measured(300)).to have_attributes(hosts_online: 300, lowest_online: 290)
+    end
+
+    it "says how the server copes only from a minute after all were online, and then for good" do
+      freeze_time
+      measured(300, behind: true, own_limit: true)
+      travel 60.seconds
+      expect(measured(300, behind: true, own_limit: true)).to have_attributes(fell_behind: false, own_limit: false, kept_all?: true)
+      travel 1.second
+      expect(measured(300, behind: true)).to have_attributes(fell_behind: true, own_limit: false, kept_all?: false)
+      expect(measured(300, own_limit: true)).to have_attributes(fell_behind: true, own_limit: true)
+      expect(measured(300)).to have_attributes(fell_behind: true, own_limit: true)
+    end
+
+    it "is not touched any more once the test ends, or by a check-in without numbers" do
+      measured(300)
+      exchange(run, state: "running")
+      expect(run.reload.lowest_online).to eq(300)
+      run.stop!("operator")
+      expect(measured(10)).to have_attributes(hosts_online: 300, lowest_online: 300)
+    end
+  end
+
   let(:stops) { AuditEntry.where(action: "load_test.stopped") }
 
   before { allow(LoadTest::RealServer).to receive(:failing).and_return([]) }

@@ -1,7 +1,7 @@
 # The Load test tab (FR-S.8, ADR 0039, mockups docs/mockups/load-test): turned off, not answering, or the settings for a test
 # and the tests before. While a test is unfinished it leads to that test's page (LoadTestRunsController).
 class LoadTestsController < ApplicationController
-  PREVIOUS = 10
+  PREVIOUS = 20
 
   before_action :load_state
   before_action :show_unfinished, only: :show

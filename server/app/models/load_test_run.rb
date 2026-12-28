@@ -23,6 +23,23 @@ class LoadTestRun < ApplicationRecord
     end
   end
 
+  # The last minute's numbers, and what they mean for the summary. How the server copes counts from a minute after every host
+  # was online, since hosts that just came online cost more.
+  def measured(report)
+    assign_attributes(report.slice(:hosts_online, :requests_due, :requests_answered, :response_ms))
+    return unless hosts_online
+
+    self.all_online_at ||= Time.current if hosts_online >= hosts
+    self.lowest_online = [ lowest_online || hosts, hosts_online ].min if all_online_at
+    return unless all_online_at&.before?(1.minute.ago)
+
+    self.own_limit ||= report[:own_limit]
+    self.fell_behind ||= report[:behind]
+  end
+
+  # Every host stayed online, and its requests were answered in time.
+  def kept_all? = lowest_online == hosts && !fell_behind && !own_limit
+
   def by_operator? = end_reason == "operator"
 
   # From the request to the end: what the operator waited.

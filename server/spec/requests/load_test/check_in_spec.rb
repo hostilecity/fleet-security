@@ -20,7 +20,7 @@ RSpec.describe "Load test check-in", type: :request do
     expect(response.parsed_body).to eq(
       "command" => "wait",
       "server" => { "web_processes" => 1, "web_threads" => 3, "job_processes" => 1, "job_threads" => 3, "realtime_threads" => 1, "evaluation_threads" => 2,
-                    "liveness_seconds" => { "online" => 180, "stale" => 900 }, "agent_intervals" => {} }
+                    "liveness_seconds" => { "online" => 180, "stale" => 900 }, "poll_seconds" => 300, "agent_intervals" => {} }
     )
     check_in(report.merge(cores: 8).to_json)
     expect(LoadTestCheckIn.count).to eq(1)

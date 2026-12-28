@@ -355,6 +355,7 @@ Off unless the owner turns it on (`FLEET_LOAD_TEST`). Then one more container ru
 | T16 | A slow or endless answer of the copy holds the real server's threads or memory (D) | One request at a time in each web process, 5 seconds from connecting to the last byte, at most 1 MB. One more may wait for 2 seconds; others are told "busy" at once | LT-SIM-DASH | Built (#606) | `simulated_page_spec.rb` "has a deadline for the whole answer", "lets one request wait"; `ops/test/load-test-run.sh` "given up after 5 seconds" |
 | T17 | A link in the place of the copy's socket, or a path with `..`, makes the app ask another of its sockets or pages (E) | The app connects only if `lstat` says that it is a socket. The only other one it could reach in the instant between is its own check-in socket, which answers nothing under `/load-test/fleet`. A path with `..`, encoded or not, is refused, and none is ever opened as a file | LT-SIM-DASH | Built (#606) | `simulated_page_spec.rb` "must be one", "knows which paths may be asked for"; `ops/test/load-test-run.sh` "a link in the socket's place" |
 | T18 | An open simulated page keeps the session of an absent operator alive (S) | Its refreshes do not count as activity, and nothing else in it can send a request | LT-SIM-DASH | Built (#606) | `fleet_spec.rb` "counts a page as the operator's activity, and its refreshes not"; `ops/test/load-test-browser.mjs` "an open page does not count" |
+| T19 | The simulated agents send their requests to a real server (D, T) | The address is a constant, `127.0.0.1`, in a container without a network (T1). Their credentials exist only in the test's database | [LT-AGENTS](../backlog/specs/lt-agents.md) | Built (#607) | `agents_spec.rb` "goes over HTTPS to this container's own loopback"; `ops/test/load-test-run.sh` "the copy listens on its loopback only" |
 
 ## 7. STRIDE by component
 
@@ -368,7 +369,7 @@ An index of the rows above, so each component's owner can check coverage.
 | Server: agent API (poll, start, result) | V1, V9, V11 | R1–R4, V2 | V2 | V1 | V4, V11 | V5 |
 | Server: operator API (ADR 0033) | K1, K2, K3, K8, K10 | K2, K10, K11 | K9, K10 | K3, K7, K11 | K2, K5, K6, K8 | K4, K6 |
 | Server: jobs and state machine | — | L1–L6 | A1 | — | — | — |
-| Server: load testing (ADR 0039) | T2, T3, T14, T18 | T1, T4, T10, T14 | — | T1, T6, T14, T15 | T4, T5, T7, T8, T9, T11, T12, T13, T16 | T1, T2, T14, T17 |
+| Server: load testing (ADR 0039) | T2, T3, T14, T18 | T1, T4, T10, T14 | — | T1, T6, T14, T15 | T4, T5, T7, T8, T9, T11, T12, T13, T16, T19 | T1, T2, T14, T17 |
 | PostgreSQL | C13 | C14, A3 | A3 | C13 | — | — |
 | Agent: poller and ledger | — | C7, R2, L2, L3, L7, L8 | A3 | — | D5 | — |
 | Agent: executor and tasks | — | C2 | — | C11 | C6, D3, D4, D6, D7 | C1–C5, S7 |
