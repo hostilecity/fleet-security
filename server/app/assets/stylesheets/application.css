@@ -541,20 +541,32 @@ nav.tabs .count { font-size: var(--text-xs); font-weight: 400; color: var(--text
 
 /* ---------- The readout: the few figures a page leads with, between two lines ---------- */
 
-.strip, .sevstrip, .taskstrip, .glance { display: grid; grid-auto-columns: minmax(0, 1fr); border: solid var(--line); border-width: 1px 0; margin: 0 0 var(--s5); }
+.strip, .sevstrip, .taskstrip, .bucket-strip, .glance { display: grid; grid-auto-columns: minmax(0, 1fr); border: solid var(--line); border-width: 1px 0; margin: 0 0 var(--s5); }
 .strip { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .sevstrip { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: var(--s2); }
 .sevstrip.four, .glance { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .taskstrip { grid-template-columns: repeat(8, minmax(0, 1fr)); margin-bottom: var(--s3); }
-:is(.strip, .sevstrip, .taskstrip, .glance) > * { display: block; min-width: 0; padding: var(--s3) var(--s4); color: inherit; text-decoration: none; border-left: 1px solid var(--line); }
-:is(.strip, .sevstrip, .taskstrip, .glance) > :first-child { border-left: 0; }
+:is(.strip, .sevstrip, .taskstrip, .bucket-strip, .glance) > * { display: block; min-width: 0; padding: var(--s3) var(--s4); color: inherit; text-decoration: none; border-left: 1px solid var(--line); }
+:is(.strip, .sevstrip, .taskstrip, .bucket-strip, .glance) > :first-child { border-left: 0; }
 .glance > :first-child { padding-left: 0; }
-:is(.strip, .sevstrip, .taskstrip, .glance) > a:hover { background: var(--surface-hover); color: inherit; }
-:is(.strip, .sevstrip, .taskstrip, .glance) > a:focus-visible { outline-offset: -2px; }
-:is(.strip, .sevstrip) > a[aria-current="true"] { background: var(--surface-selected); box-shadow: inset 0 -2px 0 var(--accent); }
+:is(.strip, .sevstrip, .taskstrip, .bucket-strip, .glance) > a:hover { background: var(--surface-hover); color: inherit; }
+:is(.strip, .sevstrip, .taskstrip, .bucket-strip, .glance) > a:focus-visible { outline-offset: -2px; }
+:is(.strip, .sevstrip, .bucket-strip) > a[aria-current="true"] { background: var(--surface-selected); box-shadow: inset 0 -2px 0 var(--accent); }
 .count { font-variant-numeric: tabular-nums; }
-:is(.strip, .sevstrip, .taskstrip) .count { display: block; font-size: var(--text-figure); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+:is(.strip, .sevstrip, .taskstrip, .bucket-strip) .count { display: block; font-size: var(--text-figure); font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
 .strip .divider { display: none; }
+/* The Findings page's buckets */
+.bucket-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: var(--s3); }
+.bucket-strip.five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.bucket-strip > * { border-top: 2px solid transparent; }
+.bucket-strip .fix { border-top-color: var(--accent); }
+.bucket-strip .attn { border-top-color: var(--status-critical); }
+.bucket-strip .low { border-top-color: var(--status-low); }
+.bucket-strip .ign { border-top-color: var(--line-strong); }
+.bucket-strip .untriaged { border-top: 2px dashed var(--line-strong); }
+.bucket-strip .bk { border: 0; }
+.bucket-strip .what { display: block; font-size: var(--text-xs); color: var(--text-muted); overflow-wrap: anywhere; }
+.bucket-strip .act { display: block; font-size: var(--text-sm); margin-top: var(--s1); }
 :is(.strip .aside, .taskstrip) .count { font-size: 1.375rem; line-height: 1.5; }
 .strip .aside .count, .taskstrip .count.zero { color: var(--text-muted); }
 :is(.strip, .taskstrip) .lamp { font-size: var(--text-sm); color: var(--text-muted); white-space: normal; }
@@ -568,7 +580,7 @@ nav.tabs .count { font-size: var(--text-xs); font-weight: 400; color: var(--text
    a readout, which has its own, or belongs to a box or to running text. */
 .output-head, :is(.group-head, .panel-head):has(> h2) { border-bottom: 1px solid var(--line); padding-bottom: var(--s2); }
 :is(.strip-title, .group-head, .output-head, .panel-head, .dialog, .stepup, .runs, .result, .verdict-group, .privacy, .bucket > summary) h2,
-h2:is(.visually-hidden, :has(+ :is(.strip, .sevstrip, .taskstrip, .glance, figure))) { border-bottom: 0; padding-bottom: 0; }
+h2:is(.visually-hidden, :has(+ :is(.strip, .sevstrip, .taskstrip, .bucket-strip, .glance, figure))) { border-bottom: 0; padding-bottom: 0; }
 .strip-title, .group-head, .output-head, .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s1) var(--s4); flex-wrap: wrap; margin: var(--s5) 0 var(--s2); }
 :is(.strip-title, .group-head, .output-head, .panel-head) :is(h2, h3) { margin: 0; }
 :is(.strip-title, .group-head, .output-head, .panel-head) .muted { font-size: var(--text-sm); }
@@ -974,6 +986,10 @@ table.alerts td.act .btn { margin: 0; }
 .message { display: none; gap: var(--s1); font-size: var(--text-sm); background: var(--surface-rail); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3) var(--s4); margin-top: var(--s2); }
 .form-split:has(#kind_0:checked) .for-0, .form-split:has(#kind_1:checked) .for-1, .form-split:has(#kind_2:checked) .for-2,
 .form-split:has(#kind_3:checked) .for-3, .form-split:has(#kind_4:checked) .for-4, .form-split:has(#kind_5:checked) .for-5 { display: grid; }
+@container main (max-width: 60rem) {
+  .bucket-strip, .bucket-strip.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bucket-strip > :nth-child(odd) { border-left: 0; }
+}
 @container main (max-width: 48rem) {
   .form-split { grid-template-columns: minmax(0, 1fr); }
   .form-split .aside { margin-top: var(--s5); }
@@ -981,6 +997,8 @@ table.alerts td.act .btn { margin: 0; }
   .pop-body { max-width: 100%; }
 }
 @container main (max-width: 34rem) {
+  .bucket-strip, .bucket-strip.five { grid-template-columns: minmax(0, 1fr); }
+  .bucket-strip > * { border-left: 0; }
   .pair, .pop-body { grid-template-columns: minmax(0, 1fr); }
   .toolbar .search { flex: 1 1 100%; }
   .table-wrap > table.alerts { min-width: 42rem; }
@@ -1269,7 +1287,7 @@ tr.group-row:hover { background: none; }
   #answers table { min-width: 0; }
   #answers :is(th, td):nth-child(3) { min-width: 7.25rem; }
   #answers .verdict { white-space: normal; }
-  :is(.strip, .sevstrip, .taskstrip, .glance) > * { padding: 0.625rem var(--s3); }
+  :is(.strip, .sevstrip, .taskstrip, .bucket-strip, .glance) > * { padding: 0.625rem var(--s3); }
   .columns > #cis_totals { margin-top: var(--s4); }
   .pair { grid-template-columns: minmax(0, 1fr); }
   .until input { max-width: 100%; }
