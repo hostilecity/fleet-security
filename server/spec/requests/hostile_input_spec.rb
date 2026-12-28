@@ -30,10 +30,11 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
     # The bars (#550, UX-OVERVIEW #541) and the overview's lines: shapes drawn from counts, with no text inside.
     expect(doc.css("svg.stack-bar *, svg.spark *").map(&:name).uniq - %w[rect line polyline circle]).to be_empty, "unexpected content in a drawing on #{path}"
-    # The icons of the navigation (UX-SHELL) and of a page's main button (#550): constant markup, each exactly one of the helper's.
-    icons = doc.css("header.rail svg.icon, .page-head .actions > a.btn > svg.icon")
+    # The icons of the navigation (UX-SHELL), a page's main button, and the search of deliveries (#548): constant markup, each
+    # exactly one of the helper's.
+    icons = doc.css("header.rail svg.icon, .page-head .actions > a.btn > svg.icon, form.toolbar svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
-    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation and the page's buttons on #{path}"
+    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation, the page's buttons and its search on #{path}"
     expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.stack-bar):not(.spark):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"
@@ -534,6 +535,45 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         expect(response.headers["X-Content-Type-Options"]).to eq("nosniff")
       end
 
+      it "escapes the alert rules, destinations, deliveries, and their forms, tests and audit entries (#548)" do
+        secret, = enrol_second_factor(operator)
+        resolve_alert_hosts_to("10.0.0.5")
+        destination = alert_destination
+        rule = alert_rule(destination:)
+        destination.update_columns(name: fit(100), address: fit(300))
+        rule.update_columns(name: fit(100), tags: [ fit(32), fit(31) + "z" ])
+        subjects = [ { id: text, title: text, cves: [ text ], version: text } ]
+        sent = Alerts::KINDS.keys.map do |kind|
+          AlertDelivery.create!(uid: SecureRandom.uuid, kind:, alert_destination: destination, alert_rule: rule, sent_by_operator: hostile_operator, state: "failed", attempts: 8, error: fit(300),
+                                last_attempt_at: Time.current, created_at: Time.current,
+                                body: { rule: { name: text }, host_count: 2, hosts: [ { name: text }, { name: text } ], subject_count: 1, subjects: }.to_json)
+        end
+        Audit.record(actor: hostile_operator, action: Audit::Actions::ALERT_RULE_UPDATED, target: rule, changes: { "name" => [ text, text ], "kinds" => [ [ text ], [] ], "destination" => [ text, text ] })
+        q = CGI.escape(text.first(100))
+        [ [ "/alerts", true ], [ "/alerts/rules/#{rule.id}", true ], [ "/alerts/rules/#{rule.id}/delete", true ], [ "/alerts/rules/#{rule.id}/pause", true ], [ "/alerts/rules/new?ready=#{q}", true ],
+          [ "/alerts/destinations", true ], [ "/alerts/destinations/new", false ], [ "/alerts/destinations/#{destination.id}", true ],
+          *%w[pause resume replace-secret delete].map { |change| [ "/alerts/destinations/#{destination.id}/#{change}", true ] },
+          [ "/alerts/deliveries", true ], [ "/alerts/deliveries?q=#{q}&result=#{q}&destination=#{q}&before=#{q}", true ], *sent.map { |delivery| [ "/alerts/deliveries/#{delivery.id}", true ] },
+          [ "/audit", true ] ].each do |path, shown|
+          get path
+          expect(response).to have_http_status(:ok), "GET #{path} -> #{response.status}"
+          expect_no_injected_markup(path)
+          expect_shown_as_text(text, path) if shown
+        end
+
+        # Refused forms put the keyboard on the first problem, so autofocus is the page's own there.
+        [ [ "/alerts/rules", { name: text, kinds: [ text.first(30) ], tags: text, min_severity: text, destination: text } ], [ "/alerts/destinations", { name: text, webhook_url: text } ] ].each do |path, params|
+          post(path, params:)
+          expect(response).to have_http_status(:unprocessable_content), path
+          expect(page.xpath("//@*[starts-with(name(), 'on')]")).to be_empty, path
+          expect(page.css("script").reject { |script| script["nonce"] } + page.css("iframe, img[src='x'], svg:not(.icon)").to_a).to be_empty, path
+        end
+        destination.update_columns(name: fit(100).gsub(/[[:cntrl:]]/, " ")) # a name with these is never saved, so nothing can be changed under it
+        post "/alerts/destinations/#{destination.id}/replace-secret", params: { second_factor_code: totp_code(secret) }
+        expect(response).to have_http_status(:ok)
+        expect_no_injected_markup("the secret")
+      end
+
       it "escapes a retired host's name and the retirement notice" do
         Host.where(id: host.id).update_all(enrollment_state: "retired") # the transition methods validate; a stored row may not pass them
 
@@ -562,7 +602,10 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
                rollouts#new rollouts#confirm_advance rollouts#confirm_halt rollouts#confirm_resume rollouts#confirm_cancel
                data_sources#show data_sources#confirm_refresh data_sources#import
                rules#index rules#show rules#new rules#edit rules#confirm_disable rules#confirm_enable rule_versions#show rule_imports#new rule_imports#show
-               service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace]
+               service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace
+               alert_rules#index alert_rules#new alert_rules#edit alert_rules#confirm_pause alert_rules#confirm_delete alert_destinations#index alert_destinations#new alert_destinations#edit
+               alert_destinations#confirm_pause alert_destinations#confirm_resume alert_destinations#confirm_replace_secret alert_destinations#confirm_delete
+               alert_deliveries#index alert_deliveries#show]
     views = Rails.application.routes.routes.filter_map do |route|
       controller, action = route.defaults.values_at(:controller, :action)
       next unless route.verb == "GET" && controller && !controller.start_with?("api/", "operator_api/", "rails/") && controller != "health"

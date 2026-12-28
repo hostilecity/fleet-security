@@ -1,0 +1,7 @@
+<% content_for :title, @rule.name %>
+<%= crumbs([ "Alerts", alerts_path ]) %>
+<div class="page-head"><div><h1><%= @rule.name %></h1></div>
+  <div class="actions"><% if @rule.paused_at %><%= button_to "Resume", resume_alert_rule_path(@rule), class: "btn quiet", form_class: "inline" %><% else %><%= link_to "Pause", pause_alert_rule_path(@rule), class: "btn quiet" %><% end %>
+    <%= link_to "Delete", delete_alert_rule_path(@rule), class: "btn danger quiet" %></div></div>
+<% if @rule.paused_at %><div class="notice info" role="note" id="paused"><strong>Paused since <%= utc(@rule.paused_at) %>.</strong><p>What happens while a rule is paused is not sent later either.</p></div><% end %>
+<%= render "form", form: @form, url: alert_rule_path(@rule), save: "Save", problems: @problems %>

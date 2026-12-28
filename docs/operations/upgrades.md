@@ -35,6 +35,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 - **No existing credential gains a scope.** One with `hosts:read` can now also list the fleet (`GET /hosts?all=true`); it could already read each host by its id.
 - **Rolling back.** The older code ignores all of it: leave it. A credential with one of the new scopes keeps working for its other scopes, but the older code cannot replace it.
 
+## Alerts in the dashboard (#548)
+
+**No step.** Migrations `20261228548001` and `20261228548002` add two empty columns and a small index to `alert_deliveries`. **Rolling back:** the older code ignores them.
+
 ## Alerts (#547)
 
 **No step.** Migration `20261227540001` adds six empty tables. Nothing is sent or recorded until you add a destination and a rule ([alerts.md](alerts.md)). **Rolling back:** the older code ignores the tables; what waits is sent after you roll forward, unless it is over 2 days old.

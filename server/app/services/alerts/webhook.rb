@@ -32,6 +32,7 @@ module Alerts
       uri = URI.parse(url.to_s.strip)
       raise InvalidUrl, "the URL must start with https://" unless uri.is_a?(URI::HTTPS) || (uri.is_a?(URI::HTTP) && Alerts.config.allow_http)
       raise InvalidUrl, "the URL has no host" if uri.hostname.blank?
+      raise InvalidUrl, "the URL's port must be between 1 and 65535" unless uri.port.between?(1, 65_535)
       raise InvalidUrl, "the URL must not hold a user name or password" if uri.userinfo
       raise InvalidUrl, "the URL must not have a # part" if uri.fragment
       raise InvalidUrl, "the URL is longer than #{URL_MAX} characters" if uri.to_s.length > URL_MAX

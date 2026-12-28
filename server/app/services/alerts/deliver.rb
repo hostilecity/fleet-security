@@ -39,12 +39,15 @@ module Alerts
     end
 
     # Sends a test message now, once, and records it. Returns the delivery.
-    def test!(destination, now: Time.current)
-      uid = SecureRandom.uuid
-      delivery = AlertDelivery.create!(uid:, kind: TEST, alert_destination: destination, body: Message.body(uid:, content: Message.test_content, rule: nil, now:),
-                                       state: "sending", next_attempt_at: now + ABANDONED, created_at: now) # never due, so no job sends it too
+    def test!(destination, delivery: new_test!(destination))
       attempt!(delivery)
       delivery.reload
+    end
+
+    def new_test!(destination, sent_by: nil, now: Time.current)
+      uid = SecureRandom.uuid
+      AlertDelivery.create!(uid:, kind: TEST, alert_destination: destination, sent_by_operator: sent_by, body: Message.body(uid:, content: Message.test_content, rule: nil, now:),
+                            state: "sending", next_attempt_at: now + ABANDONED, created_at: now) # never due, so no job sends it too
     end
 
     def next_due(resting)

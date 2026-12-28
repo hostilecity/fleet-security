@@ -1,0 +1,29 @@
+<% content_for :title, "Alert destinations" %>
+<div class="page-head"><div><h1>Alerts</h1></div>
+  <div class="actions"><%= link_to safe_join([ icon(:plus), "Add destination" ]), new_alert_destination_path, class: "btn" %></div></div>
+<%= render "alert_rules/tabs" %>
+<% if @destinations.empty? %>
+  <div class="empty" id="no_destinations"><p><strong>No destinations.</strong></p><p>Add the address of a tool that takes webhooks, such as a chat relay or an on-call service.</p></div>
+<% else %>
+  <div class="table-wrap" role="region" aria-label="Destinations table" tabindex="0"><table class="alerts" id="alert_destinations">
+    <caption class="visually-hidden">Destinations</caption>
+    <thead><tr><th scope="col">Destination</th><th scope="col">Used by</th><th scope="col">Last result</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+    <tbody>
+      <% @destinations.each do |destination| %>
+        <tr id="<%= dom_id(destination) %>">
+          <th scope="row"><%= link_to destination.name, alert_destination_path(destination) %><span class="host-line"><%= alert_address(destination) %></span></th>
+          <td><%= alert_used_by(@rules[destination.id]) %></td>
+          <td>
+            <% if destination.paused_at %><span class="lamp awaiting">Paused</span><% end %>
+            <% if (last = @last[destination.id]) %>
+              <% lamp, word, detail = alert_result(last) %>
+              <% if destination.paused_at %><span class="state-note">Before that: <%= word.downcase_first %>, <%= alert_time(last.last_attempt_at, zone: true) %></span>
+              <% else %><span class="lamp <%= lamp %>"><%= word %></span><span class="state-note"><% if last.state == "delivered" %><%= alert_time(last.last_attempt_at, zone: true) %><% else %><%= detail %><% end %></span><% end %>
+            <% elsif !destination.paused_at %><span class="muted">Nothing sent yet</span><% end %>
+          </td>
+          <td class="act"><%= button_to "Send test", test_alert_destination_path(destination), class: "btn quiet", form_class: "inline", "aria-label": "Send test to #{destination.name}" %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table></div>
+<% end %>

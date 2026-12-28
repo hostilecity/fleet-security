@@ -39,7 +39,7 @@ Decisions: [ADR 0042](../../decisions/0042-alerts.md). For operators: [alerts.md
 - **Payload.** Each message has complete counts, and lists of at most 20 hosts and 20 subjects.
 - **Sentry** no longer adds its trace headers to requests the server makes (`propagate_traces`). They would have carried the project's public key to receivers.
 
-Left for ALERT-UI: the second factor, editing, resending a failed delivery, and a line on the privacy page saying that alerts about the machines go to addresses the administrator set up (its wording needs the owner). The audit log page already shows labels for the new actions.
+Done in ALERT-UI ([alert-ui.md](alert-ui.md)): the second factor, editing, resending a delivery, and a line on the privacy page saying that alerts about the machines go to addresses the administrator set up (its wording needs the owner). The audit log page already shows labels for the new actions.
 
 ## Tests
 
