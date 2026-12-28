@@ -1,0 +1,60 @@
+<% content_for :title, "Exceptions" %>
+<%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<% list = @list %>
+<% path = ->(**changes) { cis_exceptions_path(list.filter_params.merge(changes).compact) } %>
+<div class="page-head"><div><h1>Exceptions</h1></div>
+  <div class="actions"><%= link_to safe_join([ icon(:plus), "Add exception" ]), new_cis_exception_path({ rule: list.rule&.id }.compact), class: "btn" %></div></div>
+<nav class="tabs" aria-label="Exceptions" id="exception_views">
+  <% CisExceptionList::VIEWS.each do |view| %>
+    <%= link_to path.(view: (view if view == "ended")), "aria-current": ("page" if view == list.view) do %><%= view.capitalize %><span class="count"><%= number_with_delimiter(list.counts.fetch(view)) %></span><% end %>
+  <% end %>
+</nav>
+<% if list.rule %>
+  <p class="applied" id="rule_filter"><span>Showing exceptions for “<%= list.rule.current_version.title %>”.</span> <%= link_to "Show every exception", path.(rule: nil) %></p>
+<% end %>
+<% if list.rows.empty? %>
+  <div class="empty" id="no_exceptions">
+    <% if list.counts.fetch(list.view).positive? %>
+      <p><strong>No exceptions are left on this page.</strong></p><p><%= link_to "Go to the first page", path.() %></p>
+    <% elsif list.view == "ended" %>
+      <p><strong>No exception has ended.</strong></p>
+    <% else %>
+      <p><strong>No exceptions.</strong></p>
+      <p>Add one where a check does not fit a host. The check still shows as failing there, marked excepted.</p>
+    <% end %>
+  </div>
+<% else %>
+  <div class="table-wrap" role="region" aria-label="Exceptions table" tabindex="0"><table class="middle" id="exceptions">
+    <caption class="visually-hidden"><%= list.view == "ended" ? "Ended exceptions, last ended first" : "Current exceptions, those that need a decision first" %></caption>
+    <thead><tr><th scope="col">Check</th><th scope="col">Applies to</th><% if list.view == "current" %><th scope="col" class="num">Hosts</th><th scope="col">Until</th><th scope="col">State</th><% else %><th scope="col">Added</th><th scope="col">Ended</th><% end %></tr></thead>
+    <% list.groups.each do |due, exceptions| %>
+      <tbody>
+        <% if list.view == "current" %>
+          <tr class="group-row"><th colspan="5" scope="rowgroup"><% count = due ? list.due_count : list.counts.fetch("current") - list.due_count %><%= number_with_delimiter(count) %> <%= due ? (count == 1 ? "needs a decision" : "need a decision") : "in force" %></th></tr>
+        <% end %>
+        <% exceptions.each do |exception| %>
+          <tr id="<%= dom_id(exception) %>">
+            <th scope="row"><%= link_to exception.cis_rule.current_version.title, rule_path(exception.cis_rule), class: "name" %><span class="state-note"><%= exception.suspended? ? suspended_words(exception, list.failing_again.fetch(exception.id, 0)) : exception.reason %></span></th>
+            <td><%= exception_target(exception) %></td>
+            <% if list.view == "current" %>
+              <td class="num"><%= exception_hosts(exception, list.hosts) %></td>
+              <td><span class="nowrap"><%= long_date(exception.expires_on) %></span><span class="state-note"><%= exception_author(exception.created_by) %></span></td>
+              <td><% if due %><span class="tag warn"><%= exception.suspended? ? "Suspended" : ending_words(exception) %></span><br><% end %><%= exception_action(exception) %></td>
+            <% else %>
+              <td><span class="nowrap"><%= long_date(exception.created_at.to_date) %></span><span class="state-note"><%= exception_author(exception.created_by) %></span></td>
+              <td><span class="nowrap"><%= long_date(exception.ended_at.to_date) %></span><span class="state-note"><%= CisException::ENDINGS.fetch(exception.ended_why).upcase_first %><%= ": #{exception.ended_by.display_name}" if exception.ended_by %></span></td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    <% end %>
+  </table></div>
+  <% if list.page.previous || list.page.next %>
+    <nav class="pager" aria-label="Exception pages" id="exceptions_pager">
+      <% if list.page.previous %><%= link_to "Previous", path.(**list.page.previous), rel: "prev" %><% else %><span class="off" aria-disabled="true">Previous</span><% end %>
+      <span class="muted"><%= pluralize(list.rows.size, "exception") %> shown of <%= number_with_delimiter(list.counts.fetch(list.view)) %></span>
+      <% if list.page.next %><%= link_to "Next", path.(**list.page.next), rel: "next" %><% else %><span class="off" aria-disabled="true">Next</span><% end %>
+    </nav>
+  <% end %>
+<% end %>

@@ -1,0 +1,6 @@
+<%# locals: (errors:) %>
+<%# The problems with no field of their own; the others are beside their fields. %>
+<% if errors.any? %>
+  <div class="notice error" role="alert" id="exception_errors"><strong>Nothing was saved.</strong>
+    <p><%= errors[:base] || "#{errors.one? ? 'There is a problem' : "There are #{errors.size} problems"} below." %></p></div>
+<% end %>

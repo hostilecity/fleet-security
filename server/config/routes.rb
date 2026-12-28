@@ -124,6 +124,19 @@ Rails.application.routes.draw do
     end
     # Fleet compliance (P2-D05): read-only; filters, sort, and page are in the URL.
     get "compliance", to: "compliance#index", as: :compliance
+    # Every host's results, with the filters that were on the page above; its old links come here.
+    get "compliance/hosts", to: "compliance#hosts", as: :compliance_hosts
+    # Exceptions (CIS-EXCEPTIONS #550): the list, a form to add one, and a page to change, renew or end one. Each write is a
+    # CSRF-protected POST. effect answers the form with what a choice would cover; it writes nothing.
+    scope "compliance/exceptions", controller: "cis_exceptions" do
+      get "", action: :index, as: :cis_exceptions
+      get "new", action: :new, as: :new_cis_exception
+      get "effect", action: :effect, as: :cis_exception_effect
+      post "", action: :create
+      get ":id", action: :edit, as: :cis_exception, constraints: { id: /\d{1,18}/ }
+      post ":id", action: :update, constraints: { id: /\d{1,18}/ }
+      post ":id/end", action: :end_exception, as: :end_cis_exception, constraints: { id: /\d{1,18}/ }
+    end
     # The fleet Risk page (VT-RISK-PAGE #263, VT-D07, epic decision 20): read-only.
     get "risk", to: "risk#show", as: :risk
     # Every decision due, fleet-wide, in keyset pages (#329, owner decision 2026-12-03): read-only.

@@ -13,7 +13,7 @@
       <div class="notice" role="status" id="config_report_pending"><strong>The latest config report is not evaluated yet.</strong><p>Some or all results below are from an earlier report.</p></div>
     <% end %>
     <% if cis.pass_rate %>
-      <p>This host <%= @summary.config_report_pending? ? "passed" : "passes" %> <strong><%= cis.passed %> of <%= cis.counted %></strong> checks (<%= pass_percent(cis.pass_rate) %>)<%= " when last evaluated" if @summary.config_report_pending? %>. Not applicable and not evaluated checks are not counted. Rules are written in our own words and the numbers point at the CIS benchmark sections they align with.</p>
+      <p>This host <%= @summary.config_report_pending? ? "passed" : "passes" %> <strong><%= cis.passed %> of <%= cis.counted %></strong> checks (<%= pass_percent(cis.pass_rate) %><% if @excepted_count.positive? %>; <%= pass_percent((cis.passed + @excepted_count).fdiv(cis.counted)) %> with <%= pluralize(@excepted_count, "excepted failure") %><% end %>)<%= " when last evaluated" if @summary.config_report_pending? %>. Not applicable and not evaluated checks are not counted. Rules are written in our own words and the numbers point at the CIS benchmark sections they align with.</p>
     <% else %>
       <p><span class="not-eval">Not evaluated.</span> No check on this host has passed, failed, or been unreadable yet<%= ", because the host has not sent a config report" unless @config %>. Rules are written in our own words and the numbers point at the CIS benchmark sections they align with.</p>
     <% end %>
@@ -51,6 +51,7 @@
             <td><%= result_lamp(check.result) %></td>
             <td><%= severity_tag(version.severity) %></td>
             <td><%= version.title %><span class="ref"><%= version.reference %> · <code><%= check.rule.key %></code> · rule v<%= version.version %></span>
+              <% if check.result == "fail" %><% if (exceptions = @exceptions[check.rule.id]) %><%= excepted_notes(exceptions) %><% elsif !@host.retired? %><p class="state-note"><%= link_to "Add exception", new_cis_exception_path(rule: check.rule.id, host_id: @host.id), "aria-label": "Add exception: #{version.title}" %></p><% end %><% end %>
               <% if check.attention? %><details class="fix"><summary>Remediation</summary><p><%= version.remediation %></p></details><% end %></td>
             <td>
               <% if check.result.in?(%w[pass fail]) %>

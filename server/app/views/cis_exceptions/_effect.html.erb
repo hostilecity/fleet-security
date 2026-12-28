@@ -1,0 +1,19 @@
+<%# locals: (form:) %>
+<%# What the exception would cover now: at most CisExceptionForm::NAMED hosts by name. %>
+<aside class="aside" aria-labelledby="effect_heading" id="effect">
+  <% effect = form.effect %>
+  <% if effect.nil? %>
+    <h2 id="effect_heading">Applies to</h2><p class="muted small">Choose a check and where it applies to see the hosts.</p>
+  <% else %>
+    <h2 id="effect_heading">Applies to <%= pluralize(number_with_delimiter(effect.count), "host") %> now</h2>
+    <% if effect.count.zero? %>
+      <p class="muted small">The check does not fail <%= form.to == "tag" ? "on a host with this tag" : "on this host" %> now. If it does later, it is excepted.</p>
+    <% else %>
+      <ul class="lines">
+        <% effect.hosts.each do |host| %><li><%= link_to host.name, config_host_path(host, anchor: "check_#{form.rule.key}") %></li><% end %>
+        <% if effect.count > effect.hosts.size %><li class="muted">and <%= number_with_delimiter(effect.count - effect.hosts.size) %> more</li><% end %>
+      </ul>
+      <p class="muted small"><%= effect.count == 1 ? "It still shows" : "They still show" %> as failing, marked excepted. The pass rate without exceptions does not change.</p>
+    <% end %>
+  <% end %>
+</aside>
