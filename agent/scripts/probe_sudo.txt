@@ -1,0 +1,61 @@
+#!/bin/bash
+# temporary evidence for CIS-AUTH (#564)
+exec 2>&1
+echo "##### versions"; dpkg-query -W sudo sudo-rs libpam-runtime libpam-modules libpam0g openssh-server python3; ls -l /usr/bin/sudo /etc/alternatives/sudo /usr/bin/sudo.ws /usr/bin/sudo-rs /usr/lib/cargo/bin/sudo /etc/sudo* /etc/sudoers.d /etc/pam.d /etc/security /usr/share/pam-configs
+echo "##### sudoers"; for f in /etc/sudoers /etc/sudoers.d/* /etc/sudo.conf; do echo "# $f"; grep -vE '^[[:space:]]*(#[^i0-9]|#$|$)' "$f"; done; grep sudoers /etc/nsswitch.conf
+for f in common-auth common-account common-password common-session common-session-noninteractive sshd sudo su login passwd other; do echo "##### /etc/pam.d/$f"; cat /etc/pam.d/$f; done
+for f in /etc/security/faillock.conf /etc/security/pwhistory.conf; do echo "##### $f"; cat $f; done
+for f in /usr/share/pam-configs/*; do echo "##### $f"; cat $f; done
+echo "##### strings"; which strings; python3 - <<'P'
+import re,glob
+for p in glob.glob("/usr/lib/*/libpam.so.0")+glob.glob("/usr/lib/*/security/pam_faillock.so")+glob.glob("/usr/lib/*/security/pam_pwhistory.so")+glob.glob("/usr/lib/*/security/pam_unix.so"):
+    s=set(x.decode() for x in re.findall(rb"[\x20-\x7e]{4,}",open(p,'rb').read()))
+    print(p,sorted(x for x in s if re.search(r"/(usr/)?(etc|lib|share)/|include|^(remember|deny|even|root_|unlock|enforce|nullok|use_auth|yescrypt|sha|md5|conf)",x)))
+import os
+if os.path.exists("/usr/lib/cargo/bin/sudo"):
+    d=open("/usr/lib/cargo/bin/sudo",'rb').read()
+    for m in re.finditer(rb"[\x20-\x7e\n]{6,}",d):
+        t=m.group().decode()
+        if re.search(r"sudoers|use_pty|timestamp|authenticate|unknown setting|logfile|not supported|writable|owned by",t): print("RS:",t[:1500].replace("\n","|"))
+P
+echo "##### man"; man sudoers-rs 2>/dev/null | col -b | sed -n '1,700p'; ls /usr/share/man/man5 | grep -i sudo
+echo "##### sudo behaviour"
+useradd -m vmt; echo 'vmt:Right-pass-1' | chpasswd
+P=/etc/sudoers.d/vm-probe
+as() { runuser -u vmt -- sudo -k; runuser -u vmt -- "$1" -n id -u < /dev/null 2>&1 | head -n 6 | sed 's/^/      /'; }
+try() { printf '%b' "$2" > $P; chmod "${3:-0440}" $P; echo "== $1"; as sudo; }
+R='vmt ALL=(ALL) ALL\n'; N='vmt ALL=(ALL) NOPASSWD: ALL\n'
+try none ''
+try rule "$R"; try nopasswd "$N"
+for d in '!authenticate' 'logfile=/var/log/sudo.log' 'use_pty' '!use_pty' 'timestamp_timeout=5' 'timestamp_timeout=-1' 'timestamp_timeout=0' 'timestamp_timeout=2.5' '!timestamp_timeout' 'timestamp_timeout=abc' 'timestamp_timeout="8"' 'timestamp_timeout = 7' 'bogus' '!!use_pty' 'use_pty, logfile=/x' 'log_output' 'exempt_group=vmt' 'use_pty=1' 'timestamp_type=global' '!use_pty, logfile=/x, !env_reset'; do try "Defaults $d" "Defaults $d\n$N"; done
+try "authenticate off, rule" "Defaults !authenticate\n$R"
+try "authenticate off for vmt" "Defaults:vmt !authenticate\n$R"
+try "scoped use_pty" "Defaults:vmt !use_pty\n$N"
+try "exempt_group" "Defaults exempt_group=vmt\n$R"
+try "syntax error first" "this is bad\n$N"
+try "mode 0666" "$N" 0666
+try "mode 0660" "$N" 0660
+try "mode 0644" "$N" 0644
+chown vmt $P; echo "== owner vmt"; as sudo; chown root $P
+try "missing include" "@include /etc/nothere\n$N"
+try "missing includedir" "@includedir /etc/nothere\n$N"
+try "crlf" "vmt ALL=(ALL) NOPASSWD: ALL\r\n"
+try "lower tag" "vmt ALL=(ALL) nopasswd: ALL\n"
+try "spaced tag" "vmt ALL=(ALL) NOPASSWD : ALL\n"
+try "passwd later wins" "vmt ALL=(ALL) NOPASSWD: ALL\nvmt ALL=(ALL) ALL\n"
+try "none" ""
+mkdir /etc/sudoers.d/vm-dir; try "a directory in sudoers.d" "$N"; rmdir /etc/sudoers.d/vm-dir
+echo "== sudoers-rs"; try "none" ""; cp /etc/sudoers /etc/sudoers-rs; echo 'vmt ALL=(ALL) NOPASSWD: ALL' >> /etc/sudoers-rs; chmod 0440 /etc/sudoers-rs; as sudo; rm /etc/sudoers-rs
+if [ -x /usr/bin/sudo.ws ]; then echo "== sudo.ws"; try "logfile ws" "Defaults logfile=/var/log/vmsudo.log\n$N"; as sudo.ws; cat /var/log/vmsudo.log; rm -f /var/log/vmsudo.log; as sudo; ls /var/log/vmsudo.log; fi
+rm -f $P
+echo "== timestamp default"; sudo -V | grep -iE "timeout|pseudo|pty|version"; command -v sudo.ws && sudo.ws -V | grep -iE "timeout|pty|version"
+echo "== pty"; for d in '' '!use_pty' 'use_pty'; do [ -z "$d" ] && printf "$N" > $P || printf "Defaults $d\n$N" > $P; chmod 0440 $P; echo "$d: $(runuser -u vmt -- script -qc 'tty; sudo -n tty' /dev/null | tr '\r\n' '  ')"; done; rm -f $P
+echo "##### sshd -T"; mkdir -p /run/sshd; sshd -T | grep -iE '^(allow|deny)'; for l in 'AllowUsers a b' 'AllowGroups g' 'DenyUsers d' 'DenyGroups e f' 'AllowUsers' 'AllowUsers *'; do echo "$l" > /etc/ssh/sshd_config.d/zz.conf; echo "== $l"; sshd -T 2>&1 | grep -iE '^(allowu|allowg|deny)|zz.conf'; done; rm -f /etc/ssh/sshd_config.d/zz.conf
+echo "##### pam-auth-update"; cp -a /etc/pam.d /root/pam.d.bak
+printf 'Name: faillock\nDefault: yes\nPriority: 0\nAuth-Type: Primary\nAuth:\n\t[default=die] pam_faillock.so authfail\n' > /usr/share/pam-configs/faillock
+printf 'Name: faillock notify\nDefault: yes\nPriority: 1024\nAuth-Type: Primary\nAuth:\n\trequisite pam_faillock.so preauth\nAccount-Type: Primary\nAccount:\n\trequired pam_faillock.so\n' > /usr/share/pam-configs/faillock_notify
+printf 'Name: pwhistory\nDefault: yes\nPriority: 1024\nPassword-Type: Primary\nPassword:\n\trequisite pam_pwhistory.so remember=24 enforce_for_root try_first_pass use_authtok\n' > /usr/share/pam-configs/pwhistory
+DEBIAN_FRONTEND=noninteractive pam-auth-update --package; for f in auth account password; do echo "# common-$f"; grep -v '^#' /etc/pam.d/common-$f; done
+rm /usr/share/pam-configs/{faillock,faillock_notify,pwhistory}; rm -rf /etc/pam.d; mv /root/pam.d.bak /etc/pam.d; userdel -r vmt
+echo "##### PAM"; cp -a /etc /root/etc.probe; cd /root; timeout 300 unshare -m bash -c 'mount --make-rprivate /; mount --bind /root/etc.probe /etc; mkdir -p /run/faillock; mount -t tmpfs x /run/faillock; python3 /root/probe_pam.py'; rm -rf /root/etc.probe
+echo "##### done"

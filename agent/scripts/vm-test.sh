@@ -2591,7 +2591,15 @@ record_header() {
 # in_group GROUP...: whether this run's group is one of GROUP, or all.
 in_group() { [ "$group" = all ] || [[ " $* " == *" $group "* ]]; }
 
+auth_probe() {
+    reset
+    put "$here/probe_pam.py" /tmp/probe_pam.py; put "$here/probe_sudo.txt" /tmp/probe_sudo.sh
+    vm 'mv /tmp/probe_pam.py /tmp/probe_sudo.sh /root/; bash /root/probe_sudo.sh' || echo "probe exit $?"
+    exit 1
+}
 if in_group install; then
+    scenario 316 "probe" auth_probe
+    false || exit 1
     scenario 290 "First install refuses a tampered binary, another key, and an older release (#181)" install_refusals
     scenario 291 "The scripted install's apt-get update waits out a held apt lists lock (UB-AGENT-INSTALL)" tools_wait_for_lists_lock
     scenario 300 "Package report matches dpkg-query (AC-2.3)" package_report_matches_dpkg
