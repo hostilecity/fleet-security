@@ -866,8 +866,8 @@ tr.group-row:hover { background: none; }
 #hosts_table .dist:not(.off) { color: var(--text-muted); }
 .form-split .field > select { width: 100%; }
 .form-split dl.facts { margin-bottom: var(--s5); }
-.aside { border-top: 1px solid var(--line-strong); padding-top: var(--s3); }
-.aside h2 { font-size: var(--text-md); margin: 0 0 var(--s2); padding: 0; border: 0; }
+aside.aside { border-top: 1px solid var(--line-strong); padding-top: var(--s3); }
+aside.aside h2 { font-size: var(--text-md); margin: 0 0 var(--s2); padding: 0; border: 0; }
 .lines { margin: 0 0 var(--s3); padding: 0; list-style: none; font-size: var(--text-sm); }
 .lines li { padding: 0.625rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4); }
