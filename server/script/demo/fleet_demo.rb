@@ -6,6 +6,8 @@
 # Development tooling: the application never loads it, the image leaves it out (.dockerignore), and everything here refuses to run in
 # production or on a database that is not a demo's (FleetDemo.guard!). It is not a load test: for many hosts see bin/simulate-fleet,
 # bin/benchmark, and the load test in docs/decisions (#534).
+require_relative "databases"
+
 module FleetDemo
   # Every demo database's name holds this word (bin/demo names them); nothing is written to another.
   DATABASE_WORD = /(\A|_)demo(_|\z)/
@@ -13,7 +15,8 @@ module FleetDemo
   # The oldest day of the demo, in days ago: the first hosts are enrolled then, so 60 whole days have totals.
   DAYS = 64
 
-  class Refused < StandardError; end
+  # What bin/demo keeps on disk, a folder for each demo: its releases and their public key, and the second factor's key.
+  DIRECTORY = Rails.root.join("tmp/demo", ENV.fetch("FLEET_DEMO_DATABASE", "cmdb_demo"))
 
   module_function
 
@@ -32,5 +35,6 @@ require_relative "advisories"
 require_relative "facts"
 require_relative "machine"
 require_relative "release"
+require_relative "agent"
 require_relative "operations"
 require_relative "seed"
