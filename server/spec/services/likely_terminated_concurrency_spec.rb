@@ -21,6 +21,7 @@ RSpec.describe "Concurrent heartbeat during a bulk retire of likely terminated h
     HostComplianceSummary.where(host_id: ids).delete_all
     Host.where(id: ids).delete_all
     Operator.where(id: @operator&.id).delete_all
+    LivenessClock.delete_all
   ensure
     ActiveRecord::Base.connection.execute("SET session_replication_role = DEFAULT")
   end
