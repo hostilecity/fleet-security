@@ -56,7 +56,7 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
         [ "All", "" ] => "Filter, search or sort the list first: this is All hosts.", [ "Mine", "exposure=act_first" ] => "This list is already the view “Act first”.",
         [ "Mine", "vulns=reboot" ] => "This list is already the view “Reboot waiting”.",
         [ "Mine", "tag=web&url=https%3A%2F%2Fexample.com" ] => "A view keeps only the list's own filters and sort.", [ "Mine", "tag=web&after=3" ] => "A view keeps only the list's own filters and sort.",
-        [ "Mine", "tag=web&tag=db" ] => "A view keeps only the list's own filters and sort.", [ "Mine", "tag=%FF" ] => nil }.each do |(name, query), reason|
+        [ "Mine", "tag=web&tag=db" ] => "A view keeps only the list's own filters and sort.", [ "Mine", "tag=%zz" ] => "This list could not be read.", [ "Mine", "tag=%FF" ] => nil }.each do |(name, query), reason|
         save(name, query)
         expect(response).to have_http_status(:unprocessable_content), [ name, query ].inspect
         expect(page.css("#view_refused, #view_name_error").map { |node| words(node) }).to eq([ reason ]) if reason
@@ -97,6 +97,8 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       expect(page.css("#columns input[type=checkbox][checked]").pluck("value")).to eq(%w[exposure work cis distribution agent])
       patch "/hosts/layout", params: { density: "compact", query: "tag=web&sort=name&after=#{web.id}" }
       expect(response).to redirect_to("/hosts?after=#{web.id}&sort=name&tag=web")
+      patch "/hosts/layout", params: { density: "compact", query: "tag=%zz" } # no query at all: the whole list
+      expect(response).to redirect_to("/hosts")
       patch "/hosts/layout", params: { columns: [ "", "tags", "exposure", "nonsense" ], query: "" }
       expect(response).to redirect_to("/hosts")
       get "/hosts"

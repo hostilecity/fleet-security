@@ -86,7 +86,6 @@
 
   <h2 class="section" id="start_h">Where to start</h2>
   <% sources = { signals: @signal_statuses, trackers: @tracker_statuses, advisories: @advisory_freshness } %>
-  <% advisories_stale = Advisories::Freshness.stale_by_profile(@advisory_freshness) %>
   <div class="cols-3">
     <section class="panel" aria-labelledby="exposed" id="exposed_panel">
       <h2 id="exposed">Most exposed hosts</h2>
@@ -94,7 +93,7 @@
         <ol class="rank">
           <% risk.exposed.each do |host| %>
             <% row = risk.rows.fetch(host.id) %>
-            <li><%= link_to host.name, vulnerabilities_host_path(host, anchor: "score") %> <%= fleet_exposure_cell(host, row, sources:, badges: @badges, package_interval: @package_interval, distribution: true) %><% if row.scores.vuln_attention_undecided.positive? %><span class="rate-detail"><%= pluralize(number_with_delimiter(row.scores.vuln_attention_undecided), "advisory") %> without a decision</span><% end %></li>
+            <li><%= link_to host.name, vulnerabilities_host_path(host, anchor: "score") %> <%= ranked_exposure(host, row, sources:, package_interval: @package_interval) %><% if row.scores.vuln_attention_undecided.positive? %><span class="rate-detail"><%= pluralize(number_with_delimiter(row.scores.vuln_attention_undecided), "advisory") %> without a decision</span><% end %></li>
           <% end %>
         </ol>
       <% else %>
@@ -107,7 +106,7 @@
       <% if risk.most_work.any? %>
         <ol class="rank">
           <% risk.most_work.each do |host| %>
-            <li><%= link_to host.name, vulnerabilities_host_path(host, anchor: "work") %> · <%= fleet_work_cell(host, risk.rows.fetch(host.id), badges: @badges, package_interval: @package_interval, advisories_stale: advisories_stale[risk.rows.fetch(host.id).vuln_ecosystem], sources:) %></li>
+            <li><%= link_to host.name, vulnerabilities_host_path(host, anchor: "work") %> · <%= ranked_work(host, risk.rows.fetch(host.id), sources:, package_interval: @package_interval) %></li>
           <% end %>
         </ol>
         <% if (unknown = reboot_unknown_hosts_words(totals)) %><p id="reboot_unknown"><%= unknown %>.</p><% end %>
