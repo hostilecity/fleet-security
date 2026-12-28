@@ -28,15 +28,18 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     # The Risk page's burn-down charts (VT-RISK-PAGE #263): drawn on the server from counts, with fixed text.
     chart = doc.css("svg.burndown")
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
-    # The navigation's icons (UX-SHELL): constant markup, only in the rail, each exactly one of the helper's.
-    icons = doc.css("header.rail svg.icon")
+    # The bar under the pass rate (#550): rects only.
+    results = doc.css("svg.stack-bar")
+    expect(results.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[rect]).to be_empty, "unexpected content in the pass rate's bar on #{path}"
+    # The icons of the navigation (UX-SHELL) and of a page's main button (#550): constant markup, each exactly one of the helper's.
+    icons = doc.css("header.rail svg.icon, .page-head .actions > a.btn > svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
-    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation on #{path}"
-    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
+    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation and the page's buttons on #{path}"
+    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.stack-bar):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"
     expect(doc.css("[autofocus]")).to be_empty, "autofocus attribute on #{path}"
-    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="icon" viewBox="0 0 20 20" aria-hidden="true")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
+    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="stack-bar pass" viewBox="0 0 [\d.]+ 12" preserveAspectRatio="none" role="img" aria-label="[\w ,]+"| class="icon" viewBox="0 0 20 20" aria-hidden="true")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
   end
 
   def known_icons = NavigationHelper::ICONS.values.map { |icon| Nokogiri::HTML("<svg>#{icon}</svg>").at_css("svg").inner_html }
@@ -170,6 +173,15 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
 
       # A finding decision with a hostile reason and evidence, by a hostile operator, suspended with hostile evidence of
       # what changed, and its audit entry (VT-OVERRIDES #261): the tab's decision column, the decision's page, and the log.
+      # Exceptions (#550): one in force on the host, one suspended, one ended, each with a hostile reason.
+      let!(:exceptions) do
+        rule = CisRule.find_by!(key: "ssh-banner")
+        common = { reason: fit(1000), severity: "low", created_by: hostile_operator, expires_on: Date.current + 30 }
+        CisResult.where(cis_rule: rule, host:).update_all(result: "fail")
+        [ CisException.create!(cis_rule: rule, host:, **common), CisException.create!(cis_rule: rule, tag: "lab", **common).tap { |e| e.update!(suspended_at: Time.current, suspended_severity: "high") },
+          CisException.create!(cis_rule: rule, tag: "web", **common).tap { |e| e.update!(ended_at: Time.current, ended_why: "operator", ended_by: hostile_operator) } ]
+      end
+
       let!(:decision) do
         evidence = { "bucket" => "attention", "rule" => text.first(8), "severity" => text.first(16), "kev" => false, "epss_score" => text.first(16),
                      "attack_vector" => text.first(32), "listening" => text.first(16) }
@@ -239,10 +251,14 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       def pages
         [
           [ "/", true ], [ "/?q=#{CGI.escape(text.first(200))}", false ], [ "/?tag=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}", false ],
-          [ "/compliance", true ], [ "/compliance?tag=#{CGI.escape(text.first(32))}", false ], [ "/risk", true ],
+          [ "/compliance", true ], [ "/compliance/hosts", true ], [ "/compliance/hosts?tag=#{CGI.escape(text.first(32))}", false ],
+          [ "/compliance/exceptions", true ], [ "/compliance/exceptions?view=ended", true ], *exceptions.map { |exception| [ "/compliance/exceptions/#{exception.id}", true ] },
+          [ "/compliance/exceptions?view=#{CGI.escape(text.first(30))}&rule=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(30))}", true ],
+          [ "/compliance/exceptions/new?rule=#{exceptions.first.cis_rule_id}&host_id=#{host.id}", true ],
+          [ "/compliance/exceptions/new?rule=#{CGI.escape(text.first(30))}&to=#{CGI.escape(text.first(30))}&tag=#{CGI.escape(text.first(60))}&host=#{CGI.escape(text.first(100))}", false ], [ "/risk", true ],
           [ "/risk/decisions", true ], # the in-force decision ends within 7 days: listed with its reason (#329)
           [ "/risk/decisions?kind=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(60))}&before=#{CGI.escape(text.first(60))}", false ],
-          [ "/compliance?q=#{CGI.escape(text.first(200))}&tag=#{CGI.escape(text.first(30))}&ecosystem=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}&cis=#{CGI.escape(text.first(30))}" \
+          [ "/compliance/hosts?q=#{CGI.escape(text.first(200))}&tag=#{CGI.escape(text.first(30))}&ecosystem=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}&cis=#{CGI.escape(text.first(30))}" \
             "&vuln=#{CGI.escape(text.first(30))}&sort=#{CGI.escape(text.first(30))}&page=#{CGI.escape(text.first(30))}", false ],
           [ "/hosts/#{host.id}", true ], [ "/hosts/#{host.id}/edit", true ],
           [ "/hosts/#{host.id}/config?result=all&facts=all&history=all", true ], [ "/hosts/#{host.id}/config/compare", true ],
@@ -534,7 +550,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
   end
 
   it "names the same views the dashboard has, so a new one cannot be forgotten here" do
-    shown = %w[hosts#index hosts#show hosts#edit hosts#new compliance#index risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
+    shown = %w[hosts#index hosts#show hosts#edit hosts#new compliance#index compliance#hosts cis_exceptions#index cis_exceptions#new cis_exceptions#effect cis_exceptions#edit risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
                host_vulnerabilities#show host_vulnerabilities#package finding_decisions#new finding_decisions#edit
                host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new

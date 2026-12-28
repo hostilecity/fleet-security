@@ -20,7 +20,7 @@
   <% else %>
     <div class="columns">
       <section aria-labelledby="rate_h" id="fleet_pass_rate"><h2 class="visually-hidden" id="rate_h">Pass rate</h2>
-        <div class="figure-line"><span class="figure"><%= pass_percent(totals.pass_rate) %></span><span>of checks pass on <%= pluralize(number_with_delimiter(totals.cis_evaluated), "host") %></span></div>
+        <div class="figure-line"><span class="figure"><%= pass_percent(totals.pass_rate) %></span> <span>of checks pass on <%= pluralize(number_with_delimiter(totals.cis_evaluated), "host") %></span></div>
         <% if (notes = pass_rate_notes(totals)).present? %><p class="muted small" id="pass_rate_notes"><%= notes %></p><% end %>
         <%= compliance_bar(totals) %>
         <p class="muted small" id="check_counts"><%= compliance_bar_words(totals) %></p>

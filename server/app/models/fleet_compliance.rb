@@ -141,9 +141,7 @@ class FleetCompliance
 
   attr_reader :q, :tag, :distribution, :status, :cis, :sort
 
-  # per_page: how many hosts a page has.
-  def initialize(params = {}, per_page: PER_PAGE)
-    @per_page = per_page
+  def initialize(params = {})
     @q = params[:q].to_s.strip.first(QUERY_MAX).presence
     @tag = params[:tag].present? ? Host.normalize_tag(params[:tag]) : nil
     @status = STATUSES.key?(params[:status]) ? params[:status] : nil
@@ -291,14 +289,14 @@ class FleetCompliance
     end
   end
 
-  def page
-    @page ||= KeysetPage.new(scope:, keys: KEYS.fetch(sort), lookup: Host.joins(SUMMARIES), per_page: @per_page, **@cursor)
+  def page(per_page = PER_PAGE)
+    @page ||= KeysetPage.new(scope:, keys: KEYS.fetch(sort), lookup: Host.joins(SUMMARIES), per_page:, **@cursor)
   end
 
   # This page's rows: one more query for their last reports, and one for the status lamps.
-  def rows
+  def rows(per_page = PER_PAGE)
     @rows ||= begin
-      hosts = page.rows
+      hosts = page(per_page).rows
       ActiveRecord::Associations::Preloader.new(records: hosts, associations: :liveness).call
       reports = hosts.empty? ? {} : Host.where(id: hosts.map(&:id)).joins(CIS_DETAILS)
                                         .pluck(:id, "hc.received_at", "hps.received_at", Arel.sql(HostEvidence::COMPLIANCE_PAGE)).to_h { |id, *rest| [ id, rest ] }

@@ -87,7 +87,7 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
   def expect_said(cis:, vulns:)
     reasons = page(root_path).css("#row_host_#{vm.id} .reason-line").map(&:text)
     expect(reasons).to eq([ words ] * [ cis, vulns ].count(false))
-    expect(page(compliance_path).text.scan(words).size).to eq(cis ? 0 : 1)
+    expect(page(compliance_hosts_path).text.scan(words).size).to eq(cis ? 0 : 1)
     tiles = page(host_path(vm))
     expect(tiles.at_css("#glance_cis").text.include?(CisEvaluation::REENROLLED)).to eq(!cis)
     expect(tiles.at_css("#glance_exposure").text.include?(HostEvidence::DETAIL)).to eq(!vulns)
@@ -102,7 +102,7 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
     row = page(root_path).at_css("#row_host_#{vm.id}").text
     expect(row).to include("Pending enrollment")
     expect(row.scan("Not tracked").size).to eq(3)
-    expect(page(compliance_path).at_css("main").text).not_to include(vm.hostname)
+    expect(page(compliance_hosts_path).at_css("main").text).not_to include(vm.hostname)
 
     Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.1.0", schema_version: 1)
     expect_totals(active: true, cis: false, vulns: false, open: 1, failed: 0)

@@ -18,7 +18,7 @@ class ComplianceController < ApplicationController
     return if @totals.hosts.zero?
 
     @checks = FailingChecks.new(limit: CHECKS)
-    @rows = @totals.cis_evaluated.zero? ? [] : FleetCompliance.new({ sort: "pass_rate" }, per_page: LOWEST_HOSTS).rows
+    @rows = @totals.cis_evaluated.zero? ? [] : FleetCompliance.new(sort: "pass_rate").rows(LOWEST_HOSTS)
     @recounting = CisExceptions::Recount.queued?
   end
 

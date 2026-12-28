@@ -370,7 +370,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       # The split by no-DSA reason is a closed disclosure, reachable by keyboard and touch (review of #173).
       split = panel.at_css("#tracker_releases td:nth-child(4) details")
       expect([ split["open"], split.at_css("summary").text, split.at_css("p").text ]).to eq([ nil, "1 open", "1 no-DSA, 0 postponed, 0 ignored" ])
-      expect(panel.at_css("#tracker_releases a")["href"]).to eq("/compliance?distribution=debian-13")
+      expect(panel.at_css("#tracker_releases a")["href"]).to eq("/compliance/hosts?distribution=debian-13")
       expect(panel.at_css("#tracker_schedule").text.squish)
         .to eq("From security-tracker.example.org/tracker/data/json. Not scheduled in this environment; Refresh now above refreshes it too.")
       expect(panel.css("form, input[type=file], button")).to be_empty # no upload and no button of its own (T2)
@@ -558,8 +558,8 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # page's triage inputs). +3 (VT-SCORES #262): the host's summary row, its work events of the last 30 days, and the
     # badge settings for the exposure and work tiles (the Packages tile's last change is no longer read), and the
     # agent's reboot flag for work remaining (these findings are not triaged yet, so the score breakdown, the sources'
-    # freshness for the tier, and the tracker's for the run, are not read). None grows with the findings.
-    expect(queries).to be <= 24 + 10 + 16 + 2 + 1 + 2 + 3
+    # freshness for the tier, and the tracker's for the run, are not read). +1: the exceptions due, in the navigation (#550). None grows with the findings.
+    expect(queries).to be <= 24 + 10 + 16 + 2 + 1 + 2 + 3 + 1
     filtered = tab.call(large, severity: "unknown", debian: "no_dsa")
     expect(filtered).to eq(tab.call(small, severity: "unknown", debian: "no_dsa"))
     expect(filtered).to eq(queries) # the chip's filter is a condition in the same statements
@@ -575,8 +575,8 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # reason; a filter adds the filtered count. +2: the host's finding decisions (VT-OVERRIDES #261: HostDecisions, for
     # the tab's decision tags, and the controls in force read with the page's triage inputs, as on the tab). +2: the
     # tiles' summary row, work events, and badge settings, less the Packages tile's last change (VT-SCORES #262). None
-    # grows with the findings.
-    expect(package.call(large)).to be <= 24 + 9 + 16 + 2 + 2
+    # grows with the findings. +1: the exceptions due, in the navigation (#550).
+    expect(package.call(large)).to be <= 24 + 9 + 16 + 2 + 2 + 1
     puts format("\n  500 findings: tab %d queries, %.0f ms (best of 3); package page %d queries", queries, timings.min * 1000, package.call(large)) if ENV["SHOW_TIMINGS"]
   end
 end
