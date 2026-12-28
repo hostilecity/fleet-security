@@ -1,14 +1,18 @@
 require "ipaddr"
+require "socket"
 
 # Keeps the dashboard and the agent API on their own hostnames (DEC-05, P1-S13, FR-S.2):
 #
-# - The agent hostname serves /api/ and the health paths only.
-# - The dashboard hostname serves everything else (dashboard, sign-in, OAuth), never /api/ or health.
+# - The agent hostname serves /api/, /metrics (ADR 0045) and the health paths only.
+# - The dashboard hostname serves everything else (dashboard, sign-in, OAuth), never /api/, /metrics or health.
 # - localhost serves the health paths only, for the container health check; it is not published anywhere.
 # - Any other host, or a path on the wrong host, gets an empty 404.
 # - A node with FLEET_NODE_ROLE=agent_api serves nothing on the dashboard hostname, and one with dashboard serves
 #   only the health paths on the agent hostname (#198), so a load balancer that sends a request to the wrong kind
 #   of node gets a 404 rather than an answer from a node not sized for it.
+# - The load test's check-in (FR-S.8, ADR 0039) exists only on the app's Unix socket (config/puma.rb), and nothing else
+#   does there. No header can claim that: it is the connection's own type. It is checked before anything else, since
+#   Puma gives these requests the address 127.0.0.1, which may set forwarded headers.
 #
 # X-Forwarded-Host, X-Forwarded-For, Client-IP, and Forwarded are removed unless the request comes directly
 # from a configured trusted proxy, so a client can claim neither another hostname (Rails would otherwise
@@ -16,7 +20,9 @@ require "ipaddr"
 # first in the middleware stack, before OmniAuth (which answers /auth/... itself) and before routing.
 class HostSeparation
   API_PREFIX = "/api"
+  METRICS_PATH = "/metrics"
   HEALTH_PATHS = %w[/up /health].freeze
+  CHECK_IN_PATH = "/load-test/check-in"
   LOCAL_HOSTS = %w[localhost 127.0.0.1 ::1].freeze
   # Headers only a trusted proxy may set. Rails reads X-Forwarded-For and Client-IP for request.remote_ip
   # (the enrollment rate-limit key) even when the peer itself is untrusted, and Rack reads Forwarded for the
@@ -45,7 +51,8 @@ class HostSeparation
     end
   end
 
-  def self.api_path?(path) = path == API_PREFIX || path.start_with?("#{API_PREFIX}/")
+  # The APIs' paths, and /metrics, which takes the operator API's credentials and is served where it is.
+  def self.api_path?(path) = path == API_PREFIX || path == METRICS_PATH || path.start_with?("#{API_PREFIX}/")
 
   def self.health_path?(path) = HEALTH_PATHS.include?(path)
 
@@ -57,6 +64,9 @@ class HostSeparation
     else false
     end
   end
+
+  # Whether the request came over the app's Unix socket, from the load test's container.
+  def self.load_test_socket?(env) = env["puma.socket"].is_a?(UNIXSocket)
 
   def self.trusted_proxy?(address)
     ip = IPAddr.new(address.to_s)
@@ -70,7 +80,12 @@ class HostSeparation
   end
 
   def call(env)
-    SPOOFABLE_HEADERS.each { |header| env.delete(header) } unless self.class.trusted_proxy?(env["REMOTE_ADDR"])
+    from_load_test = self.class.load_test_socket?(env)
+    return NOT_FOUND.dup if from_load_test != (env["PATH_INFO"] == CHECK_IN_PATH)
+
+    SPOOFABLE_HEADERS.each { |header| env.delete(header) } if from_load_test || !self.class.trusted_proxy?(env["REMOTE_ADDR"])
+    return @app.call(env) if from_load_test
+
     host = self.class.normalize(env["HTTP_X_FORWARDED_HOST"].presence || env["HTTP_HOST"].presence || env["SERVER_NAME"])
     return NOT_FOUND.dup unless self.class.allowed?(host, env["PATH_INFO"].to_s)
 

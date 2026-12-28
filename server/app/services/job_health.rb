@@ -50,4 +50,16 @@ module JobHealth
   end
 
   def total_failed = SolidQueue::FailedExecution.count
+
+  # [every failed job kept, those of the last RECENT window], in one statement (GET /metrics).
+  def failed_counts(now: Time.current)
+    recent = SolidQueue::FailedExecution.sanitize_sql_array([ "count(*) FILTER (WHERE created_at >= ?)", now - RECENT ])
+    SolidQueue::FailedExecution.pick(Arel.sql("count(*)"), Arel.sql(recent))
+  end
+
+  # { queue => [jobs ready to run that no worker has taken, when the oldest became ready] }, in one statement.
+  def waiting
+    SolidQueue::ReadyExecution.group(:queue_name).pluck(:queue_name, Arel.sql("count(*)"), Arel.sql("min(created_at)"))
+                              .to_h { |queue, *values| [ queue, values ] }
+  end
 end

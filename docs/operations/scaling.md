@@ -136,6 +136,20 @@ The next sweep, within 10 minutes, queues them again, for exactly their hosts, w
 
 **To go back** to no limit, set `FLEET_JOBS_MEMORY_MB` to more than the server's memory, or re-run the Deploy run of an earlier commit.
 
+### Load testing: `FLEET_LOAD_TEST`
+
+Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow. The **Load test** tab then says "ready". It cannot start a test yet ([ADR 0039](../decisions/0039-load-test.md)). `false` or unset removes everything of it at the next deploy.
+
+**What the deploy adds:** one container, `fleet-cmdb-loadtest`, and its image, about 265 MB on top of the app's. It is built after the new app is up, so the app never waits for it. Every deploy downloads PostgreSQL anew, with its security updates (14 seconds in Deploy CI).
+
+- **It has no network.** It talks to the app through a socket in a small volume in memory, and the app answers one request there: the check-in, every 5 seconds.
+- **It cannot take the server over.** It gets all cores but half of one, and only when the app and PostgreSQL leave them free. It gets half of the memory, from 3 to 8 GB, with no swap. If the server runs out of memory, the kernel ends it first. Set `FLEET_LOAD_TEST_CPUS` and `FLEET_LOAD_TEST_MEMORY_MB` to change that.
+- **The limits follow the server's size at each deploy.** After giving the server more cores or memory, deploy again.
+- **It never stops the app from starting.** If something of it fails, the deploy passes with a warning that says what, and the tab says "Load testing is not answering".
+- **A deploy ends a running test.**
+
+**If it is not answering:** read the warnings of the last Deploy run, then `docker logs fleet-cmdb-loadtest`, and `docker logs fleet-cmdb 2>&1 | grep 'load test'`. Running the Deploy workflow again makes all of it new.
+
 ### Connection budget
 
 Each process opens at most its pool to each database it uses, and the pool in `config/database.yml` follows the thread counts: the largest of `RAILS_MAX_THREADS`, `JOB_THREADS`, `JOB_REALTIME_THREADS`, and `EVALUATION_THREADS`, plus 2 (Solid Queue's polling and heartbeat). Call it P: 5 with the defaults. For planning, count each database as the threads in that process that use it, but never more than P:
@@ -323,7 +337,7 @@ The same image runs as any kind of node:
 
 | | `FLEET_NODE_ROLE` | Serves | Jobs | Needs |
 |---|---|---|---|---|
-| Agent API node | `agent_api` | `/api/v1`, `/up`, `/health` on the agent hostname; nothing on the dashboard hostname | none: leave `SOLID_QUEUE_IN_PUMA` unset | primary (or PgBouncer), queue (enqueues), cache (enrollment, onboarding, and download rate limits), the releases directory; `FLEET_REPORT_MAX_IN_FLIGHT` set; `DIRECT_DATABASE_URL` set with the pooler, though it opens no direct connection |
+| Agent API node | `agent_api` | `/api/v1`, `/metrics`, `/up`, `/health` on the agent hostname; nothing on the dashboard hostname | none: leave `SOLID_QUEUE_IN_PUMA` unset | primary (or PgBouncer), queue (enqueues), cache (enrollment, onboarding, and download rate limits), the releases directory; `FLEET_REPORT_MAX_IN_FLIGHT` set; `DIRECT_DATABASE_URL` set with the pooler, though it opens no direct connection |
 | Dashboard node | `dashboard` | the dashboard, sign-in, and Action Cable on the dashboard hostname; only `/up` and `/health` on the agent hostname | none | primary, queue, cache, cable (each process's Solid Cable listener delivers live refreshes), the replica if any, the releases directory (uploads, the Agents page); with the pooler, a route to the primary itself for the direct connection (rollout start and Advance) |
 | Jobs node | either, with no published port | nothing | `bin/jobs` (the jobs container), or `SOLID_QUEUE_IN_PUMA=1` on one node | all four databases, the direct database with a pooler, the releases directory (imports) |
 | Homelab | `all` (default) | both hostnames | inside Puma | as today |

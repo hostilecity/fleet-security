@@ -4,6 +4,12 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Prometheus metrics (#580)
+
+**No step.** Migration `20261227580001` adds the scope `metrics:read` to the check on service credentials. Its lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, so make one for Prometheus ([monitoring.md](monitoring.md)).
+
+- **Rolling back.** The older code ignores it: leave it. It cannot replace a credential that has the scope.
+
 ## Findings through the operator API (#553)
 
 **No step,** unless the findings table is over 2 GB (about 14 million findings). Migrations `20261227553001` to `3` add a column, two triggers, the small table `finding_deletions`, an index, and two scopes ([ADR 0041](../decisions/0041-operator-api-reads.md)). No row is rewritten, and each lock is given up after 3 s: if a deploy stops there, run it again. The index took 2 s to build for 3,000,000 findings.
@@ -60,6 +66,18 @@ The owner does this once, after the change above is deployed. **Never create a n
       - **You need longer:** choose **Halt**. No other VM is offered the release until you choose **Resume**, which starts the 30 minutes again. If the setting is 0 there is no wait, so choose **Halt** as soon as the VM shows "Offered 0.2.1, waiting for its result": it finishes its update, and a VM not yet offered it would not start.
       - **Something is wrong:** choose **Cancel rollout**. The other VMs stay on their version.
 9. Optional: the name on Google's sign-in screen. In the Google Cloud console, open **Google Auth Platform > Branding** (it was "OAuth consent screen") of the project the server's client ID belongs to, and set **App name** to `Fleet Security`. Only the owner can: it is not in this repository, and sign-in works whatever it says.
+
+## Load testing (#604)
+
+**No step.** Migration `20261227604001` adds the table `load_test_check_ins`, with one row at most. The menu has a new entry, **Load test**, which says that load testing is turned off until you turn it on ([scaling.md](scaling.md#load-testing-fleet_load_test)).
+
+- **Rolling back.** The older code ignores the table: leave it. If load testing was on, the older deploy does not know its container, which stays, idle and without data. Remove it on the server:
+
+  ```sh
+  docker rm -f fleet-cmdb-loadtest
+  docker volume rm fleet-cmdb_loadtest_app fleet-cmdb_loadtest_copy
+  docker image rm $(docker images -q fleet-cmdb-loadtest)
+  ```
 
 ## Exceptions to CIS-aligned rules (#550)
 

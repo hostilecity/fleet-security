@@ -24,7 +24,8 @@ module NavigationHelper
     ]),
     Group.new(label: "Operations", entries: [
       Entry.new(label: "Tasks", icon: :tasks, path: :tasks_path, covers: %w[tasks task_creations task_batches task_cancellations]),
-      Entry.new(label: "Agents", icon: :agents, path: :agents_path, covers: %w[agent_releases agent_installs rollouts])
+      Entry.new(label: "Agents", icon: :agents, path: :agents_path, covers: %w[agent_releases agent_installs rollouts]),
+      Entry.new(label: "Load test", icon: :load, path: :load_test_path, covers: %w[load_tests])
     ]),
     Group.new(label: "Administration", entries: [
       Entry.new(label: "Data sources", icon: :data, path: :data_sources_path, covers: %w[data_sources evaluation_runs]),
@@ -43,6 +44,7 @@ module NavigationHelper
     down: '<path d="m5 7.5 5 5 5-5"/>',
     findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
     hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
+    load: '<path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0M10 11.5l3.25-4.25M3.2 14.5h2.3M14.5 14.5h2.3M10 4v2"/>',
     menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
     results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
     rules: '<rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/>',

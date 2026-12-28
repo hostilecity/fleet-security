@@ -54,7 +54,7 @@
 //! | `reboot_required`, `reboot_required_packages` | `/run/reboot-required` and `/run/reboot-required.pkgs` (the flag Debian and Ubuntu packages write, FR-2.6), and whether libc6 was unpacked since the VM started ([`crate::libc_watch`], #487), which is then in the list too: `true` when either says so, **`null`, never `false`, when neither does** (Debian's kernel packages do not reliably create it, and ADR 0036 keeps the same rule on Ubuntu) |
 //! | `kernel_build` | `/proc/sys/kernel/version` (#163) |
 
-mod disk;
+pub(crate) mod disk;
 mod network;
 mod sys;
 mod system;
