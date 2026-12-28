@@ -1,0 +1,4705 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Fleet Security operator API",
+    "version": "1",
+    "description": "For tools on your own network: hosts, compliance, findings, packages and CVEs. Generated from the server's routes and schemas. The contract in words, with every rule, is docs/api/operator/README.md."
+  },
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "servers": [
+    {
+      "url": "https://{host}/api/operator/v1",
+      "description": "The private agent hostname.",
+      "variables": {
+        "host": {
+          "default": "agent.fleet.example.lan"
+        }
+      }
+    }
+  ],
+  "paths": {
+    "/compliance/daily-totals": {
+      "get": {
+        "operationId": "listComplianceDailyTotals",
+        "summary": "Read the fleet's daily compliance totals",
+        "description": "Scope: `compliance:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "compliance:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "description": "The first UTC day.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "description": "The last UTC day, at most 366 days in all.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daily compliance totals response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/compliance-daily-totals.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/cves/{id}": {
+      "get": {
+        "operationId": "getCve",
+        "summary": "Say whether the fleet is affected by a CVE",
+        "description": "Scope: `findings:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "findings:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The CVE's id, in any case.",
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "example": "CVE-2026-1234"
+          },
+          {
+            "name": "answer",
+            "in": "query",
+            "required": false,
+            "description": "Which hosts to list.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "affected",
+                "not_affected",
+                "not_known"
+              ],
+              "default": "affected"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return at most.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One CVE across the fleet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cve.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/findings": {
+      "get": {
+        "operationId": "listFindings",
+        "summary": "List the fleet's findings, or what changed since",
+        "description": "Scope: `findings:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "findings:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Findings in this state; active is open and reopened.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "reopened",
+                "resolved",
+                "active"
+              ]
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "description": "Findings in this triage bucket.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fix",
+                "attention",
+                "low_risk",
+                "ignorable",
+                "not_triaged"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "description": "Findings of this severity.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "known_exploited",
+            "in": "query",
+            "required": false,
+            "description": "Whether the CVE is known to be exploited.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "package",
+            "in": "query",
+            "required": false,
+            "description": "Findings of this binary package.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "cve",
+            "in": "query",
+            "required": false,
+            "description": "Findings of the advisories that name this CVE.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return at most.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "updated_since of an earlier answer: what changed or was deleted since. Of the filters, only package can be used with it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Findings of the fleet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/findings.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts": {
+      "get": {
+        "operationId": "listHosts",
+        "summary": "Find hosts by hostname, or list the fleet",
+        "description": "Scope: `hosts:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "hostname",
+            "in": "query",
+            "required": false,
+            "description": "The exact hostname. Needed unless all=true.",
+            "schema": {
+              "type": "string",
+              "maxLength": 253
+            }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "required": false,
+            "description": "true lists every host.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            }
+          },
+          {
+            "name": "include_retired",
+            "in": "query",
+            "required": false,
+            "description": "Whether retired hosts are listed too.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ],
+              "default": "false"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return at most, with all=true only.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "after",
+            "in": "query",
+            "required": false,
+            "description": "next_after of the page before.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{1,18}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Hosts by hostname, or of the fleet",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/hosts.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "preregisterHost",
+        "summary": "Pre-register a host",
+        "description": "Scope: `hosts:preregister`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:preregister"
+            ]
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/preregister.request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Host with a one-time enrollment token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host-token.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error-413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          },
+          "503": {
+            "$ref": "#/components/responses/error-503"
+          }
+        }
+      }
+    },
+    "/hosts/{id}": {
+      "get": {
+        "operationId": "getHost",
+        "summary": "Read a host",
+        "description": "Scope: `hosts:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/cis-results": {
+      "get": {
+        "operationId": "listHostCisResults",
+        "summary": "List a host's result for each CIS-aligned rule",
+        "description": "Scope: `compliance:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "compliance:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "result",
+            "in": "query",
+            "required": false,
+            "description": "Rules with this result.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "fail",
+                "not_readable",
+                "not_applicable",
+                "not_evaluated"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "description": "Rules of this severity.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return at most.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CIS-aligned results of one host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/cis-results.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/compliance": {
+      "get": {
+        "operationId": "getHostCompliance",
+        "summary": "Read a host's CIS-aligned summary and vulnerability counts",
+        "description": "Scope: `compliance:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "compliance:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Host compliance response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/compliance.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/enrollment_token": {
+      "post": {
+        "operationId": "issueEnrollmentToken",
+        "summary": "Issue a new token for your pending host",
+        "description": "Scope: `hosts:preregister`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:preregister"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/enrollment-token.request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Host with a one-time enrollment token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host-token.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error-413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/findings": {
+      "get": {
+        "operationId": "listHostFindings",
+        "summary": "List a host's findings, or what changed since",
+        "description": "Scope: `findings:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "findings:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "required": false,
+            "description": "Findings in this state; active is open and reopened.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "reopened",
+                "resolved",
+                "active"
+              ]
+            }
+          },
+          {
+            "name": "bucket",
+            "in": "query",
+            "required": false,
+            "description": "Findings in this triage bucket.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fix",
+                "attention",
+                "low_risk",
+                "ignorable",
+                "not_triaged"
+              ]
+            }
+          },
+          {
+            "name": "severity",
+            "in": "query",
+            "required": false,
+            "description": "Findings of this severity.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "critical",
+                "high",
+                "medium",
+                "low",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "known_exploited",
+            "in": "query",
+            "required": false,
+            "description": "Whether the CVE is known to be exploited.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
+              ]
+            }
+          },
+          {
+            "name": "package",
+            "in": "query",
+            "required": false,
+            "description": "Findings of this binary package.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "cve",
+            "in": "query",
+            "required": false,
+            "description": "Findings of the advisories that name this CVE.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return at most.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "updated_since",
+            "in": "query",
+            "required": false,
+            "description": "updated_since of an earlier answer: what changed or was deleted since. Of the filters, only package can be used with it.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Findings of one host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host-findings.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/packages": {
+      "get": {
+        "operationId": "listHostPackages",
+        "summary": "List a host's installed packages",
+        "description": "Scope: `packages:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "packages:read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "The binary package's name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "description": "The source package's name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "architecture",
+            "in": "query",
+            "required": false,
+            "description": "The package's architecture.",
+            "schema": {
+              "type": "string",
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "How many to return at most.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "description": "next_cursor of the page before.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Installed packages of one host",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host-packages.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/reenroll": {
+      "post": {
+        "operationId": "reenrollHost",
+        "summary": "Re-enroll your active host (high risk)",
+        "description": "Scope: `hosts:reenroll`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:reenroll"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/reenroll.request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Host with a one-time enrollment token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host-token.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error-413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
+    "/hosts/{id}/retire": {
+      "post": {
+        "operationId": "retireHost",
+        "summary": "Retire your host",
+        "description": "Scope: `hosts:retire`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:retire"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/retire.request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error-413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "serviceCredential": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "A service credential (Settings, Service credentials). Each operation lists the scope it needs."
+      }
+    },
+    "responses": {
+      "error-400": {
+        "description": "validation_failed: a parameter, the query string or the body is not valid.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-401": {
+        "description": "unauthorized: no usable credential.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-403": {
+        "description": "scope_required: the credential does not have the scope.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-404": {
+        "description": "not_found: no such host, or, for a write, not one of the credential's own.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-409": {
+        "description": "The state does not allow it; error.code says which rule.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-413": {
+        "description": "payload_too_large: the body is too large.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-422": {
+        "description": "invalid_request: a field or parameter the endpoint does not take, or one it needs is missing. For a retirement also hostname_mismatch.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-429": {
+        "description": "rate_limited: too many requests, or too many failed authentications from this address.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-500": {
+        "description": "internal_error: a fault on the server.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      },
+      "error-503": {
+        "description": "overloaded: try again after Retry-After.",
+        "headers": {
+          "Retry-After": {
+            "description": "Seconds to wait.",
+            "schema": {
+              "type": "integer"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/error.response"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "cis-results.response": {
+        "title": "CIS-aligned results of one host",
+        "description": "Body of GET /api/operator/v1/hosts/:id/cis-results (scope compliance:read, any host, retired included): the rows the compliance read counts. Never a rule's text, or the value a fact had.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "evaluated",
+          "evaluated_at",
+          "config_report_received_at",
+          "score",
+          "caveats",
+          "results",
+          "next_cursor"
+        ],
+        "properties": {
+          "host": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "hostname",
+              "enrollment_state",
+              "distribution"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hostname": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "enrollment_state": {
+                "enum": [
+                  "pending",
+                  "active",
+                  "revoked",
+                  "retired"
+                ]
+              },
+              "distribution": {
+                "description": "The host's distribution as its latest inventory reports it (os-release `ID` and `VERSION_ID`, self-reported, threat model U6), and whether that pair is exactly a row of the fleet profile's table (DEC-01, DEC-36): Debian 13 or Ubuntu 26.04 LTS. null before the host's first inventory: nothing is known, so nothing is claimed. Never pretty_name, the kernel, the matching profile, or anything about Ubuntu Pro (a Pro host reads as any host of its release; ADR 0036 Amendment 1). Owner decision 9 of DEC-36 (2026-12-07); served and required from the release with UB-API (#405). A v1 client that accepted it as optional still validates.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "version_id",
+                  "in_fleet_profile"
+                ],
+                "properties": {
+                  "id": {
+                    "description": "os-release `ID`, for example `debian` or `ubuntu`; null when the host did not report it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "version_id": {
+                    "description": "os-release `VERSION_ID`, for example `13` or `26.04`; null when the host did not report it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "in_fleet_profile": {
+                    "description": "Whether `id` and `version_id` are a row of the fleet profile's table (`debian` `13`, `ubuntu` `26.04`), compared as vulnerability matching compares them: `version_id` exactly, never as a number, and `id` without regard to case. false for any other release (`ubuntu` `26.10` or `24.04`), another distribution, or a missing `id` or `version_id`, and then the host is not evaluated for vulnerabilities. true is never given with a null `id` or `version_id`.",
+                    "type": "boolean"
+                  }
+                },
+                "if": {
+                  "type": "object",
+                  "required": [
+                    "in_fleet_profile"
+                  ],
+                  "properties": {
+                    "in_fleet_profile": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "version_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "evaluated": {
+            "type": "boolean",
+            "description": "As cis.evaluated of the compliance read. When false, results is null."
+          },
+          "evaluated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The latest evaluation of a rule on the host (results other than not evaluated). For an evaluated host with no such stored result (no rule can apply to its os, UB-CIS-SKIP), the time its latest config report arrived."
+          },
+          "config_report_received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the host's latest config report arrived, or null."
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 1,
+            "description": "passed / (passed + failed + not_readable); null when that sum is 0 or the part is not evaluated."
+          },
+          "caveats": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "Each listed state in which the counts may be behind the evidence. scope is host (about this host) or fleet (a fleet-wide state that may or may not reach it). A tool must treat a code it does not recognise as not accepted.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "scope"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_evaluated",
+                    "distribution_not_in_profile",
+                    "config_report_overdue",
+                    "config_report_pending",
+                    "rule_evaluation_pending",
+                    "rule_evaluation_failed"
+                  ]
+                },
+                "scope": {
+                  "enum": [
+                    "host",
+                    "fleet"
+                  ]
+                }
+              }
+            }
+          },
+          "results": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "rule",
+                "rule_version",
+                "severity",
+                "result",
+                "reason",
+                "evaluated_at",
+                "changed_at"
+              ],
+              "properties": {
+                "rule": {
+                  "type": "string",
+                  "maxLength": 64,
+                  "description": "The rule's key."
+                },
+                "rule_version": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "severity": {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low"
+                  ]
+                },
+                "result": {
+                  "enum": [
+                    "pass",
+                    "fail",
+                    "not_readable",
+                    "not_applicable",
+                    "not_evaluated"
+                  ]
+                },
+                "reason": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 512,
+                  "description": "Why there is no pass or fail, in words for people. null for a pass or a fail."
+                },
+                "evaluated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the rule was last evaluated on the host. null for a rule that has no stored result."
+                },
+                "changed_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the result last changed."
+                }
+              }
+            },
+            "description": "By rule key."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Send the same request with cursor= set to this for the next page; null on the last."
+          }
+        },
+        "if": {
+          "properties": {
+            "evaluated": {
+              "const": false
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "evaluated_at": {
+              "type": "null"
+            },
+            "score": {
+              "type": "null"
+            },
+            "results": {
+              "type": "null"
+            },
+            "next_cursor": {
+              "type": "null"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "results": {
+              "type": "array"
+            },
+            "evaluated_at": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "compliance-daily-totals.response": {
+        "title": "Daily compliance totals response",
+        "description": "Body of GET /api/operator/v1/compliance/daily-totals?from=&to= (scope compliance:read): the fleet's CIS-aligned totals for each UTC day of the range, by distribution. A day with no totals is left out of days and named in missing_days, never filled in. Counts only: never a host, a rule, or anything about a credential.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "from",
+          "to",
+          "days",
+          "missing_days"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The first UTC day asked for."
+          },
+          "to": {
+            "type": "string",
+            "format": "date",
+            "description": "The last UTC day asked for."
+          },
+          "days": {
+            "type": "array",
+            "maxItems": 366,
+            "description": "The days that have totals, oldest first.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "day",
+                "taken_at",
+                "distributions"
+              ],
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "taken_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the totals were counted: normally in the first hour after the day ended, later when the server was down then. They are the fleet's state at that moment."
+                },
+                "distributions": {
+                  "type": "array",
+                  "minItems": 1,
+                  "description": "One entry per distribution the server knew that day, by name, a distribution with no host included. They add up to the fleet's active hosts.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "distribution",
+                      "rules_changed",
+                      "hosts_evaluated",
+                      "hosts_not_evaluated",
+                      "passed",
+                      "failed",
+                      "not_readable",
+                      "failed_by_severity"
+                    ],
+                    "properties": {
+                      "distribution": {
+                        "type": "string",
+                        "maxLength": 64,
+                        "description": "A release of the fleet profile (debian-13, ubuntu-26.04), not_in_profile (another release), or not_reported (no operating system reported yet). New releases can be added."
+                      },
+                      "rules_changed": {
+                        "type": "boolean",
+                        "description": "Whether a change to the CIS-aligned rules for these hosts can have reached them since the previous day with totals, so the counts can differ with no host having changed. When false, none did."
+                      },
+                      "hosts_evaluated": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "Active hosts with at least one result that passed, failed or could not be read."
+                      },
+                      "hosts_not_evaluated": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "The other active hosts. They are in none of the counts below."
+                      },
+                      "passed": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Passing results of the evaluated hosts; null when none is evaluated."
+                      },
+                      "failed": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Failing results; null when no host is evaluated."
+                      },
+                      "not_readable": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "description": "Results that could not be read; null when no host is evaluated."
+                      },
+                      "failed_by_severity": {
+                        "type": [
+                          "object",
+                          "null"
+                        ],
+                        "additionalProperties": false,
+                        "required": [
+                          "critical",
+                          "high",
+                          "medium",
+                          "low"
+                        ],
+                        "description": "The failing results by the rule's severity, adding up to failed; null when no host is evaluated.",
+                        "properties": {
+                          "critical": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "high": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "medium": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "low": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        }
+                      }
+                    },
+                    "if": {
+                      "type": "object",
+                      "required": [
+                        "hosts_evaluated"
+                      ],
+                      "properties": {
+                        "hosts_evaluated": {
+                          "const": 0
+                        }
+                      }
+                    },
+                    "then": {
+                      "properties": {
+                        "passed": {
+                          "type": "null"
+                        },
+                        "failed": {
+                          "type": "null"
+                        },
+                        "not_readable": {
+                          "type": "null"
+                        },
+                        "failed_by_severity": {
+                          "type": "null"
+                        }
+                      }
+                    },
+                    "else": {
+                      "properties": {
+                        "passed": {
+                          "type": "integer"
+                        },
+                        "failed": {
+                          "type": "integer"
+                        },
+                        "not_readable": {
+                          "type": "integer"
+                        },
+                        "failed_by_severity": {
+                          "type": "object"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "missing_days": {
+            "type": "array",
+            "maxItems": 366,
+            "items": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "The days of the range with no totals, oldest first: missed (the server was down), not over or not counted yet, from before the totals were kept, or past their retention. Show them as gaps."
+          }
+        }
+      },
+      "compliance.response": {
+        "title": "Host compliance response",
+        "description": "Body of GET /api/operator/v1/hosts/:id/compliance (scope compliance:read, any host, retired included). Each part carries its own evaluated flag: a part never evaluated has evaluated false and null counts, never zeros. caveats lists each detected state in which the counts may be behind the evidence (the README lists what is not detected). Never the machine identifier, rule text, or anything about a credential.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host_id",
+          "distribution",
+          "cis",
+          "vulnerabilities"
+        ],
+        "properties": {
+          "host_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "cis": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evaluated",
+              "passed",
+              "failed",
+              "not_readable",
+              "not_applicable",
+              "not_evaluated",
+              "score",
+              "failing_rules",
+              "evaluated_at",
+              "config_report_received_at",
+              "caveats"
+            ],
+            "properties": {
+              "evaluated": {
+                "type": "boolean",
+                "description": "Whether the host has been evaluated: a stored result other than not evaluated, or (UB-CIS-SKIP) every rule that can apply to its os has a result and some rule cannot apply. A rule that cannot apply to the host's os (not applicable) does not make a host that was never evaluated read as evaluated. When false, every count, score, failing_rules and evaluated_at is null."
+              },
+              "passed": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Rules that pass, as the Configuration tab counts them."
+              },
+              "failed": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Rules that fail."
+              },
+              "not_readable": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Rules whose fact could not be read (counted against the score)."
+              },
+              "not_applicable": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Rules that do not apply to the host (left out of the score)."
+              },
+              "not_evaluated": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Rules not evaluated on the host (disabled, or not evaluated yet; left out of the score)."
+              },
+              "score": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "minimum": 0,
+                "maximum": 1,
+                "description": "passed / (passed + failed + not_readable); null when that sum is 0 or the part is not evaluated."
+              },
+              "failing_rules": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "description": "The keys of the rules that fail, sorted. Keys only, never rule text."
+              },
+              "evaluated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The latest evaluation of a rule on the host (results other than not evaluated). For an evaluated host with no such stored result (no rule can apply to its os, UB-CIS-SKIP), the time its latest config report arrived."
+              },
+              "config_report_received_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the host's latest config report arrived, or null."
+              },
+              "caveats": {
+                "type": "array",
+                "uniqueItems": true,
+                "description": "Each listed state in which the counts may be behind the evidence. scope is host (about this host) or fleet (a fleet-wide state that may or may not reach it). A tool must treat a code it does not recognise as not accepted.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "scope"
+                  ],
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_evaluated",
+                        "distribution_not_in_profile",
+                        "config_report_overdue",
+                        "config_report_pending",
+                        "rule_evaluation_pending",
+                        "rule_evaluation_failed"
+                      ]
+                    },
+                    "scope": {
+                      "enum": [
+                        "host",
+                        "fleet"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "evaluated": {
+                  "const": false
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "passed": {
+                  "type": "null"
+                },
+                "failed": {
+                  "type": "null"
+                },
+                "not_readable": {
+                  "type": "null"
+                },
+                "not_applicable": {
+                  "type": "null"
+                },
+                "not_evaluated": {
+                  "type": "null"
+                },
+                "score": {
+                  "type": "null"
+                },
+                "failing_rules": {
+                  "type": "null"
+                },
+                "evaluated_at": {
+                  "type": "null"
+                }
+              },
+              "description": "Not evaluated: no counts, never zeros."
+            },
+            "else": {
+              "properties": {
+                "passed": {
+                  "type": "integer"
+                },
+                "failed": {
+                  "type": "integer"
+                },
+                "not_readable": {
+                  "type": "integer"
+                },
+                "not_applicable": {
+                  "type": "integer"
+                },
+                "not_evaluated": {
+                  "type": "integer"
+                },
+                "failing_rules": {
+                  "type": "array"
+                },
+                "evaluated_at": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "vulnerabilities": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "evaluated",
+              "fix",
+              "attention",
+              "low_risk",
+              "ignorable",
+              "not_triaged",
+              "evaluated_at",
+              "package_report_received_at",
+              "caveats"
+            ],
+            "properties": {
+              "evaluated": {
+                "type": "boolean",
+                "description": "The host's summary row's vuln_evaluated: its last matching run evaluated it. When false, every count and evaluated_at is null."
+              },
+              "fix": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Open findings in Fix available (the summary's vuln_fix)."
+              },
+              "attention": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Open findings in Needs attention (vuln_attention)."
+              },
+              "low_risk": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Open findings in Low risk (vuln_low_risk)."
+              },
+              "ignorable": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Open findings in Ignorable (vuln_ignorable)."
+              },
+              "not_triaged": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 0,
+                "description": "Open findings with no bucket yet, in none of the four (the summary's open count less the four)."
+              },
+              "evaluated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the host's last matching run evaluated it."
+              },
+              "package_report_received_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the host's latest package report arrived, or null."
+              },
+              "caveats": {
+                "type": "array",
+                "uniqueItems": true,
+                "description": "Each listed state in which the counts may be behind the evidence. scope is host (about this host) or fleet (a fleet-wide state that may or may not reach it). A tool must treat a code it does not recognise as not accepted.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "scope"
+                  ],
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_evaluated",
+                        "distribution_not_in_profile",
+                        "kernel_not_matched",
+                        "snaps_installed",
+                        "apt_sources_outside_baseline",
+                        "security_source_missing",
+                        "vendor_packages_untracked",
+                        "pro_services_incomplete",
+                        "pro_contract_expired",
+                        "livepatch_active",
+                        "auto_updates_off",
+                        "needrestart_not_list",
+                        "kernel_track_hwe",
+                        "baseline_unknown",
+                        "not_triaged",
+                        "packages_not_checked",
+                        "control_lapsed",
+                        "listener_evidence_unknown",
+                        "package_report_old",
+                        "package_report_pending",
+                        "retriage_queued",
+                        "summary_recount_pending",
+                        "upgrade_recount_pending",
+                        "advisory_data_stale",
+                        "tracker_data_stale",
+                        "kev_data_stale",
+                        "epss_data_stale",
+                        "retriage_pending",
+                        "retriage_failed"
+                      ]
+                    },
+                    "scope": {
+                      "enum": [
+                        "host",
+                        "fleet"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "evaluated": {
+                  "const": false
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "fix": {
+                  "type": "null"
+                },
+                "attention": {
+                  "type": "null"
+                },
+                "low_risk": {
+                  "type": "null"
+                },
+                "ignorable": {
+                  "type": "null"
+                },
+                "not_triaged": {
+                  "type": "null"
+                },
+                "evaluated_at": {
+                  "type": "null"
+                }
+              },
+              "description": "Not evaluated: no counts, never zeros."
+            },
+            "else": {
+              "properties": {
+                "fix": {
+                  "type": "integer"
+                },
+                "attention": {
+                  "type": "integer"
+                },
+                "low_risk": {
+                  "type": "integer"
+                },
+                "ignorable": {
+                  "type": "integer"
+                },
+                "not_triaged": {
+                  "type": "integer"
+                },
+                "evaluated_at": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "distribution": {
+            "description": "The host's distribution as its latest inventory reports it (os-release `ID` and `VERSION_ID`, self-reported, threat model U6), and whether that pair is exactly a row of the fleet profile's table (DEC-01, DEC-36): Debian 13 or Ubuntu 26.04 LTS. null before the host's first inventory: nothing is known, so nothing is claimed. Never pretty_name, the kernel, the matching profile, or anything about Ubuntu Pro (a Pro host reads as any host of its release; ADR 0036 Amendment 1). Owner decision 9 of DEC-36 (2026-12-07); served and required from the release with UB-API (#405). A v1 client that accepted it as optional still validates.",
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "version_id",
+              "in_fleet_profile"
+            ],
+            "properties": {
+              "id": {
+                "description": "os-release `ID`, for example `debian` or `ubuntu`; null when the host did not report it.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 64
+              },
+              "version_id": {
+                "description": "os-release `VERSION_ID`, for example `13` or `26.04`; null when the host did not report it.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 64
+              },
+              "in_fleet_profile": {
+                "description": "Whether `id` and `version_id` are a row of the fleet profile's table (`debian` `13`, `ubuntu` `26.04`), compared as vulnerability matching compares them: `version_id` exactly, never as a number, and `id` without regard to case. false for any other release (`ubuntu` `26.10` or `24.04`), another distribution, or a missing `id` or `version_id`, and then the host is not evaluated for vulnerabilities. true is never given with a null `id` or `version_id`.",
+                "type": "boolean"
+              }
+            },
+            "if": {
+              "type": "object",
+              "required": [
+                "in_fleet_profile"
+              ],
+              "properties": {
+                "in_fleet_profile": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "version_id": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "cve.response": {
+        "title": "One CVE across the fleet",
+        "description": "Body of GET /api/operator/v1/cves/:id (scope findings:read). answer is one of three. not_known is not proof of safety, and it is the answer for a CVE the advisory data does not name. It is about the packages of the distributions, never snaps, vendor repositories or software installed without apt.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "cve_id",
+          "answer",
+          "not_known_because",
+          "counts",
+          "not_affected_besides",
+          "severity",
+          "known_exploited",
+          "kev",
+          "epss",
+          "advisories",
+          "advisories_truncated",
+          "data",
+          "caveats",
+          "hosts",
+          "next_cursor"
+        ],
+        "properties": {
+          "cve_id": {
+            "type": "string",
+            "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+          },
+          "answer": {
+            "enum": [
+              "affected",
+              "not_affected",
+              "not_known"
+            ],
+            "description": "affected: an active host has an open finding of it. not_known: none has, and for at least one active host that proves nothing, or there is no active host. not_affected: for every active host, every package it reported was compared with current advisories that name the CVE for its distribution, and none is affected. See not_affected_besides for what is never compared."
+          },
+          "not_known_because": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "hosts"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_evaluated",
+                    "cve_not_in_data",
+                    "advisory_data_stale",
+                    "advisory_data_unreadable",
+                    "matching_failed",
+                    "matching_pending",
+                    "package_report_old",
+                    "package_report_pending",
+                    "packages_not_checked",
+                    "backport_not_compared"
+                  ]
+                },
+                "hosts": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "How many active hosts are not known, by the first reason that holds."
+          },
+          "counts": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "hosts",
+              "affected",
+              "not_affected",
+              "not_known",
+              "open_findings",
+              "resolved_findings"
+            ],
+            "properties": {
+              "hosts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Active hosts. The next three add up to it."
+              },
+              "affected": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "not_affected": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "not_known": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "open_findings": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "On active hosts."
+              },
+              "resolved_findings": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "On active hosts, those still kept."
+              }
+            }
+          },
+          "not_affected_besides": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "hosts"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "snaps_installed",
+                    "apt_sources_outside_baseline",
+                    "vendor_packages_untracked",
+                    "baseline_unknown"
+                  ]
+                },
+                "hosts": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "How many of the not affected hosts have software this answer says nothing about: snaps, packages from other apt sources, or a vendor repository's. A host can be in several. baseline_unknown: the server does not know whether it has any."
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "unknown",
+              null
+            ],
+            "description": "The highest of the advisories in force; null when none names the CVE."
+          },
+          "known_exploited": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether it is in CISA's Known Exploited Vulnerabilities catalog. null when the server has never imported the catalog."
+          },
+          "kev": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "date_added",
+                  "due_date",
+                  "known_ransomware"
+                ],
+                "properties": {
+                  "date_added": {
+                    "type": "string",
+                    "format": "date"
+                  },
+                  "due_date": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "date"
+                  },
+                  "known_ransomware": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            ]
+          },
+          "epss": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "score",
+                  "percentile",
+                  "score_date"
+                ],
+                "properties": {
+                  "score": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "percentile": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "score_date": {
+                    "type": "string",
+                    "format": "date"
+                  }
+                }
+              }
+            ]
+          },
+          "advisories": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "severity",
+                "published_at",
+                "modified_at",
+                "withdrawn_at",
+                "packages"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "severity": {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ]
+                },
+                "published_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "modified_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "withdrawn_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When it was withdrawn. A withdrawn advisory says nothing about the fleet any more."
+                },
+                "packages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "ecosystem",
+                      "source_package",
+                      "fixed_version",
+                      "ubuntu_pro_pocket"
+                    ],
+                    "properties": {
+                      "ecosystem": {
+                        "type": "string",
+                        "maxLength": 64
+                      },
+                      "source_package": {
+                        "type": "string",
+                        "maxLength": 128
+                      },
+                      "fixed_version": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "maxLength": 256,
+                        "description": "null when there is no fix."
+                      },
+                      "ubuntu_pro_pocket": {
+                        "enum": [
+                          "esm-infra",
+                          "esm-apps",
+                          "other",
+                          null
+                        ],
+                        "description": "The Ubuntu Pro service the fix is in, or null when it needs none."
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Every stored advisory naming the CVE, those in force first."
+          },
+          "advisories_truncated": {
+            "type": "boolean",
+            "description": "There are more than 1,000 advisory packages; the rest are left out."
+          },
+          "data": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ecosystem",
+                "updated_at",
+                "stale",
+                "unreadable_records"
+              ],
+              "properties": {
+                "ecosystem": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "The last full import of its advisories; null when there was none."
+                },
+                "stale": {
+                  "type": "boolean"
+                },
+                "unreadable_records": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Records of the last full import the server could not read. One of them could name this CVE, and then the distribution's hosts are not known. One whose id says that it is another CVE's own record is ruled out."
+                }
+              }
+            },
+            "description": "The advisory data the answer rests on, for each distribution."
+          },
+          "caveats": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "The fleet-wide caveats that hold for one of the distributions the active hosts run, with their meaning in the compliance read.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "scope"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "advisory_data_stale",
+                    "tracker_data_stale",
+                    "kev_data_stale",
+                    "epss_data_stale",
+                    "retriage_pending",
+                    "retriage_failed"
+                  ]
+                },
+                "scope": {
+                  "const": "fleet"
+                }
+              }
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "hostname",
+                "enrollment_state",
+                "last_evaluated_at",
+                "evaluated",
+                "evaluated_at",
+                "package_report_received_at",
+                "caveats",
+                "answer",
+                "not_known_because",
+                "open_findings",
+                "resolved_findings"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hostname": {
+                  "type": "string",
+                  "maxLength": 253
+                },
+                "enrollment_state": {
+                  "enum": [
+                    "pending",
+                    "active",
+                    "revoked",
+                    "retired"
+                  ]
+                },
+                "last_evaluated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the evaluation these findings are from was made. The same as evaluated_at, or, while the host is not evaluated, the last one; null when there was none or the server did not record it."
+                },
+                "evaluated": {
+                  "type": "boolean",
+                  "description": "As vulnerabilities.evaluated of the compliance read. When false, the findings are kept from an earlier evaluation, or there are none and that says nothing."
+                },
+                "evaluated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the host's last matching run evaluated it."
+                },
+                "package_report_received_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the host's latest package report arrived, or null."
+                },
+                "caveats": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "description": "The compliance read's vulnerability caveats for this host, with their meaning there. A tool must treat a code it does not recognise as not accepted.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "code",
+                      "scope"
+                    ],
+                    "properties": {
+                      "code": {
+                        "enum": [
+                          "not_evaluated",
+                          "distribution_not_in_profile",
+                          "kernel_not_matched",
+                          "snaps_installed",
+                          "apt_sources_outside_baseline",
+                          "security_source_missing",
+                          "vendor_packages_untracked",
+                          "pro_services_incomplete",
+                          "pro_contract_expired",
+                          "livepatch_active",
+                          "auto_updates_off",
+                          "needrestart_not_list",
+                          "kernel_track_hwe",
+                          "baseline_unknown",
+                          "not_triaged",
+                          "packages_not_checked",
+                          "control_lapsed",
+                          "listener_evidence_unknown",
+                          "package_report_old",
+                          "package_report_pending",
+                          "retriage_queued",
+                          "summary_recount_pending",
+                          "upgrade_recount_pending",
+                          "advisory_data_stale",
+                          "tracker_data_stale",
+                          "kev_data_stale",
+                          "epss_data_stale",
+                          "retriage_pending",
+                          "retriage_failed"
+                        ]
+                      },
+                      "scope": {
+                        "enum": [
+                          "host",
+                          "fleet"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "answer": {
+                  "enum": [
+                    "affected",
+                    "not_affected",
+                    "not_known"
+                  ]
+                },
+                "not_known_because": {
+                  "enum": [
+                    "not_evaluated",
+                    "cve_not_in_data",
+                    "advisory_data_stale",
+                    "advisory_data_unreadable",
+                    "matching_failed",
+                    "matching_pending",
+                    "package_report_old",
+                    "package_report_pending",
+                    "packages_not_checked",
+                    "backport_not_compared",
+                    null
+                  ]
+                },
+                "open_findings": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Open and reopened findings of this CVE."
+                },
+                "resolved_findings": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "Resolved ones still kept."
+                }
+              },
+              "if": {
+                "properties": {
+                  "evaluated": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "evaluated_at": {
+                    "type": "null"
+                  }
+                },
+                "description": "Not evaluated: no evaluation time, and a caveat says so."
+              },
+              "else": {
+                "properties": {
+                  "evaluated_at": {
+                    "type": "string"
+                  },
+                  "last_evaluated_at": {
+                    "type": "string"
+                  }
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "answer": {
+                        "const": "not_known"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "not_known_because": {
+                        "type": "string"
+                      },
+                      "open_findings": {
+                        "const": 0
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "not_known_because": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "answer": {
+                        "const": "affected"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "open_findings": {
+                        "minimum": 1
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "open_findings": {
+                        "const": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            },
+            "description": "The active hosts with the answer the answer= parameter asks for (affected by default), by id."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Send the same request with cursor= set to this for the next page; null on the last."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "answer": {
+                  "const": "not_affected"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "counts": {
+                  "properties": {
+                    "affected": {
+                      "const": 0
+                    },
+                    "not_known": {
+                      "const": 0
+                    },
+                    "hosts": {
+                      "minimum": 1
+                    }
+                  }
+                },
+                "not_known_because": {
+                  "maxItems": 0
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answer": {
+                  "const": "affected"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "counts": {
+                  "properties": {
+                    "affected": {
+                      "minimum": 1
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "counts": {
+                  "properties": {
+                    "affected": {
+                      "const": 0
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "enrollment-token.request": {
+        "title": "New token request",
+        "description": "Body of POST /api/operator/v1/hosts/:id/enrollment_token (scope hosts:preregister): an empty object, {}. The endpoint takes no options; any field is refused (422 invalid_request).",
+        "type": "object",
+        "properties": {}
+      },
+      "error.response": {
+        "title": "Error response",
+        "description": "Body of every 4xx and 5xx response from /api/operator/v1 (ADR 0033, the agent API's envelope, DEC-08). See the error code table in docs/api/operator/README.md.",
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
+            "properties": {
+              "code": {
+                "description": "Machine-readable code. Clients treat unknown codes by HTTP status.",
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]{0,63}$"
+              },
+              "message": {
+                "description": "Human-readable message. Never contains internals or secrets.",
+                "type": "string",
+                "maxLength": 1024
+              },
+              "request_id": {
+                "description": "Same value as the X-Request-Id response header.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              "details": {
+                "description": "Only on validation_failed and invalid_request: one entry per rejected field.",
+                "type": "array",
+                "maxItems": 64,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "pointer",
+                    "problem"
+                  ],
+                  "properties": {
+                    "pointer": {
+                      "description": "JSON Pointer (RFC 6901) to the rejected value.",
+                      "type": "string",
+                      "maxLength": 256
+                    },
+                    "problem": {
+                      "description": "What is wrong with it.",
+                      "type": "string",
+                      "maxLength": 256
+                    }
+                  }
+                }
+              },
+              "host_id": {
+                "description": "Only on 409 host_exists: the id of the host that is not retired and has the hostname.",
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
+      "findings.response": {
+        "title": "Findings of the fleet",
+        "description": "Body of GET /api/operator/v1/findings (scope findings:read). A page can have fewer findings than limit, or none, and still have a next one: go on until next_cursor is null. A host with no findings here is not known to have none unless it is evaluated.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fleet",
+          "hosts",
+          "findings",
+          "deleted",
+          "changes_waiting",
+          "next_cursor",
+          "updated_since"
+        ],
+        "properties": {
+          "fleet": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "hosts",
+              "evaluated",
+              "not_evaluated",
+              "caveats"
+            ],
+            "properties": {
+              "hosts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Active hosts."
+              },
+              "evaluated": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Those evaluated now."
+              },
+              "not_evaluated": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Those that are not: nothing is known of their vulnerabilities now, whatever this answer lists."
+              },
+              "caveats": {
+                "type": "array",
+                "uniqueItems": true,
+                "description": "The fleet-wide caveats that hold for one of the distributions the active hosts run, with their meaning in the compliance read.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "scope"
+                  ],
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "advisory_data_stale",
+                        "tracker_data_stale",
+                        "kev_data_stale",
+                        "epss_data_stale",
+                        "retriage_pending",
+                        "retriage_failed"
+                      ]
+                    },
+                    "scope": {
+                      "const": "fleet"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "hosts": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "hostname",
+                "enrollment_state",
+                "last_evaluated_at",
+                "evaluated",
+                "evaluated_at",
+                "package_report_received_at",
+                "caveats"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "hostname": {
+                  "type": "string",
+                  "maxLength": 253
+                },
+                "enrollment_state": {
+                  "enum": [
+                    "pending",
+                    "active",
+                    "revoked",
+                    "retired"
+                  ]
+                },
+                "last_evaluated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the evaluation these findings are from was made. The same as evaluated_at, or, while the host is not evaluated, the last one; null when there was none or the server did not record it."
+                },
+                "evaluated": {
+                  "type": "boolean",
+                  "description": "As vulnerabilities.evaluated of the compliance read. When false, the findings are kept from an earlier evaluation, or there are none and that says nothing."
+                },
+                "evaluated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the host's last matching run evaluated it."
+                },
+                "package_report_received_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When the host's latest package report arrived, or null."
+                },
+                "caveats": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "description": "The compliance read's vulnerability caveats for this host, with their meaning there. A tool must treat a code it does not recognise as not accepted.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "code",
+                      "scope"
+                    ],
+                    "properties": {
+                      "code": {
+                        "enum": [
+                          "not_evaluated",
+                          "distribution_not_in_profile",
+                          "kernel_not_matched",
+                          "snaps_installed",
+                          "apt_sources_outside_baseline",
+                          "security_source_missing",
+                          "vendor_packages_untracked",
+                          "pro_services_incomplete",
+                          "pro_contract_expired",
+                          "livepatch_active",
+                          "auto_updates_off",
+                          "needrestart_not_list",
+                          "kernel_track_hwe",
+                          "baseline_unknown",
+                          "not_triaged",
+                          "packages_not_checked",
+                          "control_lapsed",
+                          "listener_evidence_unknown",
+                          "package_report_old",
+                          "package_report_pending",
+                          "retriage_queued",
+                          "summary_recount_pending",
+                          "upgrade_recount_pending",
+                          "advisory_data_stale",
+                          "tracker_data_stale",
+                          "kev_data_stale",
+                          "epss_data_stale",
+                          "retriage_pending",
+                          "retriage_failed"
+                        ]
+                      },
+                      "scope": {
+                        "enum": [
+                          "host",
+                          "fleet"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "if": {
+                "properties": {
+                  "evaluated": {
+                    "const": false
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "evaluated_at": {
+                    "type": "null"
+                  }
+                },
+                "description": "Not evaluated: no evaluation time, and a caveat says so."
+              },
+              "else": {
+                "properties": {
+                  "evaluated_at": {
+                    "type": "string"
+                  },
+                  "last_evaluated_at": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "description": "Each host with a finding on this page, once."
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "host_id",
+                "advisory_id",
+                "cve_ids",
+                "severity",
+                "package",
+                "architecture",
+                "source_package",
+                "installed_version",
+                "fixed_version",
+                "state",
+                "resolution",
+                "first_seen_at",
+                "resolved_at",
+                "reopened_at",
+                "updated_at",
+                "bucket",
+                "rule",
+                "known_exploited",
+                "listening",
+                "needs_ubuntu_pro"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The finding's id. It never changes and is never used again."
+                },
+                "host_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "advisory_id": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The advisory's id in the distribution's data, such as DSA-1234-1, DEBIAN-CVE-2026-1234 or USN-1234-1."
+                },
+                "cve_ids": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+                  },
+                  "description": "The CVEs the advisory names, sorted. Read now: a change of it alone is not a change of the finding."
+                },
+                "severity": {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ],
+                  "description": "The advisory's severity. Read now: a change of it alone is not a change of the finding."
+                },
+                "package": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The binary package."
+                },
+                "architecture": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "source_package": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128
+                },
+                "installed_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256,
+                  "description": "Read now: an upgrade that leaves the package affected is not a change of the finding. For a resolved finding, the version last known."
+                },
+                "fixed_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256,
+                  "description": "The version of the host's release that fixes it, or null when there is none."
+                },
+                "state": {
+                  "enum": [
+                    "open",
+                    "reopened",
+                    "resolved"
+                  ]
+                },
+                "resolution": {
+                  "enum": [
+                    "fixed",
+                    "removed",
+                    "withdrawn",
+                    "not_affected",
+                    null
+                  ],
+                  "description": "Why a resolved finding was resolved: the package is at a fixed version, it was removed, the advisory was withdrawn, or the advisory no longer names it. null while it is open."
+                },
+                "first_seen_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "resolved_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When it was last resolved. Kept when it is reopened."
+                },
+                "reopened_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When it was last reopened."
+                },
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the server last wrote it. For people: follow changes with updated_since, never by this time."
+                },
+                "bucket": {
+                  "enum": [
+                    "fix",
+                    "attention",
+                    "low_risk",
+                    "ignorable",
+                    null
+                  ],
+                  "description": "The triage bucket (ADR 0032). null when resolved, or not triaged yet, which is never low risk."
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[A-Z][0-9]$",
+                  "description": "The rule that chose the bucket, such as N1 (ADR 0032)."
+                },
+                "known_exploited": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
+                },
+                "listening": {
+                  "enum": [
+                    "network",
+                    "loopback",
+                    null
+                  ],
+                  "description": "Whether a process listening on the network, or on loopback only, loads the package. null when none was seen or it is not known."
+                },
+                "needs_ubuntu_pro": {
+                  "type": "boolean",
+                  "description": "The only fix is in Ubuntu Pro, and the host cannot install it."
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "state": {
+                        "const": "resolved"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "resolution": {
+                        "type": "string"
+                      },
+                      "resolved_at": {
+                        "type": "string"
+                      },
+                      "bucket": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "resolution": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "host_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "host_id": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "With updated_since: the findings deleted since. Remove them. An id you never had can be here. Always empty without it."
+          },
+          "changes_waiting": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Changes that are already made are held back from this position by a transaction still running in the database. They come with a later follow-up. While it is true, no changes does not mean nothing changed. null in the fleet's list when the server cannot tell cheaply, because an index is still to be built after an upgrade."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Send the same request with cursor= set to this for the next page; null on the last."
+          },
+          "updated_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "On the last page: send it as updated_since, with the same path and filters, to get what changed since this request began. null on the other pages, and when a filter was used that changes cannot be followed with."
+          }
+        },
+        "if": {
+          "properties": {
+            "next_cursor": {
+              "type": "string"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "updated_since": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "host-findings.response": {
+        "title": "Findings of one host",
+        "description": "Body of GET /api/operator/v1/hosts/:id/findings (scope findings:read, any host, retired included).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "findings",
+          "deleted",
+          "changes_waiting",
+          "next_cursor",
+          "updated_since"
+        ],
+        "properties": {
+          "host": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "hostname",
+              "enrollment_state",
+              "last_evaluated_at",
+              "evaluated",
+              "evaluated_at",
+              "package_report_received_at",
+              "caveats"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hostname": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "enrollment_state": {
+                "enum": [
+                  "pending",
+                  "active",
+                  "revoked",
+                  "retired"
+                ]
+              },
+              "last_evaluated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the evaluation these findings are from was made. The same as evaluated_at, or, while the host is not evaluated, the last one; null when there was none or the server did not record it."
+              },
+              "evaluated": {
+                "type": "boolean",
+                "description": "As vulnerabilities.evaluated of the compliance read. When false, the findings are kept from an earlier evaluation, or there are none and that says nothing."
+              },
+              "evaluated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the host's last matching run evaluated it."
+              },
+              "package_report_received_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the host's latest package report arrived, or null."
+              },
+              "caveats": {
+                "type": "array",
+                "uniqueItems": true,
+                "description": "The compliance read's vulnerability caveats for this host, with their meaning there. A tool must treat a code it does not recognise as not accepted.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "scope"
+                  ],
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_evaluated",
+                        "distribution_not_in_profile",
+                        "kernel_not_matched",
+                        "snaps_installed",
+                        "apt_sources_outside_baseline",
+                        "security_source_missing",
+                        "vendor_packages_untracked",
+                        "pro_services_incomplete",
+                        "pro_contract_expired",
+                        "livepatch_active",
+                        "auto_updates_off",
+                        "needrestart_not_list",
+                        "kernel_track_hwe",
+                        "baseline_unknown",
+                        "not_triaged",
+                        "packages_not_checked",
+                        "control_lapsed",
+                        "listener_evidence_unknown",
+                        "package_report_old",
+                        "package_report_pending",
+                        "retriage_queued",
+                        "summary_recount_pending",
+                        "upgrade_recount_pending",
+                        "advisory_data_stale",
+                        "tracker_data_stale",
+                        "kev_data_stale",
+                        "epss_data_stale",
+                        "retriage_pending",
+                        "retriage_failed"
+                      ]
+                    },
+                    "scope": {
+                      "enum": [
+                        "host",
+                        "fleet"
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "evaluated": {
+                  "const": false
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "evaluated_at": {
+                  "type": "null"
+                }
+              },
+              "description": "Not evaluated: no evaluation time, and a caveat says so."
+            },
+            "else": {
+              "properties": {
+                "evaluated_at": {
+                  "type": "string"
+                },
+                "last_evaluated_at": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "findings": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "host_id",
+                "advisory_id",
+                "cve_ids",
+                "severity",
+                "package",
+                "architecture",
+                "source_package",
+                "installed_version",
+                "fixed_version",
+                "state",
+                "resolution",
+                "first_seen_at",
+                "resolved_at",
+                "reopened_at",
+                "updated_at",
+                "bucket",
+                "rule",
+                "known_exploited",
+                "listening",
+                "needs_ubuntu_pro"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "The finding's id. It never changes and is never used again."
+                },
+                "host_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "advisory_id": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The advisory's id in the distribution's data, such as DSA-1234-1, DEBIAN-CVE-2026-1234 or USN-1234-1."
+                },
+                "cve_ids": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string",
+                    "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+                  },
+                  "description": "The CVEs the advisory names, sorted. Read now: a change of it alone is not a change of the finding."
+                },
+                "severity": {
+                  "enum": [
+                    "critical",
+                    "high",
+                    "medium",
+                    "low",
+                    "unknown"
+                  ],
+                  "description": "The advisory's severity. Read now: a change of it alone is not a change of the finding."
+                },
+                "package": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "The binary package."
+                },
+                "architecture": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "source_package": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 128
+                },
+                "installed_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256,
+                  "description": "Read now: an upgrade that leaves the package affected is not a change of the finding. For a resolved finding, the version last known."
+                },
+                "fixed_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256,
+                  "description": "The version of the host's release that fixes it, or null when there is none."
+                },
+                "state": {
+                  "enum": [
+                    "open",
+                    "reopened",
+                    "resolved"
+                  ]
+                },
+                "resolution": {
+                  "enum": [
+                    "fixed",
+                    "removed",
+                    "withdrawn",
+                    "not_affected",
+                    null
+                  ],
+                  "description": "Why a resolved finding was resolved: the package is at a fixed version, it was removed, the advisory was withdrawn, or the advisory no longer names it. null while it is open."
+                },
+                "first_seen_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "resolved_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When it was last resolved. Kept when it is reopened."
+                },
+                "reopened_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "When it was last reopened."
+                },
+                "updated_at": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "When the server last wrote it. For people: follow changes with updated_since, never by this time."
+                },
+                "bucket": {
+                  "enum": [
+                    "fix",
+                    "attention",
+                    "low_risk",
+                    "ignorable",
+                    null
+                  ],
+                  "description": "The triage bucket (ADR 0032). null when resolved, or not triaged yet, which is never low risk."
+                },
+                "rule": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[A-Z][0-9]$",
+                  "description": "The rule that chose the bucket, such as N1 (ADR 0032)."
+                },
+                "known_exploited": {
+                  "type": [
+                    "boolean",
+                    "null"
+                  ],
+                  "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
+                },
+                "listening": {
+                  "enum": [
+                    "network",
+                    "loopback",
+                    null
+                  ],
+                  "description": "Whether a process listening on the network, or on loopback only, loads the package. null when none was seen or it is not known."
+                },
+                "needs_ubuntu_pro": {
+                  "type": "boolean",
+                  "description": "The only fix is in Ubuntu Pro, and the host cannot install it."
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "state": {
+                        "const": "resolved"
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "resolution": {
+                        "type": "string"
+                      },
+                      "resolved_at": {
+                        "type": "string"
+                      },
+                      "bucket": {
+                        "type": "null"
+                      }
+                    }
+                  },
+                  "else": {
+                    "properties": {
+                      "resolution": {
+                        "type": "null"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "deleted": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "host_id"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "host_id": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              }
+            },
+            "description": "With updated_since: the findings deleted since. Remove them. An id you never had can be here. Always empty without it."
+          },
+          "changes_waiting": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Changes that are already made are held back from this position by a transaction still running in the database. They come with a later follow-up. While it is true, no changes does not mean nothing changed. null in the fleet's list when the server cannot tell cheaply, because an index is still to be built after an upgrade."
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Send the same request with cursor= set to this for the next page; null on the last."
+          },
+          "updated_since": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "On the last page: send it as updated_since, with the same path and filters, to get what changed since this request began. null on the other pages, and when a filter was used that changes cannot be followed with."
+          }
+        },
+        "if": {
+          "properties": {
+            "next_cursor": {
+              "type": "string"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "updated_since": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "host-packages.response": {
+        "title": "Installed packages of one host",
+        "description": "Body of GET /api/operator/v1/hosts/:id/packages (scope packages:read, any host, retired included): the packages dpkg lists, by name and architecture, from the latest package report. Never what apt does not manage.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "known",
+          "not_known_because",
+          "unreadable",
+          "package_count",
+          "skipped_count",
+          "packages",
+          "next_cursor"
+        ],
+        "properties": {
+          "host": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "hostname",
+              "enrollment_state",
+              "package_report_received_at",
+              "caveats"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "hostname": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "enrollment_state": {
+                "enum": [
+                  "pending",
+                  "active",
+                  "revoked",
+                  "retired"
+                ]
+              },
+              "package_report_received_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the host's latest package report arrived, or null."
+              },
+              "caveats": {
+                "type": "array",
+                "uniqueItems": true,
+                "description": "The compliance read's caveats about what is installed and where it comes from, with their meaning there.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "scope"
+                  ],
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "distribution_not_in_profile",
+                        "snaps_installed",
+                        "apt_sources_outside_baseline",
+                        "vendor_packages_untracked",
+                        "baseline_unknown",
+                        "package_report_old"
+                      ]
+                    },
+                    "scope": {
+                      "const": "host"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Whether the server has a package list of the host's current machine. When false, packages and the counts are null, never empty."
+          },
+          "not_known_because": {
+            "enum": [
+              "reenrolled",
+              "no_package_report",
+              "unsupported_package_manager",
+              "package_database_unreadable",
+              null
+            ]
+          },
+          "unreadable": {
+            "type": "boolean",
+            "description": "The latest report could not read the package database. When known is true, the packages are those of the last one that could."
+          },
+          "package_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "skipped_count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "Packages the report named but did not list as installed (not in packages)."
+          },
+          "packages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "architecture",
+                "version",
+                "source_package"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "architecture": {
+                  "type": "string",
+                  "maxLength": 32
+                },
+                "version": {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                "source_package": {
+                  "type": "string",
+                  "maxLength": 128
+                }
+              }
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Send the same request with cursor= set to this for the next page; null on the last."
+          }
+        },
+        "if": {
+          "properties": {
+            "known": {
+              "const": false
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "package_count": {
+              "type": "null"
+            },
+            "skipped_count": {
+              "type": "null"
+            },
+            "packages": {
+              "type": "null"
+            },
+            "next_cursor": {
+              "type": "null"
+            },
+            "not_known_because": {
+              "type": "string"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "package_count": {
+              "type": "integer"
+            },
+            "skipped_count": {
+              "type": "integer"
+            },
+            "packages": {
+              "type": "array"
+            },
+            "not_known_because": {
+              "type": "null"
+            }
+          }
+        }
+      },
+      "host-token.response": {
+        "title": "Host with a one-time enrollment token",
+        "description": "Body of POST /hosts (201), POST /hosts/:id/enrollment_token (201), and POST /hosts/:id/reenroll (201). Sent once, with Cache-Control: no-store; the token is never in a header, a log line, or an audit entry. Give it to the VM's installer (fleet-agent install --token). Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host",
+          "enrollment_token"
+        ],
+        "properties": {
+          "host": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "hostname",
+              "enrollment_state",
+              "liveness",
+              "agent_version",
+              "first_seen_at",
+              "last_seen_at",
+              "tags",
+              "managed",
+              "distribution"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "hostname": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "enrollment_state": {
+                "enum": [
+                  "pending",
+                  "active",
+                  "revoked",
+                  "retired"
+                ]
+              },
+              "liveness": {
+                "description": "online, stale, or offline for an active host; null for any other state and before the first heartbeat.",
+                "enum": [
+                  "online",
+                  "stale",
+                  "offline",
+                  null
+                ]
+              },
+              "agent_version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 64
+              },
+              "first_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The first heartbeat, or null."
+              },
+              "last_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The latest heartbeat, or null."
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 32
+                }
+              },
+              "managed": {
+                "description": "Whether this credential's lineage pre-registered the host, so its write scopes may act on it.",
+                "type": "boolean"
+              },
+              "distribution": {
+                "description": "The host's distribution as its latest inventory reports it (os-release `ID` and `VERSION_ID`, self-reported, threat model U6), and whether that pair is exactly a row of the fleet profile's table (DEC-01, DEC-36): Debian 13 or Ubuntu 26.04 LTS. null before the host's first inventory: nothing is known, so nothing is claimed. Never pretty_name, the kernel, the matching profile, or anything about Ubuntu Pro (a Pro host reads as any host of its release; ADR 0036 Amendment 1). Owner decision 9 of DEC-36 (2026-12-07); served and required from the release with UB-API (#405). A v1 client that accepted it as optional still validates.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "version_id",
+                  "in_fleet_profile"
+                ],
+                "properties": {
+                  "id": {
+                    "description": "os-release `ID`, for example `debian` or `ubuntu`; null when the host did not report it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "version_id": {
+                    "description": "os-release `VERSION_ID`, for example `13` or `26.04`; null when the host did not report it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "in_fleet_profile": {
+                    "description": "Whether `id` and `version_id` are a row of the fleet profile's table (`debian` `13`, `ubuntu` `26.04`), compared as vulnerability matching compares them: `version_id` exactly, never as a number, and `id` without regard to case. false for any other release (`ubuntu` `26.10` or `24.04`), another distribution, or a missing `id` or `version_id`, and then the host is not evaluated for vulnerabilities. true is never given with a null `id` or `version_id`.",
+                    "type": "boolean"
+                  }
+                },
+                "if": {
+                  "type": "object",
+                  "required": [
+                    "in_fleet_profile"
+                  ],
+                  "properties": {
+                    "in_fleet_profile": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "version_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "enrollment_token": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "token",
+              "expires_at"
+            ],
+            "properties": {
+              "token": {
+                "description": "Single use; earlier unused tokens for the host have expired.",
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{32,128}$"
+              },
+              "expires_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "host.response": {
+        "title": "Host response",
+        "description": "Body of GET /api/operator/v1/hosts/:id (scope hosts:read, any host, retired included) and of POST .../retire (200). Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "host"
+        ],
+        "properties": {
+          "host": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "hostname",
+              "enrollment_state",
+              "liveness",
+              "agent_version",
+              "first_seen_at",
+              "last_seen_at",
+              "tags",
+              "managed",
+              "distribution"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string",
+                "maxLength": 100
+              },
+              "hostname": {
+                "type": "string",
+                "maxLength": 253
+              },
+              "enrollment_state": {
+                "enum": [
+                  "pending",
+                  "active",
+                  "revoked",
+                  "retired"
+                ]
+              },
+              "liveness": {
+                "description": "online, stale, or offline for an active host; null for any other state and before the first heartbeat.",
+                "enum": [
+                  "online",
+                  "stale",
+                  "offline",
+                  null
+                ]
+              },
+              "agent_version": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 64
+              },
+              "first_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The first heartbeat, or null."
+              },
+              "last_seen_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The latest heartbeat, or null."
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 20,
+                "items": {
+                  "type": "string",
+                  "maxLength": 32
+                }
+              },
+              "managed": {
+                "description": "Whether this credential's lineage pre-registered the host, so its write scopes may act on it.",
+                "type": "boolean"
+              },
+              "distribution": {
+                "description": "The host's distribution as its latest inventory reports it (os-release `ID` and `VERSION_ID`, self-reported, threat model U6), and whether that pair is exactly a row of the fleet profile's table (DEC-01, DEC-36): Debian 13 or Ubuntu 26.04 LTS. null before the host's first inventory: nothing is known, so nothing is claimed. Never pretty_name, the kernel, the matching profile, or anything about Ubuntu Pro (a Pro host reads as any host of its release; ADR 0036 Amendment 1). Owner decision 9 of DEC-36 (2026-12-07); served and required from the release with UB-API (#405). A v1 client that accepted it as optional still validates.",
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "required": [
+                  "id",
+                  "version_id",
+                  "in_fleet_profile"
+                ],
+                "properties": {
+                  "id": {
+                    "description": "os-release `ID`, for example `debian` or `ubuntu`; null when the host did not report it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "version_id": {
+                    "description": "os-release `VERSION_ID`, for example `13` or `26.04`; null when the host did not report it.",
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "maxLength": 64
+                  },
+                  "in_fleet_profile": {
+                    "description": "Whether `id` and `version_id` are a row of the fleet profile's table (`debian` `13`, `ubuntu` `26.04`), compared as vulnerability matching compares them: `version_id` exactly, never as a number, and `id` without regard to case. false for any other release (`ubuntu` `26.10` or `24.04`), another distribution, or a missing `id` or `version_id`, and then the host is not evaluated for vulnerabilities. true is never given with a null `id` or `version_id`.",
+                    "type": "boolean"
+                  }
+                },
+                "if": {
+                  "type": "object",
+                  "required": [
+                    "in_fleet_profile"
+                  ],
+                  "properties": {
+                    "in_fleet_profile": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "version_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "hosts.response": {
+        "title": "Hosts by hostname, or of the fleet",
+        "description": "Body of GET /api/operator/v1/hosts (scope hosts:read): with hostname=, the hosts with that hostname, by id, at most 50; with all=true, every host, by id, limit at a time (100 by default, 500 at most). Pass next_after as after= for the next page; null on the last. Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "hosts",
+          "next_after"
+        ],
+        "properties": {
+          "hosts": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "name",
+                "hostname",
+                "enrollment_state",
+                "liveness",
+                "agent_version",
+                "first_seen_at",
+                "last_seen_at",
+                "tags",
+                "managed",
+                "distribution"
+              ],
+              "properties": {
+                "id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "name": {
+                  "type": "string",
+                  "maxLength": 100
+                },
+                "hostname": {
+                  "type": "string",
+                  "maxLength": 253
+                },
+                "enrollment_state": {
+                  "enum": [
+                    "pending",
+                    "active",
+                    "revoked",
+                    "retired"
+                  ]
+                },
+                "liveness": {
+                  "description": "online, stale, or offline for an active host; null for any other state and before the first heartbeat.",
+                  "enum": [
+                    "online",
+                    "stale",
+                    "offline",
+                    null
+                  ]
+                },
+                "agent_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 64
+                },
+                "first_seen_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "The first heartbeat, or null."
+                },
+                "last_seen_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time",
+                  "description": "The latest heartbeat, or null."
+                },
+                "tags": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 32
+                  }
+                },
+                "managed": {
+                  "description": "Whether this credential's lineage pre-registered the host, so its write scopes may act on it.",
+                  "type": "boolean"
+                },
+                "distribution": {
+                  "description": "The host's distribution as its latest inventory reports it (os-release `ID` and `VERSION_ID`, self-reported, threat model U6), and whether that pair is exactly a row of the fleet profile's table (DEC-01, DEC-36): Debian 13 or Ubuntu 26.04 LTS. null before the host's first inventory: nothing is known, so nothing is claimed. Never pretty_name, the kernel, the matching profile, or anything about Ubuntu Pro (a Pro host reads as any host of its release; ADR 0036 Amendment 1). Owner decision 9 of DEC-36 (2026-12-07); served and required from the release with UB-API (#405). A v1 client that accepted it as optional still validates.",
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "id",
+                    "version_id",
+                    "in_fleet_profile"
+                  ],
+                  "properties": {
+                    "id": {
+                      "description": "os-release `ID`, for example `debian` or `ubuntu`; null when the host did not report it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    },
+                    "version_id": {
+                      "description": "os-release `VERSION_ID`, for example `13` or `26.04`; null when the host did not report it.",
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 64
+                    },
+                    "in_fleet_profile": {
+                      "description": "Whether `id` and `version_id` are a row of the fleet profile's table (`debian` `13`, `ubuntu` `26.04`), compared as vulnerability matching compares them: `version_id` exactly, never as a number, and `id` without regard to case. false for any other release (`ubuntu` `26.10` or `24.04`), another distribution, or a missing `id` or `version_id`, and then the host is not evaluated for vulnerabilities. true is never given with a null `id` or `version_id`.",
+                      "type": "boolean"
+                    }
+                  },
+                  "if": {
+                    "type": "object",
+                    "required": [
+                      "in_fleet_profile"
+                    ],
+                    "properties": {
+                      "in_fleet_profile": {
+                        "const": true
+                      }
+                    }
+                  },
+                  "then": {
+                    "properties": {
+                      "id": {
+                        "type": "string"
+                      },
+                      "version_id": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "next_after": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          }
+        }
+      },
+      "preregister.request": {
+        "title": "Pre-register request",
+        "description": "Body of POST /api/operator/v1/hosts (OP-HOSTS, scope hosts:preregister). The dashboard form's fields and rules; unknown fields are refused (422 invalid_request).",
+        "type": "object",
+        "required": [
+          "name",
+          "hostname"
+        ],
+        "properties": {
+          "name": {
+            "description": "Display name, as on the dashboard's form: 1 to 100 characters, no control characters.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "hostname": {
+            "description": "The VM's hostname. Stripped, lowercased, and a trailing dot removed before it is checked and stored (RFC 1123 labels, at most 253 characters).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 260
+          },
+          "tags": {
+            "description": "At most 20 tags, each 1 to 32 lowercase letters, digits, - or _ (lowercased, spaces made -).",
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "description": {
+            "description": "At most 1,000 characters.",
+            "type": "string",
+            "maxLength": 1000
+          },
+          "notes": {
+            "description": "At most 10,000 characters.",
+            "type": "string",
+            "maxLength": 10000
+          }
+        }
+      },
+      "reenroll.request": {
+        "title": "Re-enroll request",
+        "description": "Body of POST /api/operator/v1/hosts/:id/reenroll (scope hosts:reenroll): an empty object, {}. The endpoint takes no options; any field is refused (422 invalid_request).",
+        "type": "object",
+        "properties": {}
+      },
+      "retire.request": {
+        "title": "Retire request",
+        "description": "Body of POST /api/operator/v1/hosts/:id/retire (scope hosts:retire). The host's hostname, as the dashboard asks the operator to type it: compared after the model's normalisation (stripped, lowercased, trailing dot removed); another hostname is 422 hostname_mismatch.",
+        "type": "object",
+        "required": [
+          "hostname"
+        ],
+        "properties": {
+          "hostname": {
+            "description": "The VM's hostname. Stripped, lowercased, and a trailing dot removed before it is checked and stored (RFC 1123 labels, at most 253 characters).",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 260
+          }
+        }
+      }
+    }
+  }
+}

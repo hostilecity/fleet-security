@@ -77,6 +77,14 @@ jobs:
             || { echo "::error::deploy.sh's default port is no longer 443"; exit 1; }
           if grep -q DEPLOY_HTTPS_PORT .github/workflows/cd.yml; then echo "::error::cd.yml sets DEPLOY_HTTPS_PORT"; exit 1; fi
 
+      - name: Check the Prometheus examples with promtool (#580)
+        run: |
+          promtool() { docker run --rm -i -e TMPDIR=/prometheus -v "$PWD/ops/monitoring:/monitoring:ro" --entrypoint promtool prom/prometheus:v3.5.0 "$@"; }
+          promtool check config --syntax-only /monitoring/prometheus.yml
+          promtool check rules /monitoring/alerts.yml
+          promtool test rules /monitoring/alerts_test.yml
+          promtool check metrics < ops/monitoring/metrics.example.txt
+
       - name: Test #196's upgrade step against a stub docker (the paths the real app below does not reach)
         run: bash ops/test/package-backfill-test.sh
 

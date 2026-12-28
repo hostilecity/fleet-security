@@ -323,7 +323,7 @@ The same image runs as any kind of node:
 
 | | `FLEET_NODE_ROLE` | Serves | Jobs | Needs |
 |---|---|---|---|---|
-| Agent API node | `agent_api` | `/api/v1`, `/up`, `/health` on the agent hostname; nothing on the dashboard hostname | none: leave `SOLID_QUEUE_IN_PUMA` unset | primary (or PgBouncer), queue (enqueues), cache (enrollment, onboarding, and download rate limits), the releases directory; `FLEET_REPORT_MAX_IN_FLIGHT` set; `DIRECT_DATABASE_URL` set with the pooler, though it opens no direct connection |
+| Agent API node | `agent_api` | `/api/v1`, `/metrics`, `/up`, `/health` on the agent hostname; nothing on the dashboard hostname | none: leave `SOLID_QUEUE_IN_PUMA` unset | primary (or PgBouncer), queue (enqueues), cache (enrollment, onboarding, and download rate limits), the releases directory; `FLEET_REPORT_MAX_IN_FLIGHT` set; `DIRECT_DATABASE_URL` set with the pooler, though it opens no direct connection |
 | Dashboard node | `dashboard` | the dashboard, sign-in, and Action Cable on the dashboard hostname; only `/up` and `/health` on the agent hostname | none | primary, queue, cache, cable (each process's Solid Cable listener delivers live refreshes), the replica if any, the releases directory (uploads, the Agents page); with the pooler, a route to the primary itself for the direct connection (rollout start and Advance) |
 | Jobs node | either, with no published port | nothing | `bin/jobs` (the jobs container), or `SOLID_QUEUE_IN_PUMA=1` on one node | all four databases, the direct database with a pooler, the releases directory (imports) |
 | Homelab | `all` (default) | both hostnames | inside Puma | as today |
