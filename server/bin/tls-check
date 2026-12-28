@@ -1,0 +1,34 @@
+#!/usr/bin/env ruby
+
+# Checks the server's certificate before the server is started (FR-6.15, ADR 0049 sections 4 and 12): ops/compose/fleet
+# runs it in a container of its own, without a network. Plain Ruby: no Rails, no database.
+#
+# The boot's own checks (ServerTls: both parts there, the key belongs to the certificate, and it covers FLEET_AGENT_HOST),
+# and two that the boot leaves out: it is valid today, and it covers FLEET_DASHBOARD_HOST too, unless
+# FLEET_DASHBOARD_BEHIND_PROXY=true says that browsers meet a proxy's certificate. The boot of a server that already runs
+# stays as it is. Prints the certificate's names and its end, never the key. Exits 1 with one line that says what is wrong.
+require "time"
+require_relative "../lib/tls/server_tls"
+
+def refuse(problem)
+  warn "certificate: #{problem.gsub(ServerTls::CERT, 'the certificate file').gsub(ServerTls::KEY, 'the key file')}"
+  exit 1
+end
+
+begin
+  tls = ServerTls.from_env or refuse("none was given, and the server never runs without HTTPS")
+rescue ServerTls::Error => e
+  refuse(e.message)
+end
+
+now = Time.now
+refuse("it expired on #{tls.not_after.utc.iso8601}") if tls.not_after <= now
+refuse("it is not valid before #{tls.certificate.not_before.utc.iso8601}") if tls.certificate.not_before > now
+
+dashboard = ENV["FLEET_DASHBOARD_HOST"].to_s.strip.downcase
+unless ENV["FLEET_DASHBOARD_BEHIND_PROXY"] == "true" || tls.covers?(dashboard)
+  refuse("it is for #{tls.names.join(', ')}, not FLEET_DASHBOARD_HOST (#{dashboard}). One certificate must cover both hostnames, " \
+         "unless a proxy in front serves the dashboard (FLEET_DASHBOARD_BEHIND_PROXY=true)")
+end
+
+puts "certificate: #{tls.names.join(', ')}, valid until #{tls.not_after.utc.iso8601}"

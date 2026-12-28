@@ -2,7 +2,8 @@ require "rails_helper"
 require "open3"
 
 # bin/docker-entrypoint (#198): migrates before the server by default, skips it with FLEET_DB_PREPARE=false, and
-# refuses a transaction pooler unless migrations are off, since no node migrates through the pooler.
+# refuses a transaction pooler unless migrations are off, since no node migrates through the pooler. Also reads secrets
+# from files (FR-6.15, ADR 0049).
 RSpec.describe "bin/docker-entrypoint" do
   around do |example|
     Dir.mktmpdir do |dir|
@@ -51,5 +52,59 @@ RSpec.describe "bin/docker-entrypoint" do
     out, _, status = start({ "FLEET_DB_POOLER" => "transaction" }, "./bin/rails", "db:prepare")
     expect(status).to be_success
     expect(out.chomp).to eq("rails db:prepare")
+  end
+
+  describe "secrets as files" do
+    names = %w[SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_SECRET]
+    unset = (names + %w[FLEET_TLS_CERT_BASE64 FLEET_TLS_KEY_BASE64]).flat_map { |name| [ name, "#{name}_FILE" ] }.to_h { |name| [ name, nil ] }
+
+    def file(name, content) = File.join(@dir, name).tap { |path| File.write(path, content) }
+
+    # What a command started through the entrypoint sees of the setting and of its NAME_FILE.
+    define_method(:seen) do |env, name|
+      start(unset.merge(env), "ruby", "-e", "print ENV.values_at(*ARGV).inspect", name, "#{name}_FILE")
+    end
+
+    names.each do |name|
+      it "reads #{name} from #{name}_FILE, without the newline at its end" do
+        out, err, status = seen({ "#{name}_FILE" => file("secret", "the value = $x\n") }, name)
+        expect(status).to be_success, err
+        expect(out).to eq([ "the value = $x", nil ].inspect)
+      end
+
+      it "leaves #{name} as it is without a file, also when it is empty" do
+        expect(seen({ name => "as before" }, name).first).to eq([ "as before", nil ].inspect)
+        expect(seen({ name => "" }, name).first).to eq([ "", nil ].inspect)
+      end
+    end
+
+    it "passes PEM files on as the base64 settings that ServerTls reads" do
+      pem = "-----BEGIN CERTIFICATE-----\n#{'A' * 64}\n-----END CERTIFICATE-----\n" * 3
+      %w[CERT KEY].each do |part|
+        out, = seen({ "FLEET_TLS_#{part}_FILE" => file("pem", pem) }, "FLEET_TLS_#{part}_BASE64")
+        expect(out).to eq([ Base64.strict_encode64(pem), nil ].inspect)
+      end
+    end
+
+    it "stops when a value is given both ways, and never prints it" do
+      out, err, status = seen({ "SECRET_KEY_BASE_FILE" => file("secret", "from the file"), "SECRET_KEY_BASE" => "from the variable" }, "SECRET_KEY_BASE")
+      expect(status).not_to be_success
+      expect(out).to be_empty
+      expect(err).to eq("set SECRET_KEY_BASE or SECRET_KEY_BASE_FILE, not both\n")
+    end
+
+    it "stops on a file that is missing, empty, or a directory, and names the setting" do
+      [ File.join(@dir, "nowhere"), file("empty", ""), @dir ].each do |path|
+        out, err, status = seen({ "DATABASE_PASSWORD_FILE" => path }, "DATABASE_PASSWORD")
+        expect(status).not_to be_success
+        expect(out).to be_empty
+        expect(err).to include("DATABASE_PASSWORD_FILE names a file that is missing, empty, or not readable").and include(path)
+      end
+    end
+
+    it "reads no other setting from a file" do
+      out, = start(unset.merge("GOOGLE_CLIENT_ID" => nil, "GOOGLE_CLIENT_ID_FILE" => file("id", "x")), "ruby", "-e", "p ENV['GOOGLE_CLIENT_ID']")
+      expect(out).to eq("nil\n")
+    end
   end
 end

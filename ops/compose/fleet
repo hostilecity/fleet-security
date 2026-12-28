@@ -1,0 +1,486 @@
+#!/usr/bin/env bash
+# Installs and runs Fleet Security on this machine with Docker Compose (FR-6.15, ADR 0049; guide: docs/operations/self-host.md).
+#
+#   ./fleet init          asks for the settings, makes the secrets, and checks the certificate. Starts nothing. Run it
+#                         again whenever you like: it asks only for what is missing and never replaces a secret
+#   ./fleet up            checks everything, then starts the server, or applies a change of settings
+#   ./fleet admin EMAIL   lets this person sign in
+#
+# Run it as root: the files in secrets/ belong to the containers' users, and whoever may use Docker is root here anyway.
+# It works on the directory it is in: compose.yaml, images.env, fleet.env, secrets/. It never prints a secret, and never
+# puts one on a command line. Each problem stops it before anything is started, with what to do about it.
+set -euo pipefail
+umask 022
+export LC_ALL=C
+
+cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")"
+project=fleet-security
+settings_file=fleet.env
+pending_admin=first-administrator      # init's answer, until up has let this person in
+admin_done=.first-administrator-done
+app_uid=1000      # the server image's user
+postgres_uid=999  # the PostgreSQL image's user
+declare -A settings=() images=()
+
+die() { echo "fleet: $*" >&2; exit 1; }
+say() { echo "fleet: $*"; }
+
+# --- Compose ----------------------------------------------------------------------------------------------------------
+
+# Nothing in the caller's environment, or in a .env file, may change which files or settings are used.
+unset "${!COMPOSE_@}"
+compose() { docker compose -p "$project" -f compose.yaml --env-file /dev/null "$@"; }
+
+check_machine() {
+  local version options
+  [ "$(id -u)" = 0 ] || die "run this as root: sudo ./fleet $command"
+  command -v docker > /dev/null || die "Docker is not installed"
+  version="$(docker compose version --short 2> /dev/null)" || die "Docker Compose is not installed (the plugin, docker compose)"
+  version="${version#v}"
+  [ "$(printf '%s\n' 2.24.0 "$version" | sort -V | head -n 1)" = 2.24.0 ] || die "Docker Compose $version is too old: 2.24.0 or later is needed"
+  options="$(docker info -f '{{range .SecurityOptions}}{{println .}}{{end}}' 2> /dev/null)" || die "the Docker service does not answer: is it running?"
+  if grep -q -e '^name=rootless' -e '^name=userns' <<< "$options"; then
+    die "rootless Docker and remapped users are not supported: they can hide the agents' addresses, which the limits on failed sign-ins need"
+  fi
+  if docker container inspect fleet-cmdb > /dev/null 2>&1; then
+    die "this machine has a container fleet-cmdb, a server that GitHub Actions deploys (docs/operations/install-server.md). Use another machine"
+  fi
+  exec 9>> .lock
+  flock -n 9 || die "another ./fleet is running here"
+}
+
+# --- Settings ---------------------------------------------------------------------------------------------------------
+
+# read_file FILE ARRAY: NAME=value lines. Only what fleet, Compose and the server all read the same way.
+read_file() {
+  local -n into="$2"
+  local line name value
+  into=()
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+    [[ "$line" =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || die "$1: a line is not NAME=value, or its name is not in capitals (it starts with \"${line:0:12}\")"
+    name="${BASH_REMATCH[1]}" value="${BASH_REMATCH[2]}"
+    [[ "$value" != *[[:space:]\"\'\$\`\\#]* ]] || die "$1: the value of $name has a space, a quote, \$, \\ or #. Write the value alone"
+    [ -z "${into[$name]+set}" ] || die "$1: $name is there twice"
+    # shellcheck disable=SC2004 # an associative array, through its name
+    into[$name]="$value"
+  done < "$1"
+}
+
+setting() { printf '%s' "${settings[$1]:-}"; }
+
+set_setting() { # NAME VALUE: fills in the setting's line in fleet.env
+  local new
+  new="$(mktemp .new.XXXXXX)"
+  NAME="$1" VALUE="$2" awk 'index($0, ENVIRON["NAME"] "=") == 1 { print ENVIRON["NAME"] "=" ENVIRON["VALUE"]; done = 1; next } { print }
+    END { if (!done) print ENVIRON["NAME"] "=" ENVIRON["VALUE"] }' "$settings_file" > "$new"
+  chmod 0644 "$new"
+  mv "$new" "$settings_file"
+  settings[$1]="$2"
+}
+
+# Each valid_ function sets "problem" when the value cannot be used.
+valid_hostname() {
+  [[ "${#1}" -le 253 && "$1" =~ ^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$ ]] \
+    || { problem="is not a full hostname in small letters, such as fleet.example.com"; return 1; }
+}
+valid_agent_host() {
+  valid_hostname "$1" || return 1
+  [ "$1" != "$(setting FLEET_DASHBOARD_HOST)" ] || { problem="must differ from the dashboard's name: the name is what keeps the agent API away from the dashboard"; return 1; }
+}
+ipv4() {
+  local octet
+  [[ "$1" =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
+  for octet in "${BASH_REMATCH[@]:1}"; do [ "$octet" -le 255 ] || return 1; done
+}
+# Private, loopback, shared (100.64.0.0/10) and IPv6 unique local addresses. Anything else is refused, "all addresses" too.
+valid_address() {
+  if ipv4 "$1"; then
+    [[ "$1" =~ ^(10|127)\. || "$1" =~ ^192\.168\. || "$1" =~ ^172\.(1[6-9]|2[0-9]|3[01])\. || "$1" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\. ]] && return 0
+  elif [[ "$1" = ::1 || "$1" =~ ^f[cd][0-9a-f]{2}(:[0-9a-f]{0,4}){2,7}$ ]]; then
+    return 0
+  fi
+  problem="is not a private address of this machine. Whoever reaches it can try the agent API, so a public address and all addresses (0.0.0.0, ::) are refused"
+  return 1
+}
+valid_database() { [[ "$1" = included || "$1" = external ]] || { problem="must be included or external"; return 1; }; }
+valid_database_host() { ipv4 "$1" || valid_hostname "$1" || { problem="is not a full hostname or an IPv4 address"; return 1; }; }
+valid_port() { [[ "$1" =~ ^[1-9][0-9]{0,4}$ && "$1" -le 65535 ]] || { problem="is not a port number"; return 1; }; }
+valid_client_id() {
+  [[ "$1" =~ ^[0-9a-z-]+\.apps\.googleusercontent\.com$ ]] || { problem="is not a Google client ID (it ends in .apps.googleusercontent.com)"; return 1; }
+}
+
+external() { [ "$(setting FLEET_DATABASE)" = external ]; }
+
+check_one() { # NAME VALIDATOR
+  local problem=''
+  [ -n "$(setting "$1")" ] || die "$1 is empty in $settings_file: run ./fleet init"
+  "$2" "$(setting "$1")" || die "$1=$(setting "$1") in $settings_file $problem"
+}
+
+# What must never be in fleet.env: secrets, which docker inspect would show, and what compose.yaml sets itself.
+refuse_misplaced() {
+  local name
+  for name in "${!settings[@]}"; do
+    case "$name" in
+      SECRET_KEY_BASE* | FLEET_ENCRYPTION_KEY* | *PASSWORD* | *_SECRET | *_SECRET_FILE | *_TOKEN | FLEET_TLS_* | *DATABASE_URL | RAILS_MASTER_KEY | SENTRY_DSN)
+        die "$name does not belong in $settings_file, where anyone who may look at a container can read it. Secrets are the files in secrets/ (docs/operations/self-host.md)" ;;
+      PG* | RAILS_ENV | FLEET_SERVER_IMAGE | FLEET_POSTGRES_IMAGE | FLEET_DB_SSLMODE | FLEET_DB_SSLROOTCERT)
+        die "$name cannot be set in $settings_file: fleet sets it" ;;
+    esac
+  done
+}
+
+check_settings() {
+  local url
+  check_one FLEET_DASHBOARD_HOST valid_hostname
+  check_one FLEET_AGENT_HOST valid_agent_host
+  check_one FLEET_BIND_ADDRESS valid_address
+  check_one FLEET_DATABASE valid_database
+  check_one GOOGLE_CLIENT_ID valid_client_id
+  case "$(setting FLEET_DASHBOARD_BEHIND_PROXY)" in true | false | "") ;; *) die "FLEET_DASHBOARD_BEHIND_PROXY in $settings_file must be true or false" ;; esac
+  if external; then
+    check_one FLEET_DB_HOST valid_database_host
+    check_one FLEET_DB_PORT valid_port
+  elif [ -n "$(setting FLEET_DB_HOST)" ]; then
+    die "FLEET_DB_HOST in $settings_file is for an external database, and FLEET_DATABASE is included"
+  fi
+  url="$(setting FLEET_DASHBOARD_URL)"
+  [[ -z "$url" || "$url" = https://* ]] || die "FLEET_DASHBOARD_URL in $settings_file must start with https://"
+}
+
+check_images() {
+  local name image
+  [ -f images.env ] || die "images.env is missing: this is not a complete directory (docs/operations/self-host.md)"
+  read_file images.env images
+  for name in FLEET_SERVER_IMAGE FLEET_POSTGRES_IMAGE; do
+    image="${images[$name]:-}"
+    # name@sha256:... from a registry, or sha256:..., an image built on this machine. Both name one image and no other.
+    [[ "$image" =~ ^([a-z0-9][a-z0-9._:/-]*@)?sha256:[0-9a-f]{64}$ ]] || die "$name in images.env does not name an image by its digest, so it could change unnoticed: '$image'"
+    if [[ "$image" = sha256:* ]] && ! docker image inspect "$image" > /dev/null 2>&1; then
+      die "$name in images.env is an image built on a machine, and it is not on this one: $image"
+    fi
+  done
+}
+
+# The values compose.yaml has no default for.
+export_settings() {
+  export FLEET_SERVER_IMAGE="${images[FLEET_SERVER_IMAGE]}" FLEET_POSTGRES_IMAGE="${images[FLEET_POSTGRES_IMAGE]}"
+  export FLEET_BIND_ADDRESS FLEET_DB_HOST FLEET_DB_PORT FLEET_DB_SSLMODE FLEET_DB_SSLROOTCERT FLEET_SECRETS_CHANGED
+  FLEET_BIND_ADDRESS="$(setting FLEET_BIND_ADDRESS)"
+  if external; then
+    FLEET_DB_HOST="$(setting FLEET_DB_HOST)" FLEET_DB_PORT="$(setting FLEET_DB_PORT)"
+    # Always encrypted, and always with the server's certificate and name checked. There is no setting to turn that off.
+    FLEET_DB_SSLMODE=verify-full FLEET_DB_SSLROOTCERT=/run/secrets/database_ca
+    [ -s secrets/database_ca.pem ] || FLEET_DB_SSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+  else
+    # Never leaves this machine: the "database" network connects these containers only.
+    FLEET_DB_HOST=postgres FLEET_DB_PORT=5432 FLEET_DB_SSLMODE=prefer FLEET_DB_SSLROOTCERT=
+  fi
+  # When the newest file in secrets/ was changed. The containers carry it as a label, so ./fleet up restarts them with a
+  # renewed certificate or a changed secret, and tells nothing about it.
+  FLEET_SECRETS_CHANGED="$(stat -c %Y secrets/* 2> /dev/null | sort -n | tail -n 1)"
+}
+
+# --- Secrets ----------------------------------------------------------------------------------------------------------
+
+# The files this server needs, each with the user of the container that reads it.
+secret_files() {
+  printf '%s\n' "secret_key_base $app_uid" "encryption_key $app_uid" "database_password $app_uid" "google_client_secret $app_uid" \
+    "tls_certificate.pem $app_uid" "tls_key.pem $app_uid" "database_ca.pem $app_uid"
+  external || echo "postgres_superuser_password $postgres_uid"
+}
+
+there() { [ -e "secrets/$1" ]; }
+
+write_secret() { # NAME UID: from standard input. Whole or not at all, and never over a file that is there
+  local new
+  ! there "$1" || die "secrets/$1 is already there, and is never replaced"
+  new="$(mktemp secrets/.new.XXXXXX)" # mode 0600
+  cat > "$new"
+  chown "$2:$2" "$new"
+  chmod 0400 "$new"
+  mv -n "$new" "secrets/$1"
+}
+
+random_hex() { # BYTES
+  local hex
+  hex="$(head -c "$1" /dev/urandom | od -An -v -tx1 | tr -d ' \n')"
+  [ "${#hex}" = $(($1 * 2)) ] || die "/dev/urandom gave too little"
+  printf '%s' "$hex"
+}
+
+check_secrets() {
+  local name uid owner mode missing=()
+  while read -r name uid; do there "$name" || missing+=("secrets/$name"); done < <(secret_files)
+  if [ "${#missing[@]}" -gt 0 ]; then
+    if ! external && docker volume inspect "${project}_postgres" > /dev/null 2>&1; then
+      die "missing: ${missing[*]}. The database holds data that was made with these files. Put your copy of secrets/ back. New ones would make every second factor useless"
+    fi
+    die "missing: ${missing[*]}. On a server that has run before, put your copy of secrets/ back. On a new one, run ./fleet init"
+  fi
+  [ "$(stat -c '%u %a' secrets)" = "0 700" ] || die "others can look into secrets/: chown root:root secrets && chmod 0700 secrets"
+  while read -r name uid; do
+    if [ -L "secrets/$name" ] || ! [ -f "secrets/$name" ]; then die "secrets/$name is not a file"; fi
+    read -r owner mode <<< "$(stat -c '%u %a' "secrets/$name")"
+    [[ "$owner" = "$uid" && "$mode" =~ ^[46]00$ ]] || die "secrets/$name is not readable by its container alone: chown $uid:$uid secrets/$name && chmod 0400 secrets/$name"
+    [ -s "secrets/$name" ] || [ "$name" = database_ca.pem ] || die "secrets/$name is empty"
+    case "$name" in *.pem) continue ;; esac
+    if grep -q -i -E 'example|placeholder|(change|replace)[-_ ]?(me|this)' "secrets/$name"; then die "secrets/$name holds an example, not a secret"; fi
+  done < <(secret_files)
+  if ! external && ! [[ "$(< secrets/database_password)" =~ ^[A-Za-z0-9._~-]{16,}$ ]]; then
+    die "secrets/database_password must be at least 16 letters, digits or . _ ~ -"
+  fi
+  for name in secret_key_base encryption_key; do
+    [ "$(tr -d '\n' < "secrets/$name" | wc -c)" -ge 32 ] || die "secrets/$name is shorter than 32 characters"
+  done
+}
+
+# --- Questions of init ------------------------------------------------------------------------------------------------
+
+# ask PROMPT: the answer in "answer". Without a terminal the answers are the lines of standard input.
+ask() {
+  if [ "${2:-}" = hidden ] && [ -t 0 ]; then
+    IFS= read -r -s -p "$1: " answer || answer_missing "$1"
+    echo
+  else
+    if [ -t 0 ]; then printf '%s: ' "$1"; fi
+    IFS= read -r answer || answer_missing "$1"
+  fi
+}
+answer_missing() { echo; die "no answer to \"$1\". What was answered is kept: run ./fleet init again"; }
+
+ask_setting() { # NAME PROMPT VALIDATOR [DEFAULT]
+  local problem='' answer
+  [ -z "$(setting "$1")" ] || return 0
+  while true; do
+    ask "$2${4:+ [$4]}"
+    answer="${answer:-${4:-}}"
+    if [[ "$answer" != *[[:space:]\"\'\$\`\\#]* ]] && "$3" "$answer"; then break; fi
+    problem="${problem:-has a space, a quote or another sign that no answer needs}"
+    [ -t 0 ] || die "$1: '$answer' $problem"
+    echo "'$answer' $problem."
+    problem=''
+  done
+  set_setting "$1" "$answer"
+}
+
+ask_file() { # SECRET PROMPT [optional]: copies the file that the person names into secrets/
+  local answer
+  ! there "$1" || return 0
+  while true; do
+    ask "$2"
+    if [ -z "$answer" ] && [ "${3:-}" = optional ]; then write_secret "$1" "$app_uid" < /dev/null; return 0; fi
+    if [ -f "$answer" ] && [ -s "$answer" ] && grep -q -e '-----BEGIN ' -- "$answer"; then break; fi
+    [ -t 0 ] || die "'$answer' is not a PEM file (an absolute path is safest)"
+    echo "'$answer' is not a PEM file (an absolute path is safest)."
+  done
+  write_secret "$1" "$app_uid" < "$answer"
+}
+
+ask_secret() { # SECRET PROMPT
+  local answer
+  ! there "$1" || return 0
+  while true; do
+    ask "$2" hidden
+    [ -z "$answer" ] || break
+    [ -t 0 ] || die "$2: an empty answer"
+  done
+  printf '%s' "$answer" | write_secret "$1" "$app_uid"
+}
+
+release_key() { # FILE: the key's line, or nothing
+  [ -f "$1" ] || return 0
+  grep -m 1 -x -E 'RW[A-Za-z0-9+/=]{54}' "$1" || true
+}
+
+# --- The database -----------------------------------------------------------------------------------------------------
+
+# What check-database.sql found, in "database_report". Stops when the server cannot connect as it would later.
+ask_database() {
+  database_report="$(compose run --rm -T --no-deps database-check < check-database.sql)" \
+    || die "the database does not accept the server (above). $(external \
+      && echo "It must accept the role cmdb with the password in secrets/database_password, over TLS with a certificate for $FLEET_DB_HOST that $([ -s secrets/database_ca.pem ] && echo secrets/database_ca.pem || echo "a public authority") signed. To answer again, remove that file from secrets/ and run ./fleet init" \
+      || echo "Is secrets/database_password the one this database was made with?")"
+}
+
+check_database() {
+  local problems
+  ask_database
+  problems="$(sed -n 's/^problem: //p' <<< "$database_report")"
+  [ -z "$problems" ] || die "the database cannot be used: $problems"
+  grep -q '^data: ' <<< "$database_report" || die "the database did not answer the checks"
+}
+
+# As the superuser, over the container's own socket, so its password is not needed here. Event triggers off, the search path
+# and the role pinned: nothing the app's role left in the database runs as the superuser (ops/postgres/audit-guard.sql).
+as_superuser() { # DATABASE, SQL on standard input
+  compose exec -T -e PGOPTIONS='-c event_triggers=off -c search_path=pg_catalog,pg_temp -c role=none -c client_min_messages=warning' postgres \
+    psql -X -q -v ON_ERROR_STOP=1 -U postgres -d "$1"
+}
+
+# --- Commands ---------------------------------------------------------------------------------------------------------
+
+make_keys() {
+  local name missing=()
+  for name in secret_key_base encryption_key; do there "$name" || missing+=("$name"); done
+  if ! external; then
+    for name in database_password postgres_superuser_password; do there "$name" || missing+=("$name"); done
+  fi
+  [ "${#missing[@]}" -gt 0 ] || return 0
+  # New keys over existing data would silently make every second factor useless.
+  if external; then
+    export_settings
+    ask_database
+    ! grep -q '^data: yes' <<< "$database_report" || die "this database has been set up by a server before, and its secrets are missing here: ${missing[*]}. Put your copy of secrets/ back, or use an empty database"
+  elif docker volume inspect "${project}_postgres" > /dev/null 2>&1; then
+    die "there is a database from before (the Docker volume ${project}_postgres), and its secrets are missing here: ${missing[*]}. Put your copy of secrets/ back. To start over without that data, remove the volume first"
+  fi
+  for name in "${missing[@]}"; do
+    case "$name" in
+      secret_key_base) random_hex 64 | write_secret "$name" "$app_uid" ;;
+      postgres_superuser_password) random_hex 32 | write_secret "$name" "$postgres_uid" ;;
+      *) random_hex 32 | write_secret "$name" "$app_uid" ;;
+    esac
+  done
+}
+
+check_certificate() { compose run --rm -T --no-deps certificate-check < /dev/null; }
+
+init() {
+  local key new_certificate='' email
+  [ $# -eq 0 ] || die "usage: ./fleet init"
+  check_machine
+  check_images
+  if ! [ -e "$settings_file" ]; then
+    cp fleet.env.example .new.settings && chmod 0644 .new.settings && mv .new.settings "$settings_file"
+  fi
+  read_file "$settings_file" settings
+  refuse_misplaced
+  [ -d secrets ] || mkdir -m 0700 secrets
+  rm -f .new.* secrets/.new.* # left by an interrupted run
+
+  ask_setting FLEET_DASHBOARD_HOST "Hostname of the dashboard, for example fleet.example.com" valid_hostname
+  if [[ "$(setting FLEET_DASHBOARD_HOST)" =~ \.(lan|local|localdomain|internal|intranet|corp|home|private|arpa|test)$ ]]; then
+    echo "Note: Google accepts only names under a public domain for sign-in, so nobody can sign in at $(setting FLEET_DASHBOARD_HOST)."
+  fi
+  ask_setting FLEET_AGENT_HOST "Hostname the agents connect to, for example agent.fleet.example.com" valid_agent_host
+  ask_setting FLEET_BIND_ADDRESS "Private address of this machine to listen on" valid_address
+  ask_setting GOOGLE_CLIENT_ID "Google OAuth client ID" valid_client_id
+  ask_setting FLEET_DATABASE "PostgreSQL: included or external" valid_database included
+  if external; then
+    ask_setting FLEET_DB_HOST "The database server's name, as in its certificate" valid_database_host
+  fi
+  check_settings
+  for key in current next; do
+    if [ -z "$(setting "FLEET_RELEASE_KEY_${key^^}")" ] && [ -n "$(release_key "release-keys/$key.pub")" ]; then
+      set_setting "FLEET_RELEASE_KEY_${key^^}" "$(release_key "release-keys/$key.pub")"
+    fi
+  done
+
+  ask_secret google_client_secret "Google OAuth client secret"
+  if external; then
+    ask_file database_ca.pem "File with the authority that signed the database's certificate (empty: a public one)" optional
+    ask_secret database_password "Password of the database role cmdb"
+  elif ! there database_ca.pem; then
+    write_secret database_ca.pem "$app_uid" < /dev/null
+  fi
+  make_keys
+
+  if ! there tls_certificate.pem && ! there tls_key.pem; then new_certificate=yes; fi
+  ask_file tls_certificate.pem "File with the certificate for both hostnames, and its chain"
+  ask_file tls_key.pem "File with its private key"
+  check_secrets
+  export_settings
+  if ! check_certificate; then
+    # Copies made just now, so the next run asks for them again. One that was here before stays.
+    if [ -n "$new_certificate" ]; then rm -f secrets/tls_certificate.pem secrets/tls_key.pem; fi
+    die "this certificate cannot be used (above). Run ./fleet init again with another"
+  fi
+
+  if ! [ -e "$admin_done" ] && ! [ -s "$pending_admin" ]; then
+    ask "Email address of the first administrator, as Google knows it"
+    email="$answer"
+    [[ "$email" =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]] || die "'$email' is not an email address. Run ./fleet init again"
+    printf '%s\n' "$email" > .new.admin && mv .new.admin "$pending_admin"
+  fi
+
+  say "ready. Two things now:"
+  echo "  1. Copy $PWD/secrets to a safe place away from this server. No backup holds it, and without it a restored"
+  echo "     database is of little use: every second factor must be set up again."
+  echo "  2. Run ./fleet up"
+}
+
+# Why a service did not start: its last lines. The server never logs a secret.
+show_log() { docker compose -p "$project" logs --no-log-prefix --tail 60 "$1" >&2 2>&1 || true; }
+
+allow() { # EMAIL
+  local output list
+  if output="$(compose exec -T app bin/docker-entrypoint bin/rails operators:allow "EMAIL=$1" < /dev/null 2>&1)"; then
+    say "$1 may sign in"
+  elif list="$(compose exec -T app bin/docker-entrypoint bin/rails operators:list < /dev/null 2> /dev/null)" && grep -q -i -F -e "$1  " <<< "$list"; then
+    say "$1 could sign in already"
+  else
+    printf '%s\n' "$output" >&2
+    return 1
+  fi
+}
+
+prepare() { # what every command but init needs
+  check_machine
+  [ -f "$settings_file" ] || die "there is no $settings_file here: run ./fleet init first"
+  read_file "$settings_file" settings
+  refuse_misplaced
+  check_settings
+  check_images
+  check_secrets
+  export_settings
+}
+
+up() {
+  local profile=() failed=''
+  [ $# -eq 0 ] || die "usage: ./fleet up"
+  prepare
+  check_certificate || die "this certificate cannot be used (above), so nothing was started or changed"
+  if ! external; then
+    profile=(--profile included-database)
+    say "starting PostgreSQL"
+    compose "${profile[@]}" up -d --wait postgres || { show_log postgres; die "PostgreSQL did not start (above)"; }
+    { printf "\\\\set password '%s'\n" "$(< secrets/database_password)"; cat setup-database.sql; } | as_superuser postgres \
+      || die "the role and the databases could not be set up (above)"
+  fi
+  check_database
+
+  say "starting the server. The first start sets up the databases and can take a few minutes"
+  compose "${profile[@]}" up -d --wait --wait-timeout 900 app || { show_log app; die "the server did not start (above)"; }
+  compose "${profile[@]}" up -d --wait jobs || { show_log jobs; die "the background jobs did not start (above)"; }
+  if ! external && ! as_superuser cmdb_production < audit-guard.sql; then
+    failed="the server runs, but the audit log's guard could not be installed (above). Run ./fleet up again"
+  fi
+  if [ -s "$pending_admin" ]; then
+    if allow "$(< "$pending_admin")"; then
+      # Once only: someone who is taken off the list later must not come back with the next start.
+      touch "$admin_done" && rm -f "$pending_admin"
+    else
+      failed="${failed:-the server runs, but the first administrator could not be let in (above). Run ./fleet admin EMAIL}"
+    fi
+  fi
+  [ -z "$failed" ] || die "$failed"
+
+  say "running: https://$(setting FLEET_DASHBOARD_HOST)"
+  if external; then echo "  The audit log's guard is a step for your database's administrator: docs/operations/self-host.md."; fi
+  echo "  Backups are not set up by this version. Until you have some, a lost disk is a lost server."
+}
+
+admin() {
+  [ $# -eq 1 ] && [ -n "$1" ] || die "usage: ./fleet admin EMAIL"
+  prepare
+  allow "$1" || die "this person was not let in (above). Is the server running? ./fleet up"
+}
+
+command="${1:-}"
+[ $# -eq 0 ] || shift
+case "$command" in
+  init | up | admin) "$command" "$@" ;;
+  *) echo "usage: ./fleet init | up | admin EMAIL" >&2; exit 2 ;;
+esac

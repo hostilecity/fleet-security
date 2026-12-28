@@ -1,0 +1,143 @@
+# Fleet Security, installed on your own server (FR-6.15, ADR 0049; guide: docs/operations/self-host.md).
+#
+# Start it with ./fleet up, not with docker compose: fleet checks the settings, the secrets and the certificate first, and
+# passes the values below that have no default. Without them Compose stops, so the checks cannot be skipped by accident.
+# To look at or stop what runs: docker compose -p fleet-security ps | logs | stop.
+#
+# No service has Docker's socket, a capability, or a published port, but for the app's HTTPS port on FLEET_BIND_ADDRESS.
+name: fleet-security
+
+x-hardening: &hardening
+  init: true
+  restart: unless-stopped
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-server: &server
+  <<: *hardening
+  image: ${FLEET_SERVER_IMAGE:?start the server with ./fleet up}
+  # Only settings that are not secret. fleet refuses a secret in this file.
+  env_file: [fleet.env]
+  volumes: ["storage:/rails/storage"]
+  networks: [default, database]
+  labels:
+    # Restarts the service when a file in secrets/ was replaced, such as a renewed certificate.
+    fleet-security.secrets-changed: "${FLEET_SECRETS_CHANGED:?start the server with ./fleet up}"
+
+# The database's address, and the secrets as files (bin/docker-entrypoint reads each NAME_FILE).
+x-database-settings: &database-settings
+  PGHOST: ${FLEET_DB_HOST:?start the server with ./fleet up}
+  PGPORT: ${FLEET_DB_PORT:?start the server with ./fleet up}
+  PGSSLMODE: ${FLEET_DB_SSLMODE:?start the server with ./fleet up}
+  PGSSLROOTCERT: ${FLEET_DB_SSLROOTCERT?start the server with ./fleet up}
+  DATABASE_PASSWORD_FILE: /run/secrets/database_password
+
+x-server-settings: &server-settings
+  <<: *database-settings
+  SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
+  FLEET_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+  GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+
+x-certificate-settings: &certificate-settings
+  FLEET_TLS_CERT_FILE: /run/secrets/tls_certificate
+  FLEET_TLS_KEY_FILE: /run/secrets/tls_key
+
+services:
+  # The dashboard and the agent API. It creates and migrates the databases when it starts.
+  app:
+    <<: *server
+    environment:
+      <<: [*server-settings, *certificate-settings]
+    secrets: [secret_key_base, encryption_key, google_client_secret, database_password, database_ca, tls_certificate, tls_key]
+    ports:
+      - target: 3443
+        published: "443"
+        host_ip: ${FLEET_BIND_ADDRESS:?start the server with ./fleet up}
+        protocol: tcp
+    depends_on:
+      postgres: { condition: service_healthy, required: false } # not there with an external database
+    healthcheck:
+      # The listener that agents use. -k: ./fleet up has checked the certificate, and localhost is not one of its names.
+      test: ["CMD", "curl", "-fsSk", "-o", "/dev/null", "--max-time", "5", "https://localhost:3443/up"]
+      interval: 5s
+      timeout: 6s
+      retries: 6
+      start_period: 10m # the first start creates the databases, and an upgrade may migrate for minutes
+
+  # Background jobs. It reads downloaded files, so it never gets the certificate's key, and its memory is limited: a large
+  # import is killed here, and not the database or the app.
+  jobs:
+    <<: *server
+    command: ["./bin/jobs"]
+    environment:
+      <<: *server-settings
+    secrets: [secret_key_base, encryption_key, google_client_secret, database_password, database_ca]
+    mem_limit: 1536m
+    memswap_limit: 1536m
+    depends_on:
+      app: { condition: service_healthy }
+
+  # Only with FLEET_DATABASE=included. No port is published, and the network it is on leads nowhere else.
+  postgres:
+    <<: *hardening
+    profiles: [included-database]
+    image: ${FLEET_POSTGRES_IMAGE:?start the server with ./fleet up}
+    user: "999:999" # the image's postgres user, from the start, so it needs no capability
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_superuser_password
+    secrets: [postgres_superuser_password]
+    volumes: ["postgres:/var/lib/postgresql/data"]
+    networks: [database]
+    stop_grace_period: 1m
+    healthcheck:
+      # Over TCP: while the image sets up a new database it listens on the socket only.
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 2m
+
+  # The checks that ./fleet runs before it starts anything, each once and with only what it needs.
+  certificate-check:
+    <<: *hardening
+    profiles: [checks]
+    restart: "no"
+    image: ${FLEET_SERVER_IMAGE:?start the server with ./fleet up}
+    command: ["./bin/tls-check"]
+    env_file: [fleet.env]
+    environment:
+      <<: *certificate-settings
+    secrets: [tls_certificate, tls_key]
+    network_mode: none
+
+  database-check:
+    <<: *hardening
+    profiles: [checks]
+    restart: "no"
+    image: ${FLEET_SERVER_IMAGE:?start the server with ./fleet up}
+    command: ["sh", "-c", 'PGPASSWORD="$$DATABASE_PASSWORD" exec psql -X -q -At -v ON_ERROR_STOP=1 -U cmdb -d cmdb_production']
+    environment:
+      <<: *database-settings
+      PGCONNECT_TIMEOUT: "15"
+    secrets: [database_password, database_ca]
+    networks: [default, database]
+
+networks:
+  default: {}
+  database:
+    internal: true
+
+volumes:
+  storage: {} # agent releases
+  postgres: {}
+
+# One file each, written by ./fleet init, readable only by the user of the container that needs it.
+secrets:
+  secret_key_base: { file: secrets/secret_key_base }
+  encryption_key: { file: secrets/encryption_key }
+  google_client_secret: { file: secrets/google_client_secret }
+  database_password: { file: secrets/database_password }
+  database_ca: { file: secrets/database_ca.pem }
+  tls_certificate: { file: secrets/tls_certificate.pem }
+  tls_key: { file: secrets/tls_key.pem }
+  postgres_superuser_password: { file: secrets/postgres_superuser_password }
