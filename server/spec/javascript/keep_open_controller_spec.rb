@@ -36,9 +36,11 @@ RSpec.describe "keep-open controller" do
     const { default: KeepOpen } = await import("data:text/javascript," + encodeURIComponent(source))
 
     // Morphs old into new as a Turbo page refresh does, with or without keep-open listening, and returns old's attributes.
-    const morph = (Type, oldAttributes, newAttributes, listening) => {
+    const morph = (Type, oldAttributes, newAttributes, listening, toggles = []) => {
       const old = new Type(oldAttributes)
-      if (listening) old.addEventListener("turbo:before-morph-attribute", (event) => new KeepOpen().protect(event))
+      const keepOpen = new KeepOpen()
+      toggles.forEach((open) => keepOpen.toggled({ target: Object.assign(old, { open }) }))
+      if (listening) old.addEventListener("turbo:before-morph-attribute", (event) => keepOpen.protect(event))
       morphAttributes(old, new Type(newAttributes), { callbacks: { beforeAttributeUpdated } })
       return Object.fromEntries(old.map)
     }
@@ -46,6 +48,8 @@ RSpec.describe "keep-open controller" do
       opened_kept: morph(HTMLDetailsElement, { id: "g", open: "" }, { id: "g" }, true),
       opened_without_controller: morph(HTMLDetailsElement, { id: "g", open: "" }, { id: "g" }, false),
       opened_by_refresh: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true),
+      closed_kept: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false]),
+      reopened: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false, true]),
       other_attribute: morph(HTMLDetailsElement, { id: "g", class: "x" }, { id: "g" }, true),
       other_element: morph(HTMLDivElement, { open: "" }, {}, true)
     }))
@@ -60,12 +64,14 @@ RSpec.describe "keep-open controller" do
 
     expect(JSON.parse(out)).to eq(
       "opened_kept" => { "id" => "g", "open" => "" }, "opened_without_controller" => { "id" => "g" }, # Turbo itself closes it
-      "opened_by_refresh" => { "id" => "g", "open" => "" }, "other_attribute" => { "id" => "g" }, "other_element" => {}
+      "opened_by_refresh" => { "id" => "g", "open" => "" },
+      "closed_kept" => { "id" => "g" }, "reopened" => { "id" => "g", "open" => "" }, # closed here, it stays closed
+      "other_attribute" => { "id" => "g" }, "other_element" => {}
     )
   end
 
   let(:anchor_harness) { <<~JS }
-    globalThis.HTMLDetailsElement = class { constructor(holds) { this.holds = holds; this.open = false } contains(node) { return node.id === this.holds } }
+    globalThis.HTMLDetailsElement = class { constructor(holds) { this.holds = holds; this.open = false } addEventListener() {} contains(node) { return node.id === this.holds } }
     const { default: KeepOpen } = await import("data:text/javascript," + encodeURIComponent(process.argv[1].replace(/^import \\{ Controller \\}.*$/m, "class Controller {}")))
     const opened = (hash, element) => {
       let scrolled = false
@@ -77,7 +83,7 @@ RSpec.describe "keep-open controller" do
       return [element.open === true, scrolled]
     }
     console.log(JSON.stringify({ holds: opened("#work", new HTMLDetailsElement("work")), other: opened("#work", new HTMLDetailsElement("score")),
-                                 none: opened("", new HTMLDetailsElement("work")), unknown: opened("#x", new HTMLDetailsElement("work")), box: opened("#work", { contains: () => true }) }))
+                                 none: opened("", new HTMLDetailsElement("work")), unknown: opened("#x", new HTMLDetailsElement("work")), box: opened("#work", { addEventListener() {}, contains: () => true }) }))
   JS
 
   it "opens the disclosure that holds what the address names, and no other (UX-HOST #543)" do

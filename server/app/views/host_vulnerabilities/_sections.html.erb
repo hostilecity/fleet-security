@@ -25,6 +25,10 @@
   <details class="bucket" id="fix" open>
     <summary><%= bucket_head("fix", counts["fix"], words["fix"], kept: kept.(fix, counts["fix"])) %></summary>
     <div class="inner">
+      <%# Over the heading's right end where there is room, under it on a phone. %>
+      <% if update && !update.blocked && !update.task %>
+        <p class="bucket-action"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %></p>
+      <% end %>
       <%= render "host_vulnerabilities/page_notice", groups: sections.kernel, id: "kernel_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <%= render "host_vulnerabilities/page_notice", groups: sections.packages, id: "fix_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <% if fix.zero? %>
@@ -39,9 +43,6 @@
       <% end %>
     </div>
   </details>
-  <% if update && !update.blocked && !update.task %>
-    <p class="bucket-action"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %></p>
-  <% end %>
   </div>
 <% elsif !untriaged_only %>
   <%= closed.("fix") %>
@@ -55,7 +56,7 @@
       <% if attention.groups.empty? %>
         <p class="muted" id="attention_none"><%= filtered ? "No findings in Needs attention match." : "Nothing here." %></p>
       <% else %>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Needs attention, by advisory"><table id="attention_list" class="findings by-package"><caption class="visually-hidden">Needs attention, by advisory</caption>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Needs attention, by advisory"><table id="attention_list" class="findings by-package stack"><caption class="visually-hidden">Needs attention, by advisory</caption>
           <thead><tr><th scope="col">Package and advisory</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here, and the decision</th><th scope="col" class="num">Findings</th></tr></thead><tbody>
           <% attention.groups.each do |group| %>
             <% first = group.findings.first %>
@@ -64,11 +65,11 @@
             <tr><th scope="row"><%= safe_join(names.map { |package| link_to(package, package_vulnerabilities_host_path(host, package:), class: "mono") }, ", ") %>
                 <span class="advisory"><%= advisory_cell(group.advisory) %></span>
                 <% if triage %><%= triage_lines(first, triage[first], page: :tab, status: triage_status, os: triage_os) %><% end %></th>
-              <td><%= severity_tag(group.advisory.severity) %></td>
-              <td class="versions"><span class="mono installed"><%= versions.one? ? versions.first : "Several" %></span><span class="state-note"><%= safe_join(group.findings.map { |finding| no_fix_words(finding) }.uniq(&:to_s), tag.br) %></span></td>
-              <td><div class="signals"><%= advisory_signals(group, sections) %></div><%= safe_join(group.findings.map { |f| triage_reason(f, sections, signals, pro_counted:) }.uniq(&:to_s)) %>
+              <td data-label="Worst"><%= severity_tag(group.advisory.severity) %></td>
+              <td class="versions" data-label="Installed, then fixed in"><span class="mono installed"><%= versions.one? ? versions.first : "Several" %></span><span class="state-note"><%= safe_join(group.findings.map { |finding| no_fix_words(finding) }.uniq(&:to_s), tag.br) %></span></td>
+              <td data-label="Why it is here, and the decision"><div class="signals"><%= advisory_signals(group, sections) %></div><%= safe_join(group.findings.map { |f| triage_reason(f, sections, signals, pro_counted:) }.uniq(&:to_s)) %>
                 <div class="decision"><%= decision_cell(host, group.advisory, sections.decisions) %></div></td>
-              <td class="num"><%= number_with_delimiter(group.findings.size) %></td></tr>
+              <td class="num" data-label="Findings"><%= number_with_delimiter(group.findings.size) %></td></tr>
           <% end %>
           </tbody></table></div>
         <% if attention.paged? %>

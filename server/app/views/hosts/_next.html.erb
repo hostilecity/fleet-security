@@ -14,6 +14,8 @@
           <% when :reboot, :new_kernel %>
             <details class="pop" id="steps_<%= action.kind %>" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary class="btn quiet">Show steps</summary>
               <div class="pop-panel"><%= render "hosts/steps/#{action.kind}", actions: %></div></details>
+          <% when :identity, :recovery, :restart_loop %>
+            <%= link_to "What to do", "##{dom_id(host, { identity: :machine_id_mismatch }.fetch(action.kind, action.kind))}", class: "btn quiet" %>
           <% when :decide %>
             <%= link_to "Review", vulnerabilities_host_path(host, anchor: "attn"), class: "btn quiet" %>
           <% end %></li>
@@ -25,6 +27,6 @@
     <p id="next_none"><%= actions.known? ? "No update, reboot or decision to suggest." : "Not known what to do." %><% if open.any? %> Still open: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.<% end %></p>
     <% if (caveats ||= host_next_caveats(summary, actions, signals)).any? %><p class="small muted" id="next_caveats"><%= safe_join(caveats, " ") %></p><% end %>
   <% else %>
-    <p id="next_none">Nothing to do now.</p>
+    <p id="next_none">Nothing to do now. <%= host_low_risk_words(host, summary) %></p>
   <% end %>
 </section>

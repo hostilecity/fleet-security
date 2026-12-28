@@ -181,6 +181,7 @@
     <div class="inner">
       <% if show_buckets && @state_counts["open"].positive? && untriaged < @state_counts["open"] %>
         <p id="bucket_legend">Findings: <%= bucket_shares(@bucket_counts, @state_counts["open"] - untriaged) %><%= " of the #{number_with_delimiter(@state_counts["open"] - untriaged)} triaged" if untriaged.positive? %>. Every open finding is counted once, in one bucket<%= " or as not triaged yet" if untriaged.positive? %>; they add up to <%= number_with_delimiter(@state_counts["open"]) %>. The bucket never changes a finding's severity or state.</p>
+        <p id="low_risk_meaning">Low risk is what has no fix for this release and is local only, needs a login or a user's action, is of low severity or minor, has no known sign of exploitation or exposure, or is under a recorded control.</p>
         <p id="fix_note">The kernel comes first because its action differs: a kernel update is a new package, which the update task does not install, and it fixes nothing until the host boots it. A row's fix comes from the advisory data (F1), or from <%= distribution == "Ubuntu" ? "Ubuntu's triage" : "Debian's tracker" %> when the advisory data has not caught up (F2). Whether the host's mirror has the fix yet is not known.</p>
       <% end %>
       <% if @triage && @triage_release && @sections.findings.any? %>

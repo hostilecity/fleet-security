@@ -34,7 +34,7 @@
         <% if work.reboot %>
           <li><strong>Reboot</strong> into the newer kernel, which is installed but not running. It has fixes for <%= pluralize(work.reboot.advisories, "kernel advisory", plural: "kernel advisories") %> on the running kernel<%= kernel_modules_words(work.reboot, local_assigns[:ecosystem]) %>: an installed kernel does nothing until it is booted.</li>
         <% elsif work.reboot_flag_only? %>
-          <li id="work_reboot_flag"><strong>Reboot</strong>: the host reports that one is required<%= safe_join([ ", for ", safe_join(work.reboot_packages.first(shown).map { |p| tag.span(p, class: "mono") }, ", ") ]) if work.reboot_packages.present? %>. Until then, updated libraries may still be loaded in running programs.</li>
+          <li id="work_reboot_flag"><strong>Reboot</strong>: the host reports that one is required<%= safe_join([ ", for ", safe_join(work.reboot_packages.first(shown).map { |p| tag.span(p, class: "mono") }, ", ") ]) if work.reboot_packages.present? %>. Until then, the old version may still be in use.</li>
         <% end %>
       </ul>
     <% end %>

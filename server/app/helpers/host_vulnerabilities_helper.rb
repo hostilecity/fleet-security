@@ -554,7 +554,8 @@ module HostVulnerabilitiesHelper
   # What each bucket holds and what to do about it: { bucket => [what, act, meaning] }. A host not evaluated now (#447; approved mockup
   # ubuntu/states.html#off-profile) says when its findings were last checked first.
   def bucket_words(work, counts, summary, distribution)
-    meaning = { "fix" => "a fix for this release", "attention" => "no fix for this release, with evidence that it can be exploited here", "low_risk" => "no fix, and hard to reach or minor",
+    unfixed = summary.pro_fix_count.positive? ? "no fix this host can install" : "no fix yet"
+    meaning = { "fix" => "a fix for this release", "attention" => "#{unfixed}, with evidence that it can be exploited here", "low_risk" => "no fix, and low in urgency",
                 "ignorable" => "#{distribution} or this host's own state says it does not apply here" }
     unless summary.vulnerabilities_evaluated?
       kept_at, = summary.kept_from
@@ -566,7 +567,7 @@ module HostVulnerabilitiesHelper
     steps = [ (pluralize(work.upgrades.size, "package update") if work.upgrades.any?), ("a new kernel" if work.kernel_install), ("a reboot" if work.reboot) ].compact
     {
       "fix" => [ steps.to_sentence.presence || "no update or kernel step would fix a finding", nil ],
-      "attention" => [ "no fix yet for #{pluralize(work.attention_advisories, 'advisory', plural: 'advisories')}, with evidence that it can be exploited here", decisions_words(work) ],
+      "attention" => [ "#{unfixed} for #{pluralize(work.attention_advisories, 'advisory', plural: 'advisories')}, with evidence that it can be exploited here", decisions_words(work) ],
       "low_risk" => [ meaning["low_risk"], "Watch" ],
       "ignorable" => [ meaning["ignorable"], "Nothing to do" ]
     }

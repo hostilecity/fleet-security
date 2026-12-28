@@ -950,7 +950,7 @@ section.score { margin: 0 0 var(--s5); }
 .btn.small { min-height: 1.875rem; padding: 0 0.625rem; }
 .bucket.closed, details.bucket > summary { background: var(--surface-rail); border: solid var(--line); border-width: 1px 0; padding: 0.625rem var(--s3); min-height: 2.75rem; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); align-items: center; list-style: none; font-size: var(--text-sm); }
 :is(details.bucket, .bucket-box, .bucket.closed) + :is(details.bucket, .bucket-box, .bucket.closed) { margin-top: -1px; }
-.bucket-box:has(> .bucket-action) > details > summary { padding-right: 12rem; }
+.bucket-box:has(.bucket-action) > details > summary { padding-right: 12rem; }
 details.bucket > summary::-webkit-details-marker { display: none; }
 details.bucket > summary::before { content: ""; width: 0.4375rem; height: 0.4375rem; border: solid var(--text-muted); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); flex: none; transition: transform var(--motion); }
 details.bucket[open] > summary::before { transform: rotate(45deg); }
@@ -960,7 +960,7 @@ details.bucket[open] > summary::before { transform: rotate(45deg); }
 .bucket.closed { padding-left: 1.875rem; }
 .bucket .show { margin-left: auto; }
 details.bucket > .inner { padding: 0 0 var(--s4); }
-details.bucket > .inner > p { margin: var(--s3) var(--s3) 0; }
+details.bucket > .inner > p:not(.bucket-action) { margin: var(--s3) var(--s3) 0; }
 /* The rows of the sections share their columns, so they read as one table. The names of the columns are said once. */
 .by-package { table-layout: fixed; }
 .table-wrap > table.by-package { min-width: 54rem; }
@@ -1076,8 +1076,8 @@ ol.rank .line { display: block; font-size: var(--text-xs); color: var(--text-mut
   .next .pop .btn { margin: 0; }
   .next .pop-panel { right: auto; left: 0; max-width: calc(100vw - 5rem); }
   .host-head .pop-menu { right: auto; left: 0; min-width: 11rem; }
-  .bucket-action { position: static; margin: var(--s3) 0; }
-  .bucket-box:has(> .bucket-action) > details > summary { padding-right: var(--s3); }
+  .bucket-action { position: static; margin: var(--s3); }
+  .bucket-box:has(.bucket-action) > details > summary { padding-right: var(--s3); }
   .toolbar .search { flex: 1 1 100%; }
   dl.agents { grid-template-columns: 1fr 1fr; }
   .agents > div:nth-child(3) { padding-left: 0; border-left: 0; }
@@ -1132,6 +1132,10 @@ ol.rank .line { display: block; font-size: var(--text-xs); color: var(--text-mut
   table.stack td, table.stack td:first-child { border: 0; padding: 0.1875rem 0; white-space: normal; }
   table.stack td[data-label]:not([data-label=""], :first-child)::before { content: attr(data-label); display: block; font: 400 var(--text-xs)/1.4 var(--sans); color: var(--text-muted); }
   table.stack td:first-child { font-weight: 700; }
+  .table-wrap > table.by-package:not(.stack):has(:is(thead th, td):nth-child(5)) { min-width: 54rem; }
+  .table-wrap > table.by-package.stack { min-width: 0; }
+  table.stack tbody th { display: block; width: 100%; padding: 0.1875rem 0; border: 0; }
+  .table-wrap > table.stack.by-package tbody td.num { text-align: left; }
 }
 /* Batch numbers stay on one line and host names keep a readable width, except where rows are cards. */
 @container main (min-width: 34.0625rem) {
@@ -1170,6 +1174,7 @@ ol.rank .line { display: block; font-size: var(--text-xs); color: var(--text-mut
   .lamp::before { color: CanvasText !important; }
   :is(.sev, .tier, .bk, .none-open, .not-eval, .overdue, .matches, .notice)::before, .meter span { background: CanvasText !important; }
   .meter, .bar-stack { border: 1px solid CanvasText; }
+  nav.tabs a:not([aria-current]) { border-bottom-color: Canvas; } /* a transparent line is drawn there */
   .meter { background: Canvas; }
   /* A host's lamp: a disc, a thick ring while it is silent, a thin one while it is not evaluated. The mark over each group says its tier with its name. */
   .instrument { border: 1px solid CanvasText; }

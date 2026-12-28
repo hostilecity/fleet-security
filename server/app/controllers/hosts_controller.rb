@@ -90,15 +90,15 @@ class HostsController < ApplicationController
     super
   end
 
-  # Do next, why the host has its tier, and what changed (UX-HOST #543), for an active host: nothing can be done from here on another.
+  # Why the host has its tier and what changed (UX-HOST #543), for a host in any state, and Do next for an active one: nothing can be done from here on another.
   def load_next_actions
     @activity = HostActivity.new(@host, summary: @summary)
+    @exposure = HostExposure.new(@host.id) if @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
     return unless @host.enrollment_state == "active"
 
     @decisions = HostDecisions.new(@host.id)
     @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions),
                                           profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff))
-    @exposure = HostExposure.new(@host.id) if @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
   end
 
   # Newest first, each with the changes from the snapshot before it.

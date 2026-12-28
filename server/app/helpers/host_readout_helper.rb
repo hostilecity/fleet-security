@@ -12,7 +12,7 @@ module HostReadoutHelper
   # Why a host has its tier (VulnerabilityExposure::TIER_RULES), as a sentence about this one.
   TIER_WHY = {
     4 => "CISA lists a flaw open on this host as exploited, which puts it in the highest tier whatever its points.",
-    3 => "A critical or high advisory needs attention and has no fix.",
+    3 => "A critical or high advisory needs attention, and there is no fix for it that this host can install.",
     2 => "A critical or high advisory has a fix waiting.",
     1 => "It has points, but no critical or high advisory with a fix or in need of attention.",
     0 => "No open advisory gives it points."
@@ -37,13 +37,8 @@ module HostReadoutHelper
 
   # "Deviates from the baseline" or "Baseline not known", linked to why. nil when it matches, or for a release that has none.
   def host_baseline_words(host, baseline)
-    return if host.enrollment_state != "active" || baseline.nil? || !baseline.in_profile? || baseline.matches?
-
-    subject = baseline.full? ? "the baseline" : "its package sources"
-    words = if baseline.state == :deviates then baseline.full? ? "Deviates from the baseline" : "Package sources outside the baseline"
-    else "#{subject.sub('the ', '').sub('its ', '').upcase_first} not known"
-    end
-    link_to(words, host_path(host, anchor: "baseline"), class: "baseline-word")
+    words = baseline_words_of(host, baseline)
+    link_to(words, host_path(host, anchor: "baseline"), class: "baseline-word") if words
   end
 
   # ---- About this host: what each closed part holds, in a few words. Unknown is said, never left blank. ----
@@ -77,6 +72,13 @@ module HostReadoutHelper
   def agent_brief(host, now)
     recovery = { not_set_up: "recovery mode not set up", unchecked: "recovery mode not known", not_reported: "recovery mode not known" }[host.recovery_mode_coverage]
     [ host.agent_version || "Version not known", (host.first_seen_at ? "first seen #{day_words(host.first_seen_at.utc.to_date, now)}" : "never seen"), recovery ].compact.join(", ")
+  end
+
+  def baseline_words_of(host, baseline)
+    return if host.enrollment_state != "active" || baseline.nil? || !baseline.in_profile? || baseline.matches?
+    return baseline.full? ? "Deviates from the baseline" : "Package sources outside the baseline" if baseline.state == :deviates
+
+    "#{baseline.full? ? 'Baseline' : 'Package sources'} not known"
   end
 
   # Whether the figures from a report of this time are from a day to name.
@@ -132,8 +134,9 @@ module HostReadoutHelper
     qualifiers = VulnerabilityExposure.qualifiers(signals: [], tracker: summary.tracker_status)
     reboot = "reboot not known" if summary.reboot_unknown_reason
     if items.zero?
+      attention = attention_unfixed_words(scores)&.sub("no fix yet", summary.pro_fix_count.positive? ? "no fix this host can install" : "no fix yet")
       big = reboot ? tag.span("Not known", class: "not-eval") : "0 items"
-      detail = [ (reboot ? reboot.upcase_first : "Nothing to install"), attention_unfixed_words(scores), *qualifiers ].compact.join(", ")
+      detail = [ (reboot ? reboot.upcase_first : "Nothing to install"), attention, *qualifiers ].compact.join(", ")
     else
       big = pluralize(number_with_delimiter(items), "item")
       detail = [ work_words(scores).gsub("upgrade", "update").upcase_first, reboot, *qualifiers ].compact.join(", ")

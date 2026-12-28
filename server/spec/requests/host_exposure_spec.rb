@@ -50,7 +50,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     ])
     expect(words(page.at_css("#score_table tfoot"))).to eq("Total 27")
     expect(page.at_css("#score_pending")).to be_nil
-    expect(page.at_css("#score_tier").text.squish).to start_with("A critical or high advisory needs attention and has no fix.")
+    expect(page.at_css("#score_tier").text.squish).to start_with("A critical or high advisory needs attention, and there is no fix for it that this host can install.")
     expect(page.css("#score_rules tbody tr").size).to eq(7) # the five buckets and the two listener rows
 
     # The run: no fixable critical since the host was scored.
@@ -472,7 +472,7 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     get overview
     expect(page.at_css("#score")).to be_nil
     expect(words(page.at_css("#score_unknown"))).to start_with("Exposure not known")
-    expect(words(page.at_css("#next_none"))).to start_with("Not known what to do. Still open: 1 finding not triaged yet")
+    expect(words(page.at_css("#next_none"))).to start_with("Not known what to do. Still open: CIS checks not evaluated, 1 finding not triaged yet")
     get "/hosts"
     expect(page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6]).to eq([ "Not triaged yet", "Not counted yet" ])
   end

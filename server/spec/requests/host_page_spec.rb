@@ -14,7 +14,8 @@ RSpec.describe "Host page", :signed_in, type: :request do
     record_heartbeat(host)
     record_inventory(host)
     types = [ "refresh_reports", ("apply_package_updates" if updates) ].compact
-    host.update_columns(task_catalog_version: TaskCatalog.current.version, task_types_supported: TaskCatalog.current.types, task_types_enabled: types, task_capabilities_reported_at: now)
+    host.update_columns(task_catalog_version: TaskCatalog.current.version, task_types_supported: TaskCatalog.current.types, task_types_enabled: types, task_capabilities_reported_at: now,
+                        agent_recovery_coverage: "set_up")
     package_set!(host, at: now)
     vulns_evaluated!(host)
     host
@@ -95,7 +96,7 @@ RSpec.describe "Host page", :signed_in, type: :request do
         before = host.attributes.slice(*columns.keys.map(&:to_s))
         host.update_columns(columns)
         visit host
-        expect(actions.first).to eq([ "Update all packages", "One of them has the fix for 1 finding. #{words}", nil ])
+        expect(actions.last).to eq([ "Update all packages", "One of them has the fix for 1 finding. #{words}", nil ])
         host.update_columns(before)
       end
       create_task_batch(host, type: "apply_package_updates")
@@ -135,16 +136,24 @@ RSpec.describe "Host page", :signed_in, type: :request do
       host = ready
       visit host
       open = -> { page.css("#next_none a").map { |a| text(a) } }
-      expect(text(page.at_css("#next_none"))).to start_with("No update, reboot or decision to suggest. Still open: its CIS checks, not evaluated")
+      expect(text(page.at_css("#next_none"))).to start_with("No update, reboot or decision to suggest. Still open: CIS checks not evaluated")
 
       allow_any_instance_of(HostSummary).to receive(:cis).and_return(CisCompliance::Summary.new(passed: 5, failed: 0, not_applicable: 0, not_readable: 0, not_evaluated: 0)) # rubocop:disable RSpec/AnyInstance
       allow_any_instance_of(HostSummary).to receive_messages(baseline: nil, report_types: []) # rubocop:disable RSpec/AnyInstance
       visit host
       expect(text(page.at_css("#next_none"))).to eq("Nothing to do now.")
 
+      # Almost every host has some of these, and they need nothing (review of #633).
       findings!(host, "low", rule: "L2")
       visit host
-      expect(open.call).to eq([ "1 finding of low risk or ignorable" ])
+      expect(text(page.at_css("#next_none"))).to eq("Nothing to do now. 1 low-risk finding stays open.")
+      findings!(host, "low", "low", rule: "I2")
+      visit host
+      expect(text(page.at_css("#next_none"))).to eq("Nothing to do now. 3 low-risk or ignorable findings stay open.")
+      findings!(host, "low", rule: "O1", kev: true)
+      visit host
+      expect(open.call).to eq([ "a known exploited flaw under a control" ])
+      VulnerabilityFinding.where(host:).delete_all
       findings!(host, "low")
       visit host
       expect(open.call).to eq([ "1 finding not triaged yet" ])
@@ -176,8 +185,106 @@ RSpec.describe "Host page", :signed_in, type: :request do
 
       HostVulnerabilityEvaluation.where(host:).update_all(state: "not_evaluated", reason: "no_advisory_data", detail: "No advisory data yet.")
       visit host
-      expect(text(page.at_css("#next_none"))).to eq("Not known what to do. Still open: its vulnerabilities, not evaluated.")
+      expect(text(page.at_css("#next_none"))).to eq("Not known what to do. Still open: vulnerabilities not evaluated.")
       expect(text(page.at_css("#score_unknown"))).to include("Exposure not known", "No advisory data yet.")
+    end
+
+    # Review of #633, 1: its own trouble comes first, and "Nothing to do" is never said over a notice that says what to do.
+    it "leads with the trouble of its agent, each linked to its notice, with nothing else wrong" do
+      host = ready
+      allow_any_instance_of(HostSummary).to receive(:cis).and_return(CisCompliance::Summary.new(passed: 5, failed: 0, not_applicable: 0, not_readable: 0, not_evaluated: 0)) # rubocop:disable RSpec/AnyInstance
+      allow_any_instance_of(HostSummary).to receive_messages(baseline: nil, report_types: []) # rubocop:disable RSpec/AnyInstance
+      restarts = Array.new(4) { |i| (10 * (i + 1)).minutes.ago }
+      {
+        "Find out which machine uses its credential" => { machine_id_mismatch_at: now },
+        "Get its agent out of recovery mode" => { agent_recovery_since: now, agent_recovery_reason: "a loop failed" },
+        "Find out why its agent keeps restarting" => { agent_process_started_at: now, agent_restarts: 4, agent_recent_restarts: restarts, agent_restarted_at: restarts.first }
+      }.each do |title, columns|
+        before = host.attributes.slice(*columns.keys.map(&:to_s))
+        host.update_columns(columns)
+        visit host
+        expect(actions.map(&:first)).to eq([ title ])
+        link = page.at_css("#next li a.btn")
+        expect(text(link)).to eq("What to do")
+        expect(page.at_css("#{link['href']}.notice")).to be_present
+        host.update_columns(before)
+      end
+
+      silent_for(host, 5.hours)
+      visit host
+      expect(actions).to eq([ [ "Check this host, which is offline", "Start it or check its network. What is shown is what was last known.", nil ] ])
+      silent_for(host, 10.minutes)
+      visit host
+      expect(text(page.at_css("#next_none"))).to end_with("Still open: a heartbeat that is late.")
+      record_heartbeat(host)
+      Liveness.evaluate!
+      host.update_columns(agent_recovery_coverage: "not_set_up")
+      visit host
+      expect(text(page.at_css("#next_none"))).to end_with("Still open: recovery mode, which is not known to be set up.")
+    end
+
+    it "says why vulnerabilities are not in the list when only the agent's trouble is" do
+      host = ready
+      HostVulnerabilityEvaluation.where(host:).update_all(state: "not_evaluated", reason: "no_advisory_data", detail: "No advisory data yet.")
+      host.update_columns(machine_id_mismatch_at: now)
+      visit host
+      expect(text(page.at_css("#next_caveats"))).to eq("Its vulnerabilities are not known: no advisory data yet.")
+    end
+
+    # Review of #633, 2.
+    it "offers the new kernel for a known exploited flaw in a package that only it replaces, beside the update" do
+      host = ready
+      HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS")
+      findings!(host, "high", rule: "F1", kev: true, source: "linux").first.update!(package: "linux-tools-7.0.0-22", last_ecosystem: "Ubuntu:26.04:LTS")
+      findings!(host, "low", rule: "F1", source: "curl")
+      visit host
+      expect(actions).to eq([
+        [ "Install the new kernel, then reboot", "Known exploited It has the fix for 1 known exploited flaw. Done on the host: no task installs new packages.", "Show steps" ],
+        [ "Update all packages", "One of them has the fix for 1 finding.", "Update packages" ]
+      ])
+    end
+
+    # Review of #633, 3: one order for both pages (NextActionOrder), and one reboot instead of two.
+    it "is in the overview's order when an update and a reboot both fix a known exploited flaw" do
+      host = ready
+      findings!(host, "high", rule: "K1", kev: true, source: "linux")
+      findings!(host, "critical", rule: "F1", kev: true, source: "samba")
+      visit host
+      expect(actions.map(&:first)).to eq([ "Update all packages", "Reboot" ])
+      expect(actions.last[1]).to eq("Known exploited A newer kernel is installed, not running. It has the fix for 1 finding, 1 known exploited flaw among them.")
+      get "/"
+      expect(page.css("#next ol.next > li .what").map { |what| text(what) }).to start_with("Update all packages on 1 host", start_with("Reboot 1 host"))
+    end
+
+    # Review of #633, 6.
+    it "does not say that there is no fix yet of a flaw whose fix is in Ubuntu Pro" do
+      host = ready
+      findings!(host, "high", rule: "N3", source: "nodejs").first.update!(pro_fix: true)
+      visit host
+      expect(actions.sole[1]).to eq("It has no fix this host can install.")
+      expect(text(page.at_css("#glance_work"))).to include("1 finding needs attention, no fix this host can install")
+      visit host, "vulnerabilities"
+      expect(text(page.at_css("#attn > summary .what"))).to start_with("no fix this host can install for 1 advisory")
+    end
+
+    # Review of #633, 8.
+    it "says what the last update held back, linked to it" do
+      host = ready
+      findings!(host, "high", rule: "F1", source: "openssl")
+      updated = lambda do |held|
+        create_task(host, type: "apply_package_updates").tap do |task|
+          task.claim!(actor: host, lease_expires_at: 5.minutes.from_now)
+          task.start!(actor: host, lease_expires_at: 5.minutes.from_now)
+          task.succeed!(actor: host, exit_status: 0, report: { result_report_id: SecureRandom.uuid, result_digest: SecureRandom.hex(32), result_received_at: now, result_details: { "packages_held_back" => held } })
+        end
+      end
+      task = updated.call(%w[openssl libssl3t64])
+      visit host
+      expect(actions.sole).to eq([ "Update all packages", "One of them has the fix for 1 finding. The last update held back 2 packages.", "Update packages" ])
+      expect(page.at_css("#next .why a")["href"]).to eq("/tasks/#{task.id}")
+      updated.call([])
+      visit host
+      expect(actions.sole[1]).to eq("One of them has the fix for 1 finding.")
     end
 
     it "suggests nothing from findings kept from an earlier evaluation" do
@@ -254,7 +361,7 @@ RSpec.describe "Host page", :signed_in, type: :request do
       ending = findings!(host, "low", rule: "L2").sole
       decide!(ending, "accepted", Date.current + 1)
       visit host
-      expect(actions.sole[0..1]).to match([ "Decide on 2 advisories", start_with("1 advisory with no fix, and 1 decision that ended or will soon.") ])
+      expect(actions.sole[0..1]).to match([ "Decide on 2 advisories", start_with("1 advisory with no fix yet, and 1 decision that ended or will soon.") ])
       decide!(third, "accepted", Date.current + 120)
       visit host
       expect(actions.sole[1]).to start_with("A decision ended or is about to.")
@@ -297,6 +404,20 @@ RSpec.describe "Host page", :signed_in, type: :request do
     end
   end
 
+  # Review of #633, 5.
+  it "keeps the score of a revoked and a retired host, where their exposure leads" do
+    current_data!
+    host = ready
+    findings!(host, "high", rule: "F1", source: "openssl")
+    host.revoke!(actor: Audit::SYSTEM)
+    visit host
+    expect([ page.at_css("#glance_exposure")["href"], text(page.at_css("#score_points")) ]).to eq([ "/hosts/#{host.id}#score", "10 points" ])
+    expect(page.at_css("#next")).to be_nil # nothing can be done from here
+    host.retire!(actor: Audit::SYSTEM)
+    visit host
+    expect(text(page.at_css("#score_heading"))).to eq("Why Fixes waiting")
+  end
+
   it "says that some packages belong to one kernel when the update fixes the rest of their source" do
     current_data!
     host = ready
@@ -313,7 +434,7 @@ RSpec.describe "Host page", :signed_in, type: :request do
     HostApplicability.where(host:).delete_all
     HostApplicability.create!(host:, reboot_required: true, reboot_packages: %w[libc6 dbus], reboot_changed_at: now)
     visit host
-    expect(actions).to eq([ [ "Reboot", "The host reports that it needs one, for libc6 and dbus. Until then, programs may still use old libraries.", "Show steps" ] ])
+    expect(actions).to eq([ [ "Reboot", "The host reports that it needs one, for libc6 and dbus. Until then, the old version may still be in use.", "Show steps" ] ])
   end
 
   it "says in a closed part that its disks and interfaces were not reported, or that there are none" do
