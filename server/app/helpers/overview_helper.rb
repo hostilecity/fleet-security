@@ -205,8 +205,8 @@ module OverviewHelper
     "#{names.first(SOURCES_NAMED).join(', ')} and #{pluralize(more, 'other package')}"
   end
 
-  # A CVE id, whole on its line. It gets its link with the CVE page (CVE-SEARCH #554).
-  def cve_reference(cve) = tag.span(cve, class: "nowrap")
+  # A CVE id, whole on its line, leading to its page (CVE-SEARCH #554).
+  def cve_reference(cve) = link_to(cve, cve_path(cve), class: "nowrap")
 
   # The button: the update's confirmation for the hosts that can take it, or the list of them.
   def action_link(action)

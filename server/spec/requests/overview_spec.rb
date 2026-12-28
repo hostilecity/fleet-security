@@ -593,6 +593,19 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
   end
 
+  it "asks about a CVE from the page's head, and leads from each CVE it names to its page" do
+    findings!(scored("Web"), "high", rule: "N1", kev: true).first.advisory.update!(aliases: %w[CVE-2026-1001])
+    KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date - 20)
+    get "/"
+    form = page.at_css(".page-head form[role=search]")
+    expect([ form["action"], form["method"] ]).to eq(%w[/cves post])
+    post "/cves", params: { form.at_css("input[type=search]")["name"] => "cve-2026-1001" }
+    follow_redirect! # to the list of answers, which sends one id on
+    expect(response).to redirect_to("/cves/CVE-2026-1001")
+    get "/"
+    expect(page.css("main a").map { |a| a["href"] }.grep(%r{\A/cves/}).uniq - [ "/cves/CVE-2026-1001" ]).to eq([])
+  end
+
   it "links the counts of its checks to the hosts they count, not to a page that sends them on" do
     host = scored("Web")
     cis_results!(host, compliance_rules(1)["high"].first => "fail")

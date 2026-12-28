@@ -45,7 +45,9 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - 23 statements at 10 and at 50 hosts; up to six more with many known exploited hosts or when hosts have taken the largest updates. Measured at 10,000: [benchmark.md](../../operations/benchmark.md) (Overview).
 - Compared with the mockups at 1440, 1200, 768 and 390 pixels with the mockups' own fleets of 9, 148 and 10,000 hosts, and with stale data, no host evaluated, and no host; axe-core clean at each and at 320, light and dark; nothing scrolls sideways. The lamps and their key are drawn in forced colours and in print. In a browser: a retired host leaves the panel within 3 seconds, with the scroll position and the open ranking kept.
 
-**Not here.** The CVE box in the page's header and the links on CVE ids: they lead to `/cves`, which CVE-SEARCH (#554) adds. Overdue work: SLA-POLICY. The first-run steps on an empty server: UX-FIRSTRUN.
+**With CVE-SEARCH (#554),** the page's header has the CVE box, and each CVE id leads to its page.
+
+**Not here.** Overdue work: SLA-POLICY. The first-run steps on an empty server: UX-FIRSTRUN.
 
 ## Tests
 
