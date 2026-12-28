@@ -17,6 +17,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 - **No existing credential gains a scope.** One with `hosts:read` can now also list the fleet (`GET /hosts?all=true`); it could already read each host by its id.
 - **Rolling back.** The older code ignores all of it: leave it. A credential with one of the new scopes keeps working for its other scopes, but the older code cannot replace it.
 
+## Alerts (#547)
+
+**No step.** Migration `20261227540001` adds six empty tables. Nothing is sent or recorded until you add a destination and a rule ([alerts.md](alerts.md)). **Rolling back:** the older code ignores the tables; what waits is sent after you roll forward, unless it is over 2 days old.
+
 ## The rename to Fleet Security (#500)
 
 **No step.** The server's folder moved from `cmdb/` to `server/`, and screens say "Fleet Security" ([ADR 0038](../decisions/0038-fleet-security.md)). No migration, no setting and no name on the server VM changes: the deploy replaces the same `fleet-cmdb` container on the same databases and volume, and backups carry on. Operators stay signed in and their second factors keep working. An authenticator app keeps showing "Fleet CMDB" for an account added before; one added later shows "Fleet Security".

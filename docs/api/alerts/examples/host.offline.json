@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "5f0c2f0e-6c0f-4c52-9a5e-0c7a3f1f7f10",
+  "created_at": "2026-12-27T10:06:02Z",
+  "rule": {
+    "id": 1,
+    "name": "Everything"
+  },
+  "kind": "host.offline",
+  "severity": "high",
+  "url": "https://fleet.example.com/?status=offline",
+  "first_event_at": "2026-12-27T10:00:41Z",
+  "last_event_at": "2026-12-27T10:00:41Z",
+  "event_count": 1,
+  "cleared_count": 0,
+  "host_count": 1,
+  "hosts": [
+    {
+      "id": 2,
+      "name": "vm-02",
+      "url": "https://fleet.example.com/hosts/2",
+      "event_count": 1,
+      "cleared": false,
+      "subjects": [],
+      "last_seen_at": "2026-12-27T09:45:12Z"
+    }
+  ],
+  "subject_count": 0,
+  "subjects": []
+}

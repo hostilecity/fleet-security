@@ -34,6 +34,7 @@ RSpec.describe "Sentry error reporting" do # rubocop:disable RSpec/DescribeClass
       expect(config.data_collection.http_bodies).to be_blank
       expect(config.include_local_variables).to be(false)
       expect(config.tracing_enabled?).to be(false)
+      expect(config.propagate_traces).to be(false) # or requests this server makes carry the DSN's key (ADR 0042)
       expect(config.auto_session_tracking).to be(false)
       expect(config.session_tracking?).to be(false) # with a release set, which it needs
       expect(config.release).to eq("abc123")

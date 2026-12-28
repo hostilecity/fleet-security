@@ -109,6 +109,18 @@ module Audit
     # a trace (owner, 2026-12-05, OP-HOSTS #347). Written after the refused request's transaction rolled back.
     SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED = "service_credential.preregistration_refused"
 
+    # Alert destinations and rules (FR-6.5, ADR 0042), changed with bin/rails alerts:* (by the system).
+    ALERT_DESTINATION_CREATED = "alert_destination.created"
+    ALERT_DESTINATION_SECRET_REPLACED = "alert_destination.secret_replaced"
+    ALERT_DESTINATION_PAUSED = "alert_destination.paused"
+    ALERT_DESTINATION_RESUMED = "alert_destination.resumed"
+    ALERT_DESTINATION_TESTED = "alert_destination.tested"
+    ALERT_DESTINATION_DELETED = "alert_destination.deleted"
+    ALERT_RULE_CREATED = "alert_rule.created"
+    ALERT_RULE_PAUSED = "alert_rule.paused"
+    ALERT_RULE_RESUMED = "alert_rule.resumed"
+    ALERT_RULE_DELETED = "alert_rule.deleted"
+
     ALL = constants.map { |name| const_get(name) }.freeze
   end
 end

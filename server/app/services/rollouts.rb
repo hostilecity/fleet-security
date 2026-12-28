@@ -205,7 +205,7 @@ module Rollouts
   end
 
   def halt!(rollout, actor:, reason: "halted by an operator")
-    in_state!(rollout, "running") { halt_locked!(rollout, actor:, reason:) }
+    in_state!(rollout, "running") { halt_locked!(rollout, actor:, reason:, cause: "stopped") }
   end
 
   # Only an operator resumes a halted rollout.
@@ -219,6 +219,7 @@ module Rollouts
                       stage_confirmed_at: nil)
       Audit.record(actor:, action: Audit::Actions::ROLLOUT_RESUMED, target: rollout,
                    changes: { "state" => [ "halted", "running" ], "reason" => rollout.halt_reason })
+      Alerts.clear!(Alerts::ROLLOUT_HALTED, [ rollout.id ], now:)
       advance_if_confirmed!(rollout, actor: Audit::SYSTEM)
     end
   end
@@ -343,7 +344,7 @@ module Rollouts
     if outcome == "succeeded"
       advance_if_confirmed!(rollout, actor: Audit::SYSTEM)
     elsif rollout.state == "running"
-      halt_locked!(rollout, actor: Audit::SYSTEM, reason: "#{host.name.truncate(100)} reported #{outcome.tr('_', ' ')}: #{reason}")
+      halt_locked!(rollout, actor: Audit::SYSTEM, reason: "#{host.name.truncate(100)} reported #{outcome.tr('_', ' ')}: #{reason}", cause: "update_failed")
     end
     Result.new(report_id:, duplicate: false)
   end
@@ -384,7 +385,7 @@ module Rollouts
                             "restarts" => restarts, "window_hours" => restart_loop.window.in_hours.to_i, "reason" => reason })
     FleetBroadcast.hosts_changed([ host.id ])
     if rollout.state == "running"
-      halt_locked!(rollout, actor: Audit::SYSTEM, reason: "#{host.name.truncate(100)} restarted #{within}#{last}.")
+      halt_locked!(rollout, actor: Audit::SYSTEM, reason: "#{host.name.truncate(100)} restarted #{within}#{last}.", cause: "restart_loop")
       FleetBroadcast.refresh
     end
     member
@@ -436,7 +437,7 @@ module Rollouts
                                   "reason" => "No result within #{config.confirmation_timeout.in_minutes.to_i} minutes." })
         end
         FleetBroadcast.hosts_changed(overdue.map(&:host_id))
-        halt_locked!(rollout, actor: Audit::SYSTEM, reason: "#{overdue.size} host(s) did not confirm the update in time.") if overdue.any?
+        halt_locked!(rollout, actor: Audit::SYSTEM, reason: "#{overdue.size} host(s) did not confirm the update in time.", cause: "not_confirmed") if overdue.any?
         overdue.size
       end
     end
@@ -456,16 +457,20 @@ module Rollouts
   end
   private_class_method :in_state!
 
-  def halt_locked!(rollout, actor:, reason:)
+  # cause: the reason as one fixed word, for the alert (FR-6.5, ADR 0042): the reason itself can quote an agent.
+  def halt_locked!(rollout, actor:, reason:, cause:)
     rollout.update!(state: "halted", halt_reason: reason.truncate(REASON_LIMIT), halted_at: Time.current,
                     halted_by: (actor if actor.is_a?(Operator)))
     Audit.record(actor:, action: Audit::Actions::ROLLOUT_HALTED, target: rollout,
                  changes: { "state" => [ "running", "halted" ], "reason" => rollout.halt_reason })
+    Alerts.record!(Alerts::ROLLOUT_HALTED, [ { subject: rollout.id, details: { cause:, version: rollout.agent_release.version } } ], now: rollout.halted_at)
   end
   private_class_method :halt_locked!
 
   def finish!(rollout, state)
+    halted = rollout.state == "halted"
     rollout.update!(state:, open_slot: nil, finished_at: Time.current)
+    Alerts.clear!(Alerts::ROLLOUT_HALTED, [ rollout.id ]) if halted
   end
   private_class_method :finish!
 

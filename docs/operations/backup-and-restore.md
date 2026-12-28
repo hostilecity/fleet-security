@@ -17,7 +17,7 @@ Each run writes one directory, `fleet-cmdb-<UTC time>/`, with the files above an
 
 - the `production` environment's secrets in GitHub ([install-server.md](install-server.md#2-create-the-github-environment)). GitHub never shows a secret again, so keep your own copy of each:
   - `SECRET_KEY_BASE`;
-  - `FLEET_ENCRYPTION_KEY`: the dump holds operators' second-factor keys only encrypted with it, and recovery codes only as HMACs keyed from it. A restore without it works, but every operator's second factor must be reset (`bin/rails second_factor:reset EMAIL=…`) and set up again;
+  - `FLEET_ENCRYPTION_KEY`: the dump holds operators' second-factor keys only encrypted with it, and recovery codes only as HMACs keyed from it. A restore without it works, but every operator's second factor must be reset (`bin/rails second_factor:reset EMAIL=…`) and set up again, and alert destinations, encrypted with it too, made again;
   - `DATABASE_PASSWORD`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and the server certificate and key (`FLEET_TLS_CERT`, `FLEET_TLS_KEY`; a new Origin certificate can be issued instead);
 - the environment's variables (hostnames, the release public keys `FLEET_RELEASE_KEY_CURRENT` and `FLEET_RELEASE_KEY_NEXT`, the backup settings): not secret, but write them down;
 - the Cloudflare tunnel's configuration and the deploy key (`SSH_PRIVATE_KEY`; a new one can be made instead).

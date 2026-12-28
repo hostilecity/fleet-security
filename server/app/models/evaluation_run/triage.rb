@@ -136,7 +136,7 @@ class EvaluationRun
       # Not as a prepared statement: a worker's connection runs it for batch after batch, and PostgreSQL's generic plan
       # (from the sixth run on) cannot see how narrow the range is: a sparse run's batch went from 5 ms to 450 ms.
       ids = Host.connection.unprepared_statement { hosts(range).pluck(:id) }
-      advisory_ids ? VulnerabilityMatcher.retriage!(ids, advisory_ids:) : VulnerabilityMatcher.match!(ids).changed_host_ids
+      advisory_ids ? VulnerabilityMatcher.retriage!(ids, advisory_ids:) : VulnerabilityMatcher.match!(ids, quiet: EvaluationRun.quiet(scope, @run_id)).changed_host_ids
     end
 
     # A full run covers a prepared one: it re-runs every host. A run that is not prepared is never covered, not even by
@@ -170,7 +170,10 @@ class EvaluationRun
         TriageRunClaim.insert_all(page.map { |row| { evaluation_run_id: @run_id, triage_signal_change_id: row.id } }) if page.any?
         made_full = !full? && page.any? { |row| row.kind == "kev_all" }
         @scope = scope.merge("full" => true) if made_full
-        [ page.last&.id, page.size == CLAIM, (scope if first || made_full) ]
+        # An upgrade's run that takes in something new is not quiet (EvaluationRun.quiet).
+        made_loud = EvaluationRun.old_data?(scope) && scope["new_data"].nil? && page.any? { |row| AT_ONCE.include?(row.kind) }
+        @scope = scope.merge("new_data" => true) if made_loud
+        [ page.last&.id, page.size == CLAIM, (scope if first || made_full || made_loud) ]
       end
     end
 
