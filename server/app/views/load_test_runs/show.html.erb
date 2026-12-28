@@ -5,10 +5,12 @@
   <% if (notice = load_test_end_notice(@run)) %>
     <div class="notice error" role="alert"><strong><%= notice.first %></strong><p><%= notice.last %></p></div>
   <% end %>
-  <div class="answer<%= " small" if notice %>"><span class="big"><%= number_with_delimiter(@run.hosts_done) %> of <%= pluralize(number_with_delimiter(@run.hosts), "host") %> made</span><span class="detail">The simulated fleet has been removed.</span></div>
+  <% headline, detail = load_test_result(@run) %>
+  <div class="answer<%= " small" if notice %>"><span class="big"><%= headline %></span><span class="detail"><%= detail %></span></div>
   <section class="sheet progress-card" aria-label="Summary"><dl class="facts">
     <dt>Ended</dt><dd><%= load_test_end(@run) %></dd>
     <dt>Lasted</dt><dd><%= distance_of_time_in_words(@run.lasted) %></dd>
+    <% if @run.requests_answered %><dt>Requests answered</dt><dd><%= load_test_a_second(@run.requests_answered) %></dd><dt>Response time</dt><dd>95% within <%= number_with_delimiter(@run.response_ms) %> ms</dd><% end %>
     <dt>Data</dt><dd><%= @run.data.capitalize %></dd>
     <% if @run.disk_used_bytes %><dt>Disk used</dt><dd><%= number_to_human_size(@run.disk_used_bytes) %>, now free</dd><% end %>
     <dt>Started by</dt><dd><%= @run.started_by.display_name %></dd>

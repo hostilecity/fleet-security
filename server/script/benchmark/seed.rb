@@ -18,6 +18,7 @@ module FleetBenchmark
       phase("current state") { current_state }
       phase("packages") { packages }
       phase("history") { history }
+      phase("results") { results }
       phase("tasks and audit") { tasks_and_audit }
       phase("analyze") { run_sql("ANALYZE") }
       report_sizes

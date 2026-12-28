@@ -1,15 +1,18 @@
 require "rails_helper"
 require Rails.root.join("lib/load_test/fill").to_s
+require Rails.root.join("lib/load_test/agents").to_s
 
 # A load test's hosts (FR-S.8), filled into the test database: only the check for the right database and what changes
 # PostgreSQL's own settings are left out. Deploy CI fills a real one.
-RSpec.describe LoadTest::Fill do
+RSpec.describe LoadTest::Fill, type: :request do
   let(:dir) { Dir.mktmpdir }
   let(:sleeps) { [] }
 
   before do
     stub_const("LoadTest::Paths::PROGRESS", "#{dir}/hosts-done")
     stub_const("LoadTest::Paths::ANSWER", "#{dir}/answer-ms")
+    stub_const("LoadTest::Paths::BODIES", "#{dir}/agents.json")
+    stub_const("ENV", ENV.to_h.merge("LOAD_TEST_SERVER" => { liveness_seconds: { online: 120, stale: 1200 }, agent_intervals: { heartbeat_seconds: 90 } }.to_json))
     File.write("#{dir}/answer-ms", "20")
   end
 
@@ -61,6 +64,85 @@ RSpec.describe LoadTest::Fill do
     expect(File.read("#{dir}/hosts-done")).to eq("25")
   end
 
+  it "sets the copy up as the real server is: when a host counts as online, and what it asks of agents" do
+    fill(hosts: 1, data: "light")
+    expect(LoadTest::RealServer.settings).to include(liveness_seconds: { online: 120, stale: 1200 }, agent_intervals: { heartbeat_seconds: 90 })
+  end
+
+  it "writes what the simulated agents send, as docs/api has it, and each with the credential of its host" do
+    fill(hosts: 25, data: "light")
+    agents = LoadTest::Agents.new(hosts: 25, intervals: {}, input: JSON.parse(File.read("#{dir}/agents.json")), host: agent_host)
+    schemas = { "heartbeat" => "heartbeat.request", "poll" => "task-poll.request", "inventory" => "inventory.request", "config" => "config.request", "packages" => "packages.request" }
+    expect(schemas.keys).to match_array(LoadTest::Agents::PATHS.keys)
+    host! agent_host
+    https!
+    [ 1, 2, 20 ].each do |number| # Debian, Ubuntu, Ubuntu with Pro
+      schemas.each do |kind, schema|
+        body = agents.body(kind, number)
+        expect(AgentApi::Schema.errors(schema, body["schema_version"], body)).to eq([]), "#{kind} of host #{number}"
+        post LoadTest::Agents::PATHS.fetch(kind), params: body.to_json, headers: { "Content-Type" => "application/json", "Authorization" => "Bearer #{FleetBenchmark.credential(number)}" }
+        expect(response.status).to eq(200), "#{kind} of host #{number}: #{response.body}"
+      end
+      expect(Host.find_by!(name: format("sim-%07d", number)).liveness.liveness_status).to eq("online")
+    end
+    expect((1..1_000).map { |number| agents.instance_variable_get(:@input)["distributions"][(number - 1) % 200] }).to eq((1..1_000).map { |number| FleetSimulator::Phase2.distribution(number, ubuntu_share: 50, pro_share: 10).to_s })
+    expect(format(agents.instance_variable_get(:@input)["credential"], 7, 7)).to eq(FleetBenchmark.credential(7))
+    expect(agents.body("inventory", 7)["machine_id"]).to eq(FleetBenchmark::Payloads.new({ ubuntu_share: 50, pro_share: 10 }, "sim").inventory(7)["machine_id"])
+  end
+
+  describe "what the hosts are like" do
+    # What the page of each host says, in the order of their names.
+    def summaries = Host.order(:name).map { |host| HostSummary.new(host) }
+
+    it "is evaluated: no report waits, and the CIS checks mostly pass" do
+      fill(hosts: 25, data: "light")
+      expect(ApplicationRecord.connection.select_values("SELECT pending_config_snapshot_id(id) FROM hosts")).to eq([ nil ] * 25)
+      expect(HostVulnerabilityEvaluation.joins("JOIN host_package_sets p USING (host_id)").where("p.package_set_id IS DISTINCT FROM host_vulnerability_evaluations.package_set_id").count).to eq(0)
+      results = CisResult.where.not(result: "not_applicable").group(:host_id, :result).count
+      debian, ubuntu = [ 1, 2 ].map { |number| results.filter_map { |(id, result), count| [ result, count ] if id == Host.find_by!(name: format("sim-%07d", number)).id }.to_h }
+      expect(debian).to eq("pass" => 43, "fail" => 20, "not_readable" => 8)
+      expect(ubuntu).to eq("pass" => 45, "fail" => 20, "not_readable" => 8)
+    end
+
+    it "is as the newest released agent reports it" do
+      fill(hosts: 25, data: "light")
+      expect(Host.distinct.pluck(:agent_version, :agent_recovery_coverage, :agent_restarts)).to eq([ [ LoadTest::Reports::AGENT_VERSION, "set_up", 0 ] ])
+      expect(HostApplicability.where(in_use_reported: true).count).to eq(25)
+      expect(HostInventory.all.map { |inventory| inventory.stable["hostname"] }).to match_array(Host.pluck(:hostname))
+      expect(HostInventory.all.map { |inventory| inventory.stable["machine_id"] }.uniq.size).to eq(25)
+      expect(HostConfig.distinct.pluck(:baseline_state)).not_to include(2) # not known
+      stock = JSON.parse(Rails.root.join("spec/fixtures/cis_rules/ubuntu-26.04-stock-facts.json").read)
+      expect(LoadTest::Reports::FACTS.fetch("ubuntu")).to eq(stock)
+      expect(LoadTest::Reports::FACTS.values.map(&:keys).flatten - ConfigManifest.current.facts.map(&:key)).to eq([])
+    end
+
+    it "is judged by data as fresh as a real server's" do
+      fill(hosts: 2, data: "realistic")
+      expect(Advisories::Freshness.statuses.map(&:stale)).to all(be(false))
+      expect(Signals::Freshness.statuses.map(&:stale)).to all(be(false))
+      expect([ KevEntry.count, EpssScore.count ]).to eq([ LoadTest::Exploitation::KEV, 1_500 ])
+      expect(TriageEntry.group(:tracker).count).to eq("debian" => 1_500, "ubuntu" => 1_500)
+      buckets = VulnerabilityFinding.where.not(bucket: nil).group(:host_id, :bucket).count.group_by { |(id, _), _| id }.values
+      expect(buckets.map { |of_host| of_host.map { |(_, bucket), _| VulnerabilityTriage::BUCKETS.key(bucket) } }).to all(match_array(%w[fix attention low_risk ignorable]))
+      expect(VulnerabilityFinding.where(kev: true).count).to eq(0)
+      expect(TriageSignalChange.count).to eq(0)
+    end
+
+    it "does not change with what the agents report: no snapshot, no evaluation" do
+      fill(hosts: 25, data: "light")
+      agents = LoadTest::Agents.new(hosts: 25, intervals: {}, input: JSON.parse(File.read("#{dir}/agents.json")), host: agent_host)
+      host! agent_host
+      https!
+      before = [ InventorySnapshot, ConfigSnapshot, PackageSnapshot, AuditEntry ].map(&:count)
+      [ 3, 4, 20, 24 ].product(LoadTest::Agents::PATHS.to_a) do |number, (kind, path)|
+        post path, params: agents.body(kind, number).to_json, headers: { "Content-Type" => "application/json", "Authorization" => "Bearer #{FleetBenchmark.credential(number)}" }
+        expect(response.status).to eq(200)
+      end
+      expect([ InventorySnapshot, ConfigSnapshot, PackageSnapshot, AuditEntry ].map(&:count)).to eq(before)
+      expect(SolidQueue::Job.count).to eq(0)
+    end
+  end
+
   it "leaves no job, evaluation run or request behind" do
     fill(hosts: 2, data: "light")
     expect([ SolidQueue::Job.count, HostJobRequest.count, EvaluationRun.where(finished_at: nil).count ]).to eq([ 0, 0, 0 ])
@@ -81,7 +163,7 @@ RSpec.describe LoadTest::Fill do
     before do
       allow(filling).to receive(:template_ids).and_return("1")
       allow(filling).to receive(:sleep) { |seconds| sleeps << seconds }
-      %i[current_state packages history tasks_and_audit].each { |phase| allow(filling).to receive(phase) }
+      %i[current_state packages history results as_reported tasks_and_audit].each { |phase| allow(filling).to receive(phase) }
     end
 
     # The sizes of the batches when each host takes this long.

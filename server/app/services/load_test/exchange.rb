@@ -75,6 +75,7 @@ module LoadTest
       run.assign_attributes(updated_at: Time.current, **@report.slice(:hosts_done, :disk_used_bytes))
       run.state = @report[:state] unless run.end_reason
       run.running_at ||= Time.current if run.state == "running"
+      run.measured(@report) unless run.end_reason
       run.save!
     end
 

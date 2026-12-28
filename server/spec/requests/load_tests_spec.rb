@@ -94,10 +94,10 @@ RSpec.describe "Load test tab", type: :request do
       it "refuses what the memory cannot take, a resized server, and a number out of range" do
         checked_in(memory_free_bytes: 2.gigabytes)
         get "/load-test"
-        expect(page.at_css(".need").text.squish).to eq("Not enough free memory. A test needs 2.5 GB free. This server has 2 GB free now.")
+        expect(page.at_css(".need").text.squish).to eq("Not enough free memory. A test needs 3.5 GB free. This server has 2 GB free now.")
         checked_in(memory_bytes: 2.gigabytes, deploy_memory_bytes: 2.gigabytes)
         get "/load-test"
-        expect(page.at_css(".need").text.squish).to eq("This server has too little memory for a test. It has 2 GB. Give it at least 4 GB, then run the Deploy workflow.")
+        expect(page.at_css(".need").text.squish).to eq("This server has too little memory for a test. It has 2 GB. Give it at least 6 GB, then run the Deploy workflow.")
         checked_in(cores: 8)
         get "/load-test"
         expect(page.at_css(".need").text.squish).to eq("This server's size has changed. Run the Deploy workflow, so that load testing knows its new size.")
@@ -139,15 +139,15 @@ RSpec.describe "Load test tab", type: :request do
         expect(text).to end_with("The last test is not fully removed yet. 1.5 GB is left. This is tried again every minute, and a new test can start once it is gone. Your real fleet is not affected.")
       end
 
-      it "lists the last ten tests, newest first" do
+      it "lists the last twenty tests, newest first" do
         checked_in
-        12.times { |i| load_test_run(hosts: i + 1, state: "finished", end_reason: "time", ended_at: Time.current, created_at: (70 - i).minutes.ago) }
+        22.times { |i| load_test_run(hosts: i + 1, state: "finished", end_reason: "time", ended_at: Time.current, created_at: (70 - i).minutes.ago) }
         load_test_run(hosts: 1_000, data: "light", state: "finished", end_reason: "slow", ended_at: Time.current, created_at: 9.minutes.ago)
         get "/load-test"
         rows = page.css("table.past tbody tr")
-        expect(rows.size).to eq(10)
-        expect(rows.first.css("td").drop(1).map { |cell| cell.text.squish }).to eq([ "1,000", "Light", "9 minutes", "Stopped automatically: your real server was slowing down" ])
-        expect(rows.last.css("td").drop(1).map { |cell| cell.text.squish }).to eq([ "4", "Realistic", "about 1 hour", "Time limit" ])
+        expect(rows.size).to eq(20)
+        expect(rows.first.css("td").drop(1).map { |cell| cell.text.squish }).to eq([ "1,000", "None", "Light", "9 minutes", "Stopped automatically: your real server was slowing down" ])
+        expect(rows.last.css("td").drop(1).map { |cell| cell.text.squish }).to eq([ "4", "None", "Realistic", "about 1 hour", "Time limit" ])
       end
     end
   end

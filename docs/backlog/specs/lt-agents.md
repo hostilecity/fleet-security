@@ -8,12 +8,13 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 ## The agents
 
-- `lib/load_test/agents.rb`, plain Ruby without Rails: one process for each 10,000 active hosts.
+- `lib/load_test/agents.rb`, plain Ruby without Rails: one process, enough for 10,000 active hosts. LT-LIMIT adds more.
 - **At the real fleet's intervals,** spread evenly, without a list of hosts in memory: for each kind of request the next host in turn is due every interval / hosts seconds.
-- **As a real agent sends them:** HTTPS with a new connection each, gzip for packages, the host's own credential, the contract's examples for its distribution. The target is fixed to `127.0.0.1`.
+- **As a real agent sends them:** HTTPS with a new connection each, gzip for packages, the host's own credential, and the bodies that the fill wrote for its distribution ([LT-FILL](lt-fill.md#what-the-simulated-hosts-are-like)). The target is fixed to `127.0.0.1`, where the copy listens with an RSA certificate made for each test.
+- **The copy's jobs run too,** with the real server's processes and threads, and its liveness thresholds and intervals.
 - **In flight at once:** the requests due in a second, at least 24.
 - One not sent within 10 seconds of when it was due is dropped and counts as not answered.
-- **Not simulated:** changing reports, tasks, updates and enrolment.
+- **Not simulated:** changing reports, so no evaluation or matching runs; tasks, updates and enrolment; the look at the fact manifest before a configuration report, every 6 hours.
 
 ## The numbers
 
@@ -25,9 +26,10 @@ Implementation details for the GitHub issue with this key. The issue states only
 | Disk used | The test's folder, beside the free space |
 | Your real server | How long a check-in takes ("Slow" over half a second), and real hosts online |
 
-- **The test's own limit:** when requests went out late because every slot was taken while answers were quick, or the agents were short of CPU, the page says the test reached its own limit, and no limit is reported for the server.
+- **The test's own limit:** when requests went out late because every slot was taken while answers were quick, or the agents were short of CPU, the page says the test reached its own limit, and no limit is reported for the server. Late is half a second after it was due, for over 1% of a minute's requests, and quick is within half a second.
+- **The server fell behind** when under 99% of a minute's requests were answered within 2 seconds of when they were due. Both count from a minute after every host was online, and then for good.
 - A Turbo frame reads the run's row every 2 seconds. No history is kept.
-- **The summary:** hosts, whether all stayed online, requests, response time, disk, duration, who, why it ended. Light data is named in its headline. **Previous tests** lists the newest 20.
+- **The summary:** "All 300 hosts stayed online" only if none was lost, no minute fell behind and the agents were on time. Otherwise it says what was seen, and no limit. It has hosts, whether all stayed online, requests, response time, disk, duration, who, why it ended. Light data is named in its headline. **Previous tests** lists the newest 20.
 
 ## Test notes
 

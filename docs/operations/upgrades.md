@@ -46,7 +46,7 @@ The owner does this once, after the change above is deployed. **Never create a n
 
 ## Load testing (#604)
 
-**No step.** Migration `20261227604001` adds the table `load_test_check_ins`, with one row at most, and `20261228605001` the table `load_test_runs`, with one row for each test (#605). The menu has a new entry, **Load test**, which says that load testing is turned off until you turn it on ([scaling.md](scaling.md#load-testing-fleet_load_test)).
+**No step.** Migration `20261227604001` adds the table `load_test_check_ins`, with one row at most, and `20261228605001` the table `load_test_runs`, with one row for each test (#605). `20261228607001` adds columns for what a test measured (#607). The menu has a new entry, **Load test**, which says that load testing is turned off until you turn it on ([scaling.md](scaling.md#load-testing-fleet_load_test)).
 
 - **Rolling back.** The older code ignores both tables: leave them. If load testing was on, the older deploy does not know its container, which stays, idle and without data. Remove it on the server:
 

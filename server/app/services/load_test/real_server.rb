@@ -15,6 +15,7 @@ module LoadTest
         job_processes: ProcessSizing.job_processes, job_threads: ProcessSizing.job_threads,
         realtime_threads: ProcessSizing.realtime_threads, evaluation_threads: ProcessSizing.evaluation_threads,
         liveness_seconds: Setting.liveness_thresholds.transform_values(&:to_i),
+        poll_seconds: Setting.get("tasks.poll_seconds"),
         agent_intervals: Setting.agent_intervals # only those set: agents have their own defaults
       }
     end

@@ -77,6 +77,7 @@ module LoadTest
     def template
       log FleetSimulator::Phase2.prepare!(ubuntu: ubuntu?)
       log more_advisories if @o[:advisories_per_source].positive?
+      more_data
       @templates = { debian: template_host(@o[:first], :debian) }
       @template_indexes = template_indexes
       @template_indexes.each { |distribution, index| @templates[distribution] = template_host(index, distribution) }
@@ -84,6 +85,12 @@ module LoadTest
       @template_numbers = [ @o[:first], *@template_indexes.values ]
       @templates.each { |distribution, id| log template_line(distribution, id) }
     end
+
+    # What else the templates' findings are judged by: nothing, for the benchmark.
+    def more_data; end
+
+    # What a host sends.
+    def payloads = @payloads ||= FleetBenchmark::Payloads.new(shares, @o[:name])
 
     # { ubuntu: 2, ubuntu_pro: 20 }: the first host of each distribution other than Debian, among the seeded hosts.
     def template_indexes
@@ -107,7 +114,6 @@ module LoadTest
       key_id, secret = plaintext.split(".")
       AgentCredential.create!(host:, key_id:, secret_digest: AgentApi.digest(secret))
       api = FleetBenchmark::Api.new
-      payloads = FleetBenchmark::Payloads.new(shares, @o[:name])
       api.post!("/api/v1/heartbeat", payloads.heartbeat(index), credential: plaintext)
       api.post!("/api/v1/reports/inventory", payloads.inventory(index, distribution:), credential: plaintext)
       api.post!("/api/v1/reports/config", payloads.config(index, distribution:), credential: plaintext)
@@ -218,10 +224,18 @@ module LoadTest
       copy("host_package_sets", "host_id",
            "manager, unsupported_reason, package_count, content_hash, warnings, gen_random_uuid(), schema_version, collected_at, received_at, created_at, updated_at, skipped, package_set_id",
            columns: "manager, unsupported_reason, package_count, content_hash, warnings, report_id, schema_version, collected_at, received_at, created_at, updated_at, skipped, package_set_id")
-      copy("cis_results", "host_id", "cis_rule_id, cis_rule_version_id, NULL, result, observed, reason, evaluated_at, changed_at",
+    end
+
+    # What was found on them: each names what it is from, as an evaluation does, so none counts as waiting for one. Copied
+    # once the package sets and the history are there.
+    def results
+      copy("cis_results", "host_id", "cis_rule_id, cis_rule_version_id, (SELECT s.id FROM config_snapshots s WHERE s.host_id = h.id ORDER BY s.received_at DESC LIMIT 1), result, observed, reason, " \
+                                     "evaluated_at, changed_at",
            columns: "cis_rule_id, cis_rule_version_id, config_snapshot_id, result, observed, reason, evaluated_at, changed_at")
-      copy("host_vulnerability_evaluations", "host_id", "ecosystem, state, reason, detail, not_evaluated, not_evaluated_count, evaluated_at, created_at, updated_at",
-           columns: "ecosystem, state, reason, detail, not_evaluated, not_evaluated_count, evaluated_at, created_at, updated_at")
+      copy("host_vulnerability_evaluations", "host_id",
+           "ecosystem, state, reason, detail, not_evaluated, not_evaluated_count, evaluated_at, created_at, updated_at, kernel_not_matched, kernel_release, " \
+           "(SELECT p.package_set_id FROM host_package_sets p WHERE p.host_id = h.id)",
+           columns: "ecosystem, state, reason, detail, not_evaluated, not_evaluated_count, evaluated_at, created_at, updated_at, kernel_not_matched, kernel_release, package_set_id")
     end
 
     # Package sets and findings for the first package_hosts hosts (ADR 0028). With package_variants above 1, the hosts are
