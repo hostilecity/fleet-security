@@ -1,0 +1,8 @@
+<% content_for :title, "Add an alert rule" %>
+<%= crumbs([ "Alerts", alerts_path ]) %>
+<div class="page-head"><div><h1>Add an alert rule</h1></div></div>
+<% if @destinations.empty? %>
+  <%= render "no_destination" %>
+<% else %>
+  <%= render "form", form: @form, url: alert_rules_path, save: "Add rule", problems: @problems %>
+<% end %>

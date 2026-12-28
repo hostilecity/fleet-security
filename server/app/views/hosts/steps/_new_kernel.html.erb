@@ -1,0 +1,3 @@
+<%# locals: (actions:) %>
+<ol><li>As root on the VM, run <code>apt update</code>, then <code>apt full-upgrade</code>. It lists what it installs and removes before it asks.</li><li>Reboot into it: <code>systemctl reboot</code>.</li><% if actions.versioned? %><li>Remove the old kernel’s packages: <code>apt autoremove</code>. They keep their findings until then.</li><% end %></ol>
+<p>The update task installs no new packages, and a new kernel is one.</p>

@@ -1,0 +1,45 @@
+<% content_for :title, "Alert deliveries" %>
+<div class="page-head"><div><h1>Alerts</h1></div></div>
+<%= render "alert_rules/tabs" %>
+<% if @list.any? %>
+  <%= form_with url: alert_deliveries_path, method: :get, class: "toolbar", role: "search", "aria-label": "Deliveries" do %>
+    <div class="search"><%= icon(:search) %><label class="visually-hidden" for="q">Search deliveries</label><%= search_field_tag :q, @list.text, placeholder: "Rule, host or destination", maxlength: AlertDeliveryList::SEARCH_MAX %></div>
+    <details class="pop"><summary class="btn quiet"><%= icon(:filter) %>Filter</summary>
+      <div class="pop-body">
+        <label for="result">Result <%= select_tag :result, options_for_select([ [ "Any", "" ], [ "Delivered", "delivered" ], [ "Waiting or trying again", "waiting" ], [ "Failed", "failed" ] ], @list.result) %></label>
+        <label for="destination">Destination <%= select_tag :destination, options_for_select([ [ "Any", "" ], *@destinations ], @list.destination_id) %></label>
+        <div class="actions"><button class="btn" type="submit">Show deliveries</button></div>
+      </div></details>
+    <span class="muted small kept">Kept for <%= Setting.retention_window.in_days.to_i %> days</span>
+  <% end %>
+<% end %>
+<% if @list.filtered? %>
+  <p class="applied" id="applied_filters"><span><%= [ ("“#{@list.text}”" if @list.text), ({ "delivered" => "Delivered", "waiting" => "Waiting or trying again", "failed" => "Failed" }[@list.result]),
+        @destinations.to_h.key(@list.destination_id)&.then { |name| "to #{name}" } ].compact.join(", ") %></span> <%= link_to "Clear filters", alert_deliveries_path %></p>
+<% end %>
+<% if @list.rows.empty? %>
+  <div class="empty" id="no_deliveries"><p><strong><%= @list.any? ? "No deliveries match." : "Nothing was sent yet." %></strong></p></div>
+<% else %>
+  <div class="table-wrap" role="region" aria-label="Deliveries table" tabindex="0"><table class="alerts" id="alert_deliveries">
+    <caption class="visually-hidden">Deliveries, newest first</caption>
+    <thead><tr><th scope="col">Sent (UTC)</th><th scope="col">Alert</th><th scope="col">To</th><th scope="col">Result</th><th scope="col"><span class="visually-hidden">Action</span></th></tr></thead>
+    <tbody>
+      <% @list.rows.each do |delivery| %>
+        <% lamp, word, detail = alert_result(delivery) %>
+        <tr id="<%= dom_id(delivery) %>">
+          <td class="when"><%= alert_time(delivery.created_at) %></td>
+          <th scope="row"><%= link_to alert_title(delivery), alert_delivery_path(delivery) %><span class="state-note"><%= alert_detail(delivery) %></span></th>
+          <td><%= delivery.alert_destination.name %></td>
+          <td><span class="lamp <%= lamp %>"><%= word %></span><span class="state-note"><%= detail %></span></td>
+          <td class="act"><%= render "send", delivery: %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table></div>
+  <% if @list.newer || @list.older %>
+    <nav class="pager" aria-label="Delivery pages">
+      <% if @list.newer %><%= link_to "Newer", alert_deliveries_path(@list.filter_params.merge(@list.newer)), rel: "prev" %><% else %><span class="off" aria-disabled="true">Newer</span><% end %>
+      <% if @list.older %><%= link_to "Older", alert_deliveries_path(@list.filter_params.merge(@list.older)), rel: "next" %><% else %><span class="off" aria-disabled="true">Older</span><% end %>
+    </nav>
+  <% end %>
+<% end %>

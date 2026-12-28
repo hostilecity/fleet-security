@@ -10,6 +10,7 @@ RSpec.describe "Creating a task", type: :request do
 
   before { @secret = enrol_second_factor(operator).first }
 
+  def words(node) = node.xpath(".//text()").map(&:text).join(" ").squish
   def code = totp_code(secret)
 
   def refusals = AuditEntry.where(action: Audit::Actions::TASK_CREATION_REFUSED).order(:id)
@@ -288,23 +289,24 @@ RSpec.describe "Creating a task", type: :request do
       task_host(name: "sim-009", tags: %w[web], enabled: %w[refresh_reports])
       fields = confirm(type: "restart_service", parameters: { service: "nginx.service" }, target: { tag: "web" })
 
-      expect(page.at_css("h1").text).to eq("Confirm: restart nginx.service on 4 hosts")
-      expect(page.css(".confirm-sum .big").map(&:text)).to eq([ "Restart a service", "nginx.service", "4", "1 day" ])
-      expect(page.css(".confirm-sum .detail")[2].text).to eq("Tag web; 1 left out")
-      expect(page.at_css(".runs h2").text).to eq("What the agent does on each of the 4 hosts")
-      expect(page.css(".runs ol li").size).to eq(3)
-      expect(page.css(".runs pre.code").first.text).to eq("/usr/bin/systemctl restart -- nginx.service\n/usr/bin/systemctl is-active -- nginx.service")
-      expect(JSON.parse(page.css(".runs pre.code").last.text)).to eq("type" => "restart_service", "parameters" => { "service" => "nginx.service" }, "timeout_seconds" => 300, "catalog_version" => 1)
-      expect(page.at_css("#confirm_targeted").text.squish).to eq("4 get the task: sim-001, sim-002, sim-003, sim-004 (offline: runs when it returns, if within 1 day).")
-      expect(page.at_css("#confirm_excluded").text).to include("sim-009 (not enabled on this VM)")
-      expect(page.text).to include("All hosts run their task within about a minute of each other")
+      expect(page.at_css("h1").text).to eq("Restart nginx.service on 4 hosts")
+      expect(words(page.at_css("#who"))).to eq("4 hosts tagged web")
+      expect(words(page.at_css("#left_out"))).to eq("1 left out")
+      expect(page.at_css("#confirm_when").text.squish).to match(/A task not started by \d{4}-\d\d-\d\d \d\d:\d\d UTC \(1 day\) expires\.\z/)
+      expect(page.at_css("#does h2").text).to eq("On each host")
+      expect(page.css("#runs ol li").size).to eq(3)
+      expect(page.css("#runs pre.code").first.text).to eq("/usr/bin/systemctl restart -- nginx.service\n/usr/bin/systemctl is-active -- nginx.service")
+      expect(JSON.parse(page.css("#sent pre.code").last.text)).to eq("type" => "restart_service", "parameters" => { "service" => "nginx.service" }, "timeout_seconds" => 300, "catalog_version" => 1)
+      expect(page.css("#confirm_targeted li").map { |li| words(li) }).to eq([ "sim-001", "sim-002", "sim-003", "sim-004 Offline: runs if it returns within 1 day" ])
+      expect(page.css("#confirm_excluded li").map { |li| words(li) }).to eq([ "sim-009 Not enabled on this VM" ])
+      expect(page.text).to include("All start within about a minute of each other")
       # A longer heartbeat set by the server spreads the pickups; the 300 s poll caps the spread (#190).
       Setting.update_agent_intervals!(heartbeat_seconds: 600, actor: create(:operator))
       confirm(type: "restart_service", parameters: { service: "nginx.service" }, target: { tag: "web" })
-      expect(page.text).to include("All hosts run their task within about 5 minutes of each other")
+      expect(page.text).to include("All start within about 5 minutes of each other")
       expect(page.at_css("#confirm_host_count")).to be_present
       expect(page.at_css("#create_task input[name=second_factor_code]")).to be_present
-      expect(page.at_css("#create_task button").text).to eq("Create 4 tasks")
+      expect(page.at_css("#create_task button").text).to eq("Restart it on 4 hosts")
       expect(fields.keys).to eq(%w[type parameters[service] target[tag] confirmation])
       # No field the operator types is sent as anything but the count and the code (P3-S08).
       expect(page.css("main input:not([type=hidden]):not([type=radio]):not([type=checkbox])").map { |input| input["name"] }).to eq(%w[confirm_host_count second_factor_code])
@@ -316,22 +318,22 @@ RSpec.describe "Creating a task", type: :request do
       operator_session = OperatorSession.order(:id).last
       operator_session.update!(second_factor_passed_at: 1.minute.ago)
       confirm(type: "refresh_reports", target: { host_ids: [ host.id ] })
-      expect(page.at_css(".runs h2").text).to eq("What the agent does on sim-012")
-      expect(page.css(".confirm-sum .big")[1].text).to eq("None")
-      expect(page.text).to include("1 host: no number to type.")
+      expect(page.at_css("h1").text).to eq("Refresh reports on sim-012")
+      expect(page.at_css("#does h2").text).to eq("On this host")
+      expect(JSON.parse(page.at_css("#sent pre.code").text)["parameters"]).to eq({})
       expect(page.css("#confirm_host_count")).to be_empty
       expect(page.at_css(".stepup.passed").text).to include("Checked.")
-      expect(page.text).not_to include("All hosts run their task")
+      expect(page.text).not_to include("All start within")
 
       confirm(type: "apply_package_updates", target: { host_ids: [ host.id ] })
-      code = page.css(".runs pre.code").first.text
+      code = page.css("#runs pre.code").first.text
       expect(code).to start_with("/usr/bin/apt-get -q --error-on=any -o DPkg::Lock::Timeout=300 update")
       # UB-TASKS: the exact vectors, the hook suspended on the upgrade, and the whole fixed environment.
       expect(code).to include("-o APT::Get::Upgrade-Allow-New=false --no-remove upgrade", "-o APT::Get::Never-Include-Phased-Updates=true", "(with NEEDRESTART_SUSPEND=1: needrestart's apt hook does not run)",
                               "/usr/sbin/needrestart -b -r l", "NEEDRESTART_MODE=l, APT_LISTCHANGES_FRONTEND=none, UCF_FORCE_CONFFOLD=1", "or libc6 upgraded since the VM started.")
-      expect(page.css(".runs ol").text).to include("configured Debian or Ubuntu sources", "listed as phased until Ubuntu releases it to every machine",
+      expect(page.css("#runs ol").text).to include("configured Debian or Ubuntu sources", "listed as phased until Ubuntu releases it to every machine",
                                                    "Debian 13 or Ubuntu 26.04 LTS on x86_64")
-      expect(page.css(".runs .never").text).to include("It does not reboot", "change the Debian or Ubuntu release")
+      expect(page.css("#runs .never").text).to include("It does not reboot", "change the Debian or Ubuntu release")
       expect(page.at_css("#never_kernel").text).to start_with("It never installs a new kernel (DEC-16)")
     end
 
@@ -351,17 +353,17 @@ RSpec.describe "Creating a task", type: :request do
 
       queries = count_queries { confirm(type: "apply_package_updates", target: { tag: "web" }) }
       notice = page.at_css("#confirm_outside_profile")
-      expect(notice.text.squish).to start_with("2 of them run a release outside the fleet profile: the agent will refuse. sim-032 (ubuntu 26.10), sim-033 (debian).")
-      expect(notice.css("a").map { |a| a["href"] }).to eq([ "/hosts/#{upgraded.id}", "/hosts/#{forky.id}" ])
+      expect(notice.text.squish).to start_with("2 of them run a release outside the fleet profile: the agent will refuse.")
+      marked = -> { page.css("#confirm_targeted li:has(.warn)").to_h { |li| [ li.at_css("a")["href"], words(li) ] } }
+      expect(marked.call).to eq("/hosts/#{upgraded.id}" => "sim-032 ubuntu 26.10: the agent will refuse", "/hosts/#{forky.id}" => "sim-033 debian: the agent will refuse")
       # Nothing known is nothing claimed: a host with no inventory is not named; and every host still gets the task.
-      expect(notice.text).not_to include("sim-034", "sim-031")
       expect(page.at_css("#confirm_targeted").text).to include("sim-031", "sim-032", "sim-033", "sim-034")
       expect(unreported.inventory).to be_nil
 
       # One statement for the list, at any number of targeted hosts.
       task_host(name: "sim-035", tags: %w[web]).tap { |host| inventory.call(host, { "id" => "ubuntu", "version_id" => "24.04" }) }
       expect(count_queries { confirm(type: "apply_package_updates", target: { tag: "web" }) }).to eq(queries)
-      expect(page.at_css("#confirm_outside_profile").text).to include("sim-035 (ubuntu 24.04)")
+      expect(marked.call.values).to include("sim-035 ubuntu 24.04: the agent will refuse")
 
       confirm(type: "restart_service", parameters: { service: "nginx.service" }, target: { tag: "web" })
       expect(page.at_css("#confirm_outside_profile").text).to include("3 of them run")
@@ -470,8 +472,8 @@ RSpec.describe "Creating a task", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
       expect(TaskBatch.count).to eq(0)
       expect(page.at_css("#refused").text.squish).to include("Nothing was created: the targets changed.",
-                                                             "sim-002 is no longer in the list, and sim-009 is now in it, since the page was drawn. Check the new list of 3 hosts below")
-      expect(page.at_css("#confirm_targeted").text).to include("sim-001, sim-003, sim-009")
+                                                             "sim-002 is no longer in the list, and sim-009 is now in it, since the page was drawn. Check the new list of 3 hosts and confirm again.")
+      expect(page.css("#confirm_targeted li").map { |li| words(li) }).to eq(%w[sim-001 sim-003 sim-009])
       expect(refusals.sole.changeset["problems"]).to eq([ "/target now resolves to different hosts than the ones you confirmed" ])
 
       submit(form_fields, second_factor_code: code)

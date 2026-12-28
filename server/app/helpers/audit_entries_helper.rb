@@ -104,11 +104,14 @@ module AuditEntriesHelper
     # Alerts (FR-6.5, ADR 0042).
     Audit::Actions::ALERT_DESTINATION_CREATED => "Alert destination created",
     Audit::Actions::ALERT_DESTINATION_SECRET_REPLACED => "Alert signing secret replaced",
+    Audit::Actions::ALERT_DESTINATION_UPDATED => "Alert destination changed",
     Audit::Actions::ALERT_DESTINATION_PAUSED => "Alert destination paused",
     Audit::Actions::ALERT_DESTINATION_RESUMED => "Alert destination resumed",
     Audit::Actions::ALERT_DESTINATION_TESTED => "Test alert sent",
+    Audit::Actions::ALERT_DESTINATION_RESENT => "Alert sent again",
     Audit::Actions::ALERT_DESTINATION_DELETED => "Alert destination deleted",
     Audit::Actions::ALERT_RULE_CREATED => "Alert rule created",
+    Audit::Actions::ALERT_RULE_UPDATED => "Alert rule changed",
     Audit::Actions::ALERT_RULE_PAUSED => "Alert rule paused",
     Audit::Actions::ALERT_RULE_RESUMED => "Alert rule resumed",
     Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted",
@@ -173,6 +176,13 @@ module AuditEntriesHelper
     "expires" => [ "Expires", true ],
     "id" => [ "Credential", true ],
     "ecosystems" => [ "Ecosystems", true ],
+    # Alert destinations and rules (#548): never a destination's URL or secret.
+    "address" => [ "Address", true ],
+    "url_replaced" => [ "URL replaced", false ],
+    "destination" => [ "Sends to", false ],
+    "kinds" => [ "When", false ],
+    "minimum_severity" => [ "Minimum severity", false ],
+    "delivery" => [ "Delivery", true ],
     "counts" => [ "Counts", true ],
     "next_allowed_at" => [ "Next refresh allowed", true ],
     "purpose" => [ "For", false ],
@@ -296,6 +306,10 @@ module AuditEntriesHelper
     when "AdvisoryImport" then link_to("Advisory import #{id}", advisory_import_path(id))
     when "CisRule" then safe_join([ "Rule", tag.span(records.rules[id] || id.to_s, class: "kind mono") ], " ")
     when "SecondFactor" then "Second factor"
+    # Named by the entry itself: a deleted one still has its name here.
+    when "AlertDestination", "AlertRule"
+      name = Array(entry.changeset["name"]).last if entry.changeset.is_a?(Hash)
+      safe_join([ entry.target_type == "AlertRule" ? "Alert rule" : "Alert destination", tag.span(name || id.to_s, class: "kind") ], " ")
     when "ServiceCredential"
       credential = records.service_credentials[id]
       credential ? safe_join([ "Service credential", tag.span("#{credential.name} (#{credential.key_id})", class: "kind") ], " ") : "Service credential #{id}"
@@ -371,7 +385,7 @@ module AuditEntriesHelper
   end
 
   def audit_change(key, value, mono, records)
-    return audit_value(:span, key, value, mono, records) unless value.is_a?(Array) && value.size == 2
+    return audit_value(:span, key, value, mono, records) unless value.is_a?(Array) && value.size == 2 && !audit_list?(key, value)
 
     before, after = value
     if before.nil?
@@ -382,6 +396,9 @@ module AuditEntriesHelper
       safe_join([ audit_value(:del, key, before, mono, records), " ", audit_value(:ins, key, after, mono, records) ])
     end
   end
+
+  # A new alert rule records its two kinds or tags as a plain list, which is no before and after: those are lists themselves.
+  def audit_list?(key, value) = key.in?(%w[kinds tags]) && value.all?(String)
 
   def audit_value(tag_name, key, value, mono, records)
     host = key == "host_id" && value.is_a?(Integer) ? records.hosts[value] : nil
@@ -398,6 +415,7 @@ module AuditEntriesHelper
     when Hash then value.to_json
     else
       if TIME_FIELDS.include?(key) then audit_recorded_time(value.to_s)
+      elsif key == "kinds" then AlertsHelper::WHEN.fetch(value.to_s, value.to_s)
       elsif key == "purpose" then SecondFactors::PURPOSES.fetch(value.to_s, value.to_s)
       else value.to_s
       end

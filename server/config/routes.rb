@@ -246,6 +246,38 @@ Rails.application.routes.draw do
     post "tasks/:id/cancel", to: "task_cancellations#task", as: :cancel_task, constraints: { id: /\d+/ }
     get "tasks/batches/:id/cancel", to: "task_cancellations#confirm_batch", constraints: { id: /\d+/ }
     post "tasks/batches/:id/cancel", to: "task_cancellations#batch", as: :cancel_task_batch, constraints: { id: /\d+/ }
+    # Alerts (ALERT-UI #548, FR-6.5): rules, destinations, and deliveries. A change is a CSRF-protected POST; pausing or
+    # deleting a rule, and everything that changes a destination, has a page (GET) first and needs the second factor. The
+    # POSTs that make a signing secret answer with it, shown once, never redirected.
+    get "alerts", to: "alert_rules#index", as: :alerts
+    scope "alerts/rules", controller: "alert_rules", constraints: { id: /\d{1,18}/ } do
+      get "new", action: :new, as: :new_alert_rule
+      post "", action: :create, as: :alert_rules
+      get ":id", action: :edit, as: :alert_rule
+      post ":id", action: :update
+      get ":id/pause", action: :confirm_pause, as: :pause_alert_rule
+      post ":id/pause", action: :pause
+      post ":id/resume", action: :resume, as: :resume_alert_rule
+      get ":id/delete", action: :confirm_delete, as: :delete_alert_rule
+      post ":id/delete", action: :delete
+    end
+    scope "alerts/destinations", controller: "alert_destinations", constraints: { id: /\d{1,18}/ } do
+      get "", action: :index, as: :alert_destinations
+      post "", action: :create
+      get "new", action: :new, as: :new_alert_destination
+      get ":id", action: :edit, as: :alert_destination
+      post ":id", action: :update
+      post ":id/test", action: :test, as: :test_alert_destination
+      %w[pause resume replace_secret delete].each do |change|
+        get ":id/#{change.dasherize}", action: :"confirm_#{change}", as: :"#{change}_alert_destination"
+        post ":id/#{change.dasherize}", action: change
+      end
+    end
+    scope "alerts/deliveries", controller: "alert_deliveries", constraints: { id: /\d{1,18}/ } do
+      get "", action: :index, as: :alert_deliveries
+      get ":id", action: :show, as: :alert_delivery
+      post ":id/send", action: :resend, as: :send_alert_delivery
+    end
     # Background jobs that failed every retry (P1-O02). Read-only; the layout banner links here.
     get "jobs/failed", to: "failed_jobs#index", as: :failed_jobs
     # Agent releases and installing (P1-RELEASES). Rollouts join this page with P1-UPDATES.

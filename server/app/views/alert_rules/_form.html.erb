@@ -1,0 +1,42 @@
+<%# The rule form with what arrives beside it. Turbo is off: "Send test" answers with this page, which is no redirect. %>
+<%# locals: (form:, url:, save:, problems:) %>
+<% errors = alert_problems(problems) %>
+<% first = %i[name kinds tags min_severity destination].find { |field| errors[field] } %>
+<% invalid = ->(field, id, *others) { { "aria-invalid": ("true" if errors[field]), "aria-describedby": [ ("#{id}_error" if errors[field]), *others ].compact.join(" ").presence, autofocus: first == field } } %>
+<% if errors.any? %>
+  <%= tag.div class: "notice error", role: "alert", id: "rule_problems" do %><strong>Nothing was saved.</strong><p><%= errors[:base] || "#{errors.one? ? 'There is a problem' : "There are #{errors.size} problems"} below." %></p><% end %>
+<% elsif @test %>
+  <div class="notice <%= @test.state == "delivered" ? "info" : "error" %>" role="<%= @test.state == "delivered" ? "status" : "alert" %>" id="test_result"><strong><%= alert_test_words(@test) %></strong><p>The rule is not saved yet.</p></div>
+<% end %>
+<div class="form-split">
+  <%= form_with url:, method: :post, class: "form", id: "alert_rule_form", data: { turbo: false } do %>
+    <div class="field<%= " invalid" if errors[:name] %>"><label for="name">Name</label>
+      <%= text_field_tag :name, form.name, maxlength: AlertDestination::NAME_MAX, required: true, autocomplete: "off", **invalid.(:name, "name") %>
+      <% if errors[:name] %><p class="error-text" id="name_error"><%= errors[:name] %></p><% end %></div>
+    <%= tag.fieldset class: "when", "aria-describedby": ("kinds_error" if errors[:kinds]) do %><legend>When</legend>
+      <% Alerts::KINDS.each_key.with_index do |kind, index| %>
+        <label><%= check_box_tag "kinds[]", kind, form.kinds.include?(kind), id: "kind_#{index}", autofocus: first == :kinds && index.zero? %><span><%= AlertsHelper::WHEN.fetch(kind) %></span><span class="muted"><%= alert_count_words(@counts[kind]) %></span></label>
+      <% end %>
+      <% if errors[:kinds] %><p class="error-text" id="kinds_error"><%= errors[:kinds] %></p><% end %>
+    <% end %>
+    <div class="pair">
+      <div class="field<%= " invalid" if errors[:tags] %>"><label for="tags">Hosts</label>
+        <%= select_tag :tags, alert_tag_options(form, @tags, @hosts), **invalid.(:tags, "tags") %>
+        <% if errors[:tags] %><p class="error-text" id="tags_error"><%= errors[:tags] %></p><% end %></div>
+      <div class="field<%= " invalid" if errors[:min_severity] %>"><label for="min_severity">Severity</label>
+        <%= select_tag :min_severity, options_for_select(AlertsHelper::SEVERITY_CHOICES.invert, form.severity), **invalid.(:min_severity, "min_severity") %>
+        <% if errors[:min_severity] %><p class="error-text" id="min_severity_error"><%= errors[:min_severity] %></p><% end %></div>
+    </div>
+    <div class="field<%= " invalid" if errors[:destination] %>"><label for="destination">Send to</label>
+      <%= select_tag :destination, options_for_select(@destinations.map { |d| [ "#{d.name}#{' (paused)' if d.paused_at}", d.id ] }, form.destination_id), required: true, **invalid.(:destination, "destination") %>
+      <% if errors[:destination] %><p class="error-text" id="destination_error"><%= errors[:destination] %></p><% end %></div>
+    <div class="actions"><button class="btn" type="submit"><%= save %></button><button class="btn quiet" type="submit" name="send_test" value="1" formnovalidate>Send test</button><%= link_to "Cancel", alerts_path, class: "btn quiet" %></div>
+  <% end %>
+  <%# One message a ticked kind, shown by the stylesheet, so it follows the form without a script. %>
+  <aside class="aside" aria-labelledby="what_arrives"><h2 id="what_arrives">What arrives</h2>
+    <% AlertsHelper::PREVIEWS.each_with_index do |(_, (title, line)), index| %>
+      <div class="message for-<%= index %>"><strong><%= title %></strong><span><%= line %></span><span class="muted">With a link to Fleet Security</span></div>
+    <% end %>
+    <p class="small muted">Examples. What changes within <%= Alerts::Dispatch::WINDOW.in_minutes.to_i %> minutes arrives as one message.</p>
+  </aside>
+</div>

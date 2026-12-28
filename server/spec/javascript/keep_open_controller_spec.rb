@@ -35,10 +35,15 @@ RSpec.describe "keep-open controller" do
     const source = controller.replace(/^import \\{ Controller \\}.*$/m, "class Controller {}")
     const { default: KeepOpen } = await import("data:text/javascript," + encodeURIComponent(source))
 
+    globalThis.window = { location: { pathname: "/hosts/1/vulnerabilities", search: "" } }
     // Morphs old into new as a Turbo page refresh does, with or without keep-open listening, and returns old's attributes.
-    const morph = (Type, oldAttributes, newAttributes, listening) => {
+    const morph = (Type, oldAttributes, newAttributes, listening, toggles = [], search = "") => {
       const old = new Type(oldAttributes)
-      if (listening) old.addEventListener("turbo:before-morph-attribute", (event) => new KeepOpen().protect(event))
+      const keepOpen = new KeepOpen()
+      window.location.search = ""
+      toggles.forEach((open) => keepOpen.toggled({ target: Object.assign(old, { open }) }))
+      window.location.search = search // where the refresh is, after the toggles
+      if (listening) old.addEventListener("turbo:before-morph-attribute", (event) => keepOpen.protect(event))
       morphAttributes(old, new Type(newAttributes), { callbacks: { beforeAttributeUpdated } })
       return Object.fromEntries(old.map)
     }
@@ -46,6 +51,9 @@ RSpec.describe "keep-open controller" do
       opened_kept: morph(HTMLDetailsElement, { id: "g", open: "" }, { id: "g" }, true),
       opened_without_controller: morph(HTMLDetailsElement, { id: "g", open: "" }, { id: "g" }, false),
       opened_by_refresh: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true),
+      closed_kept: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false]),
+      closed_before_a_search: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false], "?q=libwebp"),
+      reopened: morph(HTMLDetailsElement, { id: "g" }, { id: "g", open: "" }, true, [false, true]),
       other_attribute: morph(HTMLDetailsElement, { id: "g", class: "x" }, { id: "g" }, true),
       other_element: morph(HTMLDivElement, { open: "" }, {}, true)
     }))
@@ -60,7 +68,33 @@ RSpec.describe "keep-open controller" do
 
     expect(JSON.parse(out)).to eq(
       "opened_kept" => { "id" => "g", "open" => "" }, "opened_without_controller" => { "id" => "g" }, # Turbo itself closes it
-      "opened_by_refresh" => { "id" => "g", "open" => "" }, "other_attribute" => { "id" => "g" }, "other_element" => {}
+      "opened_by_refresh" => { "id" => "g", "open" => "" },
+      "closed_kept" => { "id" => "g" }, "closed_before_a_search" => { "id" => "g", "open" => "" }, "reopened" => { "id" => "g", "open" => "" }, # closed here, it stays closed
+      "other_attribute" => { "id" => "g" }, "other_element" => {}
     )
+  end
+
+  let(:anchor_harness) { <<~JS }
+    globalThis.HTMLDetailsElement = class { constructor(holds) { this.holds = holds; this.open = false } addEventListener() {} contains(node) { return node.id === this.holds } }
+    const { default: KeepOpen } = await import("data:text/javascript," + encodeURIComponent(process.argv[1].replace(/^import \\{ Controller \\}.*$/m, "class Controller {}")))
+    const opened = (hash, element) => {
+      let scrolled = false
+      globalThis.window = { location: { hash } }
+      globalThis.document = { getElementById: (id) => id === "work" ? { id, scrollIntoView: () => { scrolled = true } } : null }
+      const controller = new KeepOpen()
+      controller.element = element
+      controller.connect()
+      return [element.open === true, scrolled]
+    }
+    console.log(JSON.stringify({ holds: opened("#work", new HTMLDetailsElement("work")), other: opened("#work", new HTMLDetailsElement("score")),
+                                 none: opened("", new HTMLDetailsElement("work")), unknown: opened("#x", new HTMLDetailsElement("work")), box: opened("#work", { addEventListener() {}, contains: () => true }) }))
+  JS
+
+  it "opens the disclosure that holds what the address names, and no other (UX-HOST #543)" do
+    controller = Rails.root.join("app/javascript/controllers/keep_open_controller.js").read
+    out, err, status = Open3.capture3("node", "--input-type=module", "-e", anchor_harness, controller)
+    raise "node failed: #{err}" unless status.success?
+
+    expect(JSON.parse(out)).to eq("holds" => [ true, true ], "other" => [ false, false ], "none" => [ false, false ], "unknown" => [ false, false ], "box" => [ false, false ])
   end
 end

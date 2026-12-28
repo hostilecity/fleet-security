@@ -23,7 +23,7 @@ Fleet Security knows when a host goes silent or a finding becomes known exploite
 8. **Signed with HMAC-SHA256** over `<timestamp>.<body>`, with a secret the server makes and shows once. The id is in the signed body.
 9. **The address that is checked is the address that is connected to.** The name is looked up once for each try, every answer is judged, and the connection is made to one of them, while TLS checks the certificate against the name. Refused: loopback, unspecified, link-local, cloud metadata, multicast and reserved addresses, and IPv6 forms that carry an IPv4 address. Private networks are allowed, since the tools of a self-hosted product live there. No redirects, and no proxy from the environment, because a proxy would look the name up itself.
 10. **HTTPS**, unless `FLEET_ALERTS_ALLOW_HTTP` is set. The URL is treated as a secret, as many hold a token: it is encrypted like the signing secret, and only its host and port are shown, logged or audited.
-11. **Managed with rake tasks**, audited as the system. The dashboard's pages, with the second factor, are ALERT-UI.
+11. **Managed in the dashboard or with rake tasks**, through the same service, audited as the operator or the system. In the dashboard every change of a destination needs the second factor, checked in the transaction of the change (ALERT-UI). So does pausing or deleting a rule, which silences alerts. A message sent again by hand is a new one with an id of its own.
 
 ## Consequences
 

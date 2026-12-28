@@ -94,7 +94,7 @@
         <ol class="rank">
           <% risk.exposed.each do |host| %>
             <% row = risk.rows.fetch(host.id) %>
-            <li><%= link_to host.name, vulnerabilities_host_path(host, anchor: "score") %> <%= fleet_exposure_cell(host, row, sources:, badges: @badges, package_interval: @package_interval, distribution: true) %><% if row.scores.vuln_attention_undecided.positive? %><span class="rate-detail"><%= pluralize(number_with_delimiter(row.scores.vuln_attention_undecided), "advisory") %> without a decision</span><% end %></li>
+            <li><%= link_to host.name, host_path(host, anchor: "score") %> <%= fleet_exposure_cell(host, row, sources:, badges: @badges, package_interval: @package_interval, distribution: true) %><% if row.scores.vuln_attention_undecided.positive? %><span class="rate-detail"><%= pluralize(number_with_delimiter(row.scores.vuln_attention_undecided), "advisory") %> without a decision</span><% end %></li>
           <% end %>
         </ol>
       <% else %>

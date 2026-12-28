@@ -35,7 +35,12 @@ RSpec.describe "Privacy page", type: :request do
       "and of the page you came from, and your browser's type, language and operating system. It does not receive your network address, your cookies, your sign-in details, or anything you typed (Sentry's privacy policy)."
     )
     expect(page.at_css("#error_reports a")["href"]).to eq("https://sentry.io/privacy/")
-    expect(page.at_css("article.privacy > p.muted").text).to eq("Last updated 21 December 2026")
+    expect(page.at_css("article.privacy > p.muted").text).to eq("Last updated 28 December 2026")
+  end
+
+  it "says that alerts about the machines go where the administrator chose (#548)" do
+    get privacy_path
+    expect(page.at_css("#alerts").text).to include("the addresses the administrator chose", "Nothing about you is in them")
   end
 
   it "is not served on the agent hostname" do

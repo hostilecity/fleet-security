@@ -1,0 +1,20 @@
+<%# Name, address and code, for a new destination and a changed one. Turbo is off: a new one answers with its secret, no redirect. %>
+<%# locals: (form:, url:, save:, problems:, cancel:, intro:, kept: nil) %>
+<% errors = alert_problems(problems) %>
+<% first = %i[name url].find { |field| errors[field] } %>
+<%= form_with url:, method: :post, class: "form", id: "alert_destination_form", data: { turbo: false } do %>
+  <% if errors.any? %>
+    <div class="notice error" role="alert" id="destination_problems"><strong>Nothing was saved.</strong><p><%= errors[:base] || "#{errors.one? ? 'There is a problem' : "There are #{errors.size} problems"} below." %></p></div>
+  <% end %>
+  <div class="field<%= " invalid" if errors[:name] %>"><label for="name">Name</label>
+    <%= text_field_tag :name, form[:name], maxlength: AlertDestination::NAME_MAX, required: true, autocomplete: "off", autofocus: first == :name,
+          "aria-invalid": ("true" if errors[:name]), "aria-describedby": ("name_error" if errors[:name]) %>
+    <% if errors[:name] %><p class="error-text" id="name_error"><%= errors[:name] %></p><% end %></div>
+  <div class="field<%= " invalid" if errors[:url] %>"><label for="webhook_url"><%= kept ? "New address" : "Address" %></label>
+    <%= text_field_tag :webhook_url, form[:url], inputmode: "url", maxlength: Alerts::Webhook::URL_MAX, required: kept.nil?, autocomplete: "off", spellcheck: false, autocapitalize: "none", class: "mono", autofocus: first == :url,
+          placeholder: "https://", "aria-invalid": ("true" if errors[:url]), "aria-describedby": (errors[:url] ? "webhook_url_error webhook_url_hint" : "webhook_url_hint") %>
+    <% if errors[:url] %><p class="error-text" id="webhook_url_error"><%= errors[:url] %></p><% end %>
+    <p class="hint" id="webhook_url_hint"><% if kept %>Now at <span class="mono"><%= kept %></span>. Leave this empty to keep it.<% else %>It can hold a token, so only the host is shown afterwards.<% end %></p></div>
+  <%= render "second_factors/prompt", result: second_factor_result, ask: true, heading: :h2, intro: %>
+  <div class="actions"><button class="btn" type="submit"><%= save %></button><%= link_to "Cancel", cancel, class: "btn quiet" %></div>
+<% end %>

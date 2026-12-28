@@ -35,6 +35,9 @@ module Alerts
       ActiveSupport::JSON.encode({ schema_version: SCHEMA_VERSION, id: uid, created_at: time(now), rule: rule && { id: rule.id, name: rule.name }, **content })
     end
 
+    # A message to send again: the same but for its id and when it was made.
+    def renewed(body, uid:, now:) = ActiveSupport::JSON.encode(JSON.parse(body).merge("id" => uid, "created_at" => time(now)))
+
     # The first hosts by when their first event was raised, each with the ids of its first subjects.
     def hosts_of(kind, events)
       listed = events.where.not(host_id: nil).group(:host_id).order(Arel.sql("min(occurred_at), host_id")).limit(LISTED)
