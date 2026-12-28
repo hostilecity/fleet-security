@@ -80,8 +80,8 @@ RSpec.describe "Mount rules (CIS-MOUNTS)" do
         expect(remediation).not_to include("enable")
       end
 
-      it "says on the partition rules a host with one partition fails that they can be disabled, and lists all 18 such rules in the docs" do
-        partitions.select { |rule| single_partition.include?(rule.fact.split(".")[1]) }.each { |rule| expect(rule.remediation).to include("one partition on purpose, disable this rule") }
+      it "says on the partition rules a host with one partition fails that it can have an exception, and lists all 18 such rules in the docs" do
+        partitions.select { |rule| single_partition.include?(rule.fact.split(".")[1]) }.each { |rule| expect(rule.remediation).to include("one partition on purpose, make an exception to this rule") }
         affected = rules.select { |rule| single_partition.include?(rule.fact.split(".")[1]) }.map { |rule| rule.key.delete_prefix("ubuntu-2604-") }
         expect(affected.size).to eq(18)
         listed = Rails.root.join("../docs/operations/cis-rules.md").read[/^One partition for everything:\n+```\n(.*?)```/m, 1].split
