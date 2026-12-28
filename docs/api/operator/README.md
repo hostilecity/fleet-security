@@ -30,6 +30,7 @@ Fixed at creation; none implies another.
 | `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, the exceptions to CIS-aligned rules, and the fleet's daily compliance totals |
 | `findings:read` | Read the vulnerability findings of any host, with its hostname, follow their changes, and look up a CVE across the fleet |
 | `packages:read` | Read the installed packages of any host |
+| `sbom:read` | Export the installed packages of any host as an SBOM, with its hostname |
 | `hosts:reenroll` | **High risk.** Issue a new enrollment token for its own **active** host, starting its re-enrollment |
 | `hosts:retire` | Retire its own host, which revokes its agent credential |
 
@@ -56,6 +57,7 @@ Every request: the failed-authentication lockout for the client address, then au
 | `GET /cves/:id` | `findings:read` | `200` | `answer`, `limit`, `cursor` ([CVEs](#cves-get-cvesid)) | [`cve.response`](schemas/v1/cve.response.schema.json) |
 | `GET /hosts/:id/packages` | `packages:read` | `200` | `name`, `source`, `architecture`, `limit`, `cursor` ([Packages](#packages-get-hostsidpackages)) | [`host-packages.response`](schemas/v1/host-packages.response.schema.json) |
 | `GET /hosts/:id/cis-results` | `compliance:read` | `200` | `result`, `severity`, `limit`, `cursor` ([CIS results](#cis-results-get-hostsidcis-results)) | [`cis-results.response`](schemas/v1/cis-results.response.schema.json) |
+| `GET /hosts/:id/sbom` | `sbom:read` | `200` | `format=cyclonedx\|spdx` ([SBOM](#sbom-get-hostsidsbom)) | CycloneDX 1.6 or SPDX 2.3, not a schema of this API |
 | `GET /compliance/daily-totals?from=&to=` | `compliance:read` | `200` | `from`, `to` (required, UTC days) | [`compliance-daily-totals.response`](schemas/v1/compliance-daily-totals.response.schema.json) |
 | `GET /cis-exceptions` | `compliance:read` | `200` | `after=<id>` | [`cis-exceptions.response`](schemas/v1/cis-exceptions.response.schema.json) |
 
@@ -250,6 +252,39 @@ The packages dpkg lists on the host, from its latest package report, by name and
 - `caveats` has the compliance read's codes that are about packages and their sources.
 - When the host sends another list while you read, the next page is `409 resync_required`, so two lists are never mixed.
 
+### SBOM (`GET /hosts/:id/sbom`)
+
+The packages dpkg lists on the host, as a standard document for other tools ([SBOM-EXPORT](../../backlog/specs/sbom-export.md)). Any host, retired included. The whole list in one answer: there are no pages.
+
+```sh
+curl -fsS -H "Authorization: Bearer $CREDENTIAL" "https://<agent hostname>/api/operator/v1/hosts/12/sbom" -o host-12.cdx.json
+curl -fsS -H "Authorization: Bearer $CREDENTIAL" "https://<agent hostname>/api/operator/v1/hosts/12/sbom?format=spdx" -o host-12.spdx.json
+```
+
+| `format` | Document | `Content-Type` |
+|---|---|---|
+| `cyclonedx` (default) | CycloneDX 1.6 JSON | `application/vnd.cyclonedx+json; version=1.6` |
+| `spdx` | SPDX 2.3 JSON | `application/spdx+json` |
+
+- **The time in the document is the package report's** (`metadata.timestamp`, `creationInfo.created`), not the request's. Check it: a host that stopped reporting still has its last SBOM.
+- **Never an empty SBOM.** When the packages of the host's current machine are not known, the answer is `409 sbom_unavailable`, and `error.reason` is one of:
+
+| Reason | Meaning |
+|---|---|
+| `reenrolled` | The rebuilt machine has not sent a package report yet |
+| `no_package_report` | The host has not sent one yet |
+| `unsupported_package_manager` | The host has no dpkg |
+| `package_database_unreadable` | The latest report could not read the package database. `/packages` still gives the last list that could be read; an SBOM is not made from it |
+| `no_packages_reported` | The report was empty, which no dpkg host can be |
+| `distribution_unknown` | The host's current machine has not reported its distribution, which every package URL names |
+
+- **Package URLs:** `pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=debian-13&upstream=gcc-14`. An epoch is part of a deb's version (`@1:1.3-1`). `distro` is the os-release `ID` and `VERSION_ID`. `upstream` is the source package, given for every package. It is not defined by the package URL specification: it is the name Syft and Grype use. The source's version is not known, so it is not given.
+- **Vendor packages** (Docker, PostgreSQL's PGDG) are included, under the host's distribution as dpkg has them, and marked: `repository_url` in the package URL, the repository as `supplier`, and `fleet-security:vendor-repository`. A tool that ignores the marks compares them with the distribution's advisories.
+- **A package without a mark is not known to be the distribution's.** Only allow-listed repositories are recognised, and only while `fleet-security:vendor-packages-known` is `true`: it is `false` without a config report of the last 3 days that could read them. A package upgraded since that report is unmarked until the next one.
+- **What the server knows of the evidence** is in CycloneDX `metadata.properties`, and in SPDX `annotations` as `name=value`, each name starting `fleet-security:`: `host-id`, `enrollment-state`, `package-report-id`, `package-report-received-at`, `skipped-packages` (named by the report but not listed, such as an interrupted installation), `vendor-packages-known`, and one `caveat` for each code `/packages` gives.
+- **Not covered:** snaps, containers, language packages and anything else installed without dpkg. CycloneDX `compositions` is therefore never `complete`: `incomplete` when packages were skipped or the host has snaps, else `unknown`. Licences, dependencies and checksums are not collected and not claimed.
+- If the connection breaks, the JSON is cut off and does not parse. Ask again.
+
 ### CIS results (`GET /hosts/:id/cis-results`)
 
 The host's result for each CIS-aligned rule, by rule key: the rows the compliance read counts, with the same `evaluated`, times, `score` and `caveats`. A host that is not evaluated has `results: null`. As there, never a rule's text or what the fact was. `reason` says in words why a rule has no pass or fail.
@@ -302,6 +337,7 @@ The agent API's shape ([`schemas/v1/error.response.schema.json`](schemas/v1/erro
 | 409 | `host_not_active` | Re-enrolling a host that is pending, revoked, or retired |
 | 409 | `resync_required` | A `cursor` or `updated_since` that cannot be followed any more: start again without both |
 | 409 | `host_retired` | A new token for, or retiring, a retired host |
+| 409 | `sbom_unavailable` | The server does not know what the host has installed; `error.reason` says why ([SBOM](#sbom-get-hostsidsbom)) |
 | 413 | `payload_too_large` | Body over the limit |
 | 422 | `invalid_request` | An unknown field on a write (`details` names each); a list of hosts with neither `hostname` nor `all=true`; a range without `from` or `to`; an unknown query parameter; `updated_since` with a filter it cannot follow |
 | 422 | `hostname_mismatch` | Retire, when the body's hostname is not the host's |

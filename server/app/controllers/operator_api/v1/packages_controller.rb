@@ -8,8 +8,6 @@ module OperatorApi
       include ListParameters
       include Evidence
 
-      # The compliance read's caveats that are about what is installed and where it comes from, with their meaning there.
-      CAVEATS = %w[distribution_not_in_profile snaps_installed apt_sources_outside_baseline vendor_packages_untracked baseline_unknown package_report_old].freeze
       SUPERSEDED = HostEvidence.superseded_sql(host_id: "hosts.id", state: "hosts.enrollment_state", times: %w[host_package_sets.received_at]).freeze
 
       requires_scope "packages:read", :index
@@ -60,7 +58,7 @@ module OperatorApi
 
       def evidence(host_id, fleet)
         block = host_evidence([ host_id ], fleet).fetch(host_id)
-        block.slice(:id, :hostname, :enrollment_state, :package_report_received_at).merge(caveats: block[:caveats].select { |caveat| CAVEATS.include?(caveat["code"]) })
+        block.slice(:id, :hostname, :enrollment_state, :package_report_received_at).merge(caveats: block[:caveats].select { |caveat| HostComplianceRead::PACKAGE_CAVEATS.include?(caveat["code"]) })
       end
     end
   end

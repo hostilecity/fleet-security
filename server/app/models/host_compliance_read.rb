@@ -51,6 +51,9 @@ class HostComplianceRead
                             "advisory_data_stale" => "fleet", "tracker_data_stale" => "fleet", "kev_data_stale" => "fleet", "epss_data_stale" => "fleet",
                             "retriage_pending" => "fleet", "retriage_failed" => "fleet" }.freeze
 
+  # Those about what is installed and where it comes from, which the packages read and the SBOM give, with their meaning here.
+  PACKAGE_CAVEATS = %w[distribution_not_in_profile snaps_installed apt_sources_outside_baseline vendor_packages_untracked baseline_unknown package_report_old].freeze
+
   # The upgrade recounts (ComplianceFixRecount progress tables) whose recount changes a summary column this read returns
   # (vuln_evaluated, the four buckets, vuln_open). None today: compliance_fix_recounts recounted VT-FIXABLE's fix counts
   # (dropped since), compliance_score_recounts the exposure, compliance_kernel_recounts vuln_kernel_not_running (review

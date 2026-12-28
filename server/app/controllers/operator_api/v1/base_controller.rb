@@ -82,11 +82,15 @@ module OperatorApi
         render json: body, status:
       end
 
-      # The agent API's envelope; 409 host_exists also names the existing host (error.host_id, OP-HOSTS #347).
+      # The agent API's envelope; 409 host_exists also names the existing host (error.host_id, OP-HOSTS #347), and 409
+      # sbom_unavailable says why (error.reason, SBOM-EXPORT #570).
       def render_api_error(error)
-        return super unless error.is_a?(OperatorApi::HostExists)
-
-        render json: { error: { code: error.code, message: error.message, request_id: request.request_id, host_id: error.host_id } }, status: error.status
+        more = case error
+        when OperatorApi::HostExists then { host_id: error.host_id }
+        when OperatorApi::SbomUnavailable then { reason: error.reason }
+        else return super
+        end
+        render json: { error: { code: error.code, message: error.message, request_id: request.request_id, **more } }, status: error.status
       end
 
       def authenticate_service_credential!
