@@ -4,9 +4,14 @@ namespace :encryption do
   task check: :environment do
     outcome = { nil => :run!, "ask" => :cost_of_new_key, "1" => :accept_new_key! }.fetch(ENV["NEW_KEY"].presence) { abort "NEW_KEY must be ask or 1" }
     found = EncryptionKeyCheck.public_send(outcome)
-    cost = outcome == :accept_new_key! ? "taken as the new one. Second factors removed" : "not this database's. Second factors it cannot read"
-    puts "encryption key: #{{ new: 'the database is new', ok: 'it belongs to this database' }.fetch(found) { "#{cost}: #{found}" }}"
-  rescue EncryptionKeyCheck::Mismatch
-    abort "encryption key: it is not the one that this database's second factors were made with"
+    answer = case found
+    when :new then "the database is new"
+    when :ok then "it belongs to this database"
+    when Array then "not the right one. Second factors: %d, secrets it reads: %d, secrets it cannot read: %d" % found
+    else "taken as the new one. Second factors removed: #{found}"
+    end
+    puts "encryption key: #{answer}"
+  rescue EncryptionKeyCheck::Mismatch => e
+    abort "encryption key: #{e.message}"
   end
 end

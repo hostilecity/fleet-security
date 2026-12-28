@@ -5,10 +5,15 @@
 # The database keeps a check value: an HMAC under a key derived from the encryption key for this alone. It tells nothing
 # about the encryption key or the keys derived for second factors, and is one more value of the kind recovery codes already
 # are. It lives in Rails' own key-value table, which every dump holds, so a restored backup is checked too. A database that
-# has second factors but no check value yet is judged by whether one of them can be read. A second factor that can be read
-# also outweighs a check value that differs: it is the proof itself.
+# has second factors but no check value yet is judged by whether they can be read. If every stored secret can be read, that also
+# outweighs a check value that differs: it is the proof itself. If only some can, they are of two keys, and neither is right.
 module EncryptionKeyCheck
-  class Mismatch < StandardError; end
+  class Mismatch < StandardError
+    def initialize(reads, fails)
+      super(reads.zero? ? "it is not the one that this database's second factors were made with" :
+                          "it reads #{reads} of the stored second-factor secrets and cannot read #{fails}, so they were made with two keys")
+    end
+  end
 
   NAME = "fleet_encryption_key_check".freeze
   TABLE = "ar_internal_metadata".freeze
@@ -19,22 +24,22 @@ module EncryptionKeyCheck
   # :new when the database is not set up yet, or :ok. Records the check value when there is none. Raises Mismatch.
   def run!
     return :new unless set_up?
-    raise Mismatch unless right?
+    raise Mismatch.new(*readable) unless right?
 
     record! unless stored == value
     :ok
   end
 
-  # What a new key would cost, asked before anyone agrees to it: :new, :ok (the present key is the right one), or how many
-  # operators have a second factor that it cannot read. Changes nothing.
+  # What taking the present key as the new one would cost, asked before anyone agrees to it: :new, :ok (it is the right one),
+  # or how many second factors would go, and how many stored secrets it reads and does not read. Changes nothing.
   def cost_of_new_key
     return :new unless set_up?
 
-    right? ? :ok : SecondFactor.count
+    right? ? :ok : [ SecondFactor.count, *readable ]
   end
 
   # For a key that is lost for good, and never for one that is right: removes every second factor and every half-finished
-  # set-up, which nothing can read any more, and takes the present key as the right one. The audit log gets an entry for each
+  # set-up, also those that it can read when there are two keys, and takes the present key as the right one. The audit log gets an entry for each
   # person and one for the key. Returns how many second factors it removed, or :new or :ok when there was nothing to do.
   def accept_new_key!
     return :new unless set_up?
@@ -68,14 +73,20 @@ module EncryptionKeyCheck
   end
 
   def right?
-    return true if stored && ActiveSupport::SecurityUtils.secure_compare(stored, value)
-
-    factor = SecondFactor.order(:id).first
-    factor ? readable?(factor) : stored.nil?
+    reads, fails = readable
+    fails.zero? && (reads.positive? || stored.nil? || ActiveSupport::SecurityUtils.secure_compare(stored, value))
   end
 
-  def readable?(factor)
-    factor.secret
+  # How many of the stored encrypted values the present key reads, and how many it does not: every second factor, and the
+  # set-ups that are half done.
+  def readable
+    secrets = SecondFactor.select(:id, :secret).map { |factor| -> { factor.secret } } +
+              OperatorSession.where.not(pending_second_factor_secret: nil).select(:id, :pending_second_factor_secret).map { |session| -> { session.pending_second_factor_secret } }
+    secrets.partition { |secret| readable?(secret) }.map(&:size)
+  end
+
+  def readable?(secret)
+    secret.call
     true
   rescue ActiveRecord::Encryption::Errors::Base
     false
@@ -85,5 +96,5 @@ module EncryptionKeyCheck
 
   def connection = ApplicationRecord.connection
 
-  private_class_method :set_up?, :value, :stored, :record!, :right?, :readable?, :sql, :connection
+  private_class_method :set_up?, :value, :stored, :record!, :right?, :readable, :readable?, :sql, :connection
 end

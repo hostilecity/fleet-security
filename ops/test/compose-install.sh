@@ -254,9 +254,16 @@ expect "nor a lost one without a terminal" "1 1" "$rc $(factors)"
 in_terminal no
 expect "nor when the person does not agree: the server runs on, with no new key" "1 1 $running no" "$rc $(factors) $(app_id) $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
 contains "  it says for how many" "removes the second factor of 1 operator(s)" "$out"
+mv "$work/kept" "$dir/secrets/encryption_key" # another person's second factor, made with another key: two keys in one database
+docker exec -e FLEET_ENCRYPTION_KEY_FILE= -e FLEET_ENCRYPTION_KEY="$(openssl rand -hex 32)" fleet-security-app-1 bin/docker-entrypoint bin/rails runner \
+  'SecondFactor.create!(operator: Operator.create!(google_uid: "ci-2", email: "third@example.com"), secret: SecondFactors::Totp.generate_secret, enrolled_at: Time.current)' > /dev/null
+run up < /dev/null
+expect "a key that reads only some of the second factors stops up, though its check value is stored" "1 2 $running" "$rc $(factors) $(app_id)"
+contains "  it says how many" "it reads 1 of the stored second-factor secrets and cannot read 1" "$out"
+rm "$dir/secrets/encryption_key"
 in_terminal remove
 expect "when they do: a new key, and no second factor that nothing can read" "0 0" "$rc $(factors)"
-expect "  with both in the audit log" "second_factor.reset,second_factor.encryption_key_replaced" "$(psql -d cmdb_production -c "SELECT string_agg(action, ',' ORDER BY id) FROM audit_entries WHERE action LIKE 'second_factor.%'")"
+expect "  with both in the audit log" "second_factor.reset,second_factor.reset,second_factor.encryption_key_replaced" "$(psql -d cmdb_production -c "SELECT string_agg(action, ',' ORDER BY id) FROM audit_entries WHERE action LIKE 'second_factor.%'")"
 run up < /dev/null
 expect "which is then the right one" 0 "$rc"
 echo "memory in use, idle:"; docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'

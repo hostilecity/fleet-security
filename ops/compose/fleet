@@ -230,9 +230,8 @@ random_hex() { # BYTES
 check_secrets() {
   local name uid owner mode missing=()
   if [ -n "$new_key" ] && ! there encryption_key; then
-    # Taken back when the person does not go through with it, or anything stops before.
-    trap 'rm -f secrets/encryption_key' EXIT
     random_hex 32 | write_secret encryption_key "$app_uid"
+    made_key="$(key_file)"
   fi
   while read -r name uid; do there "$name" || missing+=("secrets/$name"); done < <(secret_files)
   if [ "${#missing[@]}" -gt 0 ]; then
@@ -399,32 +398,55 @@ make_keys() {
 
 # Another encryption key than the one the data was made with would start, and silently make every second factor useless.
 key_report='' new_key='' # new_key: yes with up --new-encryption-key
+made_key=''               # the key file this run made, until the database may know it
+stopped=''                # how to start the server again, while this run has stopped it
+
+key_file() { stat -c '%i %y %z' secrets/encryption_key 2> /dev/null || true; } # changes when the file is replaced or written to
+
+leave() {
+  # A key that somebody put there meanwhile is never touched.
+  if [ -n "$made_key" ] && [ "$(key_file)" = "$made_key" ]; then rm -f secrets/encryption_key; fi
+  if [ -n "$stopped" ]; then echo "fleet: the server is stopped, and stays stopped when the machine restarts. To start it: $stopped" >&2; fi
+}
+trap leave EXIT
+
 check_key() {
-  key_report="$(compose run --rm -T --no-deps key-check "$@" < /dev/null)" || die "the check of secrets/encryption_key against the database failed (above), so the server was not started or changed. If it is another key, put the right copy of secrets/ back. If the key is lost for good: ./fleet up --new-encryption-key, which removes every second factor"
+  key_report="$(compose run --rm -T --no-deps key-check "$@" < /dev/null)" || {
+    if [ "$*" = NEW_KEY=1 ]; then die "the new key could not be taken (above), so nothing was removed"; fi
+    die "the check of secrets/encryption_key against the database failed (above), so the server was not started or changed. If it is another key, put the right copy of secrets/ back. If the key is lost for good: ./fleet up --new-encryption-key, which removes every second factor"
+  }
   key_report="$(grep '^encryption key: ' <<< "$key_report" | tail -n 1)"
   say "${key_report:-encryption key: checked}"
 }
 
 # up --new-encryption-key: gives up a key that is lost for good. Never one that is right, and only when a person agrees.
 replace_key() { # the profile's options, if any
-  local answer count
+  local answer seen reads fails count
+  seen="$(key_file)"
   check_key NEW_KEY=ask
   case "$key_report" in
     *"belongs to this database") die "secrets/encryption_key is the right key, so nothing was removed. Start the server with ./fleet up" ;;
-    *"the database is new") trap - EXIT; return 0 ;; # nothing was made with another key
-    *": "[0-9]*) count="${key_report##*: }" ;;
-    *) die "the check of the encryption key gave no answer, so nothing was removed" ;;
+    *"the database is new") made_key=''; return 0 ;; # nothing was made with another key
   esac
+  if [[ "$key_report" =~ "Second factors: "([0-9]+)", secrets it reads: "([0-9]+)", secrets it cannot read: "([0-9]+)$ ]]; then
+    count="${BASH_REMATCH[1]}" reads="${BASH_REMATCH[2]}" fails="${BASH_REMATCH[3]}"
+  else
+    die "the check of the encryption key gave no answer, so nothing was removed"
+  fi
   echo
+  if [ "$reads" -gt 0 ]; then echo "The secrets in the database were made with two keys: this one reads $reads of them and cannot read $fails. All of them go."; fi
   echo "This cannot be undone. It gives up the old encryption key and removes the second factor of $count operator(s), and every"
   echo "set-up that is half done. Until they set up a new one, their Google account alone is enough to do so in their name."
   echo "If a copy of secrets/encryption_key exists anywhere, stop here and put it back."
   ask "Type \"remove\" to go on"
+  [ "$(key_file)" = "$seen" ] || die "secrets/encryption_key was changed meanwhile, so nothing was removed, and the file stays as it is. Run ./fleet up"
   [ "$answer" = remove ] || die "nothing was removed"
   # The running server has the old key, and nobody may set up a second factor with it now.
-  compose "$@" stop app jobs || die "the running server could not be stopped (above), so nothing was removed"
-  trap - EXIT # from here on the database may know the new key, so its file stays
+  stopped="./fleet up --new-encryption-key goes on. Or put the right copy of secrets/encryption_key back and run ./fleet up"
+  compose "$@" stop app jobs || die "stopping the server failed (above), so nothing was removed"
+  made_key='' # from here on the database may know it, so the file stays
   check_key NEW_KEY=1
+  stopped="./fleet up"
 }
 
 check_certificate() { compose run --rm -T --no-deps certificate-check < /dev/null; }
@@ -529,6 +551,7 @@ up() {
   if [ -n "$new_key" ]; then replace_key "${profile[@]}"; else check_key; fi
 
   say "starting the server. The first start sets up the databases and can take a few minutes"
+  stopped=''
   compose "${profile[@]}" up -d --wait --wait-timeout 900 app || { show_log app; die "the server did not start (above)"; }
   compose "${profile[@]}" up -d --wait jobs || { show_log jobs; die "the background jobs did not start (above)"; }
   if [[ "$key_report" = *"the database is new" ]]; then check_key; fi # now the database can keep the check value

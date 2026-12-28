@@ -29,7 +29,9 @@ case "$*" in
   *" run "*key-check*) [ ! -e "$STUB/other-key" ] || [[ "$*" = *NEW_KEY=* ]] || { echo "encryption key: it is not the one" >&2; exit 1; }
     echo '{"level":"info"}'
     case "$*" in
-      *NEW_KEY=ask) cat "$STUB/cost" ;;
+      *NEW_KEY=ask) cat "$STUB/cost"
+        # What a person does in another window while the question stands.
+        if [ -e "$STUB/put-back" ]; then rm -f secrets/encryption_key; install -o 72310 -g 72310 -m 0400 "$STUB/put-back" secrets/encryption_key; fi ;;
       *NEW_KEY=1) [ ! -e "$STUB/key-error" ] || exit 1; rm -f "$STUB/other-key"; echo "encryption key: taken as the new one. Second factors removed: 3" ;;
       *) cat "$STUB/key" ;;
     esac ;;
@@ -37,6 +39,7 @@ case "$*" in
   *"operators:allow"*) [ ! -e "$STUB/listed" ] || { echo "Not allowed: Email has already been taken" >&2; exit 1; } ;;
   *"operators:list"*) cat "$STUB/listed" ;;
   *" exec "*psql*) cat >> "$STUB/sql"; [ ! -e "$STUB/no-guard" ] || [[ "$*" != *cmdb_production ]] ;;
+  *" stop app jobs") ! [ -e "$STUB/no-stop" ] ;;
   *" up "*) printf '%s %s %s\n' "$FLEET_BIND_ADDRESS" "$FLEET_DB_HOST:$FLEET_DB_PORT" "$FLEET_DB_SSLMODE" >> "$STUB/up"; touch "$STUB/volume"; echo "$FLEET_SECRETS_CHANGED" >> "$STUB/labels" ;;
 esac
 STUB
@@ -197,7 +200,7 @@ echo "== an encryption key that is lost for good"
 in_terminal() { : > "$STUB/calls"; out="$(script -qec "'$dir/fleet' up --new-encryption-key" /dev/null <<< "$1")" && rc=0 || rc=$?; }
 removed() { grep -c 'key-check NEW_KEY=1' "$STUB/calls" || true; }
 key_there() { [ -e "$dir/secrets/encryption_key" ] && echo yes || echo no; }
-lost="encryption key: not this database's. Second factors it cannot read: 3"
+lost="encryption key: not the right one. Second factors: 3, secrets it reads: 0, secrets it cannot read: 4"
 ready; echo "encryption key: it belongs to this database" > "$STUB/cost"; in_terminal remove
 expect "the key is the right one: nothing is removed, whatever is typed" "1 0 0" "$rc $(removed) $(grep -c ' stop ' "$STUB/calls" || true)"
 contains "  and says so" "is the right key, so nothing was removed" "$out"
@@ -215,6 +218,22 @@ expect "the answer 'remove': a new key is made and taken" "0 1 64" "$rc $(remove
 expect "  after the server with the old key was stopped" "stop NEW_KEY=1 up" "$(sed -n -e 's/.* stop app jobs$/stop/p' -e 's/.*key-check NEW_KEY=1$/NEW_KEY=1/p' -e 's/.* up .* app$/up/p' "$STUB/calls" | xargs)"
 rm "$dir/secrets/encryption_key"; touch "$STUB/key-error"; in_terminal remove
 expect "if taking it fails half-way the key stays, since the database may know it" "1 yes" "$rc $(key_there)"
+contains "  it says that the server is stopped, and how to go on" "the server is stopped, and stays stopped when the machine restarts. To start it: ./fleet up --new-encryption-key goes on" "$out"
+expect "  and not that nothing was changed" 0 "$(grep -c "not started or changed" <<< "$out" || true)"
+rm "$STUB/key-error"; touch "$STUB/no-stop"; in_terminal remove
+expect "if stopping the server fails nothing is removed" "1 0" "$rc $(removed)"
+contains "  it says how to start it" "To start it: " "$out"
+rm "$STUB/no-stop"
+echo "encryption key: not the right one. Second factors: 3, secrets it reads: 1, secrets it cannot read: 2" > "$STUB/cost"; in_terminal no
+contains "secrets of two keys: it says how many it reads and how many it does not" "this one reads 1 of them and cannot read 2. All of them go." "$out"
+echo "$lost" > "$STUB/cost"
+printf 'the-old-key-from-its-only-copy-0123456789' > "$STUB/put-back"
+for typed in no remove; do
+  rm -f "$dir/secrets/encryption_key"; in_terminal "$typed"
+  expect "a key put back during the question is kept, and nothing is removed, with the answer '$typed'" "1 0 the-old-key-from-its-only-copy-0123456789" "$rc $(removed) $(cat "$dir/secrets/encryption_key" || true)"
+  contains "  and says so" "secrets/encryption_key was changed meanwhile" "$out"
+done
+rm "$STUB/put-back"
 
 echo "== more refusals"
 ready; run up < /dev/null; rm "$dir/secrets/encryption_key"; refuses "a lost key over existing data" "Put your copy of secrets/ back"

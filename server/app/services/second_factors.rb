@@ -156,7 +156,10 @@ module SecondFactors
     Operator.transaction do
       operator.lock!
       factor = SecondFactor.lock.find_by(operator:) or raise NotEnrolled, "#{operator.email} has no second factor"
-      factor.destroy!
+      # Not destroy!: if this is undone, Active Record would read the secret again, and with a lost key that error would hide
+      # the real one.
+      factor.recovery_codes.delete_all
+      factor.delete
       operator.operator_sessions.update_all(CLEARED_SESSION_STATE)
       Audit.record(actor: Audit::SYSTEM, action: Audit::Actions::SECOND_FACTOR_RESET, target: operator,
                    changes: { "second_factor" => [ METHOD, nil ], "source" => source })

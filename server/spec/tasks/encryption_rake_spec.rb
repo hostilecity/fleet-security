@@ -90,8 +90,45 @@ RSpec.describe "encryption:check" do
     run
     2.times { enrol_second_factor(create(:operator)) }
     before = stored
-    with_another_key { expect(run(new_key: "ask")).to include("Second factors it cannot read: 2") }
+    with_another_key { expect(run(new_key: "ask")).to include("Second factors: 2, secrets it reads: 0, secrets it cannot read: 2") }
     expect([ SecondFactor.count, stored ]).to eq([ 2, before ])
+  end
+
+  it "takes neither of two keys when each reads only some of the secrets, the oldest or not, and gives both numbers" do
+    enrol_second_factor(create(:operator))
+    with_another_key do
+      2.times { enrol_second_factor(create(:operator)) }
+      connection.execute("DELETE FROM ar_internal_metadata WHERE key = 'fleet_encryption_key_check'")
+      expect(run).to start_with("exit 1: encryption key: it reads 2 of the stored second-factor secrets and cannot read 1")
+      expect(stored).to be_nil
+      EncryptionKeyCheck.send(:record!) # as if this key's value had been stored
+      expect(run).to start_with("exit 1: encryption key: it reads 2")
+    end
+    before = stored
+    expect(before).to be_present
+    allow(Rails.configuration.active_record.encryption).to receive(:primary_key).and_call_original
+    expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored second-factor secrets and cannot read 2")
+    expect(run(new_key: "ask")).to include("Second factors: 3, secrets it reads: 1, secrets it cannot read: 2")
+    expect(stored).to eq(before)
+    expect(run(new_key: "1")).to include("Second factors removed: 3")
+    expect(run).to include("it belongs to this database")
+  end
+
+  it "counts a set-up that is half done among the secrets" do
+    run
+    SecondFactors.begin_enrolment!(OperatorSession.start!(create(:operator)).first)
+    with_another_key { enrol_second_factor(create(:operator)) }
+    expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored second-factor secrets and cannot read 1")
+  end
+
+  it "shows the real error when giving up a key fails half-way, and undoes it all" do
+    run
+    enrol_second_factor(create(:operator))
+    before = stored
+    allow(Audit).to receive(:record).and_call_original
+    allow(Audit).to receive(:record).with(hash_including(action: "second_factor.encryption_key_replaced")).and_raise("the real error")
+    with_another_key { expect { ActiveRecord::Base.transaction(requires_new: true) { EncryptionKeyCheck.accept_new_key! } }.to raise_error("the real error") }
+    expect([ SecondFactor.count, SecondFactorRecoveryCode.count.positive?, stored ]).to eq([ 1, true, before ])
   end
 
   it "clears a set-up that was begun with the lost key, so that person can begin again" do
