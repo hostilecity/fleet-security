@@ -1,0 +1,64 @@
+module LoadTest
+  # What a test needs, and where it must stop (FR-S.8, ADR 0039). Plain Ruby: the app loads it as any other file, and the
+  # load test's supervisor (lib/load_test), which runs without Rails, requires it.
+  module Limits
+    GB = 1024**3
+    MB = 1024**2
+    HOSTS = 1..1_000 # the sizes built so far
+    DATA = %w[realistic light].freeze
+    MINUTES = [ 60, 240 ].freeze
+
+    DISK_RESERVE = 10 * GB
+    DISK_OVERRUN = 1.5
+    MEMORY_LEFT = 512 * MB     # under this, a test ends
+    # What a test may need: 300 and 1,000 realistic hosts both took about 1 GB at the most (2 cores, PostgreSQL 16). It is
+    # half as much again. LT-AGENTS and later issues add what they run.
+    MEMORY_NEEDED = 3 * GB / 2
+    MEMORY_MARGIN = 1 * GB     # kept for the real server when one starts
+    SMALLEST_SERVER = 4 * GB
+    SLOW_SECONDS = 1
+    SLOW_ANSWERS = 3
+    UNANSWERED_SECONDS = 30
+    HOSTS_GONE = 2             # and this share of the hosts that were online at the start
+    HOSTS_GONE_SHARE = 0.05
+
+    module_function
+
+    # Disk that stays free, whatever a test does: 10 GB, or a tenth of the disk if that is more.
+    def disk_reserve(disk_bytes) = [ DISK_RESERVE, disk_bytes / 10 ].max
+
+    def disk_per_host(data) = data == "light" ? 32 * 1024 : 2 * MB
+
+    def disk_needed(hosts, data) = GB + (hosts * disk_per_host(data))
+
+    # The most hosts whose data fits, or none.
+    def hosts_that_fit(data, disk_bytes:, disk_free_bytes:)
+      room = disk_free_bytes - disk_reserve(disk_bytes) - GB
+      [ room / disk_per_host(data), HOSTS.max ].min.then { |hosts| hosts if hosts >= HOSTS.min }
+    end
+
+    # About how long the set-up takes with its pauses, in seconds (measured, docs/backlog/specs/lt-fill.md).
+    def setup_seconds(hosts, data) = 30 + (hosts * (data == "light" ? 0.05 : 0.3))
+
+    # After this long an unfinished set-up ends the test: twice the time shown, and at least 10 minutes.
+    def setup_minutes(hosts, data) = [ (setup_seconds(hosts, data) * 2 / 60.0).ceil, 10 ].max
+
+    # Why the test must end now, and the figure that says so, or nil. readings: seconds since the real server last answered,
+    # how many answers in a row were slow, whether a process of the test ended, disk and memory in bytes, and the minutes
+    # of the set-up (nil once it is done) and of the test itself (nil until then).
+    def broken(unanswered:, slow:, ended:, disk_bytes:, disk_free_bytes:, disk_used_bytes:, disk_needed_bytes:, memory_free_bytes:, setup:, setup_limit:, running:, minutes:)
+      if unanswered >= UNANSWERED_SECONDS then [ "unanswered", nil ]
+      elsif slow >= SLOW_ANSWERS then [ "slow", nil ]
+      elsif disk_free_bytes < disk_reserve(disk_bytes) then [ "disk", disk_free_bytes ]
+      elsif memory_free_bytes < MEMORY_LEFT then [ "memory", memory_free_bytes ]
+      elsif ended then [ "process", nil ]
+      elsif disk_used_bytes > disk_needed_bytes * DISK_OVERRUN then [ "disk_used", disk_used_bytes ]
+      elsif setup && setup >= setup_limit then [ "setup_time", setup_limit ]
+      elsif running && running >= minutes then [ "time", minutes ]
+      end
+    end
+
+    # Whether too many of the hosts that were online at the start no longer are.
+    def hosts_gone?(gone, online_at_start) = gone >= HOSTS_GONE && gone >= online_at_start * HOSTS_GONE_SHARE
+  end
+end

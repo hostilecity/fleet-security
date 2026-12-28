@@ -1,61 +1,13 @@
 #!/usr/bin/env bash
 # Load testing on a real Docker (FR-S.8, ADR 0039, AC-5.3): deploy.sh with it on, twice, and off; what its container can
 # reach; and that the app starts whatever its socket's folder is like, and whatever of load testing fails. Deploy CI runs it
-# last, on the app, PostgreSQL and certificates it already has:
-#
-#   DASHBOARD, AGENT (hostnames), TLS_DIR, DB_PASSWORD, DEPLOY_HTTPS_PORT, RUNNER_TEMP, GITHUB_SHA
+# late, on the app, PostgreSQL and certificates it already has. Then ops/test/load-test-run.sh runs tests.
 set -euo pipefail
 
-failed=0
-expect() { if [ "$2" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: expected '$2', got '$3'"; failed=1; fi; }
-contains() { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1: '$2' not in: $3"; failed=1; fi; }
-test=fleet-cmdb-loadtest
-socket=/run/load-test/app/app.sock
-deploy_dir="$RUNNER_TEMP/deploy-load-test"
-mkdir -p "$deploy_dir"
-(umask 077 && docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' fleet-cmdb | grep . | grep -v '^SOLID_QUEUE_IN_PUMA=' > "$RUNNER_TEMP/load-test-app.env")
-
-# deploy SHA JOBS_CONTAINER LOAD_TEST [ENV LINE...]: ships the code and runs deploy.sh, as cd.yml does. Sets out and rc.
-ship() {
-  mkdir -p "$deploy_dir/build-$1"
-  tar -cf - server docs/api agent/trust agent/release-keys ops/deploy | tar -xf - -C "$deploy_dir/build-$1"
-}
-deploy() {
-  local sha="$1" jobs="$2" on="$3"
-  shift 3
-  (umask 077 && { cat "$RUNNER_TEMP/load-test-app.env"; [ "$jobs" = true ] || echo SOLID_QUEUE_IN_PUMA=1; [ "$#" = 0 ] || printf '%s\n' "$@"; } > "$deploy_dir/fleet-cmdb.env")
-  { bash "$deploy_dir/build-$sha/ops/deploy/deploy.sh" "$deploy_dir" "$sha" fleet-db "$jobs" 1536 "$on" 2>&1 && echo "exit 0" || echo "exit $?"; } \
-    | while IFS= read -r line; do printf '%(%T)T %s\n' -1 "$line"; done > "$RUNNER_TEMP/load-test-deploy.log"
-  out="$(cat "$RUNNER_TEMP/load-test-deploy.log")"
-  rc="$(sed -n '$s/.* exit //p' <<< "$out")"
-  grep -e '==>' -e '::warning::' <<< "$out" | sed 's/::warning::/warning: /' || true
-}
-warnings() { grep -c '::warning::' <<< "$out" || true; }
-code() { curl -s -o /dev/null -w '%{http_code}' --cacert "$TLS_DIR/ca.pem" --resolve "$AGENT:$DEPLOY_HTTPS_PORT:127.0.0.1" "$@"; }
-url="https://$AGENT:$DEPLOY_HTTPS_PORT"
-serves() {
-  expect "$1: the dashboard is served" 200 "$(code -H "Host: $DASHBOARD" "$url/sign_in")"
-  expect "$1: and the agent API" 401 "$(code -X POST -H 'Content-Type: application/json' -d '{}' "$url/api/v1/heartbeat")"
-}
-# The Load test tab's text as an operator sees it (the app's own code in a second process; only the sign-in is left out).
-tab() {
-  # shellcheck disable=SC2016 # Ruby
-  docker exec fleet-cmdb bin/rails runner '
-    LoadTestsController.allow_unauthenticated_access
-    session = ActionDispatch::Integration::Session.new(Rails.application)
-    session.host!(ENV.fetch("FLEET_DASHBOARD_HOST"))
-    session.get("/load-test")
-    print Nokogiri::HTML(session.response.body).at_css("main").text.squish' 2>/dev/null
-}
-wait_for_check_in() {
-  for _ in $(seq 1 30); do docker logs "$test" 2>&1 | grep -q "the app answers" && return 0; sleep 1; done
-  echo "FAIL no check-in: $(docker logs "$test" 2>&1 | tail -n 5)"
-  failed=1
-}
-in_test() { docker exec "$test" "$@"; }
+# shellcheck source=ops/test/load-test-common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/load-test-common.sh"
 
 echo "== one container (the owner's layout), load testing on"
-first="$GITHUB_SHA" second="${GITHUB_SHA%?}x"
 ship "$first"
 deploy "$first" false true
 expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
@@ -81,7 +33,7 @@ for target in "PostgreSQL|$(address postgres IPAddress)|5432" "the app|$(address
 done
 
 echo "== over the app's socket, the check-in and nothing else"
-report='{"state":"ready","cores":1,"memory_bytes":1,"memory_free_bytes":1,"disk_bytes":1,"disk_free_bytes":1}'
+report='{"state":"ready","instance":"x","boot":"00000000000000aa","cores":1,"memory_bytes":1,"memory_free_bytes":1,"disk_bytes":1,"disk_free_bytes":1,"deploy_cores":1,"deploy_memory_bytes":1,"limit_bytes":1}'
 over_socket() { in_test curl -s -o /dev/null -w '%{http_code}' --unix-socket "$socket" "$@"; }
 expect "a check-in is answered" 200 "$(over_socket -d "$report" http://localhost/load-test/check-in)"
 for path in / /up /health /sign_in /load-test /cable /api/v1/heartbeat /api/operator/v1/hosts; do
@@ -113,7 +65,7 @@ expect "uid 1000, no capabilities, no privilege gain" "1000 0000000000000000 1" 
 echo "== what it knows"
 # Its own settings, beside the ones the image has (docker inspect of the image).
 settings() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | grep . | cut -d= -f1 | sort; }
-expect "its settings are the ones listed in the spec" "APP_REVISION FLEET_AGENT_HOST FLEET_DASHBOARD_HOST LOAD_TEST_DEPLOY_CORES LOAD_TEST_DEPLOY_MEMORY_MB LOAD_TEST_SOCKET" \
+expect "its settings are the ones listed in the spec" "APP_REVISION FLEET_AGENT_HOST FLEET_DASHBOARD_HOST LOAD_TEST_DEPLOY_CORES LOAD_TEST_DEPLOY_MEMORY_MB LOAD_TEST_LIMIT_MB LOAD_TEST_SOCKET" \
   "$(comm -23 <(settings "$test") <(settings "fleet-cmdb-loadtest:$first") | xargs)"
 known="$(docker inspect "$test"; in_test sh -c 'cat /proc/1/environ | tr "\0" "\n"; env')"
 for name in DATABASE_PASSWORD SECRET_KEY_BASE FLEET_ENCRYPTION_KEY FLEET_TLS_KEY_BASE64 GOOGLE_CLIENT_SECRET; do
@@ -127,7 +79,6 @@ sleep 6 # the check-in above said 1 core: the container's own comes again within
 # shellcheck disable=SC2016 # Ruby
 expect "it reads the server's cores and memory, not its limits" "$(nproc) $(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo)" \
   "$(docker exec fleet-cmdb bin/rails runner 'report = LoadTestCheckIn.last_one.report; print report["cores"], " ", report["memory_bytes"]')"
-contains "the tab says ready" "Load testing is ready This server has $(nproc) processor cores" "$(tab)"
 # PostgreSQL has its libraries, its locale, its time zones and its user, and it really runs.
 # shellcheck disable=SC2016 # expanded in the container
 out="$(docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint bash "fleet-cmdb-loadtest:$first" -euo pipefail 2>&1 << 'PG' || true
@@ -145,6 +96,7 @@ PG
 echo "$out"
 expect "PostgreSQL runs in the finished image" "libraries: all found|locale: äö|time zone: 2027-07-01 14:00:00|CREATE EXTENSION|sum: 10000100000" "$(head -n 5 <<< "$out" | paste -sd '|')"
 contains "and the system knows its package" "broken: 0" "$out"
+contains "the tab offers a test" "Set-up about 2 minutes Start test" "$(tab)"
 expect "PostgreSQL's server is in the image, without a cluster" "yes no" \
   "$(in_test sh -c 'ls /usr/lib/postgresql/*/bin/initdb > /dev/null 2>&1 && echo yes || echo no; ls -d /var/lib/postgresql/*/main > /dev/null 2>&1 && echo yes || echo no' | xargs)"
 # shellcheck disable=SC2016 # expanded in the container

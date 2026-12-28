@@ -122,6 +122,16 @@ RSpec.describe FleetBenchmark::Seed do
     expect { described_class.new(pro_share: 10) }.to raise_error(ArgumentError, /needs --ubuntu-share/)
   end
 
+  it "says when a Pro-only fix is triaged as less urgent than it is, so that no measurement quotes it" do
+    seed(hosts: 2, package_hosts: 2, ubuntu_share: 100)
+    host = Host.find_by!(name: "bench-0000001")
+    copies = described_class.new(**small)
+    expect(copies.send(:pro_only_caveat, host.id)).to eq("")
+    pro_only = VulnerabilityFinding.where(host_id: host.id, advisory_id: Advisory.where("advisory_id LIKE 'SIMU-PRO-%'").select(:id)).where.not(state: "resolved")
+    pro_only.limit(1).update_all(bucket: nil, bucket_rule: nil, kev: nil)
+    expect(copies.send(:pro_only_caveat, host.id)).to match(/\A; its Pro-only findings are triaged 1 untriaged, not .+ \(ADR 0036\)\z/)
+  end
+
   it "sends each seeded host its own distribution's reports" do
     payloads = FleetBenchmark::Payloads.new(ubuntu_share: 50, pro_share: 100)
     expect([ payloads.distribution(1), payloads.distribution(2) ]).to eq(%i[debian ubuntu_pro])

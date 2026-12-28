@@ -11,7 +11,8 @@
 # server in the order of backup-and-restore.md, with ops/deploy/deploy.sh (cd.yml's "Build and run") as the deploy,
 # proving that no empty-state set displaces the good one, and that a deploy whose port is held by another program says
 # so and starts no app (#448). Last, it deploys with load testing on (FR-S.8, ops/test/load-test-deploy.sh): its container
-# has its limits, no secret and no network, and the app starts whatever of it fails. Also lints the deploy workflows and ops scripts.
+# has its limits, no secret and no network, and the app starts whatever of it fails; then it runs load tests and ends them in
+# every way (ops/test/load-test-run.sh): nothing of them may be left. Also lints the deploy workflows and ops scripts.
 #
 # Branch protection may require the "Deploy CI" job. It always runs and passes when nothing it checks changed.
 name: Deploy CI
@@ -54,7 +55,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       DASHBOARD: fleet.example.com
       AGENT: agent.fleet.example.com
@@ -762,6 +763,11 @@ jobs:
         env:
           DEPLOY_HTTPS_PORT: '9443'
         run: bash ops/test/load-test-deploy.sh
+
+      - name: Load tests (FR-S.8), and every way one ends
+        env:
+          DEPLOY_HTTPS_PORT: '9443'
+        run: bash ops/test/load-test-run.sh
 
   gate:
     name: Deploy CI

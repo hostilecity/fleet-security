@@ -1,0 +1,14 @@
+#!/usr/bin/env ruby
+# Makes and fills a load test's databases (FR-S.8): bin/load-test-fill HOSTS realistic|light. The supervisor runs it in the
+# load test's container (lib/load_test/supervisor.rb). LoadTest::Fill refuses any other database, and so does this before the
+# databases are made: without the load test's own socket there is no server to make them on.
+$stdout.sync = true
+abort "bin/load-test-fill runs in the load test's container only" unless ENV["LOAD_TEST_COPY"] == "1" && ENV["PGHOST"] == "/data/load-test/sockets" && ENV.keys.grep(/DATABASE_URL\z/).empty?
+
+Dir.chdir(File.expand_path("..", __dir__))
+# The supervisor has just started PostgreSQL.
+30.times { system("pg_isready", "--quiet") ? break : sleep(1) }
+system("bin/rails", "db:prepare", exception: true)
+require_relative "../config/environment"
+require_relative "../lib/load_test/fill"
+LoadTest::Fill.new(hosts: Integer(ARGV.fetch(0)), data: ARGV.fetch(1)).call

@@ -1,0 +1,196 @@
+require "rails_helper"
+
+# What a check-in does to a test, and what the container is told (FR-S.8).
+RSpec.describe LoadTest::Exchange do
+  let(:stops) { AuditEntry.where(action: "load_test.stopped") }
+
+  before { allow(LoadTest::RealServer).to receive(:failing).and_return([]) }
+
+  def told(run) = { command: "run", run: { id: run.id, hosts: 300, data: "realistic", minutes: 60 } }
+
+  it "waits when there is no test, and ends one the app does not know" do
+    expect(exchange).to eq(command: "wait")
+    expect(described_class.call(load_test_report(state: "running", run: 999, hosts_done: 1, disk_used_bytes: 1).stringify_keys)).to eq(command: "wait")
+    other = load_test_run
+    expect(described_class.call(load_test_report(state: "running", run: other.id + 1, hosts_done: 1, disk_used_bytes: 1).stringify_keys)).to eq(command: "wait")
+    expect(other.reload.state).to eq("requested")
+  end
+
+  it "tells a requested test, then follows what the container says" do
+    run = load_test_run
+    expect(exchange).to eq(told(run))
+    expect(run.reload.state).to eq("requested")
+    expect(exchange(run)).to eq(told(run))
+    expect(run.reload).to have_attributes(state: "setting_up", hosts_done: 10, disk_used_bytes: 1.gigabyte, instance: "0123456789ab", running_at: nil)
+    exchange(run, state: "running", hosts_done: 300)
+    started = run.reload.running_at
+    expect(run).to have_attributes(state: "running", hosts_done: 300, running_at: be_within(5.seconds).of(Time.current))
+    travel(1.minute) { exchange(run, state: "running") }
+    expect(run.reload.running_at).to eq(started)
+  end
+
+  it "never starts one requested over a minute ago" do
+    run = load_test_run(created_at: 61.seconds.ago)
+    expect(exchange).to eq(command: "wait")
+    expect(run.reload).to have_attributes(state: "finished", end_reason: "interrupted")
+    recent = load_test_run(created_at: 59.seconds.ago)
+    expect(exchange).to eq(told(recent))
+  end
+
+  it "tells the container to stop, and is done when it has started afresh" do
+    run = load_test_run
+    exchange(run)
+    run.reload.stop!("operator", by: load_test_operator)
+    2.times { expect(exchange(run)).to eq(command: "stop", reason: "operator") }
+    expect(run.reload.state).to eq("stopping") # not setting_up again
+    expect(exchange).to eq(command: "wait")
+    expect(run.reload).to have_attributes(state: "finished", end_reason: "operator", stopped_by: load_test_operator)
+    expect(stops.sole).to have_attributes(actor_type: "operator", actor_id: load_test_operator.id, target_id: run.id, changeset: { "reason" => "operator" })
+  end
+
+  it "stops one that was never begun without telling the container of it" do
+    run = load_test_run
+    run.stop!("operator", by: load_test_operator)
+    expect(exchange).to eq(command: "wait")
+    expect(run.reload.state).to eq("finished")
+  end
+
+  it "keeps how the container ended it, from its last check-in or the first of the next" do
+    [ true, false ].each do |in_time|
+      run = load_test_run(created_at: 30.seconds.ago)
+      exchange(run)
+      ended = { run: run.id, reason: "disk", at: 5.seconds.ago.to_i, figure: 9.gigabytes, hosts_done: 40, disk_used_bytes: 2.gigabytes }
+      if in_time
+        expect(exchange(run, ended:)).to eq(command: "stop", reason: "disk")
+        expect(run.reload.state).to eq("stopping")
+      end
+      exchange(ended:)
+      expect(run.reload).to have_attributes(state: "finished", end_reason: "disk", end_figure: 9.gigabytes, hosts_done: 40, disk_used_bytes: 2.gigabytes, ended_at: be_within(2.seconds).of(5.seconds.ago))
+    end
+    expect(stops.pluck(:actor_type)).to eq(%w[system system])
+  end
+
+  it "takes no reason from the container that is the app's to give" do
+    run = load_test_run
+    exchange(run)
+    %w[operator hosts_offline jobs].each { |reason| expect(exchange(run, ended: { run: run.id, reason:, at: 1 })[:command]).to eq("run") }
+    expect(run.reload.end_reason).to be_nil
+  end
+
+  it "takes no time before the test began" do
+    run = load_test_run
+    exchange(run, ended: { run: run.id, reason: "slow", at: 0 })
+    expect(run.reload.ended_at).to eq(run.created_at)
+  end
+
+  it "ignores the result of another test, and a time in the future" do
+    run = load_test_run
+    exchange(run)
+    exchange(run, ended: { run: run.id - 1, reason: "disk", at: 0 })
+    expect(run.reload.end_reason).to be_nil
+    exchange(run, ended: { run: run.id, reason: "time", at: 1.day.from_now.to_i })
+    expect(run.reload.ended_at).to be_within(5.seconds).of(Time.current)
+  end
+
+  it "gives a test to one start of the supervisor only: a second never gets it, whatever became of the first" do
+    run = load_test_run
+    2.times { expect(exchange).to eq(told(run)) } # the first answer may have been lost
+    expect(exchange(boot: "00000000000000bb")).to eq(command: "wait")
+    expect(run.reload).to have_attributes(state: "finished", end_reason: "interrupted")
+    other = load_test_run
+    expect(exchange).to eq(told(other))
+    expect(exchange(boot: "00000000000000cc", instance: "ba9876543210")).to eq(command: "wait")
+    expect(other.reload).to have_attributes(state: "finished", end_reason: "deploy")
+  end
+
+  it "is not finished while something of it is left" do
+    run = load_test_run
+    exchange(run)
+    2.times { expect(exchange(state: "leftover", left_bytes: 1.gigabyte)).to eq(command: "wait") }
+    expect(run.reload).to have_attributes(state: "stopping", end_reason: "interrupted")
+    exchange(state: "network", left_bytes: 1.gigabyte)
+    expect(run.reload.state).to eq("stopping")
+    exchange
+    expect(run.reload.state).to eq("finished")
+    expect(stops.count).to eq(1)
+  end
+
+  it "does not take a restored backup for a deploy" do
+    run = load_test_run
+    exchange
+    exchange(run)
+    travel(61.minutes) { exchange(run) } # a long test is heard from all the time
+    travel(2.hours) { exchange(instance: "ba9876543210") }
+    expect(run.reload.end_reason).to eq("deploy")
+    old = load_test_run
+    exchange
+    travel(4.hours) { exchange(instance: "ba9876543210") }
+    expect(old.reload.end_reason).to eq("interrupted")
+  end
+
+  it "tells a restart from a deploy, which makes a new container" do
+    { "0123456789ab" => "interrupted", "ba9876543210" => "deploy" }.each do |instance, reason|
+      run = load_test_run
+      exchange
+      exchange(run)
+      exchange(instance:, boot: "00000000000000bb")
+      expect(run.reload).to have_attributes(state: "finished", end_reason: reason)
+    end
+  end
+
+  # AC-5.4, the rules the app watches.
+  describe "the real server" do
+    before { allow(LoadTest::RealServer).to receive(:failing).and_call_original }
+
+    it "ends a test when a check fails that did not at the start" do
+      LoadTest::RealServer::CHECKS.each do |reason, check|
+        allow(HealthController).to receive(:passes?) { |name| name != check }
+        before = load_test_run(failing_at_start: [ reason ])
+        exchange(before)
+        expect(before.reload.end_reason).to be_nil
+        before.stop!("operator")
+        exchange
+        run = load_test_run
+        expect(exchange(run)).to eq(command: "stop", reason:)
+        expect(run.reload).to have_attributes(end_reason: reason, state: "stopping")
+        exchange
+      end
+    end
+
+    it "asks /health's own checks" do
+      allow(JobHealth).to receive(:liveness_recent?).and_return(false)
+      allow(CableHealth).to receive(:listening?).and_return(true)
+      expect(LoadTest::RealServer.failing).to eq([ "jobs" ])
+      allow(CableHealth).to receive(:listening?).and_return(false)
+      expect(LoadTest::RealServer.failing).to eq(%w[jobs live_updates])
+    end
+
+    def host_that_went(status, at: Time.current, state: "active")
+      host = create_host
+      Host.where(id: host.id).update_all(enrollment_state: state)
+      HostLiveness.create!(host:, liveness_status: status, last_seen_at: at)
+      HostStatusEvent.create!(host:, from_status: "online", to_status: "stale", reason: "evaluation", occurred_at: at)
+      host
+    end
+
+    def create_host = Host.create!(name: "vm-#{SecureRandom.hex(4)}", hostname: "vm-#{SecureRandom.hex(4)}.example.lan")
+
+    it "ends a test when 2 real hosts are gone, not for one, and not for those that are back, retired, or were gone before" do
+      allow(LoadTest::RealServer).to receive(:failing).and_return([])
+      run = load_test_run(online_at_start: 14, created_at: 10.seconds.ago)
+      host_that_went("stale")
+      host_that_went("online")
+      host_that_went("offline", state: "retired")
+      host_that_went("offline", at: 1.hour.ago)
+      expect(exchange(run)[:command]).to eq("run")
+      late = host_that_went("offline") # it was not online at the start
+      HostStatusEvent.create!(host: late, from_status: "stale", to_status: "online", reason: "heartbeat", occurred_at: 1.second.ago)
+      expect(exchange(run)[:command]).to eq("run")
+      expect(LoadTest::RealServer.gone_offline_since(run.created_at - 1.minute)).to eq(1)
+      host_that_went("offline")
+      expect(exchange(run)).to eq(command: "stop", reason: "hosts_offline")
+      expect(run.reload.end_figure).to eq(2)
+      expect(LoadTest::RealServer.online_hosts).to eq(1)
+    end
+  end
+end
