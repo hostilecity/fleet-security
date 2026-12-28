@@ -18,7 +18,7 @@ RSpec.describe "Starter rules: config/rules/ubuntu-26.04.yml" do
 
   it "validates as a whole, and covers Ubuntu 26.04 only" do
     expect(file.errors).to eq([])
-    expect(file.rules.size).to eq(119)
+    expect(file.rules.size).to eq(145)
     expect(file.platforms).to eq([ { "distribution" => "ubuntu", "versions" => [ "26.04" ] } ])
     expect(definitions.map(&:applies_to).uniq).to eq([ [ { "distribution" => "ubuntu", "versions" => [ "26.04" ] } ] ])
     expect(definitions.map(&:key)).to all(start_with("ubuntu-2604-"))

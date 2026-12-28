@@ -1658,10 +1658,10 @@ mounts_cleanup() {
     vm 'rm -f /root/vm-test-home.img /root/vm-test-btrfs.img' || true
 }
 
-# What the kernel says of each path, in the agent's words, without reading a mount table: the mount an open directory is on
+# What the kernel says of each path, in the agent's words, without a mount table: the mount an open directory is on
 # (its descriptor's mnt_id) and the one its parent is on, the file systems' device numbers, and statvfs's flags. A btrfs subvolume has a
 # device number of its own, so this cannot judge one.
-mount_words=$(cat << 'PYTHON'
+kernel_mount_words=$(cat << 'PYTHON'
 import os
 options = {"nosuid": 2, "nodev": 4, "noexec": 8}
 paths = {"/tmp": 3, "/dev/shm": 3, "/home": 2, "/var": 2, "/var/tmp": 3, "/var/log": 3, "/var/log/audit": 3}
@@ -1688,21 +1688,28 @@ for path, count in paths.items():
 PYTHON
 )
 
+# mount_words_of PATH_KEY: the last report's words for that path, partition first, then nodev, nosuid and noexec.
+mount_words_of() {
+    jq -r --arg key "mount.$1" '.facts as $f | ["partition", "nodev", "nosuid", "noexec"] | map($f["\($key).\(.)"] | select(.) | .value // .state) | join(" ")' "$stub/config.json"
+}
+
 # mount_report WHAT: a new config report; its mount facts are in $mount_facts, one "key value" a line.
 mount_report() {
+    local key
     rm -f "$stub/config.json"
     fresh_reports
     wait_until "a config report ($1)" 120 config_since
     mount_facts=$(jq -r '.facts | to_entries[] | select(.key | startswith("mount.")) | "\(.key) \(if .value.state == "ok" then .value.value else .value.state + ": " + .value.reason end)"' "$stub/config.json" | sort)
     echo "mount facts, $1:"
-    printf '%s\n' "$mount_facts" | sed 's/^/  /'
+    for key in tmp dev_shm home var var_tmp var_log var_log_audit; do echo "  $key: $(mount_words_of $key)"; done
+    printf '%s\n' "$mount_facts" | sed -n 's/^[^ ]* unreadable: /  unreadable: /p' | sort | uniq -c
 }
 
 # mount_facts_are WHAT: a new report has what the kernel says of each path.
 mount_facts_are() {
     local want
     mount_report "$1"
-    want=$(vm "python3 -c $(printf '%q' "$mount_words")" | sort)
+    want=$(vm "python3 -c $(printf '%q' "$kernel_mount_words")" | sort)
     [ "$mount_facts" = "$want" ] || fail "the mount facts ($1) are not what the kernel says (<: kernel, >: report): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$mount_facts") | grep '^[<>]' | tr '\n' ';')"
 }
 
@@ -1712,10 +1719,10 @@ mounts_unreadable() {
     [ "$(printf '%s\n' "$mount_facts" | cut -d' ' -f2- | sort -u)" = "unreadable: $2" ] || fail "with $1, not every mount fact is 'unreadable: $2'"
 }
 
-# mount_fact PATH_KEY WORDS: the last report's words for that path, partition first, then nodev, nosuid and noexec.
+# mount_fact PATH_KEY WORDS: the last report's words for that path are these.
 mount_fact() {
     local got
-    got=$(jq -r --arg key "mount.$1" '.facts as $f | ["partition", "nodev", "nosuid", "noexec"] | map($f["\($key).\(.)"] | select(.) | .value // .state) | join(" ")' "$stub/config.json")
+    got=$(mount_words_of "$1")
     [ "$got" = "$2" ] || fail "mount.$1 is '$got', expected '$2'"
 }
 

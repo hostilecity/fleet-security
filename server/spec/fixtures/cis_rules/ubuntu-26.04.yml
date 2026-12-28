@@ -605,3 +605,31 @@ ubuntu-2604-dccp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_i
 ubuntu-2604-tipc-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
 ubuntu-2604-rds-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
 ubuntu-2604-sctp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+
+# Mounts (FR-6.9).
+ubuntu-2604-tmp-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-tmp-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-tmp-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-tmp-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-dev-shm-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-dev-shm-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-dev-shm-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-dev-shm-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-home-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-home-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-home-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-var-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-tmp-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-var-tmp-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-tmp-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-tmp-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-log-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-var-log-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-log-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-log-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-log-audit-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+ubuntu-2604-var-log-audit-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-log-audit-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+ubuntu-2604-var-log-audit-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }

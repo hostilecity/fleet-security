@@ -1096,3 +1096,240 @@ rules:
     fact: "kernel_module.sctp"
     condition: { in: ["blocked", "not_in_kernel"] }
     remediation: "Put the line install sctp /bin/false in /etc/modprobe.d/sctp.conf. If it is loaded, run modprobe -r sctp. A blacklist line alone does not stop it. Telephony and some cluster software need it."
+
+  # Mounts (FR-6.9), as process 1 sees them. An option of a path that is not a mount fails as not_mounted, a missing one as not_set.
+  # Section numbers: from Tenable's public index as above; a rule whose number it did not show names the section.
+
+  - key: tmp-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.1.1"
+    title: "/tmp is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.tmp.partition"
+    condition: { eq: "separate" }
+    remediation: "For a /tmp in memory, run systemctl enable tmp.mount and restart: it uses RAM and is empty after each restart. Or give /tmp a disk in /etc/fstab."
+
+  - key: tmp-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.1"
+    title: "Device files in /tmp do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.tmp.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /tmp in /etc/fstab, then run mount -o remount /tmp, or restart if nothing is mounted there. Without a line for it there, add this one, which replaces systemd's tmp.mount: tmpfs /tmp tmpfs mode=1777,nosuid,nodev,size=50% 0 0"
+
+  - key: tmp-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.1"
+    title: "Programs in /tmp do not gain another user's rights (nosuid)"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.tmp.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /tmp in /etc/fstab, then run mount -o remount /tmp, or restart if nothing is mounted there. Without a line for it there, add this one, which replaces systemd's tmp.mount: tmpfs /tmp tmpfs mode=1777,nosuid,nodev,size=50% 0 0"
+
+  - key: tmp-noexec
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.1.4"
+    title: "Programs in /tmp cannot be started (noexec)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.tmp.noexec"
+    condition: { eq: "set" }
+    remediation: "Add noexec to the options of /tmp in /etc/fstab, then run mount -o remount /tmp, or restart if nothing is mounted there. Without a line for it there, add this one, which replaces systemd's tmp.mount: tmpfs /tmp tmpfs mode=1777,nosuid,nodev,noexec,size=50% 0 0. Some installers and package scripts start programs from there and then fail."
+
+  - key: dev-shm-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.2"
+    title: "/dev/shm is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.dev_shm.partition"
+    condition: { eq: "separate" }
+    remediation: "systemd mounts it at every start, so find out what took it away: findmnt /dev/shm, and its line in /etc/fstab if it has one."
+
+  - key: dev-shm-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.2.2"
+    title: "Device files in /dev/shm do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.dev_shm.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /dev/shm in /etc/fstab, then run mount -o remount /dev/shm, or restart if nothing is mounted there. Without a line for it there, add this one: tmpfs /dev/shm tmpfs nosuid,nodev 0 0"
+
+  - key: dev-shm-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.2.3"
+    title: "Programs in /dev/shm do not gain another user's rights (nosuid)"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.dev_shm.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /dev/shm in /etc/fstab, then run mount -o remount /dev/shm, or restart if nothing is mounted there. Without a line for it there, add this one: tmpfs /dev/shm tmpfs nosuid,nodev 0 0"
+
+  - key: dev-shm-noexec
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.2"
+    title: "Programs in /dev/shm cannot be started (noexec)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.dev_shm.noexec"
+    condition: { eq: "set" }
+    remediation: "Add noexec to the options of /dev/shm in /etc/fstab, then run mount -o remount /dev/shm, or restart if nothing is mounted there. Without a line for it there, add this one: tmpfs /dev/shm tmpfs nosuid,nodev,noexec 0 0. A program that runs code from shared memory then fails: test it first."
+
+  - key: home-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.3.1"
+    title: "/home is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.home.partition"
+    condition: { eq: "separate" }
+    remediation: "Give /home a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A bind mount or a btrfs subvolume shares the space with the rest, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /home."
+
+  - key: home-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.3"
+    title: "Device files in /home do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.home.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /home in /etc/fstab, then run mount -o remount /home. If it reads not_mounted, /home has no options of its own: see the rule for its partition."
+
+  - key: home-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.3"
+    title: "Programs in /home do not gain another user's rights (nosuid)"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.home.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /home in /etc/fstab, then run mount -o remount /home. If it reads not_mounted, /home has no options of its own: see the rule for its partition."
+
+  - key: var-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.4.1"
+    title: "/var is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var.partition"
+    condition: { eq: "separate" }
+    remediation: "Give /var a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A bind mount or a btrfs subvolume shares the space with the rest, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var."
+
+  - key: var-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.4"
+    title: "Device files in /var do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /var in /etc/fstab, then run mount -o remount /var. If it reads not_mounted, /var has no options of its own: see the rule for its partition. Tools that build a system below /var, such as debootstrap, then fail."
+
+  - key: var-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.4"
+    title: "Programs in /var do not gain another user's rights (nosuid)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /var in /etc/fstab, then run mount -o remount /var. If it reads not_mounted, /var has no options of its own: see the rule for its partition."
+
+  - key: var-tmp-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "/var/tmp is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_tmp.partition"
+    condition: { eq: "separate" }
+    remediation: "Give /var/tmp a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A bind mount or a btrfs subvolume shares the space with the rest, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var/tmp."
+
+  - key: var-tmp-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "Device files in /var/tmp do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_tmp.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /var/tmp in /etc/fstab, then run mount -o remount /var/tmp. If it reads not_mounted, /var/tmp has no options of its own: see the rule for its partition."
+
+  - key: var-tmp-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "Programs in /var/tmp do not gain another user's rights (nosuid)"
+    severity: medium
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_tmp.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /var/tmp in /etc/fstab, then run mount -o remount /var/tmp. If it reads not_mounted, /var/tmp has no options of its own: see the rule for its partition."
+
+  - key: var-tmp-noexec
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "Programs in /var/tmp cannot be started (noexec)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_tmp.noexec"
+    condition: { eq: "set" }
+    remediation: "Add noexec to the options of /var/tmp in /etc/fstab, then run mount -o remount /var/tmp. If it reads not_mounted, /var/tmp has no options of its own: see the rule for its partition. Some installers and package scripts start programs from there and then fail."
+
+  - key: var-log-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "/var/log is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log.partition"
+    condition: { eq: "separate" }
+    remediation: "Give /var/log a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A bind mount or a btrfs subvolume shares the space with the rest, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var/log."
+
+  - key: var-log-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "Device files in /var/log do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /var/log in /etc/fstab, then run mount -o remount /var/log. If it reads not_mounted, /var/log has no options of its own: see the rule for its partition."
+
+  - key: var-log-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "Programs in /var/log do not gain another user's rights (nosuid)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /var/log in /etc/fstab, then run mount -o remount /var/log. If it reads not_mounted, /var/log has no options of its own: see the rule for its partition."
+
+  - key: var-log-noexec
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2"
+    title: "Programs in /var/log cannot be started (noexec)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log.noexec"
+    condition: { eq: "set" }
+    remediation: "Add noexec to the options of /var/log in /etc/fstab, then run mount -o remount /var/log. If it reads not_mounted, /var/log has no options of its own: see the rule for its partition."
+
+  - key: var-log-audit-partition
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.7.1"
+    title: "/var/log/audit is a file system of its own"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log_audit.partition"
+    condition: { eq: "separate" }
+    remediation: "Give /var/log/audit a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A bind mount or a btrfs subvolume shares the space with the rest, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var/log/audit."
+
+  - key: var-log-audit-nodev
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.7"
+    title: "Device files in /var/log/audit do not work (nodev)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log_audit.nodev"
+    condition: { eq: "set" }
+    remediation: "Add nodev to the options of /var/log/audit in /etc/fstab, then run mount -o remount /var/log/audit. If it reads not_mounted, /var/log/audit has no options of its own: see the rule for its partition."
+
+  - key: var-log-audit-nosuid
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.7"
+    title: "Programs in /var/log/audit do not gain another user's rights (nosuid)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log_audit.nosuid"
+    condition: { eq: "set" }
+    remediation: "Add nosuid to the options of /var/log/audit in /etc/fstab, then run mount -o remount /var/log/audit. If it reads not_mounted, /var/log/audit has no options of its own: see the rule for its partition."
+
+  - key: var-log-audit-noexec
+    reference: "CIS Debian Linux 13 v1.0.0 1.1.2.7"
+    title: "Programs in /var/log/audit cannot be started (noexec)"
+    severity: low
+    applies_to: [{ distribution: debian, versions: ["13"] }]
+    fact: "mount.var_log_audit.noexec"
+    condition: { eq: "set" }
+    remediation: "Add noexec to the options of /var/log/audit in /etc/fstab, then run mount -o remount /var/log/audit. If it reads not_mounted, /var/log/audit has no options of its own: see the rule for its partition."

@@ -375,20 +375,43 @@ fn kernel_settings_and_modules() {
 }
 
 #[test]
+fn mounts_of_a_stock_server() {
+    let facts = facts_of(&FakeHost::ubuntu2604());
+    // systemd mounts both in memory, and everything else is on the one partition.
+    for path in ["tmp", "dev_shm"] {
+        let words = ["partition", "nodev", "nosuid", "noexec"]
+            .map(|part| ok(&facts, &format!("mount.{path}.{part}")));
+        assert_eq!(
+            json!(words),
+            json!(["separate", "set", "set", "not_set"]),
+            "{path}"
+        );
+    }
+    assert_eq!(ok(&facts, "mount.home.partition"), json!("not_mounted"));
+    assert_eq!(ok(&facts, "mount.var_tmp.nosuid"), json!("not_mounted"));
+}
+
+#[test]
 fn the_servers_cis_specs_read_the_facts_this_agent_reports() {
     // spec/rules/ubuntu_2604_stock_host_spec.rb and debian_13_stock_kernel_spec.rb evaluate the rules over these files, so
     // the two halves cannot drift: a reader that changes what a stock server reports has to change it here first.
-    // Of Debian 13, only the kernel's facts were captured from a real host.
-    let debian = collect(&FakeHost::debian13(), &server_manifest_parsed())
-        .into_iter()
-        .filter(|(key, _)| key.starts_with("sysctl") || key.starts_with("kernel_module."))
-        .collect();
+    // Of Debian 13, only the kernel's facts and the mounts were captured from a real host.
+    let debian = |prefixes: &[&str]| {
+        collect(&FakeHost::debian13(), &server_manifest_parsed())
+            .into_iter()
+            .filter(|(key, _)| prefixes.iter().any(|prefix| key.starts_with(prefix)))
+            .collect()
+    };
     for (name, facts) in [
         (
             "ubuntu-26.04-stock-facts.json",
             facts_of(&FakeHost::ubuntu2604()),
         ),
-        ("debian-13-stock-kernel-facts.json", debian),
+        (
+            "debian-13-stock-kernel-facts.json",
+            debian(&["sysctl", "kernel_module."]),
+        ),
+        ("debian-13-stock-mount-facts.json", debian(&["mount."])),
     ] {
         let actual = serde_json::to_string_pretty(&facts).unwrap() + "\n";
         let root = env!("CARGO_MANIFEST_DIR");
