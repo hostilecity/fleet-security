@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_553003) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_550001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -474,6 +474,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_553003) do
     t.bigint "medium", null: false
     t.bigint "low", null: false
     t.boolean "rules_changed", null: false
+    t.bigint "excepted_critical", default: 0, null: false
+    t.bigint "excepted_high", default: 0, null: false
+    t.bigint "excepted_medium", default: 0, null: false
+    t.bigint "excepted_low", default: 0, null: false
   end
 
   create_table "config_report_receipts", primary_key: ["id", "received_at"], options: "PARTITION BY RANGE (received_at)", force: :cascade do |t|

@@ -3,12 +3,9 @@
     {
       "id": 14,
       "rule": "nfs-server-not-in-use",
-      "host": {
-        "id": 1204,
-        "hostname": "vm-04.example.lan"
-      },
+      "host_id": 1204,
       "tag": "backup",
-      "reason": "Exports the backup store to vm-05.",
+      "reason": "Exports the backup store.",
       "severity": "low",
       "created_at": "2026-12-27T09:40:00Z",
       "expires_on": "2027-01-01",

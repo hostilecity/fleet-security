@@ -35,9 +35,8 @@ class CreateCisExceptions < ActiveRecord::Migration[8.1]
     step { execute function_sql(:host_compliance_summaries_flush, 5) }
     execute "DROP FUNCTION IF EXISTS host_compliance_summaries_exceptions(bigint[]), cis_excepted_failures(bigint[])"
     step { SEVERITIES.each { |severity| remove_column :host_compliance_summaries, :"cis_excepted_#{severity}", if_exists: true } }
-    drop_table :cis_exception_recounts, if_exists: true
-    drop_table :cis_exception_hosts, if_exists: true
-    drop_table :cis_exceptions, if_exists: true
+    # Dropping cis_exceptions locks hosts, which every heartbeat reads and writes, so this waits no longer than the rest.
+    %i[cis_exception_recounts cis_exception_hosts cis_exceptions].each { |table| step { drop_table table, if_exists: true } }
     execute "DROP FUNCTION IF EXISTS cis_exceptions_guard(), cis_exceptions_changed()"
   end
 

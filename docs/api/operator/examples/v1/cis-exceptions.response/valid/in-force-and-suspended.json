@@ -3,7 +3,7 @@
     {
       "id": 12,
       "rule": "nginx-not-in-use",
-      "host": null,
+      "host_id": null,
       "tag": "web",
       "reason": "nginx is what these hosts are for.",
       "severity": "low",
@@ -17,12 +17,9 @@
     {
       "id": 14,
       "rule": "nfs-server-not-in-use",
-      "host": {
-        "id": 1204,
-        "hostname": "vm-04.example.lan"
-      },
+      "host_id": 1204,
       "tag": null,
-      "reason": "Exports the backup store to vm-05.",
+      "reason": "Exports the backup store.",
       "severity": "low",
       "created_at": "2026-12-27T09:40:00Z",
       "expires_on": "2027-01-01",
@@ -34,7 +31,7 @@
     {
       "id": 15,
       "rule": "ssh-password-login-off",
-      "host": null,
+      "host_id": null,
       "tag": "lab",
       "reason": "Lab hosts are rebuilt every week.",
       "severity": "low",

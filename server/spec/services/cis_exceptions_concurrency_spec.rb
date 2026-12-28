@@ -15,12 +15,13 @@ RSpec.describe CisExceptions do
 
   after do
     ActiveRecord::Base.connection.execute("SET session_replication_role = replica") # exceptions, hosts and audit are protected
-    [ CisException, CisExceptionHost, CisResult ].each { |model| model.where(cis_rule_id: @rule.id).delete_all }
+    rule_ids = [ @rule, @other_rule ].compact.map(&:id)
+    [ CisException, CisExceptionHost, CisResult ].each { |model| model.where(cis_rule_id: rule_ids).delete_all }
     ActiveRecord::Base.connection.execute("DELETE FROM cis_exception_recounts")
-    CisRule.where(id: @rule.id).update_all(current_version_id: nil)
-    CisRuleVersion.where(cis_rule_id: @rule.id).delete_all
-    CisRule.where(id: @rule.id).delete_all
-    AuditEntry.where(target_type: "Host", target_id: @host.id).or(AuditEntry.where(target_type: "CisRule", target_id: @rule.id)).delete_all
+    CisRule.where(id: rule_ids).update_all(current_version_id: nil)
+    CisRuleVersion.where(cis_rule_id: rule_ids).delete_all
+    CisRule.where(id: rule_ids).delete_all
+    AuditEntry.where(target_type: "Host", target_id: @host.id).or(AuditEntry.where(target_type: "CisRule", target_id: rule_ids)).delete_all
     [ AgentCredential, EnrollmentToken, HostComplianceSummary ].each { |model| model.where(host_id: @host.id).delete_all }
     Host.where(id: @host.id).delete_all
     Operator.where(id: @operator.id).delete_all
@@ -83,6 +84,19 @@ RSpec.describe CisExceptions do
     outcomes = %w[a b].map { |tag| elsewhere { described_class.record!(rule: @rule, actor: @operator, params: params(tag:)) } }.map(&:value)
     expect(outcomes.map(&:saved?)).to contain_exactly(true, false)
     expect(outcomes.reject(&:saved?).sole.errors.keys).to eq([ :second_factor_code ])
+  end
+
+  # Review of #601: each has written the operator's id on the one it ends, which locks that row for the foreign key, before it
+  # asks for the row to count the operator's exceptions.
+  it "replaces two exceptions of one operator at once without a deadlock" do
+    old = %w[a b].map { |tag| described_class.record!(rule: @rule, actor: Audit::SYSTEM, params: params(tag:)).exception }
+    @other_rule = define_cis_rules(cis_rule_hash(key: "exception-race-2", severity: "low")).first
+    old[1] = described_class.record!(rule: @other_rule, actor: Audit::SYSTEM, params: params(tag: "b")).exception
+    both_ended = Concurrent::CyclicBarrier.new(2)
+    allow(described_class).to receive(:finish_by!).and_wrap_original { |original, *args, **kw| original.call(*args, **kw).tap { both_ended.wait(5) } }
+    outcomes = old.map { |exception| elsewhere { described_class.replace!(exception, actor: @operator, params: params) } }.map(&:value)
+    expect(outcomes.grep(Exception)).to eq([])
+    expect(outcomes).to all(be_saved)
   end
 
   it "keeps one exception when two are made at once for the same place" do

@@ -20,7 +20,9 @@ Some rules do not fit some hosts: a web server runs nginx. Until now the only an
 7. **The counts are derived and kept by the database.** `host_compliance_summaries` gains four columns, the excepted failures by severity. `cis_exception_hosts` has a row for each host and exception that covers a failure on it, so an exception's or a rule's number of hosts is an index count and not a scan of the results. Both are recounted for a host at the commit that changes its results, tags or state.
 8. **A change to an exception is recounted after it commits.** A tag can be on every host. So the transaction only queues the exception, and `CisExceptionRecountJob` recounts its hosts 1,000 at a time. Until then the number of hosts reads "being counted" (`null` in the API), never 0.
 9. **No recount is missed.** A commit that recounts a host holds an advisory lock shared until it ends. The job takes the same lock alone, for a moment, before it looks up an exception's hosts. So it sees every host whose commit could not see the exception, and every later commit sees it.
-10. **More than 10 in 15 minutes by one operator need the second factor**, counted under the operator's lock, as finding decisions do.
+10. **More than 10 in 15 minutes by one operator need the second factor**, counted under the operator's lock. That is the count of finding decisions with two differences: an exception on a tag counts as one, however many hosts have it, and no kind of exception always asks for a code.
+11. **The daily compliance totals keep the excepted failures** by severity, from the first day exceptions exist, since which hosts failed on a past day cannot be counted again. A day is not written while an exception's hosts are being recounted: the next hourly run writes it.
+12. **The operator API lists exceptions under `compliance:read`** with the tag and the reason, which are what an exception is, and a host by its id. A host's name stays with `hosts:read`.
 
 Rejected:
 - **A mark on `cis_results`.** It would write to the evidence, and rewrite a wide row for each host.

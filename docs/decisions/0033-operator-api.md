@@ -23,7 +23,7 @@ The owner accepted this ADR on 2026-12-04 and decided to build all of it. The ow
 - **What.** Each credential carries a fixed set of scopes, chosen at creation and never changed later. No scope implies another:
   - `hosts:preregister`: create a pre-registered host and receive its one-time enrollment token, or issue a new token for a pending host this credential pre-registered that has never enrolled.
   - `hosts:read`: read a host's enrollment state, liveness, agent version, first and last seen, tags, and whether this credential created it (`managed`). Not the machine identifier, the clone-detection reference (decided by the owner, 2026-12-04).
-  - `compliance:read`: read a host's CIS-aligned summary (score, counts, failing rule ids, evaluated at) and its vulnerability bucket counts.
+  - `compliance:read`: read a host's CIS-aligned summary (score, counts, failing rule ids, evaluated at) and its vulnerability bucket counts. Since [ADR 0044](0044-cis-exceptions.md) (#550), also the exceptions to CIS-aligned rules: rule key, host id or tag, and the operator's reason.
   - `hosts:reenroll`: issue a new enrollment token for an **active** host this credential pre-registered, which starts its re-enrollment. A high-risk write (see Threats).
   - `hosts:retire`: retire a host this credential pre-registered, which, as in the dashboard, also revokes its agent credential.
 

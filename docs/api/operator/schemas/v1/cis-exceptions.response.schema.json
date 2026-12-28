@@ -18,7 +18,7 @@
         "required": [
           "id",
           "rule",
-          "host",
+          "host_id",
           "tag",
           "reason",
           "severity",
@@ -39,27 +39,13 @@
             "maxLength": 64,
             "description": "The key of the excepted rule. Never rule text."
           },
-          "host": {
+          "host_id": {
             "type": [
-              "object",
+              "integer",
               "null"
             ],
-            "additionalProperties": false,
-            "required": [
-              "id",
-              "hostname"
-            ],
-            "description": "The one host it is for, or null when it is for a tag.",
-            "properties": {
-              "id": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "hostname": {
-                "type": "string",
-                "maxLength": 253
-              }
-            }
+            "minimum": 1,
+            "description": "The one host it is for, or null when it is for a tag. Its name needs hosts:read."
           },
           "tag": {
             "type": [
@@ -156,8 +142,8 @@
         "oneOf": [
           {
             "properties": {
-              "host": {
-                "type": "object"
+              "host_id": {
+                "type": "integer"
               },
               "tag": {
                 "type": "null"
@@ -166,7 +152,7 @@
           },
           {
             "properties": {
-              "host": {
+              "host_id": {
                 "type": "null"
               },
               "tag": {

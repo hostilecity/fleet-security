@@ -29,7 +29,7 @@ RSpec.describe "cis_exceptions rake tasks" do
     expect(run(:list)).to eq("No exceptions.\n")
     output = run(:record, RULE: rule.key, TAG: "web", UNTIL: last_day, REASON: "nginx is what these hosts are for.")
     id = CisException.sole.id
-    expect(output).to eq("Recorded #{id}: nginx-not-in-use on hosts tagged web, until #{last_day}. The check fails there on 1 host now; each still shows as failing, marked excepted.\n")
+    expect(output).to eq("Recorded #{id}: nginx-not-in-use on hosts tagged web, until #{last_day}. The check fails there on 1 host now; each still shows as failing, and is counted as excepted.\n")
     expect(run(:list)).to eq("#{id}  nginx-not-in-use  hosts tagged web  until #{last_day}  in force, hosts being counted  command line  nginx is what these hosts are for.\n")
     CisExceptions::Recount.drain!
     soon = (Date.current + 2).iso8601

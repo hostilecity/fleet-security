@@ -37,8 +37,9 @@ RSpec.describe "Operator API CIS exceptions", type: :request do
       read("cis-exceptions")
       expect_contract("cis-exceptions.response")
       expect(json).to include("next_after" => nil)
-      expect(json["exceptions"].map { |e| e.values_at("rule", "host", "tag", "state", "suspended_severity", "excepted_hosts") }).to eq([
-        [ medium.key, nil, "web", "in_force", nil, 1 ], [ other.key, { "id" => host.id, "hostname" => "vm-01.example.lan" }, nil, "suspended", "critical", 0 ],
+      expect(response.body).not_to include("vm-01") # names need hosts:read
+      expect(json["exceptions"].map { |e| e.values_at("rule", "host_id", "tag", "state", "suspended_severity", "excepted_hosts") }).to eq([
+        [ medium.key, nil, "web", "in_force", nil, 1 ], [ other.key, host.id, nil, "suspended", "critical", 0 ],
         [ rules["low"].first.key, nil, "web", "in_force", nil, 0 ]
       ])
     end

@@ -39,7 +39,8 @@ RSpec.describe ComplianceDailyTotals do
     expect(rows.keys).to match_array(FleetDistributions.values.keys)
     expect(rows["debian-13"].attributes.symbolize_keys).to eq(
       day:, distribution: "debian-13", taken_at: now, hosts_evaluated: 2, hosts_not_evaluated: 1, passed: 1, failed: 4, not_readable: 1,
-      critical: 1, high: 2, medium: 0, low: 1, rules_changed: false
+      critical: 1, high: 2, medium: 0, low: 1, rules_changed: false,
+      excepted_critical: 0, excepted_high: 0, excepted_medium: 0, excepted_low: 0
     )
     expect(rows["not_in_profile"]).to have_attributes(hosts_evaluated: 0, hosts_not_evaluated: 1, failed: 0, evaluated?: false)
     expect(rows["not_reported"]).to have_attributes(hosts_evaluated: 0, hosts_not_evaluated: 1)
@@ -69,6 +70,20 @@ RSpec.describe ComplianceDailyTotals do
     expect(ComplianceDailyTotalsJob.perform_now(now: now + 1.hour)).to be(false)
     expect(rows.transform_values(&:attributes)).to eq(before)
     expect(rows.values).to all(be_readonly)
+  end
+
+  # CIS-EXCEPTIONS (#550): a row is kept as it is written, so it is never taken while an exception is on some of its hosts only.
+  it "stores the excepted failures by severity, once every exception's hosts are counted" do
+    debian("high" => "fail", "low" => "fail").edit!({ tags: %w[web] }, actor: Audit::SYSTEM)
+    debian("high" => "fail")
+    params = { tag: "web", reason: "This is what the host is for.", expires_on: (Date.current + 5).iso8601 }
+    expect(CisExceptions.record!(rule: rules.fetch("high"), actor: Audit::SYSTEM, params:)).to be_saved
+    expect(Rails.logger).to receive(:warn).with(/not written yet: an exception's hosts are being recounted/)
+    expect { expect(described_class.build!(now:)).to be(false) }.not_to change(ComplianceDailyTotal, :count)
+
+    CisExceptions::Recount.drain!
+    expect(described_class.build!(now: now + 1.hour)).to be(true)
+    expect(rows["debian-13"]).to have_attributes(failed: 3, high: 2, low: 1, excepted_critical: 0, excepted_high: 1, excepted_medium: 0, excepted_low: 0)
   end
 
   it "writes an empty fleet's day, so it is not taken for a missed one, and never fills in a day no run wrote" do

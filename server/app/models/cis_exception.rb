@@ -17,8 +17,11 @@ class CisException < ApplicationRecord
   belongs_to :ended_by, class_name: "Operator", optional: true
 
   scope :current, -> { where(ended_at: nil) }
-  # Current and not past its last day: what an operator can still rely on or act on, suspended ones included.
-  scope :listed, ->(today = Date.current) { current.where(expires_on: today..) }
+  # Current, not past its last day and not on a retired host: what an operator can still rely on or act on, suspended ones
+  # included. The hourly job ends the rest.
+  scope :listed, ->(today = Date.current) do
+    current.where(expires_on: today..).where("NOT EXISTS (SELECT 1 FROM hosts h WHERE h.id = cis_exceptions.host_id AND h.enrollment_state = 'retired')")
+  end
   # In need of an operator: suspended, or ending soon.
   scope :due, ->(today = Date.current) { listed(today).where("suspended_at IS NOT NULL OR expires_on <= ?", today + CisExceptions::EXPIRING_WITHIN) }
 
