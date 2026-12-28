@@ -6,8 +6,8 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 **What the owner gets:** 100,000 and then a million hosts in the simulated dashboard, as many of them online as the server can serve.
 
-- **Light data:** about 33 GB and, in the prototype's terms, 25 minutes, more with the pauses. Realistic data for a million would need over 1.5 TB, and is refused for the disk.
-- **Nearly all hosts stay offline.** The page says "about 5,500 of 1,000,000", and before the start that no single server is expected to keep them all.
+- **Light data:** about 33 GB and 50 minutes, pauses included. Realistic data for a million would need over 1.5 TB, and is refused for the disk.
+- **Nearly all hosts stay offline.** The page says "about 5,400 of 1,000,000", and before the start that no single server is expected to keep them all.
 - **First 100,000, then a million.** For each, measure on the owner's server: time, disk, what the real server feels, and the simulated pages against their 5 seconds.
 - **What may break first:** the fleet page's totals (about 1.1 s of database time at a million, ADR 0026), the every-minute liveness check, and the retention and daily jobs. A fix to one of these is an issue of its own.
 - The figures go into [benchmark.md](../../operations/benchmark.md).

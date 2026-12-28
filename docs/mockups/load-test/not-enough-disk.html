@@ -20,9 +20,9 @@
 <form class="form lt-form" action="setting-up.html" method="get">
 <fieldset><legend>Hosts</legend><div class="pick"><label><input type="radio" name="hosts"> 300</label><label><input type="radio" name="hosts"> 1,000</label><label><input type="radio" name="hosts"> 10,000</label><label><input type="radio" name="hosts" checked> 100,000</label><label><input type="radio" name="hosts"> 1,000,000</label><label><input type="radio" name="hosts"> Other <input type="number" min="1" max="1000000" aria-label="Number of hosts"></label></div></fieldset>
 <fieldset><legend>Data for each host</legend><div class="pick"><label><input type="radio" name="data" checked> Realistic</label><label><input type="radio" name="data"> Light</label></div><p class="hint">Light leaves out most vulnerabilities and history, and needs far less disk.</p></fieldset>
-<fieldset><legend>Stop after</legend><div class="pick"><label><input type="radio" name="time" checked> 1 hour</label><label><input type="radio" name="time"> 4 hours</label></div></fieldset>
+<fieldset><legend>Stop after</legend><div class="pick"><label><input type="radio" name="time" checked> 1 hour</label><label><input type="radio" name="time"> 4 hours</label></div><p class="hint">Counted from the end of the set-up.</p></fieldset>
 <div class="need short" role="alert"><div><strong>Not enough disk.</strong> 100,000 hosts with realistic data need 201 GB. This test can use 54 GB.</div>
-<p>No single server is expected to keep 100,000 hosts active. At this size it kept about 5,500 online on 2026-12-28.</p>
+<p>No single server is expected to keep 100,000 hosts active. At this size it kept about 5,400 online on 2026-12-28.</p>
 <div class="actions"><button class="btn quiet" type="button">Use light data (4.2 GB)</button><button class="btn quiet" type="button">Use 26,000 hosts</button></div></div>
 <div class="actions"><button class="btn" type="submit" aria-disabled="true">Start test</button></div>
 </form>
@@ -30,7 +30,7 @@
 <div class="table-wrap"><table class="past"><caption class="visually-hidden">Previous tests, newest first</caption>
 <thead><tr><th scope="col">Started</th><th scope="col">Hosts</th><th scope="col">Kept online</th><th scope="col">Data</th><th scope="col">Lasted</th><th scope="col">Ended</th></tr></thead>
 <tbody>
-<tr><td data-label="Started"><a href="finished.html">2026-12-28 14:02 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">About 5,500</td><td data-label="Data">Light</td><td data-label="Lasted">1 hour</td><td data-label="Ended">Time limit</td></tr>
+<tr><td data-label="Started"><a href="finished.html">2026-12-28 14:02 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">About 5,400</td><td data-label="Data">Light</td><td data-label="Lasted">1 hour</td><td data-label="Ended">Time limit</td></tr>
 <tr><td data-label="Started"><a href="stopped-automatically.html">2026-12-28 10:40 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">Not found</td><td data-label="Data">Light</td><td data-label="Lasted">9 minutes</td><td data-label="Ended">Your real server was slowing down</td></tr>
 <tr><td data-label="Started"><a href="finished.html">2026-12-27 18:15 UTC</a></td><td data-label="Hosts">300</td><td data-label="Kept online">300 (all)</td><td data-label="Data">Realistic</td><td data-label="Lasted">12 minutes</td><td data-label="Ended">Stopped by Example Operator</td></tr>
 </tbody></table></div>

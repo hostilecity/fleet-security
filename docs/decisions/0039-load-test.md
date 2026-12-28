@@ -23,17 +23,17 @@ The hard part is the shared machine: the real server, its PostgreSQL and the own
 With the variable `FLEET_LOAD_TEST` set to `true`, each deploy starts one more container, `fleet-cmdb-loadtest`. Idle, it runs a small supervisor in plain Ruby. During a test, the supervisor also runs, as its child processes, a PostgreSQL server, a copy of the web server and its job workers, and the simulated agents.
 
 - **One limit covers all of it.** All of the server's cores but half of one, at a low priority, so the real server goes first. Half of the server's memory, from 3 to 8 GB, with no swap. Both follow the server's size at each deploy. When the server runs out of memory, the kernel ends the test's processes first.
-- **All its data is in one folder of the container's own,** the database included. No volume is mounted. So the clean-up can delete that whole folder and can reach nothing else.
-- **A network of its own,** with the app as the only other member. From it, the real PostgreSQL, the internet and the server's own services (SSH, other apps) cannot be reached. It publishes no port.
-- **No production secret.** It gets a random token, new at each deploy, and placeholders where the app insists on a value.
-- **Its image** is the app's with a PostgreSQL server added, built only when load testing is on. The app's own image does not change.
+- **All its data is in one folder of the container's own,** the database included. The volumes hold only the sockets. So the clean-up can delete that whole folder and can reach nothing else.
+- **No network at all** (`--network none`), on every Docker version. It and the app talk through two Unix sockets in two small shared volumes, each writable on one side only. Over its socket the test can reach one path of the app, and nothing else: not the real PostgreSQL, the internet, or the server's own services.
+- **No production secret,** and no token: nobody else can open the sockets. It gets placeholders where the app insists on a value.
+- **Its image** is the app's with a PostgreSQL server added, about 200 MB more (estimate), built only when load testing is on, with older ones removed. The app's own image does not change.
 - **The web app never gets the Docker socket.** It asks for a test; the supervisor does the work.
 
 **Why not the existing PostgreSQL.** The limits would not cover it, a full write-ahead log would stop the real database too, the test would need about 30 of its connections and a password for it, and the owner would have a superuser step to do. Dropping the wrong database would be prevented only by care or by role ownership.
 
 ### The supervisor asks, the server answers
 
-The supervisor checks in with the real server every few seconds over that network, with its token. It says how the test is going and is told what to do. It never reads the real database.
+The supervisor checks in with the real server every few seconds, over the app's socket. It says how the test is going and is told what to do. It never reads the real database.
 
 - **Losing touch means stop.** With no answer for 30 seconds, it ends the test and cleans up. That covers a stopped app, a restore, a rollback, and a real server too busy to answer.
 - **How long the answer takes** is the measure of how the real server is doing, since the check-in waits in the same queue as real agents.
@@ -41,11 +41,11 @@ The supervisor checks in with the real server every few seconds over that networ
 ### A test, from start to clean-up
 
 1. **Check.** Start is refused when the disk would be left with less than the reserve (10 GB, or a tenth of the disk if that is more), or when the server has less memory free than the test may use, plus 1 GB.
-2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches with a pause after each. The copying is the scale benchmark's (`script/benchmark/seed.rb`). Half of the hosts are Ubuntu. All start offline.
+2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches of about a second, each followed by a pause at least as long. The copying is the scale benchmark's (`script/benchmark/seed.rb`). Half of the hosts are Ubuntu. All start offline.
 3. **Run.** The copy uses the real server's process, thread and liveness settings. Simulated agents send real requests over HTTPS, a new connection each, at the real fleet's current intervals.
 4. **Find the limit** ([below](#finding-the-limit)).
-5. **Stop,** by the operator, by the time limit (1 hour, or 4), or automatically.
-6. **Clean up.** The supervisor ends its child processes and deletes the folder. That is the only way anything is removed, and it needs no database to be running. The supervisor does the same whenever it starts, so a crash, a reboot, a power cut or a full disk end the same way.
+5. **Stop,** by the operator, automatically, or by the time limit: 1 hour, or 4, counted from the end of the set-up. The set-up has a limit of its own.
+6. **Clean up.** The supervisor exits, which ends every process in the container. Docker starts it again, and it deletes the folder before anything else, in a few seconds. That is the only way anything is removed. It needs no database to be running, and a crash, a reboot, a power cut and a full disk end the same way.
 
 **A deploy** removes the container before it builds anything, so a test's disk is free for the build.
 
@@ -67,8 +67,8 @@ It is there from the first test an operator can start.
 - The number of active hosts grows by half at each step, from 500. The added hosts go first. A step lasts as long as the heartbeat interval plus 30 seconds.
 - **A step holds** when 99% of its requests are answered within 2 seconds of when they were due, 99% of its hosts are online, and no background job has waited for a minute. At 5 seconds, a server that was slowly falling behind still passed.
 - **A step that fails is tried once more.** Hosts that just came online cost more for a minute: 5,697 failed when 1,900 of them were new, and held right after.
-- After a step that fails twice, three more halve the gap. The highest number that held is then kept for 4 minutes. If that fails, it takes a tenth off and checks again.
-- **The result is within about 10% of the real limit,** and the page rounds it: "about 5,500". Near the limit, the same number can hold once and fail once. On 2 cores the search takes about half an hour.
+- After a step that fails twice, three more halve the gap. The highest number that held is then kept for 4 minutes, or two steps if that is longer. If that fails, it takes a tenth off and checks again.
+- **The result is within about 10% of the real limit,** and the page rounds it down: "about 5,400". Near the limit, the same number can hold once and fail once. On 2 cores the search takes about half an hour, and longer with a longer heartbeat interval: over 2 minutes only the 4 hours are offered, and over 10 minutes no test.
 - If the agents themselves could not send on time, the page says the test reached its own limit, not the server's.
 
 ### The simulated dashboard
@@ -76,7 +76,7 @@ It is there from the first test an operator can start.
 At `/load-test/fleet` on the dashboard's own hostname, behind the usual sign-in. The real server passes each request on. So it needs no new hostname, certificate or sign-in set-up.
 
 - **Read-only, without Settings.** Only GET is passed on. Pages that only change something are not there, and no page shows a button for one. Every page has a banner.
-- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which reloads the page every 10 seconds. So nothing the copy sends can run as the operator. No cookie passes either way.
+- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. Nothing the copy sends can run as the operator. No cookie passes either way.
 - **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit.
 
 ### Is the server large enough?
@@ -123,6 +123,8 @@ On 2026-12-27, with a prototype since deleted: 2 CPUs, 8 GB of memory, PostgreSQ
 | 1,000,000 | Light | *about 25 minutes (estimate)* | *about 33 GB (estimate)* |
 | 1,000,000 | Realistic | *not practical* | *over 1.5 TB (estimate)* |
 
+These are without pauses. With them, set-up takes about twice as long.
+
 **Hosts kept active for 4 minutes,** in one container held to 1.5 CPUs, with the copy, its jobs, its database and the agents in it, 100,000 hosts of light data, half of them Ubuntu:
 
 | Web processes | Held | Did not hold |
@@ -137,21 +139,23 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 - **The agents** used 1.5 to 1.9 ms of CPU a request, most of it for HTTPS: about a fifth of a core at 5,459 hosts. So Ruby is enough.
 - **Memory:** the test's processes held 1.1 GB with two web processes; the rest of what it used was file cache. The idle supervisor needs about 25 MB.
 - **A second app on the machine** answered its slowest request in 10 ms normally, and in about 150 ms while a test was filling, on the real PostgreSQL or on its own. While a test ran, it was 190 ms on the real PostgreSQL without limits and 10 ms with this design's.
-- **In Docker 29:** the real PostgreSQL, the internet and the server's own services were out of reach, and the app was not. An ordinary internal network leaves the server's own services open on its gateway address; `gateway_mode_ipv4=isolated` closes that.
-- **A full disk:** with its write-ahead log out of space, PostgreSQL stopped with a PANIC and did not start again. Deleting the folder freed the disk, and a new server started in it. The same after the container was killed.
-- **The dashboard without its JavaScript:** 13 pages, the menu, sorting and the search form worked in a browser under a policy that allows only the reload script. Typed text and the scroll position survived the reloads. A page made to attack ran nothing.
+- **Without a network,** in Docker 24.0.7 and 29.9: the container had only its loopback, and nothing outside it answered. Over the socket, every path but the check-in was a `404`, and neither side could write to the other's volume.
+- **A full disk:** with its write-ahead log out of space, PostgreSQL stopped with a PANIC and did not start again. Deleting the folder freed the disk, and a new server started in it. The same after the container was killed, and after the supervisor exited during an insert of 40 million rows: 2 seconds later no process, no folder and no shared memory was left.
+- **The dashboard without its JavaScript:** 13 pages, the menu, sorting and the search form worked in a browser under a policy that allows only the reload script. Focus, scroll position, selected text, open sections and typed text survived the refreshes. A page made to attack ran nothing and could send no form elsewhere.
+- **Pauses during the set-up** help a little: of 1,500 small requests of a second app, 0 to 10 took over 50 ms, against 7 to 13 without them. The longest were 48 to 181 ms against 72 to 263. This was a plain insert into a table with four indexes, in 75-second runs.
 
-**Not tested:** more than 2 cores, PostgreSQL 17, a deploy from start to end, the kernel's choice when memory runs out, and the pause between batches.
+**Not tested:** more than 2 cores, PostgreSQL 17, Debian 13's own Docker (26.1), a deploy from start to end, and the kernel's choice when memory runs out.
 
 ## What the limits do not cover
 
-- **The disk's speed.** The set-up writes hard, and the owner's other apps feel it. The pauses and the automatic stop help. Docker can limit disk speed only for a named device, which the deploy does not know.
+- **The disk's speed.** The set-up writes hard, and the owner's other apps feel it. The pauses make that rarer and do not end it. The automatic stop is the backstop. Docker can limit disk speed only for a named device, which the deploy does not know.
 - **The disk's size.** It is checked before the start and watched every 2 seconds. At the fastest rate measured, about 100 MB a second, the reserve lasts over a minute.
 
 ## Alternatives rejected
 
 - **Temporary databases on the real PostgreSQL:** see above.
-- **Two containers, one for the database:** Docker cannot give two containers one shared limit without a systemd slice that root sets up. Two fixed parts waste what one leaves, and a second container needs a volume, a password and its own clean-up.
+- **Two containers, one for the database:** Docker cannot give two containers one shared limit without a systemd slice that root sets up. Two fixed parts waste what one leaves, and a second container needs a password and its own clean-up.
+- **An internal Docker network:** the server's own services answer on its gateway address. Docker 28 can close that, but 24.0.7 accepts the option and ignores it, and Debian 13's own Docker is older than 28 too.
 - **The test inside the app container:** no separate limits, and its processes could read the production secrets.
 - **The app starts containers itself:** that needs the Docker socket, which is root on the server.
 - **A second hostname:** it needs DNS, a tunnel route, an Access policy and a Google redirect address.
@@ -160,7 +164,7 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 
 ## Consequences
 
-- Off by default. On, it costs about 25 MB of memory and the disk for a PostgreSQL server in one image.
+- Off by default. On, it costs about 25 MB of memory and 200 MB of disk.
 - The benchmark's seeding code runs in production mode for the first time. It refuses any database but the test's own.
 - A rollback to a commit from before this feature leaves the idle container in place, with no test data. `upgrades.md` has the one command that removes it.
 - Built by the seven issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).

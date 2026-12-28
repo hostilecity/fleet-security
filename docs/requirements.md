@@ -183,7 +183,7 @@ Asked for by the owner on 2026-12-27: "a load testing harness that can help me s
 
 - [ ] **AC-5.1** From the Load test tab, a test of 300 hosts starts, brings every host online, shows them in the simulated dashboard, and stops on request
 - [ ] **AC-5.2** After any test, and after a crash, a restart, a deploy or a full disk during one, no database, file or process of it is left, and the real databases hold only its summary and its audit entries
-- [ ] **AC-5.3** The test's container holds no production secret and cannot reach the real PostgreSQL, the internet or the server's own services
+- [ ] **AC-5.3** The test's container holds no production secret and has no network, so it cannot reach the real PostgreSQL, the internet or the server's own services
 - [ ] **AC-5.4** A test that slows the real server, takes its agents offline or fills the disk stops by itself, and the tab says why
 - [ ] **AC-5.5** A test of more hosts than the server can serve finds about how many it keeps online, checks that number, and reports it
 - [ ] **AC-5.6** A million hosts are set up, shown in the simulated dashboard and removed on a server with the disk for them

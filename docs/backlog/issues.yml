@@ -1842,10 +1842,10 @@
   milestone: 12
   labels: ["area:server", "area:dashboard", "area:ops", "security"]
   covers: [FR-S.8, AC-5.3]
-  goal: "A deploy setting starts one limited container on a network of its own, and the new tab says whether load testing is off or ready."
+  goal: "A deploy setting starts one limited container without a network, and the new tab says whether load testing is off or ready."
   done:
-    - "With FLEET_LOAD_TEST=true the container runs with its limits, holds no production secret, and reaches the app but not the real PostgreSQL, the internet or the server's own services (Deploy CI); without it nothing of it exists."
-    - "The check-in is answered only over the unpublished plain HTTP listener and with the token, and is a 404 everywhere else (request specs)."
+    - "With FLEET_LOAD_TEST=true the container runs with its limits, holds no production secret, and reaches the app's check-in and nothing else: no network at all (Deploy CI); without it nothing of it exists."
+    - "The check-in is answered only over the app's own Unix socket, which serves nothing else, and is a 404 everywhere else (request specs)."
     - "The tab shows off with the steps to turn it on, ready, and not answering."
   blocked_by: []
   decisions: [docs/decisions/0039-load-test.md]
@@ -1859,7 +1859,7 @@
   covers: [FR-S.8, FR-S.3, NFR-4, AC-5.2, AC-5.4]
   goal: "An operator starts a test of up to 1,000 hosts, watches it being set up in batches, and it ends on request, by its time limit, or by itself when the real server suffers, with nothing left."
   done:
-    - "After Stop, a killed container, a deploy, or a disk filled until the test's PostgreSQL stops for good, no data of the test is left, and the real databases hold one summary and its audit entries (Deploy CI)."
+    - "After Stop during a large insert, a killed container, a deploy, or a disk filled until the test's PostgreSQL stops for good, no data of the test is left, and the real databases hold one summary and its audit entries (Deploy CI)."
     - "Each rule of the automatic stop ends a test on one side of its threshold and not on the other, and the tab names it with the time and the figure (specs)."
     - "A test the disk or the free memory cannot take is refused before the start, with what it needs and what is free."
   blocked_by: [LT-CONTAINER]
