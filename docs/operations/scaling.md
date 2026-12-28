@@ -6,7 +6,7 @@ How to size the server past the homelab, and the steps after that. The defaults 
 
 | Process | Count | Threads | Setting |
 |---|---|---|---|
-| Puma | 1 (`WEB_CONCURRENCY` unset) | 3 | `RAILS_MAX_THREADS` |
+| Puma | 1 (`WEB_CONCURRENCY` unset or 1) | 3 | `RAILS_MAX_THREADS` |
 | Solid Queue supervisor, dispatcher, scheduler | 1 each | | |
 | Solid Queue worker, realtime queue only | 1 | 1 | `JOB_REALTIME_THREADS` |
 | Solid Queue worker, default queue (and realtime when free) | 1 (`JOB_CONCURRENCY`) | 3 | `JOB_THREADS` |
@@ -42,9 +42,11 @@ Requests a second = agents x requests per agent a second. Processes = that / 110
 
 | Agents | Task poll every 30 s (default) | Task poll every 300 s (#190) |
 |---|---|---|
-| Up to 2,000 | 1 (unset) | 1 |
+| Up to 2,000 | 1 (or unset) | 1 |
 | 5,000 | 3 (255 requests a second) | 1 (106) |
 | 10,000 | 5 (510) | 2 (212) |
+
+From 2 on, Puma adds a small main process that starts the others and holds no requests. With jobs inside the app container, 1 is the same as unset: one process, no main process. Before #535 it started no job process at all.
 
 These leave little headroom: add a process for bursts, such as every agent reporting after an outage.
 
@@ -133,6 +135,20 @@ The next sweep, within 10 minutes, queues them again, for exactly their hosts, w
 **A server that cannot apply the limit** (a kernel without the memory or the swap cgroup) deploys all the same. The Deploy run then has a warning with what Docker reports, and jobs run without the part that is missing: with no swap cgroup, the memory limit still holds.
 
 **To go back** to no limit, set `FLEET_JOBS_MEMORY_MB` to more than the server's memory, or re-run the Deploy run of an earlier commit.
+
+### Load testing: `FLEET_LOAD_TEST`
+
+Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow. The **Load test** tab then says "ready". It cannot start a test yet ([ADR 0039](../decisions/0039-load-test.md)). `false` or unset removes everything of it at the next deploy.
+
+**What the deploy adds:** one container, `fleet-cmdb-loadtest`, and its image, about 265 MB on top of the app's. It is built after the new app is up, so the app never waits for it. Every deploy downloads PostgreSQL anew, with its security updates (14 seconds in Deploy CI).
+
+- **It has no network.** It talks to the app through a socket in a small volume in memory, and the app answers one request there: the check-in, every 5 seconds.
+- **It cannot take the server over.** It gets all cores but half of one, and only when the app and PostgreSQL leave them free. It gets half of the memory, from 3 to 8 GB, with no swap. If the server runs out of memory, the kernel ends it first. Set `FLEET_LOAD_TEST_CPUS` and `FLEET_LOAD_TEST_MEMORY_MB` to change that.
+- **The limits follow the server's size at each deploy.** After giving the server more cores or memory, deploy again.
+- **It never stops the app from starting.** If something of it fails, the deploy passes with a warning that says what, and the tab says "Load testing is not answering".
+- **A deploy ends a running test.**
+
+**If it is not answering:** read the warnings of the last Deploy run, then `docker logs fleet-cmdb-loadtest`, and `docker logs fleet-cmdb 2>&1 | grep 'load test'`. Running the Deploy workflow again makes all of it new.
 
 ### Connection budget
 

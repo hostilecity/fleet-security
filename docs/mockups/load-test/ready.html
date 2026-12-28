@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load test · Fleet Security mockup</title>
+<link rel="stylesheet" href="../phase-1/mockup.css">
+<link rel="stylesheet" href="../phase-2/phase2.css">
+<link rel="stylesheet" href="../vuln-triage/triage.css">
+<link rel="stylesheet" href="load-test.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../ubuntu/fleet.html"><span class="lamp online" aria-hidden="true"></span>Fleet Security</a>
+  <nav aria-label="Main"><a href="../ubuntu/fleet.html">Fleet</a><a href="../phase-3/tasks.html">Tasks</a><a href="../ubuntu/compliance.html">Compliance</a><a href="../ubuntu/risk.html">Risk</a><a href="../phase-2/rules.html">Rules</a><a href="../ubuntu/data-sources.html">Data sources</a><a href="../phase-1/agents.html">Agents</a><a href="ready.html" aria-current="page">Load test</a><a href="../phase-1/audit.html">Audit log</a><a href="../phase-1/settings.html">Settings</a></nav>
+  <div class="who"><span>Example Operator</span><button type="button">Sign out</button></div>
+</header>
+<main>
+<div class="page-head"><div><h1>Load test</h1><p>Simulate a fleet and see how many hosts this server keeps online. Your real fleet is not touched.</p></div></div>
+<form class="form lt-form" action="setting-up.html" method="get">
+<fieldset><legend>Hosts</legend><div class="pick"><label><input type="radio" name="hosts" checked> 300</label><label><input type="radio" name="hosts"> 1,000</label><label><input type="radio" name="hosts"> 10,000</label><label><input type="radio" name="hosts"> 100,000</label><label><input type="radio" name="hosts"> 1,000,000</label><label><input type="radio" name="hosts"> Other <input type="number" min="1" max="1000000" aria-label="Number of hosts"></label></div></fieldset>
+<fieldset><legend>Data for each host</legend><div class="pick"><label><input type="radio" name="data" checked> Realistic</label><label><input type="radio" name="data"> Light</label></div><p class="hint">Light leaves out most vulnerabilities and history, and needs far less disk.</p></fieldset>
+<fieldset><legend>Stop after</legend><div class="pick"><label><input type="radio" name="time" checked> 1 hour</label><label><input type="radio" name="time"> 4 hours</label></div><p class="hint">Counted from the end of the set-up.</p></fieldset>
+<p class="need"><span>Disk <strong>1.6 GB</strong> of 64 GB free</span><span>Set-up <strong>about 1 minute</strong></span></p>
+<div class="actions"><button class="btn" type="submit">Start test</button></div>
+</form>
+<h2>Previous tests</h2>
+<div class="table-wrap"><table class="past"><caption class="visually-hidden">Previous tests, newest first</caption>
+<thead><tr><th scope="col">Started</th><th scope="col">Hosts</th><th scope="col">Kept online</th><th scope="col">Data</th><th scope="col">Lasted</th><th scope="col">Ended</th></tr></thead>
+<tbody>
+<tr><td data-label="Started"><a href="finished.html">2026-12-28 14:02 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">About 5,400</td><td data-label="Data">Light</td><td data-label="Lasted">1 hour</td><td data-label="Ended">Time limit</td></tr>
+<tr><td data-label="Started"><a href="stopped-automatically.html">2026-12-28 10:40 UTC</a></td><td data-label="Hosts">10,000</td><td data-label="Kept online">Not found</td><td data-label="Data">Light</td><td data-label="Lasted">9 minutes</td><td data-label="Ended">Your real server was slowing down</td></tr>
+<tr><td data-label="Started"><a href="finished.html">2026-12-27 18:15 UTC</a></td><td data-label="Hosts">300</td><td data-label="Kept online">300 (all)</td><td data-label="Data">Realistic</td><td data-label="Lasted">12 minutes</td><td data-label="Ended">Stopped by Example Operator</td></tr>
+</tbody></table></div>
+</main>
+</body>
+</html>

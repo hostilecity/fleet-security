@@ -5,10 +5,9 @@
 # Puma starts a configurable number of processes (workers) and each process
 # serves each request in a thread from an internal thread pool.
 #
-# You can control the number of workers using ENV["WEB_CONCURRENCY"]. You
-# should only set this value when you want to run 2 or more workers. The
-# default is already 1. You can set it to `auto` to automatically start a worker
-# for each available processor.
+# You can control the number of workers using ENV["WEB_CONCURRENCY"]. The
+# default is one process. You can set it to `auto` to automatically start a
+# worker for each available processor.
 #
 # The ideal number of threads per worker depends both on how much time the
 # application spends waiting for IO operations and on how much you wish to
@@ -26,7 +25,7 @@
 # be configured to provide at least as many connections as the number of
 # threads. This includes Active Record's `pool` parameter in `database.yml`.
 #
-# Puma processes: WEB_CONCURRENCY, read by Puma itself (unset: one process). Sizing both, and the connection
+# Puma processes: WEB_CONCURRENCY, read by Puma itself (unset: one process; 1 too, below). Sizing both, and the connection
 # budget they need: docs/operations/scaling.md (#198). RAILS_MAX_THREADS must be a whole number from 1 to 64.
 require_relative "../lib/sizing/process_sizing"
 threads_count = ProcessSizing.web_threads
@@ -53,8 +52,39 @@ plugin :tmp_restart
 # Without it, a chunked body of any size is buffered to disk first (review of #74).
 http_content_length_limit 67_182_592
 
+# Load testing (FR-S.8, ADR 0039): the socket the load test's container checks in over, in a volume the deploy mounts
+# (ops/deploy/load-test.sh). HostSeparation serves nothing else on it. Puma ends when it cannot open a listener, and load
+# testing must never keep the app from starting: so what is not a socket is cleared away, a socket is tried in the folder
+# first, and the listener is added only if that worked. If not, the Load test tab says "not answering".
+unless (socket = ENV["LOAD_TEST_SOCKET"].to_s).empty?
+  begin
+    require "fileutils"
+    require "socket"
+    FileUtils.rm_rf(socket) if File.symlink?(socket) || !File.socket?(socket)
+    trial = "#{socket}.try"
+    FileUtils.rm_rf(trial)
+    UNIXServer.new(trial).close
+    File.unlink(trial)
+    bind "unix://#{socket}"
+    # At most 16 KB in a request on this socket. Puma sets each connection's limit before it reads the body.
+    require "puma/client"
+    Puma::Client.prepend(Module.new { def http_content_length_limit=(limit); super(@io.is_a?(UNIXSocket) ? 16_384 : limit); end })
+  rescue SystemCallError, ArgumentError => e
+    warn "[load test] no check-in socket, so load testing does not work until the next deploy: #{e.class}"
+  end
+end
+
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
-plugin :solid_queue if ENV["SOLID_QUEUE_IN_PUMA"]
+if ENV["SOLID_QUEUE_IN_PUMA"]
+  plugin :solid_queue
+
+  # One process, asked for with WEB_CONCURRENCY=1 or by `auto` on one CPU, is Puma's single mode, as when it is unset
+  # (#535). In cluster mode the plugin forks Solid Queue from Puma's main process, and with one worker Puma loads the app
+  # only in that worker (from 2 on it preloads it), so no job process would start.
+  count = ENV["WEB_CONCURRENCY"].to_s.strip
+  workers count unless count.empty? # as Puma reads it itself
+  workers 0 if get(:workers) == 1
+end
 
 # Specify the PID file. Defaults to tmp/pids/server.pid in development.
 # In other environments, only set the PID file if requested.

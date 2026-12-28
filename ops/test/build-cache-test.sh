@@ -29,6 +29,7 @@ case "$1 ${2:-}" in "builder prune" | "image prune" | rmi* | "run -d")
   echo "$1: $(flock -n "$HOME/.local/state/fleet-cmdb/backup.lock" true && echo free || echo held)" >> "$s/lock" ;;
 esac
 [ "$1" != images ] || echo old
+case "$*" in exec*SolidQueue::Process*) echo "job workers: 3" ;; esac # the job workers
 case "$mode" in
   fail) printf 'Error response from daemon:\nno space left on device\n' >&2; exit 1 ;;
   unknown) echo "docker: 'builder' is not a docker command." >&2; exit 1 ;;
@@ -61,9 +62,10 @@ expect "it succeeds with no warning" "0 0" "$rc $(warnings)"
 expect "and removes old images, then the build cache unused for 3 days, each in at most 5 minutes" \
   "timeout -k 10 300 docker image prune -f|image prune -f|timeout -k 10 300 docker builder prune -f --filter until=72h|builder prune -f --filter until=72h" \
   "$(tail -n 4 "$STUB_STATE/calls" | paste -sd '|')"
-expect "no other prune, and nothing on volumes but making the app's" "volume create fleet-cmdb_storage" \
-  "$(grep -e volume -e 'system prune' -e 'container prune' "$STUB_STATE/calls" | grep -v '^run ' | paste -sd '|')"
-expect "the backup lock covers the app's start and its old images, not the clean-up" "run: held|rmi: held|image: free|builder: free" \
+expect "no other prune, and nothing on volumes but making the app's and removing the load test's" \
+  "volume create fleet-cmdb_storage|volume rm -f fleet-cmdb_loadtest_app|volume rm -f fleet-cmdb_loadtest_copy" \
+  "$(grep -e volume -e 'system prune' -e 'container prune' "$STUB_STATE/calls" | grep -v -e '^run ' -e '^timeout ' | paste -sd '|')"
+expect "the backup lock covers the app's start and its old images, not the load test's old images and the clean-up" "run: held|rmi: held|rmi: free|image: free|builder: free" \
   "$(paste -sd '|' "$STUB_STATE/lock")"
 
 echo "== a clean-up that fails"

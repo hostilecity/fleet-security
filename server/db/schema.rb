@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_604001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -341,6 +341,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
     t.datetime "updated_at", null: false
     t.index ["current_version_id"], name: "index_cis_rules_on_current_version_id", unique: true
     t.index ["key"], name: "index_cis_rules_on_key", unique: true
+  end
+
+  create_table "compliance_daily_totals", primary_key: ["day", "distribution"], force: :cascade do |t|
+    t.date "day", null: false
+    t.string "distribution", limit: 64, null: false
+    t.datetime "taken_at", null: false
+    t.integer "hosts_evaluated", null: false
+    t.integer "hosts_not_evaluated", null: false
+    t.bigint "passed", null: false
+    t.bigint "failed", null: false
+    t.bigint "not_readable", null: false
+    t.bigint "critical", null: false
+    t.bigint "high", null: false
+    t.bigint "medium", null: false
+    t.bigint "low", null: false
+    t.boolean "rules_changed", null: false
   end
 
   create_table "config_report_receipts", primary_key: ["id", "received_at"], options: "PARTITION BY RANGE (received_at)", force: :cascade do |t|
@@ -774,6 +790,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
     t.string "product", limit: 128
     t.index ["cve_id"], name: "index_kev_entries_on_cve_id", unique: true
     t.check_constraint "cve_id::text ~ '^CVE-[0-9]{4}-[0-9]{4,19}$'::text", name: "kev_entries_cve_id_valid"
+  end
+
+  create_table "load_test_check_ins", force: :cascade do |t|
+    t.jsonb "report", null: false
+    t.datetime "received_at", null: false
+    t.check_constraint "id = 1", name: "load_test_check_ins_one_row"
   end
 
   create_table "onboarding_requests", force: :cascade do |t|

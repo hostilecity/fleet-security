@@ -1,0 +1,73 @@
+# LT-FILL: Start and stop a test safely
+
+Implementation details for the GitHub issue with this key. The issue states only the goal and acceptance criteria; this file is the source of truth for everything else. Goal, requirement IDs, acceptance criteria, and blockers live in [`../issues.yml`](../issues.yml).
+
+**Accepted by the owner 2026-12-27:** [ADR 0039](../../decisions/0039-load-test.md) (DEC-39, [FR-S.8](../../requirements.md#fr-s8-load-test-dec-39)). Mockups: [`docs/mockups/load-test/`](../../mockups/load-test/index.html).
+
+**What the owner gets:** start a test of up to 1,000 hosts, watch it being set up, and stop it. Every protection of the real server is there from the first start. The hosts are all offline and cannot be looked at yet.
+
+## The run
+
+- **Table `load_test_runs`:** settings, state (`requested`, `setting_up`, `running`, `stopping`, `finished`), who started and stopped it, times, the reason it ended, the limit found, and the sizing it ran with. An index allows one unfinished run.
+- **Each check-in names its run.** A run the supervisor does not know is closed as interrupted, unless it was requested in the last minute. That covers a restored backup and a lost container.
+- **Audit:** `load_test.started` and `load_test.stopped`, by the operator or the system. No second factor: neither reaches a real host.
+
+| Setting | Choices | Default |
+|---|---|---|
+| Hosts | 300, 1,000, 10,000, 100,000, 1,000,000, or a number | 300 |
+| Data | Realistic, Light | Realistic |
+| Stop after | 1 hour, 4 hours, **from the end of the set-up** | 1 hour |
+
+Only the sizes built so far are shown: up to 1,000 here.
+
+## Refused before the start
+
+- **Disk:** 1 GB, plus 32 KB a host (light) or 2 MB (realistic), would leave less than 10 GB, or a tenth of the disk if that is more. The page offers light data if that fits, or the most hosts that do.
+- **Memory:** the memory available is less than what the test needs (at most its limit) plus 1 GB. [LT-WARNING](lt-warning.md) has what it needs; until that is built, its limit counts.
+- **A resize since the last deploy.**
+
+## The fill
+
+- The copying code of `script/benchmark/seed.rb` moves to `lib/load_test/fill.rb`, used by both. `bin/benchmark` keeps its options, results and refusal in production. Here it runs only when `LOAD_TEST_COPY` is set and the database is the socket in `/data/load-test`.
+- **PostgreSQL** starts in the empty folder, on a socket only, with `fsync`, `full_page_writes` and `synchronous_commit` off and `wal_level=minimal`. The first three are turned on, and the data written out, before the first request, so the test's numbers are not flattered.
+- **In batches of about one second,** each its own transaction and sized from the speed of the one before. After each comes a pause at least as long, longer while a check-in takes over half a second. The rebuilds at the end work the same way. So the set-up takes about twice as long as measured without pauses. Batches are not forced to the disk one by one: that made a second app slower, not faster.
+- **The set-up has its own limit:** twice the time the page showed, at least 10 minutes. Then the test ends.
+- The page shows the hosts done.
+- **Data:** light is one round of history a host, with findings on the first 100. Realistic is the benchmark's full history and about 4,450 findings on every host. Half of the hosts are Ubuntu, a tenth of those with Pro.
+- **Hosts** are `sim-0000001` and up, tagged `simulated`, offline, last seen an hour ago.
+- **Triggers** are off while it copies. The summaries and per-rule counts are rebuilt after.
+- **It leaves no work behind:** the evaluation runs its imports queue are marked finished and the job queue is emptied. Left alone, they were picked up minutes later and took much of the CPU.
+- **The copy's settings:** new keys for each test, placeholders for the Google client (production mode refuses to start without one), no Sentry, every feed address empty.
+
+## The clean-up
+
+**Every test ends the same way, a crash included:** the supervisor sends the result in a last check-in, writes it to `/data/ended.json` too, and exits, **whether or not either worked** (the disk may be full). The kernel then ends every process in the container and empties its `/dev/shm`. Docker starts the container again, and the supervisor deletes the folder before it does anything else. Its first check-in brings the file's result, if there is one, and only then is the file deleted. Without any result the run is closed as interrupted.
+
+- Deleting the folder while something still runs does not work: PostgreSQL waits for its clients, and a large insert goes on writing after the main process is killed.
+- Temporary files go into the folder too (`TMPDIR`).
+- **On the tab:** "Stopping" until that first check-in, a few seconds, then the result. After 30 seconds without one, "not answering".
+- If the folder is not gone, the tab says so, no test can start, and the supervisor tries again every minute.
+
+## The automatic stop
+
+The rules are ADR 0039's.
+
+| Rule | Watched by |
+|---|---|
+| Check-ins slow or unanswered, disk, memory, a process that ended, the time limits | the supervisor, every 2 seconds |
+| `/health`'s `database`, `job_liveness` and `live_updates`; real hosts online | the app, in the check-in |
+
+- Other `/health` checks do not count: a test cannot cause them, and `failed_jobs` stays red for a day after any failed download.
+- The rules hold from the start of the set-up. The reason is kept as a code with its figure and time.
+
+## Test notes
+
+- **Deploy CI:** start 300 hosts, count them, stop; the folder is gone and the real databases gained one run and two audit entries. The same after each of: Stop during a large insert, killing the container during a batch, a deploy during a test, and a disk that fills up (a small `tmpfs` as `/data`) until PostgreSQL stops for good. Each time, `/dev/shm` is empty and no process but the supervisor is left.
+- A spec for each rule on both sides of its threshold. With the app paused, a test ends within a minute.
+- A spec: with `/data` full and the app not answering, the supervisor still exits.
+- Specs: the fill refuses any other database; the folder's path cannot be changed.
+- Measure what a fill of 1,000 realistic hosts does to a second app, and put it in the PR.
+
+## Open questions
+
+None.

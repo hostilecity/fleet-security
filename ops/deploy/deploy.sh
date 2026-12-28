@@ -2,7 +2,10 @@
 # Builds and runs the server on its VM (P1-O03): the "Build and run" step of .github/workflows/cd.yml, run there over
 # SSH from the shipped code, and by Deploy CI in its recovery check (#138).
 #
-#   deploy.sh <dir> <sha> <database network> <jobs container: true|false> [<jobs container's memory in MiB, default 1536>]
+#   deploy.sh <dir> <sha> <database network> <jobs container: true|false> [<jobs container's memory in MiB, default 1536>
+#             [<load testing: true|false, default false> [<its cores> [<its memory in MiB>]]]]
+#
+# Load testing (FR-S.8, ADR 0039) is in load-test.sh beside this file. It can neither fail nor hold up the real app.
 #
 # <dir> holds build-<sha>/ (server, docs/api, agent/trust, agent/release-keys) and the app's env file fleet-cmdb.env,
 # which is deleted once the containers have started.
@@ -18,14 +21,20 @@
 # the deploy.
 set -euo pipefail
 
-if [ "$#" -lt 4 ] || [ "$#" -gt 5 ]; then
-  echo "usage: deploy.sh <dir> <sha> <database network> <jobs container: true|false> [<jobs container's memory in MiB>]" >&2
+if [ "$#" -lt 4 ] || [ "$#" -gt 8 ]; then
+  echo "usage: deploy.sh <dir> <sha> <database network> <jobs container: true|false> [<jobs container's memory in MiB> [<load testing: true|false> [<its cores> [<its memory in MiB>]]]]" >&2
   exit 2
 fi
 dir="$1" sha="$2" network="$3" jobs_container="$4" jobs_memory="${5:-1536}"
+load_test="${6:-false}" load_test_cpus="${7:-}" load_test_memory="${8:-}"
 if ! [[ "$jobs_memory" =~ ^[1-9][0-9]{2,6}$ ]] || (( jobs_memory < 1024 )); then
   # An idle jobs container holds about 350 MiB and the largest real import adds about 310, so less would stop every import.
   echo "FLEET_JOBS_MEMORY_MB must be a whole number of MiB, at least 1024, not '$jobs_memory': the app was not replaced" >&2
+  exit 2
+fi
+if ! [[ "$load_test" =~ ^(true|false)$ && "$load_test_cpus" =~ ^([0-9]{1,3}(\.[0-9]{1,2})?)?$ && "$load_test_memory" =~ ^([1-9][0-9]{3,6})?$ ]] \
+  || [[ "$load_test_cpus" =~ ^[0.]+$ ]] || { [ -n "$load_test_memory" ] && ((load_test_memory < 3072)); }; then # 0 cores would be no limit
+  echo "FLEET_LOAD_TEST must be true or false, FLEET_LOAD_TEST_CPUS a number of cores, and FLEET_LOAD_TEST_MEMORY_MB a whole number of MiB, at least 3072, not '$load_test', '$load_test_cpus' and '$load_test_memory': the app was not replaced" >&2
   exit 2
 fi
 https_port="${DEPLOY_HTTPS_PORT:-443}"
@@ -33,6 +42,8 @@ if ! [[ "$https_port" =~ ^[1-9][0-9]{0,4}$ ]] || (( https_port > 65535 )); then
   echo "DEPLOY_HTTPS_PORT must be a port number from 1 to 65535, not '$https_port'" >&2
   exit 2
 fi
+# shellcheck source=ops/deploy/load-test.sh
+. "$(dirname "${BASH_SOURCE[0]}")/load-test.sh"
 cd "$dir"
 echo "==> wait for any backup to finish (the backup lock)"
 lock_file="$HOME/.local/state/fleet-cmdb/backup.lock"
@@ -55,10 +66,12 @@ printf 'deploy of %s since %s, pid %s\n' "$sha" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo "==> database network $network"
 docker network inspect "$network" >/dev/null \
   || { echo "the Docker network $network does not exist: start the PostgreSQL container first, or fix FLEET_DB_NETWORK" >&2; exit 1; }
+load_test_end
 echo "==> storage volume"
 docker volume create fleet-cmdb_storage >/dev/null
 echo "==> build fleet-cmdb:$sha"
-docker build --pull -q --build-context api="build-$sha/docs/api" --build-context trust="build-$sha/agent/trust" --build-context release-keys="build-$sha/agent/release-keys" -t "fleet-cmdb:$sha" -t fleet-cmdb:latest "build-$sha/server"
+build_contexts=(--build-context api="build-$sha/docs/api" --build-context trust="build-$sha/agent/trust" --build-context release-keys="build-$sha/agent/release-keys")
+docker build --pull -q --target app "${build_contexts[@]}" -t "fleet-cmdb:$sha" -t fleet-cmdb:latest "build-$sha/server"
 echo "==> replace the container"
 # The TCP listeners on the app's host port, on any address: "" when there are none (or no ss to ask).
 port_listeners() {
@@ -108,9 +121,24 @@ fi
 # init is PID 1, forwards signals to the app and reaps orphans, such as an `xz -dc` child (UB-OSV) left by a worker
 # that was killed outright (an OOM kill, or Solid Queue's exit! after its shutdown timeout). Docker's own error is
 # printed with the step that failed, so the deploy's log says why (#448).
-if ! err="$(docker run -d --init --name fleet-cmdb -p "$https_port:3443" --network "$network" --restart unless-stopped \
-  --cap-drop ALL --security-opt no-new-privileges \
-  -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env "fleet-cmdb:$sha" 2>&1 >/dev/null)"; then
+run_app() {
+  err="$(docker run -d --init --name fleet-cmdb -p "$https_port:3443" --network "$network" --restart unless-stopped \
+    --cap-drop ALL --security-opt no-new-privileges \
+    -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env "$@" "fleet-cmdb:$sha" 2>&1 >/dev/null)"
+}
+load_test_make_volumes || true
+run_app "${load_test_app_options[@]}" && started=yes || started=
+if [ -z "$started" ] && [ "$load_test" = true ]; then
+  # A volume that cannot be mounted must not keep the app from starting: once more, without load testing's.
+  load_test_error="$err"
+  load_test_volumes=
+  docker rm -f fleet-cmdb >/dev/null 2>&1 || true
+  if run_app -e FLEET_LOAD_TEST=true; then
+    started=yes
+    load_test_warn "load testing will not answer, because the app could not be started with its volumes"
+  fi
+fi
+if [ -z "$started" ]; then
   echo "starting the app container failed (docker run): $err" >&2
   exit 1
 fi
@@ -147,18 +175,59 @@ if [ "$jobs_container" = true ]; then
     echo "::warning::the jobs container is not limited to $jobs_memory MiB of memory with no swap on top: Docker reports '${has:-nothing}' (memory, memory with swap), expected '$limit $limit'. Background jobs run, but a large one can take the server's memory (docs/operations/scaling.md)"
   fi
   rm -f fleet-cmdb-jobs.env
-  # Up when its three workers (realtime, default, evaluation) have registered in the queue database.
-  jobs_host="$(docker inspect -f '{{.Config.Hostname}}' fleet-cmdb-jobs)"
-  for _ in $(seq 1 12); do
-    workers="$(docker exec fleet-cmdb ./bin/rails runner 'print SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count' "$jobs_host" 2>/dev/null || true)"
-    [ "${workers:-0}" -ge 3 ] && break
-    sleep 5
-  done
-  if [ "${workers:-0}" -lt 3 ]; then
-    docker logs --tail 100 fleet-cmdb-jobs
-    echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
-    exit 1
+  jobs_in=fleet-cmdb-jobs
+else
+  jobs_in=fleet-cmdb
+fi
+# Jobs run once the three workers (realtime, default, evaluation) of the container they belong to have registered in the
+# queue database. The app answers /up without them, so nothing else here would notice (#535).
+echo "==> wait for the job workers in $jobs_in"
+jobs_host="$(docker inspect -f '{{.Config.Hostname}}' "$jobs_in")"
+# The count is a line of its own, found by its label: the app logs to the same output, before it and after it, with
+# RAILS_LOG_LEVEL=debug.
+workers=''
+count_error="$(mktemp)"
+for _ in $(seq 1 12); do
+  answer="$(docker exec fleet-cmdb ./bin/rails runner 'print "\njob workers: #{SolidQueue::Process.where(kind: "Worker", hostname: ARGV.first).count}\n"' "$jobs_host" 2>"$count_error" || true)"
+  counted="$(sed -n 's/^job workers: \([0-9][0-9]*\)$/\1/p' <<< "$answer" | tail -n 1)"
+  workers="${counted:-$workers}" # the last count that could be read
+  if [ "${workers:-0}" -ge 3 ]; then break; fi
+  sleep 5
+done
+error="$(head -n 5 "$count_error")" # Ruby writes the cause first, then where it happened
+rm -f "$count_error"
+# A container's log from where Puma starts (or its first line), where the cause is, and its end: on a busy server the app
+# has logged many requests since.
+show_log() {
+  local log start
+  log="$(mktemp)"
+  docker logs "$1" > "$log" 2>&1 || true
+  start="$(grep -n -m 1 'Puma starting' "$log" | cut -d: -f1 || true)"
+  start="${start:-1}"
+  if [ "$(wc -l < "$log")" -le $((start + 159)) ]; then
+    tail -n "+$start" "$log"
+  else
+    sed -n "$start,$((start + 59))p" "$log"
+    echo "[... lines left out ...]"
+    tail -n 100 "$log"
   fi
+  rm -f "$log"
+}
+if [ -z "$workers" ]; then
+  # Never counted: that is no sign that jobs do not run, so it does not fail a deploy that may be healthy. One whose app
+  # does not answer fails at the check below.
+  show_log fleet-cmdb
+  head -n 5 <<< "$answer"
+  printf '%s\n' "$error"
+  echo "::warning::the new version was started, but its job workers could not be counted (error above), so it is not known whether background jobs run: job_liveness in /health says so within about 5 minutes"
+elif [ "$workers" -lt 3 ]; then
+  show_log "$jobs_in"
+  if [ "$jobs_container" = true ]; then
+    echo "the jobs container's workers did not start, so no background job runs: fix it, or set FLEET_JOBS_CONTAINER=false and run the workflow again" >&2
+  else
+    echo "the new version was started, but its job workers did not start, so no background job runs: fix the cause (log above) and run the workflow again, or roll back (docs/operations/install-server.md)" >&2
+  fi
+  exit 1
 fi
 rm -f fleet-cmdb.env
 # The HTTPS listener agents and the tunnel use (inside the container; -k: this checks the listener, the deploy
@@ -172,6 +241,12 @@ docker images fleet-cmdb --format '{{.Tag}}' | grep -vx -e latest -e "$sha" | se
 # container and no database. The old app images above are removed under it: later, that could be the image the next deploy
 # just built.
 exec 9>&-
+# Without the volumes the container could reach nobody.
+if [ "$load_test_volumes" = yes ]; then
+  load_test_safely "load testing will not answer, because its container could not be prepared" load_test_start
+  load_test_safely "a copy of PostgreSQL stays in the build cache for 3 days" load_test_forget_step
+fi
+load_test_safely "what is left of load testing could not be removed" load_test_clean_up
 # The app is replaced and answers: a clean-up that fails or hangs from here on is a warning, never a failed deploy.
 clean_up() {
   local what="$1" why
