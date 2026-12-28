@@ -85,6 +85,10 @@ Rails.application.routes.draw do
       match "", to: "base#not_found", via: :all
       match "*path", to: "base#not_found", via: :all, format: false
     end
+
+    # OPS-METRICS (#580, ADR 0045): Prometheus metrics, at the path Prometheus asks for by default, with the operator API's
+    # checks: a service credential with metrics:read.
+    get "metrics", to: "operator_api/v1/metrics#show", format: false
   end
 
   # Dashboard, on the dashboard hostname only. Every controller requires a signed-in operator unless it opts

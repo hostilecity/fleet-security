@@ -24,8 +24,8 @@ jobs:
     name: Detect server changes
     runs-on: ubuntu-latest
     outputs:
-      # Pushes to main always run the full check; pull requests only when server/, docs/api/, this workflow, or the release
-      # keys and the docs that print them changed.
+      # Pushes to main always run the full check; pull requests only when server/, docs/api/, this workflow, the monitoring
+      # examples, or the release keys and the docs that print them changed.
       server: ${{ github.event_name == 'push' && 'true' || steps.filter.outputs.server }}
     steps:
       # Here, and not in bin/ci, because this job runs on every pull request: the names are in the docs too (#500).
@@ -45,6 +45,8 @@ jobs:
               - 'server/**'
               - '.github/workflows/server-ci.yml'
               - 'docs/api/**' # shared API contract (P0-CONTRACT)
+              - 'ops/monitoring/**' # the examples name only metrics the server has (#580)
+              - 'docs/operations/monitoring.md'
               - 'agent/release-keys/**' # the install page and the docs' key tables check against them (#181)
               - 'docs/releases.md'
               - 'docs/operations/install-agent.md'

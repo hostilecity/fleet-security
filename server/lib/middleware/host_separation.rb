@@ -3,8 +3,8 @@ require "socket"
 
 # Keeps the dashboard and the agent API on their own hostnames (DEC-05, P1-S13, FR-S.2):
 #
-# - The agent hostname serves /api/ and the health paths only.
-# - The dashboard hostname serves everything else (dashboard, sign-in, OAuth), never /api/ or health.
+# - The agent hostname serves /api/, /metrics (ADR 0045) and the health paths only.
+# - The dashboard hostname serves everything else (dashboard, sign-in, OAuth), never /api/, /metrics or health.
 # - localhost serves the health paths only, for the container health check; it is not published anywhere.
 # - Any other host, or a path on the wrong host, gets an empty 404.
 # - A node with FLEET_NODE_ROLE=agent_api serves nothing on the dashboard hostname, and one with dashboard serves
@@ -20,6 +20,7 @@ require "socket"
 # first in the middleware stack, before OmniAuth (which answers /auth/... itself) and before routing.
 class HostSeparation
   API_PREFIX = "/api"
+  METRICS_PATH = "/metrics"
   HEALTH_PATHS = %w[/up /health].freeze
   CHECK_IN_PATH = "/load-test/check-in"
   LOCAL_HOSTS = %w[localhost 127.0.0.1 ::1].freeze
@@ -50,7 +51,8 @@ class HostSeparation
     end
   end
 
-  def self.api_path?(path) = path == API_PREFIX || path.start_with?("#{API_PREFIX}/")
+  # The APIs' paths, and /metrics, which takes the operator API's credentials and is served where it is.
+  def self.api_path?(path) = path == API_PREFIX || path == METRICS_PATH || path.start_with?("#{API_PREFIX}/")
 
   def self.health_path?(path) = HEALTH_PATHS.include?(path)
 

@@ -1,6 +1,6 @@
 # Operator API (v1)
 
-The API that provisioning tools on the LAN use to pre-register, read, re-enroll, and retire the hosts they create ([ADR 0033](../../decisions/0033-operator-api.md), FR-S.6), and that other tools use to read findings, packages, CIS results and CVEs ([ADR 0041](../../decisions/0041-operator-api-reads.md), FR-6.7). Its conventions are the agent API's ([../README.md](../README.md), DEC-08), with the differences listed here. This contract is the source of truth: the server validates write bodies against the schemas in [`schemas/v1/`](schemas/v1/) at runtime, and the request specs load them and the examples in [`examples/v1/`](examples/v1/).
+The API that provisioning tools on the LAN use to pre-register, read, re-enroll, and retire the hosts they create ([ADR 0033](../../decisions/0033-operator-api.md), FR-S.6), and that other tools use to read findings, packages, CIS results and CVEs ([ADR 0041](../../decisions/0041-operator-api-reads.md), FR-6.7). Its conventions are the agent API's ([../README.md](../README.md), DEC-08), with the differences listed here. For API explorers and client generators, [`openapi.json`](openapi.json) is the same contract as an OpenAPI 3.1 document, generated from the server's routes and these schemas ([ADR 0045](../../decisions/0045-metrics-and-openapi.md)); after changing any of them, run `bin/rails operator_api:openapi` in `server/` and commit it. This contract is the source of truth: the server validates write bodies against the schemas in [`schemas/v1/`](schemas/v1/) at runtime, and the request specs load them and the examples in [`examples/v1/`](examples/v1/).
 
 ## Where
 
@@ -30,6 +30,7 @@ Fixed at creation; none implies another.
 | `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, the exceptions to CIS-aligned rules, and the fleet's daily compliance totals |
 | `findings:read` | Read the vulnerability findings of any host, with its hostname, follow their changes, and look up a CVE across the fleet |
 | `packages:read` | Read the installed packages of any host |
+| `metrics:read` | Read the server's Prometheus metrics at `/metrics`: the fleet's totals, never a host's name |
 | `hosts:reenroll` | **High risk.** Issue a new enrollment token for its own **active** host, starting its re-enrollment |
 | `hosts:retire` | Retire its own host, which revokes its agent credential |
 
@@ -58,6 +59,8 @@ Every request: the failed-authentication lockout for the client address, then au
 | `GET /hosts/:id/cis-results` | `compliance:read` | `200` | `result`, `severity`, `limit`, `cursor` ([CIS results](#cis-results-get-hostsidcis-results)) | [`cis-results.response`](schemas/v1/cis-results.response.schema.json) |
 | `GET /compliance/daily-totals?from=&to=` | `compliance:read` | `200` | `from`, `to` (required, UTC days) | [`compliance-daily-totals.response`](schemas/v1/compliance-daily-totals.response.schema.json) |
 | `GET /cis-exceptions` | `compliance:read` | `200` | `after=<id>` | [`cis-exceptions.response`](schemas/v1/cis-exceptions.response.schema.json) |
+
+`GET /metrics` is outside `/api/operator/v1`, at `https://<agent hostname>/metrics`, and answers in Prometheus' text format; its errors are the ones below. See [monitoring.md](../../operations/monitoring.md).
 
 `:id` is the host's numeric id. Each write is in the audit log with the service credential as actor; reads are not.
 
