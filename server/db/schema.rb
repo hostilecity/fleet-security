@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_550001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -242,6 +242,50 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
   end
   add_check_constraint "chunk_matches", "(base_rule IS NULL) = (base_bucket IS NULL) AND (base_rule IS NULL) = (kev IS NULL) AND (base_rule IS NULL OR base_bucket =\nCASE\n    WHEN base_rule = ANY (ARRAY[3, 4, 5, 6]) THEN 1\n    WHEN base_rule = ANY (ARRAY[10, 11, 13, 14, 15]) THEN 2\n    WHEN base_rule = ANY (ARRAY[9, 16, 17, 18, 19]) THEN 3\n    WHEN base_rule = ANY (ARRAY[1, 2, 7, 8, 12]) THEN 4\n    ELSE NULL::integer\nEND)", name: "chunk_matches_base_valid"
   add_check_constraint "chunk_matches", "pro_pocket IS NULL OR pro_fixed_version IS NOT NULL AND (pro_pocket::text = ANY (ARRAY['esm-infra'::character varying, 'esm-apps'::character varying, 'other'::character varying]::text[]))", name: "chunk_matches_pro_pocket_valid"
+
+  create_table "cis_exception_hosts", primary_key: ["host_id", "cis_exception_id"], force: :cascade do |t|
+    t.bigint "host_id", null: false
+    t.bigint "cis_exception_id", null: false
+    t.bigint "cis_rule_id", null: false
+    t.index ["cis_exception_id"], name: "index_cis_exception_hosts_on_cis_exception_id"
+    t.index ["cis_rule_id", "host_id"], name: "index_cis_exception_hosts_on_cis_rule_id_and_host_id"
+  end
+
+  create_table "cis_exception_recounts", primary_key: "cis_exception_id", id: :bigint, default: nil, force: :cascade do |t|
+    t.datetime "queued_at", null: false
+  end
+
+  create_table "cis_exceptions", force: :cascade do |t|
+    t.bigint "cis_rule_id", null: false
+    t.bigint "host_id"
+    t.string "tag", limit: 32
+    t.text "reason", null: false
+    t.string "severity", limit: 16, null: false
+    t.date "expires_on", null: false
+    t.bigint "created_by_id"
+    t.string "request_id", limit: 128
+    t.datetime "suspended_at"
+    t.string "suspended_severity", limit: 16
+    t.datetime "ended_at"
+    t.string "ended_why", limit: 16
+    t.bigint "ended_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["cis_rule_id"], name: "index_cis_exceptions_current_rule", where: "(ended_at IS NULL)"
+    t.index ["created_by_id", "created_at"], name: "index_cis_exceptions_operator_window"
+    t.index ["host_id", "cis_rule_id"], name: "index_cis_exceptions_current_host", unique: true, where: "((ended_at IS NULL) AND (host_id IS NOT NULL))"
+    t.index ["id"], name: "index_cis_exceptions_current", where: "(ended_at IS NULL)"
+    t.index ["tag", "cis_rule_id"], name: "index_cis_exceptions_current_tag", unique: true, where: "((ended_at IS NULL) AND (tag IS NOT NULL))"
+    t.check_constraint "(ended_at IS NULL) = (ended_why IS NULL)", name: "cis_exceptions_ended_why"
+    t.check_constraint "(host_id IS NULL) <> (tag IS NULL)", name: "cis_exceptions_one_target"
+    t.check_constraint "(suspended_at IS NULL) = (suspended_severity IS NULL)", name: "cis_exceptions_suspended_severity"
+    t.check_constraint "char_length(reason) >= 10 AND char_length(reason) <= 1000", name: "cis_exceptions_reason_length"
+    t.check_constraint "ended_by_id IS NULL OR (ended_why::text = ANY (ARRAY['operator'::character varying, 'replaced'::character varying]::text[]))", name: "cis_exceptions_ended_by"
+    t.check_constraint "ended_why IS NULL OR (ended_why::text = ANY (ARRAY['operator'::character varying, 'replaced'::character varying, 'expired'::character varying, 'retired'::character varying]::text[]))", name: "cis_exceptions_ended_why_valid"
+    t.check_constraint "expires_on <= (created_at::date + 1095)", name: "cis_exceptions_expires_within_limit"
+    t.check_constraint "severity::text = ANY (ARRAY['critical'::character varying, 'high'::character varying, 'medium'::character varying, 'low'::character varying]::text[])", name: "cis_exceptions_severity_valid"
+    t.check_constraint "suspended_severity IS NULL OR (suspended_severity::text = ANY (ARRAY['critical'::character varying, 'high'::character varying, 'medium'::character varying, 'low'::character varying]::text[]))", name: "cis_exceptions_suspended_severity_valid"
+  end
 
   create_table "cis_result_changes", primary_key: ["id", "occurred_at"], options: "PARTITION BY RANGE (occurred_at)", force: :cascade do |t|
     t.bigserial "id", null: false
@@ -550,6 +594,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
     t.text "distribution_name", collation: "C"
     t.integer "pro_fix_count", default: 0, null: false
     t.integer "baseline_state", limit: 2, default: 2, null: false
+    t.integer "cis_excepted_critical", default: 0, null: false
+    t.integer "cis_excepted_high", default: 0, null: false
+    t.integer "cis_excepted_medium", default: 0, null: false
+    t.integer "cis_excepted_low", default: 0, null: false
     t.index "((- cis_critical)), ((- cis_high)), ((- cis_medium)), ((- cis_low)), COALESCE(pass_rate, (2)::numeric), name_key, host_id", name: "host_compliance_summaries_cis_worst", where: "((enrollment_state)::text = 'active'::text)"
     t.index "(\nCASE\n    WHEN ((enrollment_state)::text = 'active'::text) THEN exposure_tier\n    ELSE NULL::smallint\nEND) DESC NULLS LAST, (\nCASE\n    WHEN ((enrollment_state)::text = 'active'::text) THEN exposure_points\n    ELSE NULL::integer\nEND) DESC NULLS LAST, name_key, host_id", name: "host_compliance_summaries_exposure", where: "((enrollment_state)::text <> 'retired'::text)"
     t.index "(\nCASE\n    WHEN ((enrollment_state)::text = 'active'::text) THEN work_items\n    ELSE NULL::integer\nEND) DESC NULLS LAST, name_key, host_id", name: "host_compliance_summaries_work", where: "((enrollment_state)::text <> 'retired'::text)"
@@ -1358,6 +1406,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
   add_foreign_key "agent_releases", "operators", column: "imported_by_id"
   add_foreign_key "agent_updates", "hosts"
   add_foreign_key "agent_updates", "rollouts"
+  add_foreign_key "cis_exceptions", "cis_rules"
+  add_foreign_key "cis_exceptions", "hosts"
+  add_foreign_key "cis_exceptions", "operators", column: "created_by_id"
+  add_foreign_key "cis_exceptions", "operators", column: "ended_by_id"
   add_foreign_key "cis_results", "cis_rule_versions"
   add_foreign_key "cis_results", "cis_rules"
   add_foreign_key "cis_results", "hosts"
@@ -1939,6 +1991,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
          WHERE s.host_id = ANY (gap_ids) AND (s.fixable_critical_since IS NOT NULL OR s.no_fixable_critical_since IS NOT NULL);
 
         PERFORM host_compliance_summaries_refresh(count_ids);
+
+        -- v06 (CIS-EXCEPTIONS, #550): the excepted failures, of the hosts recounted (a result changed) and of those synced (their
+        -- tags or enrollment may have).
+        PERFORM host_compliance_summaries_exceptions(ARRAY(SELECT DISTINCT h FROM unnest(sync_ids || COALESCE(count_ids, '{}'::bigint[])) h ORDER BY h));
 
         -- v05 (UB-DEVIATIONS, #388): the baseline state, of the hosts whose evidence changed (kind 16) and of those synced,
         -- whose distribution or enrollment may have.
@@ -2754,6 +2810,167 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
       $function$
   SQL
 
+  create_function :cis_excepted_failures, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.cis_excepted_failures(host_ids bigint[])
+       RETURNS TABLE(host_id bigint, cis_rule_id bigint, cis_exception_id bigint, severity text)
+       LANGUAGE sql
+       STABLE
+      AS $function$
+        -- The failed CIS results that an exception covers now (CIS-EXCEPTIONS #550, ADR 0044): the one place that says what an
+        -- exception applies to. The summaries, cis_exception_hosts and the operator API all read it. A failure covered by two
+        -- exceptions has two rows, so count rules, not rows.
+        --
+        -- Only a stored failure is covered: a result that could not be read or was not evaluated is not known, and is never
+        -- excepted. An exception covers it while it has not ended, is not suspended, and has not passed its last day (UTC); its
+        -- host is the exception's, or has its tag now; and the severity the failure is counted under is not above the one the
+        -- exception was made for. That last test holds even before the suspension is written. A retired host has none.
+        SELECT r.host_id, r.cis_rule_id, e.id, s.severity
+          FROM (
+            SELECT x.id, x.cis_rule_id, x.severity, h.id AS host_id
+              FROM hosts h
+              JOIN cis_exceptions x ON x.host_id = h.id
+             WHERE h.id = ANY (host_ids) AND h.enrollment_state <> 'retired'
+               AND x.ended_at IS NULL AND x.suspended_at IS NULL AND x.expires_on >= (now() AT TIME ZONE 'UTC')::date
+            UNION ALL
+            SELECT x.id, x.cis_rule_id, x.severity, h.id
+              FROM hosts h
+              CROSS JOIN LATERAL (SELECT DISTINCT unnest(h.tags) AS tag) t
+              JOIN cis_exceptions x ON x.tag = t.tag
+             WHERE h.id = ANY (host_ids) AND h.enrollment_state <> 'retired'
+               AND x.ended_at IS NULL AND x.suspended_at IS NULL AND x.expires_on >= (now() AT TIME ZONE 'UTC')::date
+          ) e
+          JOIN cis_results r ON r.host_id = e.host_id AND r.cis_rule_id = e.cis_rule_id AND r.result = 'fail'
+          JOIN cis_rules ru ON ru.id = r.cis_rule_id
+          LEFT JOIN cis_rule_versions rv ON rv.id = r.cis_rule_version_id
+          LEFT JOIN cis_rule_versions cv ON cv.id = ru.current_version_id
+          CROSS JOIN LATERAL (SELECT COALESCE(rv.severity, cv.severity)::text AS severity) s
+         WHERE array_position(ARRAY['low', 'medium', 'high', 'critical'], s.severity)
+               <= array_position(ARRAY['low', 'medium', 'high', 'critical'], e.severity::text);
+      $function$
+  SQL
+
+  create_function :host_compliance_summaries_exceptions, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.host_compliance_summaries_exceptions(host_ids bigint[])
+       RETURNS void
+       LANGUAGE plpgsql
+       SET jit TO 'off'
+      AS $function$
+      BEGIN
+        -- Counts the hosts' excepted failures again (CIS-EXCEPTIONS #550, ADR 0044): cis_exception_hosts, one row per host and
+        -- exception that covers a failure on it, and the summaries' cis_excepted_* columns. Called at commit by
+        -- host_compliance_summaries_flush for the hosts whose results, tags or state changed, by CisExceptionRecountJob for
+        -- those an exception covers or covered, and by the rebuild. Rows already right are not written.
+        IF host_ids IS NULL OR cardinality(host_ids) = 0 THEN
+          RETURN;
+        END IF;
+
+        -- The summary rows first, in host order, as every flush takes them: they also keep two recounts of one host apart.
+        PERFORM 1 FROM host_compliance_summaries s WHERE s.host_id = ANY (host_ids) ORDER BY s.host_id FOR UPDATE;
+
+        -- Shared, to the end of the transaction. CisExceptionRecountJob takes it exclusively for a moment before it looks up an
+        -- exception's hosts, so it sees what every recount that could not see the exception wrote. Taken after the summary
+        -- rows, so nothing that holds it waits for them.
+        PERFORM pg_advisory_xact_lock_shared(hashtext('cis_exceptions:recount'));
+
+        -- Nearly every commit, where no exception is in force: two index probes.
+        IF NOT EXISTS (SELECT 1 FROM cis_exceptions e WHERE e.ended_at IS NULL)
+           AND NOT EXISTS (SELECT 1 FROM cis_exception_hosts x WHERE x.host_id = ANY (host_ids)) THEN
+          RETURN;
+        END IF;
+
+        -- Through EXECUTE, so it is planned for this number of hosts: a kept plan would be the one for a few (#224). No join on
+        -- covered either, whose size the planner cannot know: a nested loop over it took 7 s for 1,000 hosts, where this takes
+        -- under 0.1 s.
+        EXECUTE $q$
+          WITH covered AS MATERIALIZED (
+            SELECT f.host_id, f.cis_rule_id, f.cis_exception_id, f.severity FROM cis_excepted_failures($1) f
+          ), gone AS (
+            DELETE FROM cis_exception_hosts x
+             WHERE x.host_id = ANY ($1) AND (x.host_id, x.cis_exception_id) NOT IN (SELECT c.host_id, c.cis_exception_id FROM covered c)
+          ), added AS (
+            INSERT INTO cis_exception_hosts (host_id, cis_exception_id, cis_rule_id)
+            SELECT c.host_id, c.cis_exception_id, c.cis_rule_id FROM covered c
+            ON CONFLICT DO NOTHING
+          )
+          UPDATE host_compliance_summaries s
+             SET cis_excepted_critical = n.critical, cis_excepted_high = n.high, cis_excepted_medium = n.medium, cis_excepted_low = n.low
+            FROM (
+              SELECT a.host_id,
+                     count(DISTINCT a.cis_rule_id) FILTER (WHERE a.severity = 'critical')::integer AS critical,
+                     count(DISTINCT a.cis_rule_id) FILTER (WHERE a.severity = 'high')::integer AS high,
+                     count(DISTINCT a.cis_rule_id) FILTER (WHERE a.severity = 'medium')::integer AS medium,
+                     count(DISTINCT a.cis_rule_id) FILTER (WHERE a.severity = 'low')::integer AS low
+                FROM (SELECT c.host_id, c.cis_rule_id, c.severity FROM covered c
+                      UNION ALL
+                      SELECT unnest($1), NULL, NULL) a -- every host, so one with nothing covered goes back to 0
+               GROUP BY a.host_id
+            ) n
+           WHERE s.host_id = n.host_id
+             AND (s.cis_excepted_critical, s.cis_excepted_high, s.cis_excepted_medium, s.cis_excepted_low)
+                 IS DISTINCT FROM (n.critical, n.high, n.medium, n.low)
+        $q$ USING host_ids;
+      END;
+      $function$
+  SQL
+
+  create_function :cis_exceptions_changed, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.cis_exceptions_changed()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- An exception was made, suspended or ended (CIS-EXCEPTIONS #550): it is queued, and CisExceptionRecountJob recounts its
+        -- hosts in batches after this commits. A tag can cover the whole fleet, and this transaction must not hold its rows.
+        -- clock_timestamp(), so the job can tell that it was queued again while it worked.
+        INSERT INTO cis_exception_recounts (cis_exception_id, queued_at) VALUES (NEW.id, clock_timestamp())
+        ON CONFLICT (cis_exception_id) DO UPDATE SET queued_at = EXCLUDED.queued_at;
+        RETURN NULL;
+      END;
+      $function$
+  SQL
+
+  create_function :cis_exceptions_guard, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.cis_exceptions_guard()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- Exceptions are kept as the record of what was decided (CIS-EXCEPTIONS #550), as finding decisions are: never deleted.
+        IF TG_OP IN ('DELETE', 'TRUNCATE') THEN
+          RAISE EXCEPTION 'CIS exceptions are never deleted: % is not allowed', TG_OP
+            USING ERRCODE = 'insufficient_privilege';
+        END IF;
+
+        IF TG_OP = 'INSERT' THEN
+          IF NEW.ended_at IS NOT NULL OR NEW.suspended_at IS NOT NULL THEN
+            RAISE EXCEPTION 'new CIS exceptions start in force'
+              USING ERRCODE = 'check_violation';
+          END IF;
+          RETURN NEW;
+        END IF;
+
+        -- Ended is final, and a suspended one never comes back: the operator replaces it.
+        IF OLD.ended_at IS NOT NULL THEN
+          RAISE EXCEPTION 'CIS exception % ended (%); it cannot change', OLD.id, OLD.ended_why
+            USING ERRCODE = 'check_violation';
+        END IF;
+        IF OLD.suspended_at IS NOT NULL AND (NEW.suspended_at, NEW.suspended_severity) IS DISTINCT FROM (OLD.suspended_at, OLD.suspended_severity) THEN
+          RAISE EXCEPTION 'CIS exception % is suspended; it can only end', OLD.id
+            USING ERRCODE = 'check_violation';
+        END IF;
+
+        -- What is excepted, where, by whom and at which severity never change. Only the reason, the last day, the suspension
+        -- and the end may.
+        IF (NEW.id, NEW.cis_rule_id, NEW.host_id, NEW.tag, NEW.severity, NEW.created_by_id, NEW.created_at, NEW.request_id)
+           IS DISTINCT FROM (OLD.id, OLD.cis_rule_id, OLD.host_id, OLD.tag, OLD.severity, OLD.created_by_id, OLD.created_at, OLD.request_id) THEN
+          RAISE EXCEPTION 'a CIS exception''s rule, host, tag, severity and author never change'
+            USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+      END;
+      $function$
+  SQL
+
   create_trigger :audit_entries_no_update_or_delete, sql_definition: <<-SQL
       CREATE TRIGGER audit_entries_no_update_or_delete BEFORE DELETE OR UPDATE ON public.audit_entries FOR EACH ROW EXECUTE FUNCTION audit_entries_append_only()
   SQL
@@ -2948,6 +3165,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_529001) do
 
   create_trigger :host_compliance_summaries_flush, sql_definition: <<-SQL
       CREATE CONSTRAINT TRIGGER host_compliance_summaries_flush AFTER INSERT ON public.host_compliance_flushes DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION host_compliance_summaries_flush()
+  SQL
+
+  create_trigger :cis_exceptions_changed, sql_definition: <<-SQL
+      CREATE TRIGGER cis_exceptions_changed AFTER INSERT OR UPDATE OF suspended_at, ended_at ON public.cis_exceptions FOR EACH ROW EXECUTE FUNCTION cis_exceptions_changed()
+  SQL
+
+  create_trigger :cis_exceptions_guard, sql_definition: <<-SQL
+      CREATE TRIGGER cis_exceptions_guard BEFORE INSERT OR DELETE OR UPDATE ON public.cis_exceptions FOR EACH ROW EXECUTE FUNCTION cis_exceptions_guard()
+  SQL
+
+  create_trigger :cis_exceptions_no_truncate, sql_definition: <<-SQL
+      CREATE TRIGGER cis_exceptions_no_truncate BEFORE TRUNCATE ON public.cis_exceptions FOR EACH STATEMENT EXECUTE FUNCTION cis_exceptions_guard()
   SQL
 
   create_trigger :cis_rule_counts_results_delete, sql_definition: <<-SQL

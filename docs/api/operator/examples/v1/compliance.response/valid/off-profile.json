@@ -9,6 +9,9 @@
     "not_evaluated": 0,
     "score": null,
     "failing_rules": [],
+    "excepted": 0,
+    "excepted_rules": [],
+    "score_with_exceptions": null,
     "evaluated_at": "2026-12-05T08:00:04Z",
     "config_report_received_at": "2026-12-05T08:00:01Z",
     "caveats": [

@@ -412,6 +412,11 @@ Important changes raise an event once and are delivered to webhooks, chat and em
 
 A CIS rule can be excepted for a host or tag with a reason and an expiry, audited. An exception never changes a result or hides a failure.
 
+- It applies through its last day (UTC), at most 365 days from the day it is made (`FLEET_CIS_EXCEPTION_MAX_DAYS`), and ends by itself. A tag's exception follows the tag.
+- It covers only failures. A check that could not be read or was not evaluated is never excepted.
+- The pass rate with exceptions is `(passed + excepted) / (passed + failed + not readable)`, and is never given without the pass rate of FR-2.2.
+- Raising a rule's severity suspends its exceptions until an operator decides again ([ADR 0044](decisions/0044-cis-exceptions.md)).
+
 ### FR-6.7 Data out
 
 Findings, packages, compliance results and audit entries can be read through the operator API, exported, and reported. The operator API stays on the private hostname (ADR 0033).

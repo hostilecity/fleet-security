@@ -57,6 +57,7 @@ Rails.application.routes.draw do
     scope "api/operator/v1", module: "operator_api/v1", as: "operator_api_v1" do
       # OP-HOSTS (#347): pre-register, read, re-enroll, and retire. Any other :id falls through to not_found.
       get "hosts", to: "hosts#index", format: false
+      get "cis-exceptions", to: "cis_exceptions#index", format: false # #550: the exceptions in force and suspended
       post "hosts", to: "hosts#create", format: false
       constraints(id: /\d{1,18}/) do
         get "hosts/:id", to: "hosts#show", format: false

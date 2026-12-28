@@ -27,7 +27,7 @@ Fixed at creation; none implies another.
 |---|---|
 | `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
 | `hosts:read` | Read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
-| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts |
+| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, and the exceptions to CIS-aligned rules |
 | `hosts:reenroll` | **High risk.** Issue a new enrollment token for its own **active** host, starting its re-enrollment |
 | `hosts:retire` | Retire its own host, which revokes its agent credential |
 
@@ -48,6 +48,7 @@ Every request: the failed-authentication lockout for the client address, then au
 | `GET /hosts?hostname=` | `hosts:read` | `200` | `hostname` (required), `include_retired=true\|false`, `after=<id>` | [`hosts.response`](schemas/v1/hosts.response.schema.json) |
 | `GET /hosts/:id` | `hosts:read` | `200` | none | `host.response` |
 | `GET /hosts/:id/compliance` | `compliance:read` | `200` | none | [`compliance.response`](schemas/v1/compliance.response.schema.json) |
+| `GET /cis-exceptions` | `compliance:read` | `200` | `after=<id>` | [`cis-exceptions.response`](schemas/v1/cis-exceptions.response.schema.json) |
 
 `:id` is the host's numeric id. Each write is in the audit log with the service credential as actor; reads are not.
 
@@ -97,6 +98,7 @@ The body must carry the host's hostname (compared after the same normalisation),
 Any host, retired included, like `GET /hosts/:id`: a read is not limited to your own hosts, and it is not audited. An unknown id is `404 not_found`. The answer carries the host's `distribution` at the top level, beside `host_id`, as the host read gives it (read in the same statement as the counts), and has two parts, each with its own `evaluated` flag, since a host can have one and not the other.
 
 - **`cis`**, from the same rows as the host's Configuration tab in the dashboard, so the counts match it exactly: `passed`, `failed`, `not_readable`, `not_applicable`, and `not_evaluated` (a disabled rule, or one not evaluated on the host yet). `score` is `passed / (passed + failed + not_readable)`, the dashboard's pass rate: a rule that could not be read counts against the host, and not applicable and not evaluated rules are left out; `null` when that sum is 0. `failing_rules` is the sorted keys of the failing rules, never their text; the rule set is bounded, so there is no paging. `evaluated_at` is the latest evaluation of a rule on the host, and `config_report_received_at` when its latest config report arrived. Rules that cannot apply to the host's operating system (another distribution's or release's) count as `not_applicable` from its os, with no stored result ([UB-CIS-SKIP](../../backlog/specs/ub-cis-skip.md)): they never make a host that was never evaluated read as evaluated. A host none of whose rules can apply (every result not applicable) reads as evaluated once it has reported, and its `evaluated_at` is then the time of its latest config report.
+- **Exceptions** (CIS-EXCEPTIONS, [ADR 0044](../../decisions/0044-cis-exceptions.md)). `excepted` is how many of `failed` an exception in force on the host covers now, and `excepted_rules` their keys. An exception changes no result: those rules stay in `failed` and `failing_rules`, and `score` is the same with and without it. `score_with_exceptions` is `(passed + excepted) / (passed + failed + not_readable)`; show it beside `score`, never alone. A rule that could not be read is never excepted. A retired host has none. An older server leaves the three fields out.
 - **`vulnerabilities`**, from the host's summary row, as the dashboard's fleet list and Risk page read it (no findings are read): the open findings per triage bucket, `fix` (Fix available), `attention` (Needs attention), `low_risk` and `ignorable`. `not_triaged` counts open findings that have no bucket yet and so are in none of the four. `evaluated_at` is when matching last evaluated the host, and `package_report_received_at` when its latest package report arrived.
 - **Not evaluated:** a part never evaluated, or a host whose last matching run could not evaluate it, has `"evaluated": false` and `null` for every count, never zeros. A host that is not evaluated now may still have findings kept from an earlier evaluation; they are not counted here (the dashboard shows them).
 - **A re-enrolled host** (#430) is not evaluated on both parts from the start of its re-enrollment, while it is pending, and once the token is redeemed until the new machine's own reports have been evaluated: its inventory and config report for `cis`, its inventory and package report for `vulnerabilities`. The stored reports are the previous machine's until then, and `config_report_received_at` and `package_report_received_at` still say when those arrived. The previous machine's findings stay open, uncounted here, until that evaluation resolves the ones that no longer apply.
@@ -149,6 +151,10 @@ Any host, retired included, like `GET /hosts/:id`: a read is not limited to your
 - on Ubuntu, a flaw in a universe package for which Ubuntu Pro has published no fix: Ubuntu's advisory data may not name it, so a universe package with no finding is not known to have no flaw;
 - the flaws of packages from other sources: vendor repositories, snaps and software installed without apt. The caveats above say that a host has vendor packages, snaps or outside sources, never what is wrong with them. Software installed without apt gives no caveat at all;
 - a deviation newer than the host's latest config report (every 6 hours).
+
+### CIS exceptions (`GET /cis-exceptions`)
+
+The exceptions to CIS-aligned rules that have not ended, in force and suspended, by id, 50 at most ([ADR 0044](../../decisions/0044-cis-exceptions.md)). Page with `after=` and `next_after`, as `GET /hosts`; any other parameter is `422 invalid_request`. One is for a `host` or for every host with a `tag`, from `created_at` through `expires_on` (UTC). `state` is `suspended` when the rule was edited to a higher severity since: it then covers nothing. `excepted_hosts` counts the hosts in the fleet on which it covers a failure now, and is `null` for the seconds after a change while they are counted. It gives the operator's `reason` and a host's `hostname`, and not who made it: that is in the audit log. Exceptions are made on the server, not through this API.
 
 ### State checks
 
