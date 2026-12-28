@@ -10,6 +10,8 @@ class ApplicationController < ActionController::Base
   # Only allow modern browsers supporting webp images, web push, badges, import maps, CSS nesting, and CSS :has.
   allow_browser versions: :modern
 
+  layout :page_layout
+
   # Changes to the importmap will invalidate the etag for HTML responses
   stale_when_importmap_changes
 
@@ -72,6 +74,9 @@ class ApplicationController < ActionController::Base
   end
 
   def current_operator = Current.operator
+
+  # A load test's copy of the dashboard has a layout of its own (LoadTest::ReadOnly::Viewer).
+  def page_layout = "application"
 
   def require_operator!
     Current.operator = operator_from_session

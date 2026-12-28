@@ -22,11 +22,12 @@ RSpec.describe LoadTest::Supervisor do
   before do
     stub_const("LoadTest::Paths::DATA", File.join(dir, "load-test"))
     stub_const("LoadTest::Paths::ENDED", File.join(dir, "ended.json"))
+    stub_const("LoadTest::Paths::PAGES", File.join(dir, "copy.sock"))
     stub_const("ENV", ENV.to_h.merge("LOAD_TEST_DEPLOY_CORES" => "4", "LOAD_TEST_DEPLOY_MEMORY_MB" => "16000", "LOAD_TEST_LIMIT_MB" => "8000"))
     limited = [ "timeout", "--signal=KILL", "5" ]
     allow(Open3).to receive(:capture2).with(*limited, "df", "-B1", "--output=size,avail", "/data", err: File::NULL) { [ "1B-blocks Avail\n #{100 * LoadTest::Limits::GB} #{disk[:free]}\n", in_time ] }
     allow(Open3).to receive(:capture2).with(*limited, "du", "-s", "--block-size=1", LoadTest::Paths::DATA, err: File::NULL) { [ "5000\t/x\n", disk[:du] || in_time ] }
-    allow(LoadTest::Copy).to receive(:new).with(hosts: 300, data: "realistic").and_return(copy)
+    allow(LoadTest::Copy).to receive(:new).with(hosts: 300, data: "realistic", server: { "web_processes" => 2 }).and_return(copy)
     allow(supervisor).to receive(:networks).and_return([])
     allow(supervisor).to receive(:clock) { now.first }
   end
@@ -55,7 +56,7 @@ RSpec.describe LoadTest::Supervisor do
 
   def http(status, body) = "HTTP/1.1 #{status}\r\ncontent-length: #{body.bytesize}\r\nconnection: close\r\n\r\n#{body}"
 
-  def told(minutes: 60, id: 7) = { command: "run", run: run.merge("minutes" => minutes, "id" => id) }
+  def told(minutes: 60, id: 7) = { command: "run", run: run.merge("minutes" => minutes, "id" => id), server: { "web_processes" => 2 } }
 
   # A supervisor that runs the test, having heard of it in one check-in.
   def in_test
@@ -98,6 +99,7 @@ RSpec.describe LoadTest::Supervisor do
 
     it "does not answer for the disk when that is stuck, and goes on" do
       FileUtils.mkdir_p(data)
+      allow(FileUtils).to receive(:rm_rf).and_call_original
       allow(FileUtils).to receive(:rm_rf).with(data)
       supervisor.send(:clean_up)
       disk[:du] = too_late
@@ -135,13 +137,14 @@ RSpec.describe LoadTest::Supervisor do
       app_answering(told) { supervisor.turn }
       allow(supervisor).to receive(:networks).and_return([])
       FileUtils.mkdir_p(data)
+      allow(FileUtils).to receive(:rm_rf).and_call_original
       allow(FileUtils).to receive(:rm_rf).with(data)
       allow(supervisor).to receive(:sleep) { throw :enough }
       app_answering(told, told, told) do |received|
         catch(:enough) { supervisor.run }
         now[0] += 59
         supervisor.turn
-        expect(FileUtils).to have_received(:rm_rf).once
+        expect(FileUtils).to have_received(:rm_rf).with(data).once
         expect(JSON.parse(received.last.last)).to include("state" => "leftover", "left_bytes" => 5000)
         expect(LoadTest::Copy).not_to have_received(:new)
         now[0] += 1
@@ -347,9 +350,9 @@ RSpec.describe LoadTest::Supervisor do
     end
   end
 
-  it "deletes one fixed folder, and keeps everything of a test in it" do
+  it "deletes one fixed folder and the copy's socket, and keeps everything else of a test in that folder" do
     folder = Rails.root.join("lib/load_test/paths.rb").read
-    expect(folder).to include('DATA = "/data/load-test".freeze')
+    expect(folder).to include('DATA = "/data/load-test".freeze', 'PAGES = "/run/load-test/copy/copy.sock".freeze')
     expect([ LoadTest::Paths::POSTGRES, LoadTest::Paths::SOCKETS, LoadTest::Paths::PROGRESS, LoadTest::Paths::ANSWER, LoadTest::Copy::LOG, LoadTest::Copy::TEMPORARY ]).to all(start_with("/data/load-test/"))
     expect(folder).not_to include("ENV")
   end

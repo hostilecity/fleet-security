@@ -4,6 +4,8 @@ module LoadTest
   #
   # A process of its own, which nothing of the supervisor can hold up. It reads a pipe and never touches the disk. When
   # no beat came for LIMIT seconds it kills the supervisor and what that started. With the supervisor the container ends.
+  # That works only because the container runs with Docker's --init (ops/deploy/load-test.sh): as the container's first
+  # process, the supervisor could not be killed from inside it, not even with KILL.
   # Each is lost without the other: when the supervisor is gone the pipe ends, and a beat nobody reads raises.
   class Watchdog
     LIMIT = 30

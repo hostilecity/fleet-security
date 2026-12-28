@@ -91,7 +91,7 @@ At `/load-test/fleet` on the dashboard's own hostname, behind the usual sign-in.
 
 - **Read-only, without Settings.** Only GET is passed on. Pages that only change something are not there, and no page shows a button for one. Every page has a banner.
 - **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. If that fails, the page says since when it is old. Nothing the copy sends can run as the operator. No cookie passes either way.
-- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit.
+- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit. One more may wait for 2 seconds.
 
 ### Is the server large enough?
 

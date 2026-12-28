@@ -52,6 +52,7 @@ RSpec.describe LoadTest::Fill do
     [ HostInventory, HostConfig, HostPackageSet, HostComplianceSummary ].each { |table| expect(table.distinct.count(:host_id)).to eq(25), table.name }
     expect(VulnerabilityFinding.group(:host_id).count.values.minmax).to eq([ 450, 480 ])
     expect(Task.count).to eq(0)
+    expect(Operator.pluck(:name)).to eq([ "Viewer" ]) # of the simulated fleet, whatever the data
     expect(HostComplianceSummary.drift).to eq([]) # the database's own triggers kept them right
     expect(CisRuleCounts.differences).to eq({})
 

@@ -54,6 +54,7 @@ ended() {
   runs=$((runs + 1)) entries=$((entries + 2))
   expect "$2: because" "$1" "$(last end_reason)"
   expect "$2: its folder is gone, with everything in it" "" "$(in_test ls -A /data)"
+  expect "$2: its dashboard's socket is gone" "" "$(in_test ls -A /run/load-test/copy)"
   expect "$2: no shared memory is left" "" "$(in_test ls -A /dev/shm)"
   expect "$2: only the supervisor and its watchdog run" "1 docker-init 2 ruby" "$(processes | sed 's/ 1 sh$//')"
   expect "$2: the real database has its row, two audit entries, and none of its hosts" "$runs $entries $hosts_before 0" \
@@ -112,8 +113,55 @@ expect "they are all there, offline, half of them Ubuntu" "$hosts $hosts $((host
 expect "with about 4,450 findings each" yes "$(simulated "SELECT CASE WHEN count(*) BETWEEN $hosts * 4400 AND $hosts * 4500 THEN 'yes' ELSE count(*)::text END FROM vulnerability_findings")"
 expect "PostgreSQL writes as safely as the real one again" "on on on" "$(simulated "SHOW fsync") $(simulated "SHOW full_page_writes") $(simulated "SHOW synchronous_commit")"
 contains "the page shows them" " simulated hosts" "$(operator page)"
-contains "the operator stops it" "Stopping" "$(operator stop)"
+
+echo "== the simulated fleet in its own dashboard (AC-5.3), signed in as an operator"
+site="https://$DASHBOARD:$DEPLOY_HTTPS_PORT"
+cookie="$(operator cookie)"
+fleet() { curl -sk --path-as-is --max-time 20 --resolve "$DASHBOARD:$DEPLOY_HTTPS_PORT:127.0.0.1" -b "$cookie" "$@"; }
+fleet_code() { fleet -o /dev/null -w '%{http_code}' "$@"; }
+opens() { [ "$(fleet_code "$site/load-test/fleet/")" = 200 ]; }
+until_true 60 "it opens" opens
+contains "with the simulated hosts" "sim-0000001.example.lan" "$(fleet "$site/load-test/fleet/")"
+expect "signed out, it asks for a sign-in" "302 $site/sign_in" "$(curl -sk --resolve "$DASHBOARD:$DEPLOY_HTTPS_PORT:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "$site/load-test/fleet/")"
+expect "nothing but a GET is passed on" "404 404 404" "$(fleet_code -X POST "$site/load-test/fleet/hosts") $(fleet_code -X DELETE "$site/load-test/fleet/hosts/1") $(fleet_code -X PATCH "$site/load-test/fleet/settings")"
+expect "no way out of it" "404 404 404" "$(fleet_code "$site/load-test/fleet/../fleet/../settings") $(fleet_code "$site/load-test/fleet/%2e%2e/settings") $(fleet_code "$site/load-test/fleet/..%2fsettings")"
+contains "a page that changes things is not available" "Not available in the simulated fleet" "$(fleet "$site/load-test/fleet/settings")"
+expect "the copy has no port, only its two sockets" "" "$(in_test sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '$4 == "0A"')"
+echo "-- in a browser"
+# shellcheck disable=SC2016 # expanded in the container
+puma='for p in /proc/[0-9]*; do if grep -qa "^puma" "$p/cmdline"; then kill "-$0" "${p#/proc/}"; fi; done'
+in_browser() { # in_browser usual|hostile
+  URL="$site" COOKIE="$cookie" FREEZE="docker exec $test sh -c '$puma' STOP" THAW="docker exec $test sh -c '$puma' CONT" \
+    END="docker exec -i -e LOAD_TEST_DO=stop fleet-cmdb bin/rails runner - < ops/test/load-test-operator.rb > /dev/null 2>&1" timeout 400 node ops/test/load-test-browser.mjs "$1" || failed=1
+}
+in_browser usual # which stops the test at its end
 ended operator "stopped on request"
+
+echo "== a copy that has been taken over"
+start 50 light
+until_true 120 "it runs" is running
+until_true 60 "its dashboard opens" opens
+script="$(fleet "$site/load-test/fleet/" | grep -o '/assets/load_test_refresh-[0-9a-f]*\.js')"
+docker cp ops/test/load-test-hostile.rb "$test:/tmp/hostile.rb"
+docker exec -d "$test" ruby /tmp/hostile.rb /run/load-test/copy/copy.sock "$script"
+hostile() { fleet "$site/load-test/fleet/" | grep -q '<h1>hostile</h1>'; }
+until_true 20 "it answers in the place of the dashboard" hostile
+sent="$(fleet -H 'Authorization: Bearer none' -H 'X-Something: else' "$site/load-test/fleet/headers" | tr -d '\r' | sed -e 's/<[^>]*>//g' | grep -v '^$' | cut -d: -f1 | xargs)"
+expect "it gets the path and three headers, and no cookie" "GET /load-test/fleet/headers HTTP/1.0 Host Accept User-Agent" "$sent"
+got="$(fleet -D - -o /dev/null "$site/load-test/fleet/" | tr -d '\r')"
+expect "none of its headers comes back" "" "$(grep -i -e stolen -e unsafe-inline -e allowall -e access-control <<< "$got" || true)"
+expect "the real server's policy is there, once" "1 1 1" "$(grep -ci "^content-security-policy: default-src 'none'; script-src $site$script;" <<< "$got") $(grep -ci '^content-security-policy' <<< "$got") $(grep -ci '^x-frame-options: DENY$' <<< "$got")"
+for page in script.js away out leaves huge endless; do expect "not passed on: $page" 503 "$(fleet_code "$site/load-test/fleet/$page")"; done
+for page in trickle silent; do
+  took="$(fleet -o /dev/null -w '%{http_code} %{time_total}' "$site/load-test/fleet/$page")"
+  expect "given up after 5 seconds: $page" "503 5" "${took%.*}"
+done
+echo "-- in a browser"
+in_browser hostile
+in_test sh -c 'rm /run/load-test/copy/copy.sock && ln -s /run/load-test/app/app.sock /run/load-test/copy/copy.sock'
+expect "a link in the socket's place is not followed" 503 "$(fleet_code "$site/load-test/fleet/")"
+contains "the operator stops it" "Stopping" "$(operator stop)"
+ended operator "a copy taken over"
 contains "the tab lists it" "Previous tests" "$(operator page)"
 
 echo "== stopped in the middle of the set-up"

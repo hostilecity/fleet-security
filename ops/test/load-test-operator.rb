@@ -1,6 +1,15 @@
 # What an operator does on the Load test tab, for ops/test/load-test-run.sh: the app's own pages and forms, with their CSRF
-# tokens, in a second process. Only the sign-in is left out. LOAD_TEST_DO is "start HOSTS DATA MINUTES", "stop" or "page".
+# tokens, in a second process. Only the sign-in is left out. LOAD_TEST_DO is "start HOSTS DATA MINUTES", "stop", "page", or
+# "cookie" for a signed-in browser's cookie.
 operator = Operator.find_by!(email: "operator@example.com")
+if ENV["LOAD_TEST_DO"] == "cookie"
+  OperatorAllowlistEntry.find_or_create_by!(email: operator.email)
+  request = ActionDispatch::Request.new(Rails.application.env_config.merge("HTTPS" => "on", "HTTP_HOST" => ENV.fetch("FLEET_DASHBOARD_HOST")))
+  key = Rails.application.config.session_options[:key]
+  request.cookie_jar.encrypted[key] = { value: { "session_id" => SecureRandom.hex(16), "operator_session_token" => OperatorSession.start!(operator).last } }
+  print "#{key}=#{CGI.escape(request.cookie_jar[key])}"
+  exit
+end
 ApplicationController.define_method(:require_operator!) { Current.operator = operator }
 browser = ActionDispatch::Integration::Session.new(Rails.application)
 browser.host!(ENV.fetch("FLEET_DASHBOARD_HOST"))

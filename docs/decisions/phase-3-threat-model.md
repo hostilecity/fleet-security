@@ -350,6 +350,10 @@ Off unless the owner turns it on (`FLEET_LOAD_TEST`). Then one more container ru
 | T11 | A signed-in operator, or a stolen session, starts tests again and again (D) | One at a time (an index), at most 1,000 hosts, within T5's limits; audited. No second factor, since it reaches no real host | LT-FILL | Built (#605) | `start_spec.rb` "starts one only when two are asked for at the same moment" |
 | T12 | The test's own supervisor hangs, on a stuck disk for example, so that no rule and no Stop works any more (D) | A watchdog in a process of its own, which never touches the disk, kills it and what it started after 30 seconds without a sign. The tools that ask the disk have time limits of their own. A process the kernel cannot end, because it waits for the disk, ends when the disk answers | LT-FILL | Built (#605) | `watchdog_spec.rb`; `ops/test/load-test-run.sh` "a check that never returns" |
 | T13 | A test that harms the server is started again and again after each crash (D) | A test is given to one start of the supervisor only | LT-FILL | Built (#605) | `exchange_spec.rb` "gives a test to one start of the supervisor only" |
+| T14 | The test's copy sends a page that acts as the operator who looks at it: runs a script, sends a form or a request to the real dashboard, or loads something from elsewhere (S, T, E) | The app takes only the status and HTML from it, and no header. Its own policy allows one script, by its full path, and requests and forms to `/load-test/fleet` only, where only GET is served. No image, frame or base address. A page with `http-equiv`, or a redirect out of `/load-test/fleet`, is not passed on | ADR 0039, [LT-SIM-DASH](../backlog/specs/lt-sim-dash.md) | Built (#606) | `ops/test/load-test-run.sh` "a copy that has been taken over", in Chrome too; `spec/requests/load_test/fleet_spec.rb`; `simulated_page_spec.rb` |
+| T15 | The copy learns the operator's session or something of the real fleet (I) | It gets the path, the hostname, `Accept` and `User-Agent`, and nothing else. The other way no cookie passes either | LT-SIM-DASH | Built (#606) | `ops/test/load-test-run.sh` "it gets the path and three headers, and no cookie" |
+| T16 | A slow or endless answer of the copy holds the real server's threads or memory (D) | One request at a time in each web process, 5 seconds from connecting to the last byte, at most 5 MB. One more may wait for 2 seconds; others are told "busy" at once | LT-SIM-DASH | Built (#606) | `simulated_page_spec.rb` "has a deadline for the whole answer", "lets one request wait"; `ops/test/load-test-run.sh` "given up after 5 seconds" |
+| T17 | A link in the place of the copy's socket, or a path with `..`, makes the app ask another of its sockets or pages (E) | The app connects only if `lstat` says that it is a socket. The only other one it could reach in the instant between is its own check-in socket, which answers nothing under `/load-test/fleet`. A path with `..`, encoded or not, is refused, and none is ever opened as a file | LT-SIM-DASH | Built (#606) | `simulated_page_spec.rb` "must be one", "knows which paths may be asked for"; `ops/test/load-test-run.sh` "a link in the socket's place" |
 
 ## 7. STRIDE by component
 
@@ -363,7 +367,7 @@ An index of the rows above, so each component's owner can check coverage.
 | Server: agent API (poll, start, result) | V1, V9, V11 | R1–R4, V2 | V2 | V1 | V4, V11 | V5 |
 | Server: operator API (ADR 0033) | K1, K2, K3, K8, K10 | K2, K10, K11 | K9, K10 | K3, K7, K11 | K2, K5, K6, K8 | K4, K6 |
 | Server: jobs and state machine | — | L1–L6 | A1 | — | — | — |
-| Server: load testing (ADR 0039) | T2, T3 | T1, T4, T10 | — | T1, T6 | T4, T5, T7, T8, T9, T11, T12, T13 | T1, T2 |
+| Server: load testing (ADR 0039) | T2, T3, T14 | T1, T4, T10, T14 | — | T1, T6, T15 | T4, T5, T7, T8, T9, T11, T12, T13, T16 | T1, T2, T14, T17 |
 | PostgreSQL | C13 | C14, A3 | A3 | C13 | — | — |
 | Agent: poller and ledger | — | C7, R2, L2, L3, L7, L8 | A3 | — | D5 | — |
 | Agent: executor and tasks | — | C2 | — | C11 | C6, D3, D4, D6, D7 | C1–C5, S7 |
@@ -484,7 +488,7 @@ None of these blocks Phase 3 acceptance (#39): each is either a hardening beyond
 - An agent whose units are older than #182 runs without memory and task limits until they are written again: by a re-install, or by a confirmed update whose supervisor refreshes the units (D10, #232).
 - Retention's general window (resolved findings that are fixed, withdrawn, or not affected) takes no host lock, so a decision committed during one of its DELETE statements, milliseconds long, is not seen by that statement, and a finding the decision names can be deleted (A6, #320; accepted by the owner 2026-12-02). The removed-package job has no such gap.
 - An agent killed for memory less often than four times in five minutes (a slow leak, or a host with more than about 35,000 packages, where the restart splay spaces the kills) is restarted indefinitely, and the server does not see the restarts yet (D10, #251).
-- Whoever controls the load test's container controls what the Load test tab says about it, and later what the simulated pages under `/load-test/fleet` show (T1 to T4, ADR 0039). It also shares the server's kernel, as the app's container does.
+- Whoever controls the load test's container controls what the Load test tab says about it, and what the simulated pages under `/load-test/fleet` show, a link to another site included, which an operator would have to click (T1 to T4, T14, ADR 0039). It also shares the server's kernel, as the app's container does.
 
 ## 13. Keeping this document current
 

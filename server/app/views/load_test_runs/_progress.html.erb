@@ -13,7 +13,7 @@
           <progress aria-labelledby="stopping">Working</progress><p class="count"><span class="muted">This takes a few seconds.</span></p></section>
       <% else %>
         <% if run.state == "running" %>
-          <div class="answer"><span class="big"><%= pluralize(number_with_delimiter(run.hosts_done), "simulated host") %></span><span class="detail">They are offline. This version makes them and removes them, and cannot show them yet.</span></div>
+          <div class="answer"><span class="big"><%= pluralize(number_with_delimiter(run.hosts_done), "simulated host") %></span><span class="detail">They are all offline: this version does not bring them online yet.</span></div>
         <% else %>
           <section class="sheet progress-card" aria-labelledby="setting_up"><h2 id="setting_up">Creating the simulated fleet</h2>
             <progress max="<%= run.hosts %>" value="<%= run.hosts_done %>" aria-labelledby="setting_up"><%= run.hosts_done * 100 / run.hosts %>%</progress>

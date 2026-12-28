@@ -115,18 +115,18 @@ module LoadTest
 
       wanted = answer["run"]
       if @run.nil?
-        start(wanted) if wanted && state == "ready"
+        start(wanted, answer["server"]) if wanted && state == "ready"
       elsif answer["command"] == "stop" then end_test(answer["reason"])
       elsif wanted.nil? || wanted["id"] != @run["id"] then end_test("interrupted")
       else @run = wanted
       end
     end
 
-    def start(run)
+    def start(run, server)
       say "test #{run['id']} starts: #{run['hosts']} hosts, #{run['data']}"
       @slow = 0
       @answered_at = @started_at = clock
-      @copy = Copy.new(hosts: run["hosts"], data: run["data"])
+      @copy = Copy.new(hosts: run["hosts"], data: run["data"], server:)
       @run = run
       @copy.start
     rescue SystemCallError, RuntimeError => e # no room for it, or PostgreSQL's own tool failed
@@ -185,6 +185,7 @@ module LoadTest
     # Deletes everything of a test. Tried again every minute until it is gone; no test starts before that.
     def clean_up
       FileUtils.rm_rf(Paths::DATA)
+      FileUtils.rm_rf(Paths::PAGES)
       @cleaned_at = clock
       @left = File.exist?(Paths::DATA)
       say "#{Paths::DATA} could not be deleted; trying again every minute" if @left

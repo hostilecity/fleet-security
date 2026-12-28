@@ -18,6 +18,6 @@
       <p class="run-line"><span class="lamp <%= @run.state == "running" ? "online" : "pending" %>"><%= { "running" => "Running", "stopping" => "Stopping" }.fetch(@run.state, "Setting up") %></span>
         <span><%= pluralize(number_with_delimiter(@run.hosts), "host") %></span><span><%= @run.data.capitalize %> data</span>
         <% if @run.state == "running" %><span>Started <%= seen_ago(@run.running_at) %></span><span>Stops at <%= load_test_clock(@run.running_at + @run.minutes.minutes) %></span><% end %></p></div>
-    <% unless @run.stopping? %><div class="actions"><%= button_to "Stop test", stop_load_test_run_path(@run), class: "btn danger quiet" %></div><% end %></div>
+    <% unless @run.stopping? %><div class="actions"><%= link_to "Open the simulated fleet", load_test_fleet_path, class: "btn" if @run.state == "running" %><%= button_to "Stop test", stop_load_test_run_path(@run), class: "btn danger quiet" %></div><% end %></div>
   <%= render "load_test_runs/progress", run: @run, check_in: @check_in, was: @run.state %>
 <% end %>

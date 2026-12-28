@@ -23,7 +23,7 @@ Only the sizes built so far are shown: up to 1,000 here.
 ## Refused before the start
 
 - **Disk:** 1 GB, plus 32 KB a host (light) or 2 MB (realistic), would leave less than 10 GB, or a tenth of the disk if that is more. The page offers light data if that fits, or the most hosts that do.
-- **Memory:** less than 2.5 GB is available: 1.5 GB for the test and 1 GB for the real server. Tests of 300 and of 1,000 realistic hosts took about 1 GB at the most (2 cores, PostgreSQL 16; 976 and 826 MB less available). So at least 1.5 GB stays available, well clear of the automatic stop at 512 MB. Each later issue adds what it runs, and [LT-WARNING](lt-warning.md) what larger sizes need. A server with under 3.5 GB in all is told that it can never be enough, and to have at least 4 GB.
+- **Memory:** less than 2.5 GB is available: 1.5 GB for the test and 1 GB for the real server. Tests of 300 and of 1,000 realistic hosts took about 1 GB at the most (2 cores, PostgreSQL 16; 976 and 826 MB less available). So at least 1.5 GB stays available, well clear of the automatic stop at 512 MB. The copy's dashboard (LT-SIM-DASH) starts after the fill and fits in the same 1.5 GB with up to two web processes; each further one adds 200 MB. Each later issue adds what it runs, and [LT-WARNING](lt-warning.md) what larger sizes need. A server with under 3.5 GB in all is told that it can never be enough, and to have at least 4 GB.
 - **A resize since the last deploy.** Not said of a check-in from before the app started: the deploy that brought both has seen the new size.
 
 ## The fill

@@ -4,7 +4,7 @@ require Rails.root.join("lib/load_test/copy").to_s
 # A test's own processes (FR-S.8), with stand-ins for PostgreSQL and the fill. The real ones run in Deploy CI.
 RSpec.describe LoadTest::Copy do
   let(:dir) { Dir.mktmpdir }
-  let(:copy) { described_class.new(hosts: 300, data: "light") }
+  let(:copy) { described_class.new(hosts: 300, data: "light", server: { "web_processes" => 2, "web_threads" => 5 }) }
 
   before do
     { "Paths::DATA" => "", "Paths::POSTGRES" => "/postgresql", "Paths::SOCKETS" => "/sockets", "Paths::PROGRESS" => "/hosts-done", "Paths::ANSWER" => "/answer-ms", "Copy::LOG" => "/log",
@@ -37,9 +37,10 @@ RSpec.describe LoadTest::Copy do
 
   it "gives them new keys each time, placeholders, and no feed to ask" do
     settings = copy.settings
-    expect(settings).to include("LOAD_TEST_COPY" => "1", "PGHOST" => "#{dir}/sockets", "TMPDIR" => "#{dir}/tmp", "GOOGLE_CLIENT_SECRET" => "none", "LOAD_TEST_SOCKET" => nil)
+    expect(settings).to include("LOAD_TEST_COPY" => "1", "PGHOST" => "#{dir}/sockets", "TMPDIR" => "#{dir}/tmp", "GOOGLE_CLIENT_SECRET" => "none", "LOAD_TEST_SOCKET" => nil,
+                                "WEB_CONCURRENCY" => "2", "RAILS_MAX_THREADS" => "5")
     expect(settings.values_at("SECRET_KEY_BASE", "FLEET_ENCRYPTION_KEY").map(&:size)).to eq([ 128, 64 ])
-    expect(described_class.new(hosts: 1, data: "light").settings["SECRET_KEY_BASE"]).not_to eq(settings["SECRET_KEY_BASE"])
+    expect(described_class.new(hosts: 1, data: "light", server: {}).settings["SECRET_KEY_BASE"]).not_to eq(settings["SECRET_KEY_BASE"])
     # Every address the app would fetch from by default is emptied.
     feeds = Rails.root.glob("config/initializers/*.rb").flat_map { |file| file.read.scan(/ENV\.fetch\("(FLEET_\w+)", "https:/).flatten }
     expect(feeds).to match_array(described_class::FEEDS)
@@ -52,10 +53,13 @@ RSpec.describe LoadTest::Copy do
     it "is a failure for PostgreSQL always, and for the fill only when it failed" do
       running(:postgres, "sleep 30")
       running(:fill, "echo filled; exit 0")
+      allow(copy).to receive(:run)
       expect(copy.ended).to be_nil
       wait_for { copy.ended; copy.filled }
       expect([ copy.ended, copy.filled ]).to eq([ nil, true ])
       expect(copy.last_lines).to eq([ "filled\n" ])
+      # What shows the hosts starts when they are all there, on a socket and no port.
+      expect(copy).to have_received(:run).once.with(:dashboard, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{LoadTest::SimulatedPage::SOCKET}")
       Process.kill(:KILL, copy.instance_variable_get(:@processes)[:postgres])
       ended = nil
       wait_for { ended = copy.ended }

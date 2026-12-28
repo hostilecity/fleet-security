@@ -3,9 +3,11 @@ require "securerandom"
 require_relative "paths"
 
 module LoadTest
-  # A test's own processes: a PostgreSQL server, and the fill (bin/load-test-fill). They are the supervisor's children, all
-  # in the one container, and every file of theirs is in the test's folder. Nothing here ends them: a test ends by the
-  # supervisor's exit, with which the kernel ends every process in the container.
+  # A test's own processes: a PostgreSQL server, the fill (bin/load-test-fill), and once that is done the dashboard that
+  # shows its hosts (LoadTest::ReadOnly), with as many processes and threads as the real one (server:). They are the
+  # supervisor's children, all in the one container, and every file of theirs but the dashboard's socket is in the test's
+  # folder. Nothing here ends them: a test ends by the supervisor's exit, with which the kernel ends every process in the
+  # container.
   class Copy
     # Safe to lose, so as fast as can be while it fills. LoadTest::Fill turns the first three on again when it is done.
     POSTGRES_SETTINGS = <<~CONF.freeze
@@ -30,9 +32,10 @@ module LoadTest
     # Whether the hosts are all there.
     attr_reader :filled
 
-    def initialize(hosts:, data:)
+    def initialize(hosts:, data:, server:)
       @hosts = hosts
       @data = data
+      @server = server
       @processes = {}
     end
 
@@ -49,13 +52,14 @@ module LoadTest
 
     # The process that ended by itself, or nil. The fill ends when it is done, which is no failure.
     def ended
-      @processes.each do |name, pid|
+      @processes.to_a.each do |name, pid|
         _, status = Process.wait2(pid, Process::WNOHANG)
         next unless status
         return name unless name == :fill && status.success?
 
         @processes.delete(name)
         @filled = true
+        run(:dashboard, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{Paths::PAGES}")
       end
       nil
     end
@@ -74,6 +78,7 @@ module LoadTest
         "LOAD_TEST_COPY" => "1", "LOAD_TEST_SOCKET" => nil, "PGHOST" => Paths::SOCKETS, "DATABASE_PASSWORD" => "none",
         "SECRET_KEY_BASE" => SecureRandom.hex(64), "FLEET_ENCRYPTION_KEY" => SecureRandom.hex(32),
         "GOOGLE_CLIENT_ID" => "none", "GOOGLE_CLIENT_SECRET" => "none", "RAILS_LOG_LEVEL" => "warn",
+        "WEB_CONCURRENCY" => @server["web_processes"].to_s, "RAILS_MAX_THREADS" => @server["web_threads"].to_s,
         "TMPDIR" => TEMPORARY, "FLEET_RELEASES_DIR" => "#{Paths::DATA}/releases", "FLEET_BACKUP_STATUS_FILE" => "#{Paths::DATA}/backup",
         **FEEDS.to_h { |name| [ name, "" ] }
       }
