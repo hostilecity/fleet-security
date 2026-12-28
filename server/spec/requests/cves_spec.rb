@@ -134,6 +134,17 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(rows.map(&:last)).to eq([ "Fix availableReboot", "Fix availableNew kernel to install", "Ignorable" ])
     end
 
+    it "says what reaches the package only as far as that is known, and how old a list is that does not have the CVE" do
+      web, print = vm!("Web 1"), vm!("Print")
+      import!(record)
+      VulnerabilityFinding.where(host: web).update_all(listener: 1)
+      allow(VulnerabilityTriage::HostFacts).to receive(:listener_coverages).and_return(web.id => :known, print.id => :known)
+      SignalImport.create!(signal: "kev", origin: "feed", source: "example.org/kev", state: "succeeded", version: "1", started_at: 60.days.ago, finished_at: 60.days.ago)
+      open_page
+      expect(rows.to_h { |row| [ row[0][/\A(Print|Web 1)/], row[3] ] }).to eq("Print" => "No listener", "Web 1" => "Listening on the host only")
+      expect(page.css("#about dd").map { |dd| words(dd) }).to include("Not listed (data 2 months ago)")
+    end
+
     it "names the hosts an update fixed, and lists any of the answers" do
       web = vm!("Web 1")
       vm!("Web 2")
@@ -251,6 +262,21 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(answers).to include("affected" => [ "0", "No host is known to be" ], "not_affected" => [ "0", "No host is known not to be" ], "not_known" => [ "1", "1 with out-of-date advisory data, so it cannot be said" ])
       expect(page.at_css("#data_date .stale-word").text).to eq("Debian 13 out of date, from 2 months ago")
       expect(page.css("#not_known_hosts li").map { |li| words(li) }).to eq([ "Web 1 Debian 13’s advisory data is out of date" ])
+    end
+
+    it "says of each host whether the data does not name the CVE, was not fully read, or the host has no such package" do
+      vm!("Shop", os: ubuntu)
+      debian_host(name: "Print", packages: [ [ "bash", "5.2", "bash" ] ])
+      other = osv_record(id: "UBUNTU-CVE-2099-0009", ecosystem: "Ubuntu:26.04:LTS")
+      import!(record, other)
+      open_page
+      expect(page.css("#not_known_hosts li").map { |li| words(li) }).to eq([ "Shop Ubuntu 26.04 LTS’s advisory data does not name it" ])
+      open_page(cve, hosts: "not_affected")
+      expect(page.css("#not_affected_hosts li").map { |li| words(li) }).to eq([ "Print Does not have openssl" ])
+      import!(record, other, %({"id": "DEBIAN-#{cve}", "affected": [{"package": {"ecosystem": "Debian:13", "name"))
+      open_page
+      expect(page.css("#not_known_hosts li").map { |li| words(li) }).to include("Print Debian 13’s advisory data was not fully read")
+      expect(answers["not_affected"]).to eq([ "0", "No host is known not to be" ])
     end
 
     it "keeps a backport that nothing compared not known" do
