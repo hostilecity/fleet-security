@@ -31,7 +31,7 @@ module Cmdb
     # Please, add to the `ignore` list any other `lib` subdirectories that do
     # not contain `.rb` files, or that should not be reloaded or eager loaded.
     # Common ones are `templates`, `generators`, or `middleware`, for example.
-    config.autoload_lib(ignore: %w[assets ci fleet_simulator fleet_simulator.rb logging middleware sizing tasks tls]) # lib/ci is bin/ci and spec tooling only; lib/fleet_simulator is bin/simulate-fleet
+    config.autoload_lib(ignore: %w[assets ci fleet_simulator fleet_simulator.rb load_test logging middleware sizing tasks tls]) # lib/ci is bin/ci and spec tooling only; lib/fleet_simulator is bin/simulate-fleet; lib/load_test runs without Rails (bin/load-test-supervisor)
 
     # Configuration for the application, engines, and railties goes here.
     #

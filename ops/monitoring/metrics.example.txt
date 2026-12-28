@@ -1,0 +1,87 @@
+# HELP fleet_security_hosts Hosts that are not retired, by status. Only online, stale, offline and awaiting (no heartbeat yet) are active.
+# TYPE fleet_security_hosts gauge
+fleet_security_hosts{status="online"} 41
+fleet_security_hosts{status="stale"} 1
+fleet_security_hosts{status="offline"} 2
+fleet_security_hosts{status="awaiting"} 1
+fleet_security_hosts{status="pending"} 3
+fleet_security_hosts{status="revoked"} 0
+# HELP fleet_security_vulnerability_hosts Active hosts, by whether their packages are evaluated for vulnerabilities now.
+# TYPE fleet_security_vulnerability_hosts gauge
+fleet_security_vulnerability_hosts{evaluation="evaluated"} 43
+fleet_security_vulnerability_hosts{evaluation="not_evaluated"} 2
+# HELP fleet_security_open_findings Open findings of active hosts, by triage bucket, those kept on hosts not evaluated now included. Absent while no host is evaluated.
+# TYPE fleet_security_open_findings gauge
+fleet_security_open_findings{bucket="fix"} 310
+fleet_security_open_findings{bucket="attention"} 12
+fleet_security_open_findings{bucket="low_risk"} 655
+fleet_security_open_findings{bucket="ignorable"} 2204
+fleet_security_open_findings{bucket="not_triaged"} 0
+# HELP fleet_security_exposure_tier_hosts Active hosts by exposure tier, 4 (known exploited) to 0. Absent while no host has a tier.
+# TYPE fleet_security_exposure_tier_hosts gauge
+fleet_security_exposure_tier_hosts{tier="4"} 1
+fleet_security_exposure_tier_hosts{tier="3"} 4
+fleet_security_exposure_tier_hosts{tier="2"} 17
+fleet_security_exposure_tier_hosts{tier="1"} 20
+fleet_security_exposure_tier_hosts{tier="0"} 1
+# HELP fleet_security_exposure_tier_unknown_hosts Active hosts with no exposure tier: not evaluated, or not triaged yet.
+# TYPE fleet_security_exposure_tier_unknown_hosts gauge
+fleet_security_exposure_tier_unknown_hosts 2
+# HELP fleet_security_cis_hosts Active hosts, by whether CIS-aligned checks are evaluated on them.
+# TYPE fleet_security_cis_hosts gauge
+fleet_security_cis_hosts{evaluation="evaluated"} 44
+fleet_security_cis_hosts{evaluation="not_evaluated"} 1
+# HELP fleet_security_cis_failed_checks Failing CIS-aligned checks on active hosts, by severity. Absent while no host is evaluated.
+# TYPE fleet_security_cis_failed_checks gauge
+fleet_security_cis_failed_checks{severity="critical"} 0
+fleet_security_cis_failed_checks{severity="high"} 38
+fleet_security_cis_failed_checks{severity="medium"} 121
+fleet_security_cis_failed_checks{severity="low"} 90
+# HELP fleet_security_cis_passed_checks Passing CIS-aligned checks on active hosts. Absent while no host is evaluated.
+# TYPE fleet_security_cis_passed_checks gauge
+fleet_security_cis_passed_checks 2743
+# HELP fleet_security_cis_counted_checks CIS-aligned checks that passed, failed or could not be read on active hosts: the pass rate's divisor. Absent while no host is evaluated.
+# TYPE fleet_security_cis_counted_checks gauge
+fleet_security_cis_counted_checks 2992
+# HELP fleet_security_data_updated_timestamp_seconds When the data was last refreshed. Absent when it never was.
+# TYPE fleet_security_data_updated_timestamp_seconds gauge
+fleet_security_data_updated_timestamp_seconds{source="advisories",distribution="Debian:13"} 1798387337
+fleet_security_data_updated_timestamp_seconds{source="triage",distribution="Debian:13"} 1798387474
+fleet_security_data_updated_timestamp_seconds{source="advisories",distribution="Ubuntu:26.04:LTS"} 1798387611
+fleet_security_data_updated_timestamp_seconds{source="triage",distribution="Ubuntu:26.04:LTS"} 1798387748
+fleet_security_data_updated_timestamp_seconds{source="kev"} 1798387885
+fleet_security_data_updated_timestamp_seconds{source="epss"} 1798388022
+# HELP fleet_security_data_stale 1 when the data is older than its limit or was never imported, otherwise 0.
+# TYPE fleet_security_data_stale gauge
+fleet_security_data_stale{source="advisories",distribution="Debian:13"} 0
+fleet_security_data_stale{source="triage",distribution="Debian:13"} 0
+fleet_security_data_stale{source="advisories",distribution="Ubuntu:26.04:LTS"} 0
+fleet_security_data_stale{source="triage",distribution="Ubuntu:26.04:LTS"} 0
+fleet_security_data_stale{source="kev"} 0
+fleet_security_data_stale{source="epss"} 0
+# HELP fleet_security_jobs_waiting Background jobs ready to run that no worker has taken, by queue.
+# TYPE fleet_security_jobs_waiting gauge
+fleet_security_jobs_waiting{queue="realtime"} 0
+fleet_security_jobs_waiting{queue="default"} 3
+fleet_security_jobs_waiting{queue="evaluation"} 11
+# HELP fleet_security_jobs_oldest_waiting_timestamp_seconds When the job that has waited longest became ready, by queue. Absent when none waits.
+# TYPE fleet_security_jobs_oldest_waiting_timestamp_seconds gauge
+fleet_security_jobs_oldest_waiting_timestamp_seconds{queue="default"} 1798388159
+fleet_security_jobs_oldest_waiting_timestamp_seconds{queue="evaluation"} 1798388162
+# HELP fleet_security_jobs_failed Background jobs that failed every retry and are still kept.
+# TYPE fleet_security_jobs_failed gauge
+fleet_security_jobs_failed 1
+# HELP fleet_security_jobs_failed_last_day Of those, the jobs that failed in the last 24 hours.
+# TYPE fleet_security_jobs_failed_last_day gauge
+fleet_security_jobs_failed_last_day 0
+# HELP fleet_security_health_check The checks of /health: 0 ok, 1 warning, 2 failing.
+# TYPE fleet_security_health_check gauge
+fleet_security_health_check{check="database"} 0
+fleet_security_health_check{check="releases"} 0
+fleet_security_health_check{check="backup"} 0
+fleet_security_health_check{check="failed_jobs"} 0
+fleet_security_health_check{check="job_liveness"} 0
+fleet_security_health_check{check="live_updates"} 0
+fleet_security_health_check{check="partitions"} 0
+fleet_security_health_check{check="audit_guard"} 1
+fleet_security_health_check{check="finding_changes"} 0

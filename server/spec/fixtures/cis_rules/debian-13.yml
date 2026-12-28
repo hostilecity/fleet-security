@@ -568,3 +568,31 @@ dccp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], 
 tipc-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
 rds-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
 sctp-off: { pass: "blocked", fail: "not_blocked", also_pass: ["not_in_kernel"], also_fail: ["loaded", "loaded_but_blocked", "blacklisted", "built_in"] }
+
+# Mounts (FR-6.9).
+tmp-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+tmp-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+tmp-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+tmp-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+dev-shm-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+dev-shm-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+dev-shm-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+dev-shm-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+home-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+home-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+home-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+var-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-tmp-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+var-tmp-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-tmp-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-tmp-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-log-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+var-log-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-log-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-log-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-log-audit-partition: { pass: "separate", fail: "not_mounted", also_fail: ["same_filesystem"] }
+var-log-audit-nodev: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-log-audit-nosuid: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }
+var-log-audit-noexec: { pass: "set", fail: "not_set", also_fail: ["not_mounted"] }

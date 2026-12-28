@@ -1,0 +1,23 @@
+# Example Prometheus configuration for a Fleet Security server (docs/operations/monitoring.md). Copy the scrape job and
+# the rule file into your own.
+global:
+  evaluation_interval: 1m
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: fleet-security # alerts.yml looks for this name
+    scheme: https
+    # /metrics is Prometheus' default path. The server builds an answer at most every 15 seconds.
+    scrape_interval: 1m
+    scrape_timeout: 20s
+    authorization:
+      type: Bearer
+      # A service credential with the scope metrics:read and no other, on one line. Readable by Prometheus only.
+      credentials_file: /etc/prometheus/fleet-security.token
+    tls_config:
+      # What signed the server's certificate. For Cloudflare's Origin CA: cat agent/trust/*.pem from the repository.
+      ca_file: /etc/prometheus/fleet-security-ca.pem
+    static_configs:
+      - targets: ["agent.fleet.example.lan:443"] # the private agent hostname (FLEET_AGENT_HOST)

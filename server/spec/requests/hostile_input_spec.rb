@@ -554,8 +554,9 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       "#{controller}##{action}"
     end
     # Pages that do not render stored text: sign-in and OAuth plumbing, the live-update socket, the token page (a POST result),
-    # the privacy page (fixed text), and the evaluation progress line (counts and fixed text, #197).
-    plumbing = %w[sessions#create sessions#failure action_cable#serve pages#privacy evaluation_runs#progress]
+    # the privacy page (fixed text), the evaluation progress line (counts and fixed text, #197), and the Load test tab (numbers
+    # and fixed text: a check-in can carry no other, spec/requests/load_test).
+    plumbing = %w[sessions#create sessions#failure action_cable#serve pages#privacy evaluation_runs#progress load_tests#show]
     expect(views - shown - plumbing).to eq([]), "views not covered by the hostile-input spec: #{views - shown - plumbing}"
   end
 end

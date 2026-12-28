@@ -126,6 +126,9 @@ In **Settings > Environments**, create **`production`**. Under **Deployment bran
 | `FLEET_EXTRA_SETTINGS` | Variable, optional | `FLEET_SESSION_IDLE_MINUTES=60` | Any other non-secret setting of [configuration.md](configuration.md), one `NAME=value` per line |
 | `FLEET_JOBS_CONTAINER` | Variable, optional | `false` (the default) | `true` runs background jobs in a second container, `fleet-cmdb-jobs`; only for larger fleets, or to keep a large import away from the dashboard ([scaling.md](scaling.md)) |
 | `FLEET_JOBS_MEMORY_MB` | Variable, optional | `1536` (the default) | The memory that container may use, in MiB ([scaling.md](scaling.md#its-memory-limit-fleet_jobs_memory_mb)) |
+| `FLEET_LOAD_TEST` | Variable, optional | `false` (the default) | `true` turns load testing on ([scaling.md](scaling.md#load-testing-fleet_load_test)) |
+| `FLEET_LOAD_TEST_CPUS` | Variable, optional | unset (the default) | The cores a load test may use. Unset: all but half of one |
+| `FLEET_LOAD_TEST_MEMORY_MB` | Variable, optional | unset (the default) | The memory a load test may use, in MiB. Unset: half of the server's, from 3 to 8 GB |
 | `FLEET_BACKUP_DIR` | Variable, optional | `/var/backups/fleet-cmdb` (the default) | Where the backup sets are kept on the VM: the mount point of the backup location |
 | `FLEET_BACKUP_ALLOW_LOCAL` | Variable, optional | `false` (the default) | `true` lets backups go to a directory that is not a mount point |
 | `FLEET_BACKUP_RETENTION_DAYS` | Variable, optional | `14` (the default) | Days a backup set is kept; the newest 3, and the newest set holding more than the newest one, are always kept |
@@ -315,6 +318,7 @@ Release files and the backup status file are in the Docker volume `fleet-cmdb_st
 - **Change a setting:** change the secret or variable in GitHub, then run the workflow.
 - **Renew the certificate:** before it expires (Settings shows when), create a new Origin certificate as in step 1, replace `FLEET_TLS_CERT` and `FLEET_TLS_KEY`, and run the workflow. Agents need nothing.
 - **Roll back:** if `FLEET_JOBS_CONTAINER` is `true` and you go back to a commit from before the jobs container existed, first run `docker stop -t 30 fleet-cmdb-jobs && docker rm fleet-cmdb-jobs` on the VM: that commit's workflow does not know the container and would leave it running new code beside the old app's own jobs. Then open the earlier Deploy run of the commit to go back to and choose **Re-run all jobs**; a run always deploys its own commit. GitHub re-runs only runs up to 30 days old: for an older commit, revert on `main` instead, and the push (or a manual run) deploys the revert. If the newer version migrated the database, the old code may not run on it: then restore the last backup taken before the upgrade ([backup-and-restore.md](backup-and-restore.md#restore)), which loses everything written since. To be safe, take a backup by hand before a deploy you may roll back: `~/.local/share/fleet-cmdb/backup/docker.sh backup`.
+  If load testing is on and you go back to a commit from before it existed, see [upgrades.md](upgrades.md#load-testing-604).
 - Two deploys never overlap; a second one waits.
 - **Disk space:** each deploy builds the image on the server and, once the app answers, removes old images and the build cache that no build has used for 3 days (#530). It never touches volumes, containers or images in use. If that fails, the deploy still passes, with a warning on its run.
   - **Other apps built on the same server share this cache,** so their cache unused for 3 days goes too. Their next build is slower, and nothing else changes.
@@ -352,6 +356,9 @@ The server is up but empty. In this order:
 systemctl --user disable --now fleet-cmdb-backup.timer
 rm -rf ~/.config/systemd/user/fleet-cmdb-backup.* ~/.local/share/fleet-cmdb ~/.config/fleet-cmdb   # the backup's scripts and settings
 docker rm -f fleet-cmdb-jobs fleet-cmdb    # the jobs container exists only with FLEET_JOBS_CONTAINER=true
+docker rm -f fleet-cmdb-loadtest           # this and the next two: only with FLEET_LOAD_TEST=true
+docker volume rm fleet-cmdb_loadtest_app fleet-cmdb_loadtest_copy
+docker image rm $(docker images -q fleet-cmdb-loadtest)
 docker volume rm fleet-cmdb_storage       # deletes uploaded release files
 docker image rm $(docker images -q fleet-cmdb)
 ```
