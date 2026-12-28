@@ -27,8 +27,10 @@ module OperatorApi
 
       # With no host evaluated there are no counts, never zeros, as in the host's compliance read.
       def distribution_json(row)
+        excepted = ComplianceDailyTotals::SEVERITIES.index_with { |severity| row[:"excepted_#{severity}"] }
         counts = { passed: row.passed, failed: row.failed, not_readable: row.not_readable,
-                   failed_by_severity: ComplianceDailyTotals::SEVERITIES.index_with { |severity| row[severity] } }
+                   failed_by_severity: ComplianceDailyTotals::SEVERITIES.index_with { |severity| row[severity] },
+                   excepted: excepted.values.sum, excepted_by_severity: excepted }
         counts = counts.transform_values { nil } unless row.evaluated?
         { distribution: row.distribution, rules_changed: row.rules_changed, hosts_evaluated: row.hosts_evaluated, hosts_not_evaluated: row.hosts_not_evaluated, **counts }
       end

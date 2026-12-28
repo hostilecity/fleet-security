@@ -35,7 +35,8 @@ The decisions and their reasons are in [ADR 0044](../../decisions/0044-cis-excep
 | Counts per host, by severity | `host_compliance_summaries.cis_excepted_*` |
 | Hosts per exception and per rule | `cis_exception_hosts`, `CisExceptionHost.counts_by_exception` and `.counts_by_rule` |
 | Recount after a change of an exception | `cis_exception_recounts`, `CisExceptions::Recount`, `CisExceptionRecountJob` |
-| Operator API, `compliance:read` | `excepted`, `excepted_rules` and `score_with_exceptions` in `GET /hosts/:id/compliance`; `GET /cis-exceptions` |
+| The day's excepted failures | `compliance_daily_totals.excepted_*`, not written while a recount is queued |
+| Operator API, `compliance:read` | `excepted`, `excepted_rules` and `score_with_exceptions` in `GET /hosts/:id/compliance`; `excepted` and `excepted_by_severity` in the daily totals; `GET /cis-exceptions` |
 | Command line | `bin/rails cis_exceptions:record`, `list`, `change`, `replace`, `end` |
 | Audit | `rule.exception_recorded`, `_changed`, `_ended`, `_expired`, `_suspended`, on the rule |
 
@@ -61,10 +62,10 @@ The first version took 7 s for each 1,000 hosts, because the planner chose a nes
 ## Tests
 
 - `spec/services/cis_exceptions_spec.rb`: tags, expiry, suspension, the guard, and the counts against a count made again in Ruby over a random fleet and history.
-- `spec/services/cis_exceptions_concurrency_spec.rb`: a tag that changes while an exception is made, a severity raised meanwhile, two requests at once.
+- `spec/services/cis_exceptions_concurrency_spec.rb`: a tag that changes while an exception is made, a severity raised meanwhile, two requests at once, two replacements by one operator.
 - `spec/requests/api/operator/cis_exceptions_spec.rb`, `spec/tasks/cis_exceptions_rake_spec.rb`.
 - Slice 2: the statement count of the Compliance page.
 
 ## Open questions
 
-None. The longest time was decided: 365 days.
+None. The longest time was decided: 365 days. The dashboard's description of the `compliance:read` scope waits for the owner's wording (#598).

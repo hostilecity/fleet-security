@@ -10,7 +10,7 @@ RSpec.describe "Operator API daily compliance totals", type: :request do
 
   def day!(day, distribution: "debian-13", **values)
     defaults = { taken_at: day.in_time_zone("UTC") + 1.day + 10.minutes, hosts_evaluated: 2, hosts_not_evaluated: 1, passed: 90, failed: 10, not_readable: 3,
-                 critical: 1, high: 2, medium: 3, low: 4, rules_changed: false }
+                 critical: 1, high: 2, medium: 3, low: 4, excepted_medium: 1, excepted_low: 2, rules_changed: false }
     ComplianceDailyTotal.insert!(defaults.merge(day:, distribution:, **values))
   end
 
@@ -39,7 +39,8 @@ RSpec.describe "Operator API daily compliance totals", type: :request do
     ])
     expect(json.dig("days", 0, "distributions", 0)).to eq(
       "distribution" => "debian-13", "rules_changed" => false, "hosts_evaluated" => 2, "hosts_not_evaluated" => 1, "passed" => 90, "failed" => 10,
-      "not_readable" => 3, "failed_by_severity" => { "critical" => 1, "high" => 2, "medium" => 3, "low" => 4 }
+      "not_readable" => 3, "failed_by_severity" => { "critical" => 1, "high" => 2, "medium" => 3, "low" => 4 },
+      "excepted" => 3, "excepted_by_severity" => { "critical" => 0, "high" => 0, "medium" => 1, "low" => 2 }
     )
   end
 
@@ -56,7 +57,7 @@ RSpec.describe "Operator API daily compliance totals", type: :request do
     by_name = json.dig("days", 0, "distributions").index_by { |row| row["distribution"] }
     expect(by_name.keys).to match_array(FleetDistributions.values.keys)
     expect(by_name["debian-13"]).to include("hosts_evaluated" => 1, "failed" => 1, "failed_by_severity" => { "critical" => 1, "high" => 0, "medium" => 0, "low" => 0 })
-    expect(by_name["not_reported"]).to include("hosts_evaluated" => 0, "hosts_not_evaluated" => 1, "passed" => nil, "failed" => nil, "not_readable" => nil, "failed_by_severity" => nil)
+    expect(by_name["not_reported"]).to include("hosts_evaluated" => 0, "hosts_not_evaluated" => 1, "passed" => nil, "failed" => nil, "not_readable" => nil, "failed_by_severity" => nil, "excepted" => nil, "excepted_by_severity" => nil)
   end
 
   it "answers a range with nothing stored with every day missing, up to 366 days, in one statement for the totals" do

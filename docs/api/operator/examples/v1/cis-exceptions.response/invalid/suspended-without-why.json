@@ -3,7 +3,7 @@
     {
       "id": 15,
       "rule": "ssh-password-login-off",
-      "host": null,
+      "host_id": null,
       "tag": "lab",
       "reason": "Lab hosts are rebuilt every week.",
       "severity": "low",

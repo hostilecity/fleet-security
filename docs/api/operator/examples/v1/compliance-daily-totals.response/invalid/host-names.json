@@ -22,7 +22,14 @@
           },
           "hosts": [
             "vm-01.example.lan"
-          ]
+          ],
+          "excepted": 3,
+          "excepted_by_severity": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 3
+          }
         },
         {
           "distribution": "not_in_profile",
@@ -32,7 +39,9 @@
           "passed": null,
           "failed": null,
           "not_readable": null,
-          "failed_by_severity": null
+          "failed_by_severity": null,
+          "excepted": null,
+          "excepted_by_severity": null
         },
         {
           "distribution": "not_reported",
@@ -42,7 +51,9 @@
           "passed": null,
           "failed": null,
           "not_readable": null,
-          "failed_by_severity": null
+          "failed_by_severity": null,
+          "excepted": null,
+          "excepted_by_severity": null
         },
         {
           "distribution": "ubuntu-26.04",
@@ -57,6 +68,13 @@
             "high": 4,
             "medium": 12,
             "low": 8
+          },
+          "excepted": 0,
+          "excepted_by_severity": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0
           }
         }
       ]
@@ -78,6 +96,13 @@
             "high": 20,
             "medium": 61,
             "low": 36
+          },
+          "excepted": 3,
+          "excepted_by_severity": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 3
           }
         },
         {
@@ -88,7 +113,9 @@
           "passed": null,
           "failed": null,
           "not_readable": null,
-          "failed_by_severity": null
+          "failed_by_severity": null,
+          "excepted": null,
+          "excepted_by_severity": null
         },
         {
           "distribution": "not_reported",
@@ -98,7 +125,9 @@
           "passed": null,
           "failed": null,
           "not_readable": null,
-          "failed_by_severity": null
+          "failed_by_severity": null,
+          "excepted": null,
+          "excepted_by_severity": null
         },
         {
           "distribution": "ubuntu-26.04",
@@ -113,6 +142,13 @@
             "high": 3,
             "medium": 10,
             "low": 7
+          },
+          "excepted": 0,
+          "excepted_by_severity": {
+            "critical": 0,
+            "high": 0,
+            "medium": 0,
+            "low": 0
           }
         }
       ]

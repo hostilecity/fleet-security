@@ -61,7 +61,7 @@ module CisExceptionsTask
     return words unless exception.in_force?
 
     failing = CisExceptions.failing_hosts(exception.cis_rule, host_id: exception.host_id, tag: exception.tag).count
-    "#{words} The check fails there on #{failing} #{'host'.pluralize(failing)} now; each still shows as failing, marked excepted."
+    "#{words} The check fails there on #{failing} #{'host'.pluralize(failing)} now; each still shows as failing, and is counted as excepted."
   end
 
   def line(exception, hosts)

@@ -3,7 +3,7 @@
     {
       "id": 12,
       "rule": "nginx-not-in-use",
-      "host": null,
+      "host_id": null,
       "tag": "web",
       "reason": "nginx is what these hosts are for.",
       "severity": "low",
