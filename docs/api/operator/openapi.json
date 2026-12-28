@@ -1685,7 +1685,7 @@
       },
       "cis-results.response": {
         "title": "CIS-aligned results of one host",
-        "description": "Body of GET /api/operator/v1/hosts/:id/cis-results (scope compliance:read, any host, retired included): the rows the compliance read counts. Never a rule's text, or the value a fact had.",
+        "description": "Body of GET /api/operator/v1/hosts/:id/cis-results (scope compliance:read, any host, retired included): the rows the compliance read counts. Never the host's name, a rule's text, or the value a fact had.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -1704,7 +1704,6 @@
             "additionalProperties": false,
             "required": [
               "id",
-              "hostname",
               "enrollment_state",
               "distribution"
             ],
@@ -1712,10 +1711,6 @@
               "id": {
                 "type": "integer",
                 "minimum": 1
-              },
-              "hostname": {
-                "type": "string",
-                "maxLength": 253
               },
               "enrollment_state": {
                 "enum": [
@@ -1781,7 +1776,8 @@
                   }
                 }
               }
-            }
+            },
+            "description": "The host by its id. Its name needs hosts:read."
           },
           "evaluated": {
             "type": "boolean",
@@ -1857,6 +1853,7 @@
                 "rule_version",
                 "severity",
                 "result",
+                "excepted",
                 "reason",
                 "evaluated_at",
                 "changed_at"
@@ -1888,6 +1885,10 @@
                     "not_evaluated"
                   ]
                 },
+                "excepted": {
+                  "type": "boolean",
+                  "description": "Whether this is a failure that an exception in force on the host covers now (ADR 0044). It is still a failure, and lowers the score."
+                },
                 "reason": {
                   "type": [
                     "string",
@@ -1911,6 +1912,20 @@
                   ],
                   "format": "date-time",
                   "description": "When the result last changed."
+                }
+              },
+              "if": {
+                "properties": {
+                  "excepted": {
+                    "const": true
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "result": {
+                    "const": "fail"
+                  }
                 }
               }
             },

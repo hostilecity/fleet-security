@@ -205,7 +205,7 @@ module CisEvaluation
     failed.concat(failed_since_readable(unread)) # reads the history, so before this evaluation's own changes are in it
     CisResultChange.insert_all!(changes, record_timestamps: false) if changes.any?
     Alerts.clear!(Alerts::CIS_FAILED, passed, now:)
-    Alerts.record!(Alerts::CIS_FAILED, not_excepted(failed), now:)
+    Alerts.record!(Alerts::CIS_FAILED, Alerts::CisFailures.not_excepted(failed), now:)
     [ rows.size, changes.size, shown_changed ]
   end
 
@@ -221,16 +221,6 @@ module CisEvaluation
                             .order(:host_id, :cis_rule_id, occurred_at: :desc, id: :desc)
                             .pluck(Arel.sql("DISTINCT ON (host_id, cis_rule_id) host_id"), :cis_rule_id, :from_result).to_h { |host_id, rule_id, from| [ [ host_id, rule_id ], from ] }
     failures.select { |failure| ALERTED_FROM.include?(before[failure.values_at(:host_id, :subject)]) }
-  end
-
-  # The failures without those an exception covers now (cis_excepted_failures, ADR 0044): they are known, so they raise no
-  # alert. Call it once the results are stored, which that function reads. Read only when an alert rule takes failures.
-  def not_excepted(failures)
-    return failures if failures.empty? || Alerts.threshold(Alerts::CIS_FAILED).nil?
-
-    sql = CisException.sanitize_sql_array([ "SELECT DISTINCT host_id, cis_rule_id FROM cis_excepted_failures(ARRAY[?]::bigint[])", failures.pluck(:host_id).uniq ])
-    covered = CisException.connection.select_rows(sql).to_set
-    failures.reject { |failure| covered.include?(failure.values_at(:host_id, :subject)) }
   end
 
   # Whether any of the rules needs the host's facts: it is enabled and applies to the host's operating system.

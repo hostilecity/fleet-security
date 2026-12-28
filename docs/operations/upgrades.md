@@ -84,6 +84,7 @@ The owner does this once, after the change above is deployed. **Never create a n
 **No step.** Migrations `20261227550001` and `20261228550001` add three tables and eight columns with a constant default, and rewrite no row. If it gives up because a lock was not granted within 3 s, run the deploy again.
 
 - **Tools that validate the operator API's answers** against their own copy of the schemas need the new copies. The compliance read gains `excepted`, `excepted_rules` and `score_with_exceptions`, and the daily totals `excepted` and `excepted_by_severity`. A tool that ignores fields it does not know needs nothing.
+- **Import both rules files again** ([cis-rules.md](cis-rules.md)). 25 rules in each said to disable a rule for one host, which cannot be done; they now say to make an exception. Each gets a new version with the same check, so every host is evaluated again on those rules once. No result changes, so no history is written and no alert is raised.
 - **Rolling back.** The older code ignores exceptions and shows every failure as before; the database keeps the counts. An exception past its last day, or for a rule whose severity rose, is not ended or suspended until the newer version runs again. It covers nothing meanwhile.
 
 ## Lost CIS and matching jobs come back by themselves (#529)

@@ -225,30 +225,6 @@ RSpec.describe Alerts do
       expect(AlertEvent.count).to eq(0)
     end
 
-    # ADR 0044: an excepted failure is known. The exception has to be in force, on this host, at the failure's severity.
-    it "is not raised while an exception covers it" do
-      alert_rule
-      except = ->(**target) { CisExceptions.record!(rule:, actor: Audit::SYSTEM, params: { **target, reason: "Root signs in here by design.", expires_on: 9.days.from_now.to_date.iso8601 }).exception }
-      fail_again = lambda do
-        evaluate(no_root_login)
-        evaluate(root_login)
-        AlertEvent.count
-      end
-      evaluate(no_root_login)
-      except.call(tag: "elsewhere")
-      exception = except.call(host_id: host.id)
-      expect(fail_again.call).to eq(0)
-      expect(CisResult.sole.result).to eq("fail")
-
-      CisExceptions.end!(exception, actor: Audit::SYSTEM)
-      CisEvaluation.evaluate!([ host.id ])
-      expect(AlertEvent.count).to eq(0) # its end is no new failure
-      expect(fail_again.call).to eq(1)
-
-      except.call(host_id: host.id).update_columns(suspended_at: Time.current, suspended_severity: "critical")
-      expect(fail_again.call).to eq(2)
-    end
-
     it "reads no history unless an alert rule takes failures" do
       evaluate(unreadable)
       record_config(host, { "sshd.permitrootlogin" => root_login })

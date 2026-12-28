@@ -117,7 +117,7 @@ RSpec.describe FleetCompliance do
     expect(totals.vulns_open).to eq(8)
     # The Compliance page's totals are the CIS part, from one sum that reads no vulnerability count (#335).
     cis = described_class.cis_totals
-    expect(cis.to_h.except(:by_distribution)).to eq(totals.to_h.slice(*FleetCompliance::CisTotals.members))
+    expect(cis.to_h.except(:by_distribution, :excepted)).to eq(totals.to_h.slice(*FleetCompliance::CisTotals.members))
     expect(cis.pass_rate).to eq(totals.pass_rate)
     sql = capture_sql { described_class.cis_totals }.join
     expect(sql).not_to match(/vuln_|exposure|work_items/)

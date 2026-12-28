@@ -2,7 +2,7 @@ module CisExceptions
   # Recounts the excepted failures of the hosts an exception covers or covered, after it was made, suspended or ended
   # (CIS-EXCEPTIONS #550, ADR 0044). The database queues the exception in the transaction that changes it
   # (cis_exceptions_changed), and CisExceptionRecountJob works through the queue, so a tag on the whole fleet never holds its
-  # summary rows in one transaction. A host whose own results, tags or state change is recounted at that commit instead.
+  # summary rows in one transaction. The failures that an ended or suspended one no longer covers raise their alerts here too. A host whose own results, tags or state change is recounted at that commit instead.
   module Recount
     BATCH_SIZE = 1_000
     LOCK = "SELECT pg_advisory_xact_lock(hashtext('cis_exceptions:recount'))".freeze
@@ -33,6 +33,7 @@ module CisExceptions
       hosts = 0
       while (queue = queued).any?
         ids = host_ids(queue.map(&:first))
+        Alerts::CisFailures.tell_uncovered!(queue.map(&:first))
         ids.each_slice(BATCH_SIZE) { |slice| execute("SELECT host_compliance_summaries_exceptions(ARRAY[?]::bigint[])", slice) }
         queue.each { |id, queued_at| execute("DELETE FROM cis_exception_recounts WHERE cis_exception_id = ? AND queued_at = ?::timestamp", id, queued_at) }
         hosts += ids.size

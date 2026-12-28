@@ -1,7 +1,6 @@
 {
   "host": {
     "id": 1201,
-    "hostname": "vm-01.example.lan",
     "enrollment_state": "active",
     "distribution": {
       "id": "debian",
