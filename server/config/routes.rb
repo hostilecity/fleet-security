@@ -17,6 +17,11 @@ Rails.application.routes.draw do
     get "health" => "health#show", as: :health
   end
 
+  # The load test's container checks in here (FR-S.8), over the app's Unix socket only.
+  constraints(->(request) { HostSeparation.load_test_socket?(request.env) }) do
+    post "load-test/check-in", to: "load_test/check_ins#create", format: false
+  end
+
   # Agent API (FR-S.2, docs/api), on the private agent hostname only. Keep the catch-all last so unknown
   # /api/v1 paths get the JSON error envelope.
   constraints(agent_host) do
@@ -230,6 +235,8 @@ Rails.application.routes.draw do
         end
       end
     end
+    # Load test (FR-S.8, ADR 0039): off, ready or not answering.
+    get "load-test", to: "load_tests#show", as: :load_test
     # Advisory data sources (P2-D06): refreshing is a confirmation page (GET) and a CSRF-protected POST, limited
     # by the cool-down (P2-S15); an upload is a CSRF-protected POST whose result has its own page.
     get "data-sources", to: "data_sources#show", as: :data_sources

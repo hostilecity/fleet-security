@@ -51,6 +51,9 @@ RSpec.describe FleetDemo::Server do
     after do
       Rails.application.routes.disable_clear_and_finalize = false
       Rails.application.reload_routes!
+      # Ruby still lists a removed class under its parent until it is collected, and dashboard_access_spec.rb rightly refuses a controller that lets
+      # anyone in. This one is gone with its routes, so it is marked as no controller to route to.
+      Demo::SignInsController.abstract!
       Object.send(:remove_const, :Demo)
     end
 

@@ -61,6 +61,18 @@ The owner does this once, after the change above is deployed. **Never create a n
       - **Something is wrong:** choose **Cancel rollout**. The other VMs stay on their version.
 9. Optional: the name on Google's sign-in screen. In the Google Cloud console, open **Google Auth Platform > Branding** (it was "OAuth consent screen") of the project the server's client ID belongs to, and set **App name** to `Fleet Security`. Only the owner can: it is not in this repository, and sign-in works whatever it says.
 
+## Load testing (#604)
+
+**No step.** Migration `20261227604001` adds the table `load_test_check_ins`, with one row at most. The menu has a new entry, **Load test**, which says that load testing is turned off until you turn it on ([scaling.md](scaling.md#load-testing-fleet_load_test)).
+
+- **Rolling back.** The older code ignores the table: leave it. If load testing was on, the older deploy does not know its container, which stays, idle and without data. Remove it on the server:
+
+  ```sh
+  docker rm -f fleet-cmdb-loadtest
+  docker volume rm fleet-cmdb_loadtest_app fleet-cmdb_loadtest_copy
+  docker image rm $(docker images -q fleet-cmdb-loadtest)
+  ```
+
 ## Exceptions to CIS-aligned rules (#550)
 
 **No step.** Migrations `20261227550001` and `20261228550001` add three tables and eight columns with a constant default, and rewrite no row. If it gives up because a lock was not granted within 3 s, run the deploy again.
