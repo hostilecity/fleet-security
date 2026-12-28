@@ -71,7 +71,8 @@ RSpec.describe "Operator API SBOM", type: :request do
     expect(contained).to all(include("spdxElementId" => "SPDXRef-Host", "relationshipType" => "CONTAINS"))
     other = sbom!("cyclonedx")
     expect(purls(document)).to eq(purls(other))
-    expect(facts(document)).to eq(facts(other))
+    timeless = ->(list) { list.reject { |name, _| name == "generated-at" } }
+    expect(timeless.(facts(document))).to eq(timeless.(facts(other)))
     expect(facts(document)).to include([ "host-id", host.id.to_s ], [ "enrollment-state", "active" ], [ "skipped-packages", "0" ], [ "package-report-id", HostPackageSet.find_by!(host:).report_id ])
   end
 
@@ -101,6 +102,10 @@ RSpec.describe "Operator API SBOM", type: :request do
     document = sbom!("cyclonedx")
     expect(document["metadata"]["timestamp"]).to eq("2026-12-20T06:05:00Z")
     expect(facts(document)).to include([ "package-report-received-at", "2026-12-20T06:05:00Z" ])
+    Sbom::FORMATS.each_key do |format|
+      made = travel_to(Time.utc(2027, 1, 5, 9)) { facts(sbom!(format)) }
+      expect(made).to include([ "timestamp-is", "package-report" ], [ "generated-at", "2027-01-05T09:00:00Z" ])
+    end
     expect(document["serialNumber"]).not_to eq(sbom!("cyclonedx")["serialNumber"])
   end
 
@@ -169,6 +174,8 @@ RSpec.describe "Operator API SBOM", type: :request do
       silent = enrolled_host(hostname: "vm-02.example.lan").first
       report_packages(silent, packages)
       unavailable!("distribution_unknown", "/hosts/#{silent.id}/sbom")
+      unnamed = debian_host(hostname: "vm-03.example.lan", os: ubuntu.merge("id" => "linux mint"), packages:)
+      unavailable!("distribution_unknown", "/hosts/#{unnamed.id}/sbom")
       host.agent_credentials.update_all(created_at: 1.day.ago)
       Enrollment::IssueToken.call(host:, actor: Audit::SYSTEM)
       unavailable!("reenrolled")
@@ -196,6 +203,17 @@ RSpec.describe "Operator API SBOM", type: :request do
     expect_refusal(:forbidden, "scope_required")
     read("/hosts/999999999/sbom")
     expect_refusal(:not_found, "not_found")
+  end
+
+  it "is limited to 30 a minute for each credential, below the limit on reads" do
+    limit = OperatorApi.config.sbom_rate_limit[:to]
+    expect(limit).to eq(30)
+    missing = "/hosts/999999999/sbom" # counted before any lookup
+    limit.times { read(missing) }
+    expect_refusal(:not_found, "not_found")
+    read(missing)
+    expect_refusal(:too_many_requests, "rate_limited")
+    expect(response.headers["Retry-After"]).to eq("60")
   end
 
   it "refuses a format or a parameter it does not have" do

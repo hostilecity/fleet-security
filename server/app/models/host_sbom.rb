@@ -13,7 +13,7 @@ class HostSbom
     "unsupported_package_manager" => "The host's package manager is not supported, so its packages are not known.",
     "package_database_unreadable" => "The host's latest package report could not read the package database, so its packages are not known now.",
     "no_packages_reported" => "The host's latest package report lists no packages, which no dpkg host can have.",
-    "distribution_unknown" => "The host's current machine has not reported its distribution, which every package URL names."
+    "distribution_unknown" => "The host's current machine has not reported a distribution that a package URL can name."
   }.freeze
   # An os-release ID (os-release(5)): the namespace of every package URL.
   OS_ID = /\A[a-z0-9][a-z0-9._-]{0,63}\z/

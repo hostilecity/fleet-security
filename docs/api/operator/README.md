@@ -266,7 +266,7 @@ curl -fsS -H "Authorization: Bearer $CREDENTIAL" "https://<agent hostname>/api/o
 | `cyclonedx` (default) | CycloneDX 1.6 JSON | `application/vnd.cyclonedx+json; version=1.6` |
 | `spdx` | SPDX 2.3 JSON | `application/spdx+json` |
 
-- **The time in the document is the package report's** (`metadata.timestamp`, `creationInfo.created`), not the request's. Check it: a host that stopped reporting still has its last SBOM.
+- **The time in the document is the package report's** (`metadata.timestamp`, `creationInfo.created`), not the request's, and `fleet-security:timestamp-is` says so. Check it: a host that stopped reporting still has its last SBOM. To order two exports, use `fleet-security:generated-at`, the time of the request.
 - **Never an empty SBOM.** When the packages of the host's current machine are not known, the answer is `409 sbom_unavailable`, and `error.reason` is one of:
 
 | Reason | Meaning |
@@ -276,12 +276,12 @@ curl -fsS -H "Authorization: Bearer $CREDENTIAL" "https://<agent hostname>/api/o
 | `unsupported_package_manager` | The host has no dpkg |
 | `package_database_unreadable` | The latest report could not read the package database. `/packages` still gives the last list that could be read; an SBOM is not made from it |
 | `no_packages_reported` | The report was empty, which no dpkg host can be |
-| `distribution_unknown` | The host's current machine has not reported its distribution, which every package URL names |
+| `distribution_unknown` | The host's current machine has not reported a distribution that a package URL can name: none yet, or an `ID` that os-release does not allow |
 
 - **Package URLs:** `pkg:deb/debian/libstdc%2B%2B6@14.2.0-19?arch=amd64&distro=debian-13&upstream=gcc-14`. An epoch is part of a deb's version (`@1:1.3-1`). `distro` is the os-release `ID` and `VERSION_ID`. `upstream` is the source package, given for every package. It is not defined by the package URL specification: it is the name Syft and Grype use. The source's version is not known, so it is not given.
 - **Vendor packages** (Docker, PostgreSQL's PGDG) are included, under the host's distribution as dpkg has them, and marked: `repository_url` in the package URL, the repository as `supplier`, and `fleet-security:vendor-repository`. A tool that ignores the marks compares them with the distribution's advisories.
 - **A package without a mark is not known to be the distribution's.** Only allow-listed repositories are recognised, and only while `fleet-security:vendor-packages-known` is `true`: it is `false` without a config report of the last 3 days that could read them. A package upgraded since that report is unmarked until the next one.
-- **What the server knows of the evidence** is in CycloneDX `metadata.properties`, and in SPDX `annotations` as `name=value`, each name starting `fleet-security:`: `host-id`, `enrollment-state`, `package-report-id`, `package-report-received-at`, `skipped-packages` (named by the report but not listed, such as an interrupted installation), `vendor-packages-known`, and one `caveat` for each code `/packages` gives.
+- **What the server knows of the evidence** is in CycloneDX `metadata.properties`, and in SPDX `annotations` as `name=value`, each name starting `fleet-security:`: `timestamp-is` (`package-report`), `generated-at`, `host-id`, `enrollment-state`, `package-report-id`, `package-report-received-at`, `skipped-packages` (named by the report but not listed, such as an interrupted installation), `vendor-packages-known`, and one `caveat` for each code `/packages` gives.
 - **Not covered:** snaps, containers, language packages and anything else installed without dpkg. CycloneDX `compositions` is therefore never `complete`: `incomplete` when packages were skipped or the host has snaps, else `unknown`. Licences, dependencies and checksums are not collected and not claimed.
 - If the connection breaks, the JSON is cut off and does not parse. Ask again.
 
@@ -352,6 +352,7 @@ All per server process, in memory, as the agent API's (with several processes, a
 | Limit | Default | Setting |
 |---|---|---|
 | Reads per credential per minute | 120 | `FLEET_OPERATOR_API_RATE_LIMIT_PER_MINUTE` |
+| SBOMs per credential per minute (they count as reads too) | 30 | `FLEET_OPERATOR_API_SBOM_LIMIT_PER_MINUTE` |
 | Writes per credential per minute | 10 | `FLEET_OPERATOR_API_WRITE_LIMIT_PER_MINUTE` |
 | Never-enrolled pending hosts per credential | 25 (then `409 too_many_pending_hosts`) | `FLEET_OPERATOR_API_MAX_PENDING_HOSTS` |
 | Failed authentications per client address per minute (IPv6 per /64) | 60 | `FLEET_API_FAILED_AUTH_LIMIT_PER_MINUTE` (shared setting, separate counters) |

@@ -28,7 +28,8 @@ None.
 - **`409 sbom_unavailable` with a reason** when the packages of the host's current machine are not known. Unlike `/packages`, an unreadable report is an error also when an earlier list was read: an SBOM travels to tools that would not see the warning.
 - **An epoch is part of the version** (`@1:2.4.47-2`), as the purl specification's `deb` examples have it. An `epoch` qualifier is for rpm.
 - **`distro` is `debian-13`**, not the codename the specification's examples use: it is known for every release. **`upstream`** is not in the specification. It is Syft's and Grype's name for the source package, and the only way to give it on the binary package's URL. It is given for every package, without a version, since the agent does not report the source's.
-- **The timestamp is the earlier of when the report was collected and when it arrived**, so an agent whose clock is ahead cannot date an SBOM in the future.
+- **The timestamp is the earlier of when the report was collected and when it arrived**, so an agent whose clock is ahead cannot date an SBOM in the future. Both standards mean the document's creation by that field, so both formats also say `timestamp-is=package-report` and `generated-at` (review of #619).
+- **30 SBOMs a minute for each credential** (`FLEET_OPERATOR_API_SBOM_LIMIT_PER_MINUTE`), below the 120 reads they count in, since a long one takes about a second (review of #619).
 - **Vendor packages stay under the distribution's namespace** with `repository_url` and a supplier. The agent matches them by name, architecture and version to an allow-listed repository. No other package gets a supplier.
 - **Everything is read before the first byte**, so a failure is an error answer and never half a document. The text is then streamed. The rows are at most 20,000, the limit of a report.
 - Not audited, as every read (ADR 0033).
