@@ -53,7 +53,7 @@ The supervisor checks in with the real server every few seconds, over the app's 
 ### A test, from start to clean-up
 
 1. **Check.** Start is refused when the disk would be left with less than the reserve (10 GB, or a tenth of the disk if that is more), or when the server has less memory free than the test may use, plus 1 GB.
-2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches of about a second, each followed by a pause at least as long. The copying is the scale benchmark's (`script/benchmark/seed.rb`). Half of the hosts are Ubuntu. All start offline.
+2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches of about a second, each followed by a pause at least as long. The copying is the scale benchmark's (`lib/load_test/host_copies.rb`). Half of the hosts are Ubuntu. All start offline.
 3. **Run.** The copy uses the real server's process, thread and liveness settings. Simulated agents send real requests over HTTPS, a new connection each, at the real fleet's current intervals.
 4. **Find the limit** ([below](#finding-the-limit)).
 5. **Stop,** by the operator, automatically, or by the time limit: 1 hour, or 4, counted from the end of the set-up. The set-up has a limit of its own.

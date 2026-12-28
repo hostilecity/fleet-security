@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_604001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_28_605001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -798,6 +798,33 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_604001) do
     t.check_constraint "id = 1", name: "load_test_check_ins_one_row"
   end
 
+  create_table "load_test_runs", force: :cascade do |t|
+    t.integer "hosts", null: false
+    t.string "data", null: false
+    t.integer "minutes", null: false
+    t.string "state", default: "requested", null: false
+    t.bigint "started_by_id", null: false
+    t.bigint "stopped_by_id"
+    t.string "instance"
+    t.jsonb "sizing", default: {}, null: false
+    t.integer "online_at_start", default: 0, null: false
+    t.string "failing_at_start", default: [], null: false, array: true
+    t.integer "hosts_done", default: 0, null: false
+    t.bigint "disk_used_bytes"
+    t.string "end_reason"
+    t.bigint "end_figure"
+    t.datetime "running_at"
+    t.datetime "ended_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "(((state)::text <> 'finished'::text))", name: "index_load_test_runs_one_unfinished", unique: true, where: "((state)::text <> 'finished'::text)"
+    t.index ["started_by_id"], name: "index_load_test_runs_on_started_by_id"
+    t.index ["stopped_by_id"], name: "index_load_test_runs_on_stopped_by_id"
+    t.check_constraint "(state::text <> ALL (ARRAY['stopping'::character varying, 'finished'::character varying]::text[])) OR end_reason IS NOT NULL AND ended_at IS NOT NULL", name: "load_test_runs_end_has_reason"
+    t.check_constraint "data::text = ANY (ARRAY['realistic'::character varying, 'light'::character varying]::text[])", name: "load_test_runs_data_valid"
+    t.check_constraint "state::text = ANY (ARRAY['requested'::character varying, 'setting_up'::character varying, 'running'::character varying, 'stopping'::character varying, 'finished'::character varying]::text[])", name: "load_test_runs_state_valid"
+  end
+
   create_table "onboarding_requests", force: :cascade do |t|
     t.string "device_code_digest", limit: 64, null: false
     t.string "user_code", limit: 9, null: false
@@ -1402,6 +1429,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_604001) do
   add_foreign_key "host_package_sets", "hosts"
   add_foreign_key "host_vulnerability_evaluations", "hosts"
   add_foreign_key "hosts", "service_credentials", column: ["created_by_service_credential_id", "created_by_lineage_id"], primary_key: ["id", "lineage_id"], name: "fk_hosts_created_by_service_credential"
+  add_foreign_key "load_test_runs", "operators", column: "started_by_id"
+  add_foreign_key "load_test_runs", "operators", column: "stopped_by_id"
   add_foreign_key "rule_import_previews", "operators", on_delete: :cascade
   add_foreign_key "signal_imports", "operators"
   add_foreign_key "task_allowed_services", "operators", column: "added_by_id"

@@ -138,7 +138,7 @@ The next sweep, within 10 minutes, queues them again, for exactly their hosts, w
 
 ### Load testing: `FLEET_LOAD_TEST`
 
-Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow. The **Load test** tab then says "ready". It cannot start a test yet ([ADR 0039](../decisions/0039-load-test.md)). `false` or unset removes everything of it at the next deploy.
+Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow. The **Load test** tab then offers a test ([ADR 0039](../decisions/0039-load-test.md)). `false` or unset removes everything of it at the next deploy.
 
 **What the deploy adds:** one container, `fleet-cmdb-loadtest`, and its image, about 265 MB on top of the app's. It is built after the new app is up, so the app never waits for it. Every deploy downloads PostgreSQL anew, with its security updates (14 seconds in Deploy CI).
 
@@ -147,6 +147,22 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 - **The limits follow the server's size at each deploy.** After giving the server more cores or memory, deploy again.
 - **It never stops the app from starting.** If something of it fails, the deploy passes with a warning that says what, and the tab says "Load testing is not answering".
 - **A deploy ends a running test.**
+
+**What a test does so far:** it makes up to 1,000 simulated hosts in a PostgreSQL of its own, inside that container, and removes them. They are offline and cannot be looked at yet. Realistic data takes 2 MB of disk a host and 1 GB for the rest. Your real fleet, its audit log and its backups hold nothing of it but one row for each test and two audit entries, for its start and its stop.
+
+**A test ends** when you stop it, after 1 or 4 hours, or by itself. The tab says why. By itself it ends when:
+
+| | |
+|---|---|
+| The real server is slow | it took over a second to answer three times in a row (within about 15 seconds) |
+| It does not answer | for 30 seconds. A restart of the app is usually shorter, and the test goes on |
+| It is not well | its database, its every-minute jobs or its live updates fail in `/health`, and did not at the start |
+| Real hosts are gone | at least 2, and at least 5% of those online at the start |
+| The disk fills up | under 10 GB is free, or under a tenth of the disk if that is more; or the test uses 1.5 times what it should |
+| Memory runs out | the server has under 512 MB available |
+| Something of the test fails | one of its processes ended, or the set-up took twice as long as expected (at least 10 minutes) |
+
+**Then everything of it is deleted,** within seconds: the container restarts, which ends every process of the test, and deletes the test's folder before anything else. A crash, a reboot and a full disk end the same way. If the folder cannot be deleted, the tab says so, and no test starts until it is gone.
 
 **If it is not answering:** read the warnings of the last Deploy run, then `docker logs fleet-cmdb-loadtest`, and `docker logs fleet-cmdb 2>&1 | grep 'load test'`. Running the Deploy workflow again makes all of it new.
 

@@ -1,19 +1,35 @@
 require "rails_helper"
 require Rails.root.join("lib/load_test/supervisor").to_s
 
-# What the load test's container runs (FR-S.8, ADR 0039). Its container, without a network, is Deploy CI's to check.
+# What the load test's container runs (FR-S.8, ADR 0039). Its container, a real PostgreSQL and every way to end a test are
+# Deploy CI's to check (ops/test/load-test-deploy.sh).
 RSpec.describe LoadTest::Supervisor do
   let(:dir) { Dir.mktmpdir }
   let(:socket) { File.join(dir, "app.sock") }
   let(:output) { StringIO.new }
-  let(:supervisor) { described_class.new(socket:, output:) }
+  let(:left) { [] }
+  let(:supervisor) { described_class.new(socket:, output:, leave: -> { left << :exit; throw :exit }) }
+  let(:data) { LoadTest::Paths::DATA }
+  let(:ended_file) { LoadTest::Paths::ENDED }
+  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, answered: nil, last_lines: [ "PANIC: no space" ]) }
+  let(:run) { { "id" => 7, "hosts" => 300, "data" => "realistic", "minutes" => 60 } }
+  let(:now) { [ 1_000.0 ] }
+  let(:disk) { { free: 64 * LoadTest::Limits::GB } }
 
   before do
-    allow(Open3).to receive(:capture2).with("df", "-B1", "--output=size,avail", "/data").and_return([ "1B-blocks Avail\n     1000   400\n", nil ])
+    stub_const("LoadTest::Paths::DATA", File.join(dir, "load-test"))
+    stub_const("LoadTest::Paths::ENDED", File.join(dir, "ended.json"))
+    stub_const("ENV", ENV.to_h.merge("LOAD_TEST_DEPLOY_CORES" => "4", "LOAD_TEST_DEPLOY_MEMORY_MB" => "16000", "LOAD_TEST_LIMIT_MB" => "8000"))
+    allow(Open3).to receive(:capture2).with("df", "-B1", "--output=size,avail", "/data") { [ "1B-blocks Avail\n #{100 * LoadTest::Limits::GB} #{disk[:free]}\n", nil ] }
+    allow(Open3).to receive(:capture2).with("du", "-s", "--block-size=1", LoadTest::Paths::DATA, err: File::NULL).and_return([ "5000\t/x\n", nil ])
+    allow(LoadTest::Copy).to receive(:new).with(hosts: 300, data: "realistic").and_return(copy)
+    allow(supervisor).to receive(:networks).and_return([])
+    allow(supervisor).to receive(:clock) { now.first }
   end
+
   after { FileUtils.rm_rf(dir) }
 
-  # An app that answers each check-in with the next of these, and what it was sent.
+  # An app that answers each check-in with the next of these: a hash as JSON, or a string as it is. Yields what it was sent.
   def app_answering(*answers)
     server = UNIXServer.new(socket)
     received = []
@@ -22,7 +38,7 @@ RSpec.describe LoadTest::Supervisor do
         client = server.accept
         head = client.gets("\r\n\r\n")
         received << [ head, client.read(head[/content-length: (\d+)/i, 1].to_i) ]
-        client.write(answer)
+        client.write(answer.is_a?(Hash) ? http("200 OK", answer.to_json) : answer)
         client.close
       end
     end
@@ -30,60 +46,85 @@ RSpec.describe LoadTest::Supervisor do
   ensure
     thread&.kill&.join
     server&.close
+    FileUtils.rm_f(socket)
   end
 
   def http(status, body) = "HTTP/1.1 #{status}\r\ncontent-length: #{body.bytesize}\r\nconnection: close\r\n\r\n#{body}"
 
-  it "deletes what a test left before it does anything else, then checks in every 5 seconds" do
-    left = File.join(dir, "load-test")
-    FileUtils.mkdir_p(File.join(left, "postgresql"))
-    stub_const("LoadTest::Supervisor::DATA", left)
-    did = []
-    allow(supervisor).to receive(:check_in) { did << File.exist?(left) }
-    allow(supervisor).to receive(:sleep) { |seconds| did << seconds; throw :enough if did.size == 4 }
-    catch(:enough) { supervisor.run }
-    expect(did).to eq([ false, 5, false, 5 ])
+  def told(minutes: 60, id: 7) = { command: "run", run: run.merge("minutes" => minutes, "id" => id) }
+
+  # A supervisor that runs the test, having heard of it in one check-in.
+  def in_test
+    app_answering(told) { supervisor.turn }
+    expect(copy).to have_received(:start)
   end
 
-  it "deletes one fixed folder" do
-    expect(described_class::DATA).to eq("/data/load-test")
-  end
+  # Runs turns until it exits. True when it did.
+  def exits?(turns = 1) = catch(:exit) { turns.times { supervisor.turn }; return false } || true
 
-  it "does nothing while that folder cannot be deleted" do
-    stub_const("LoadTest::Supervisor::DATA", dir)
-    allow(FileUtils).to receive(:rm_rf).with(dir)
-    expect(supervisor).not_to receive(:check_in)
-    expect { supervisor.run }.to raise_error(/could not be deleted/)
-    allow(FileUtils).to receive(:rm_rf).and_call_original
-  end
+  def written = JSON.parse(File.read(ended_file))
 
-  it "sends the server's size, which the app accepts, and returns the answer" do
-    allow(supervisor).to receive(:networks).and_return([])
-    app_answering(http("200 OK", '{"command":"wait"}')) do |received|
-      expect(supervisor.check_in).to eq("command" => "wait")
-      head, body = received.first
-      expect(head).to start_with("POST /load-test/check-in HTTP/1.1\r\n").and include("Host: localhost")
-      expect(LoadTest::CheckInReport.parse(body)).to include("state" => "ready", "cores" => Etc.nprocessors, "disk_bytes" => 1000, "disk_free_bytes" => 400)
-      expect(JSON.parse(body)["memory_bytes"]).to be > JSON.parse(body)["memory_free_bytes"]
+  describe "with no test" do
+    it "deletes what a test left before it does anything else, then checks in every 5 seconds" do
+      FileUtils.mkdir_p(File.join(data, "postgresql"))
+      did = []
+      allow(supervisor).to receive(:turn) { did << File.exist?(data) }
+      allow(supervisor).to receive(:sleep) { |seconds| did << seconds; throw :enough if did.size == 4 }
+      catch(:enough) { supervisor.run }
+      expect(did).to eq([ false, 5, false, 5 ])
     end
-  end
 
-  it "has no answer without the app, or with a refusal or nonsense, and logs each change once" do
-    2.times { expect(supervisor.check_in).to be_nil }
-    app_answering(http("503 Service Unavailable", ""), http("200 OK", "<html>"), "nonsense\r\n\r\n", "", http("200 OK", "{}"), http("200 OK", "{}")) do
-      4.times { expect(supervisor.check_in).to be_nil }
-      2.times { expect(supervisor.check_in).to eq({}) }
+    it "sends the server's size, which the app accepts" do
+      allow(Socket).to receive(:gethostname).and_return("0123456789ab")
+      app_answering({ command: "wait" }) do |received|
+        expect(supervisor.check_in).to eq("command" => "wait")
+        head, body = received.first
+        expect(head).to start_with("POST /load-test/check-in HTTP/1.1\r\n").and include("Host: localhost")
+        expect(LoadTest::CheckInReport.parse(body)).to include("state" => "ready", "instance" => "0123456789ab", "cores" => Etc.nprocessors, "disk_free_bytes" => disk[:free],
+                                                               "deploy_cores" => 4, "deploy_memory_bytes" => 16_000.megabytes, "limit_bytes" => 8_000.megabytes)
+        expect(JSON.parse(body)["memory_bytes"]).to be > JSON.parse(body)["memory_free_bytes"]
+      end
     end
-    expect(output.string.lines.map { |line| line[/no answer from the app: \S+|the app answers/] })
-      .to eq([ "no answer from the app: Errno::ENOENT", "no answer from the app: LoadTest::Supervisor::Refused",
-               "no answer from the app: JSON::ParserError", "no answer from the app: Net::HTTPBadResponse",
-               "no answer from the app: EOFError", "the app answers" ])
+
+    it "has no answer without the app, or with a refusal or nonsense, and logs each change once" do
+      2.times { expect(supervisor.check_in).to be_nil }
+      app_answering(http("503 Service Unavailable", ""), http("200 OK", "<html>"), "nonsense\r\n\r\n", "", {}, {}) do
+        4.times { expect(supervisor.check_in).to be_nil }
+        2.times { expect(supervisor.check_in).to eq({}) }
+      end
+      expect(output.string.lines.map { |line| line[/no answer from the app: \S+|the app answers/] })
+        .to eq([ "no answer from the app: Errno::ENOENT", "no answer from the app: LoadTest::Supervisor::Refused",
+                 "no answer from the app: JSON::ParserError", "no answer from the app: Net::HTTPBadResponse",
+                 "no answer from the app: EOFError", "the app answers" ])
+    end
+
+    it "starts no test while it has a network, or while the last one is not gone, and tries that again every minute" do
+      allow(supervisor).to receive(:networks).and_return([ "eth0" ])
+      app_answering(told) { supervisor.turn }
+      allow(supervisor).to receive(:networks).and_return([])
+      FileUtils.mkdir_p(data)
+      allow(FileUtils).to receive(:rm_rf).with(data)
+      allow(supervisor).to receive(:sleep) { throw :enough }
+      app_answering(told, told, told) do |received|
+        catch(:enough) { supervisor.run }
+        now[0] += 59
+        supervisor.turn
+        expect(FileUtils).to have_received(:rm_rf).once
+        expect(JSON.parse(received.last.last)).to include("state" => "leftover", "left_bytes" => 5000)
+        expect(LoadTest::Copy).not_to have_received(:new)
+        now[0] += 1
+        allow(FileUtils).to receive(:rm_rf).and_call_original
+        supervisor.turn
+        expect(LoadTest::Copy).to have_received(:new)
+      end
+    end
   end
 
   describe "a network, which its container must not have" do
     def interface(name, flags: Socket::IFF_UP, addr: nil) = instance_double(Socket::Ifaddr, name:, flags:, addr:)
 
     def networks(*interfaces)
+      allow(supervisor).to receive(:networks).and_call_original
       allow(Socket).to receive(:getifaddrs).and_return([ interface("lo", addr: Addrinfo.ip("127.0.0.1")), *interfaces ])
       supervisor.networks
     end
@@ -98,8 +139,173 @@ RSpec.describe LoadTest::Supervisor do
     it "is reported" do
       networks(interface("eth0"))
       expect(supervisor.report[:state]).to eq("network")
-      networks
-      expect(supervisor.report[:state]).to eq("ready")
     end
+  end
+
+  describe "a test" do
+    it "is reported every 2 seconds, with how fast the app answers" do
+      in_test
+      allow(copy).to receive(:filled).and_return(nil, nil, true)
+      app_answering(told, told) do |received|
+        expect(exits?(1)).to be(false)
+        expect(LoadTest::CheckInReport.parse(received.first.last)).to include("state" => "setting_up", "run" => 7, "hosts_done" => 40, "disk_used_bytes" => 5000, "answer_ms" => 0)
+      end
+      expect(copy).to have_received(:answered).with(0).at_least(:once)
+      allow(copy).to receive(:filled).and_return(true)
+      expect(supervisor.report[:state]).to eq("running")
+      allow(supervisor).to receive(:clean_up)
+      allow(supervisor).to receive(:turn)
+      allow(supervisor).to receive(:sleep) { |seconds| expect(seconds).to eq(2); throw :enough }
+      catch(:enough) { supervisor.run }
+    end
+
+    it "does not mind that the note on the app's speed cannot be written" do
+      in_test
+      allow(copy).to receive(:answered).and_raise(Errno::ENOSPC)
+      app_answering(told) { expect(exits?).to be(false) }
+    end
+
+    it "ends when the app says so: the last check-in and the file say why, and it exits" do
+      in_test
+      app_answering({ command: "stop", reason: "operator" }, { command: "stop", reason: "operator" }) do |received|
+        expect(exits?).to be(true)
+        expect(JSON.parse(received.last.last)["ended"]).to include("run" => 7, "reason" => "operator", "hosts_done" => 40, "disk_used_bytes" => 5000, "at" => be_within(5).of(Time.now.to_i))
+        expect(LoadTest::CheckInReport.parse(received.last.last)).to be_present
+      end
+      expect(File.exist?(ended_file)).to be(false) # the app has it
+    end
+
+    it "ends when the app knows of no test, or of another" do
+      [ { command: "wait" }, told(id: 8) ].each do |answer|
+        other = described_class.new(socket:, output:, leave: -> { throw :exit, :left })
+        allow(other).to receive(:networks).and_return([])
+        app_answering(told, answer) do
+          expect(catch(:exit) { 2.times { other.turn } }).to eq(:left)
+        end
+        expect(written).to include("run" => 7, "reason" => "interrupted")
+      end
+    end
+
+    it "ends when PostgreSQL cannot be made" do
+      allow(copy).to receive(:start).and_raise(Errno::ENOSPC)
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "process")
+    end
+
+    it "shows the log's end when one of its processes ended" do
+      in_test
+      allow(copy).to receive(:ended).and_return(:postgres)
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "process")
+      expect(output.string).to include("postgres ended by itself:\nPANIC: no space")
+    end
+
+    it "ends when the disk's reserve is reached, with the figure" do
+      in_test
+      disk[:free] = 9 * LoadTest::Limits::GB
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "disk", "figure" => 9 * LoadTest::Limits::GB)
+    end
+
+    it "counts its time from the end of the set-up, and the set-up's own from the start" do
+      in_test
+      now[0] += 599
+      app_answering(told) { expect(exits?).to be(false) }
+      allow(copy).to receive(:filled).and_return(true)
+      app_answering(told) { expect(exits?).to be(false) }
+      now[0] += 3_599
+      app_answering(told) { expect(exits?).to be(false) }
+      now[0] += 1
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "time", "figure" => 60)
+    end
+
+    it "ends when the set-up takes too long" do
+      in_test
+      now[0] += 600
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "setup_time", "figure" => 10)
+    end
+
+    it "ends 30 seconds after the last answer, whatever the reason there was none" do
+      in_test
+      now[0] += 29
+      expect(exits?).to be(false)
+      now[0] += 1
+      expect(exits?).to be(true)
+      expect(written).to include("reason" => "unanswered")
+    end
+
+    it "ends after three answers in a row that took over a second" do
+      in_test
+      slow = lambda do |seconds|
+        allow(supervisor).to receive(:post) { now[0] += seconds; told.deep_stringify_keys }
+        exits?
+      end
+      expect([ slow.(1.1), slow.(1.1), slow.(1), slow.(1.1), slow.(1.1) ]).to eq([ false ] * 5)
+      expect(slow.(1.1)).to be(true)
+      expect(output.string).to include("test 7 ends: slow")
+    end
+
+    it "counts an answer that takes too long to wait for, or an app still busy with the last, as slow" do
+      in_test
+      stub_const("LoadTest::Supervisor::TIMEOUT_IN_TEST", 0.05)
+      server = UNIXServer.new(socket) # takes connections and never answers, as a stopped app does
+      expect(exits?(2)).to be(false)
+      server.close
+      FileUtils.rm_f(socket)
+      app_answering(http("503 Service Unavailable", "")) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "slow")
+    end
+  end
+
+  # AC-5.2: whatever happens at the end, it exits. Only that is sure to end every process of the test.
+  describe "the end" do
+    it "comes with a full disk and no app" do
+      in_test
+      disk[:free] = 0
+      allow(File).to receive(:write).and_raise(Errno::ENOSPC)
+      asked = 0
+      allow(copy).to receive(:hosts_done) { (asked += 1) > 2 ? raise(Errno::EIO) : 40 } # once it is ending
+      expect(exits?(2)).to be(true)
+      expect(left).to eq([ :exit ])
+      expect(File.exist?(ended_file)).to be(false)
+    end
+
+    it "is told by the next one's first check-in when nobody heard the last, and only then is the file deleted" do
+      File.write(ended_file, { run: 7, reason: "unanswered", at: 1 }.to_json)
+      allow(supervisor).to receive(:sleep) { throw :enough }
+      catch(:enough) { supervisor.run }
+      expect(File.exist?(ended_file)).to be(true)
+      app_answering({ command: "wait" }, { command: "wait" }) do |received|
+        2.times { supervisor.turn }
+        expect(received.map { |_, body| JSON.parse(body)["ended"] }).to eq([ { "run" => 7, "reason" => "unanswered", "at" => 1 }, nil ])
+      end
+      expect(File.exist?(ended_file)).to be(false)
+    end
+
+    it "is forgotten when the app cannot read it, so that the next check-ins are answered" do
+      File.write(ended_file, { run: "x" }.to_json)
+      allow(supervisor).to receive(:sleep) { throw :enough }
+      app_answering(http("422 Unprocessable Content", "")) { catch(:enough) { supervisor.run } }
+      expect(File.exist?(ended_file)).to be(false)
+      expect(supervisor.report).not_to have_key(:ended)
+    end
+
+    it "ignores a file cut short by a full disk" do
+      File.write(ended_file, '{"run":')
+      allow(supervisor).to receive(:sleep) { throw :enough }
+      app_answering({ command: "wait" }) do |received|
+        catch(:enough) { supervisor.run }
+        expect(JSON.parse(received.sole.last)).not_to have_key("ended")
+      end
+    end
+  end
+
+  it "deletes one fixed folder, and keeps everything of a test in it" do
+    folder = Rails.root.join("lib/load_test/paths.rb").read
+    expect(folder).to include('DATA = "/data/load-test".freeze')
+    expect([ LoadTest::Paths::POSTGRES, LoadTest::Paths::SOCKETS, LoadTest::Paths::PROGRESS, LoadTest::Paths::ANSWER, LoadTest::Copy::LOG, LoadTest::Copy::TEMPORARY ]).to all(start_with("/data/load-test/"))
+    expect(folder).not_to include("ENV")
   end
 end

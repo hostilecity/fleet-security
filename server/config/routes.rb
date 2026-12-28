@@ -224,8 +224,14 @@ Rails.application.routes.draw do
         end
       end
     end
-    # Load test (FR-S.8, ADR 0039): off, ready or not answering.
+    # Load test (FR-S.8, ADR 0039): the settings and starting one, then each test's own page. Neither starting nor stopping
+    # reaches a real host, so there is no confirmation page and no second factor.
     get "load-test", to: "load_tests#show", as: :load_test
+    post "load-test", to: "load_tests#create"
+    get "load-test/need", to: "load_tests#need", as: :load_test_need
+    get "load-test/runs/:id", to: "load_test_runs#show", as: :load_test_run, constraints: { id: /\d{1,18}/ }
+    get "load-test/runs/:id/progress", to: "load_test_runs#progress", as: :progress_load_test_run, constraints: { id: /\d{1,18}/ }
+    post "load-test/runs/:id/stop", to: "load_test_runs#stop", as: :stop_load_test_run, constraints: { id: /\d{1,18}/ }
     # Advisory data sources (P2-D06): refreshing is a confirmation page (GET) and a CSRF-protected POST, limited
     # by the cool-down (P2-S15); an upload is a CSRF-protected POST whose result has its own page.
     get "data-sources", to: "data_sources#show", as: :data_sources

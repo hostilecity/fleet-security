@@ -95,11 +95,14 @@ module AuditEntriesHelper
     Audit::Actions::SERVICE_CREDENTIAL_CREATED => "Service credential created",
     Audit::Actions::SERVICE_CREDENTIAL_REVOKED => "Service credential revoked",
     Audit::Actions::SERVICE_CREDENTIAL_REPLACED => "Service credential replaced",
-    Audit::Actions::SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED => "Pre-registration refused"
+    Audit::Actions::SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED => "Pre-registration refused",
+    # Load tests (FR-S.8).
+    Audit::Actions::LOAD_TEST_STARTED => "Load test started",
+    Audit::Actions::LOAD_TEST_STOPPED => "Load test stopped"
   }.freeze
 
   # Groups for the action filter, by the part before the dot. Actions added later group themselves.
-  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials" }.freeze
+  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "load_test" => "Load tests" }.freeze
 
   SETTING_NAMES = { "liveness.online_threshold_minutes" => "Online threshold", "liveness.stale_threshold_minutes" => "Stale threshold" }.freeze
   INTERVAL_SETTING_NAMES = { "agent.heartbeat_seconds" => "Agent heartbeat interval", "agent.inventory_seconds" => "Agent inventory interval" }.freeze
@@ -179,6 +182,10 @@ module AuditEntriesHelper
     "ended_why" => [ "Why it ended", false ],
     # Create-task flow (P3-S08, #32): a refused creation.
     "problems" => [ "Why refused", false ],
+    # Load tests (FR-S.8).
+    "simulated_hosts" => [ "Simulated hosts", true ],
+    "data" => [ "Data", false ],
+    "minutes" => [ "Minutes", true ],
     **TASK_LIMIT_NAMES.transform_values { |label| [ label, true ] },
     **SETTING_NAMES.keys.index_with { [ "Minutes", true ] },
     **INTERVAL_SETTING_NAMES.keys.index_with { [ "Seconds", true ] }

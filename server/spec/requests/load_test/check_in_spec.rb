@@ -3,7 +3,7 @@ require "rails_helper"
 # The load test's check-in (FR-S.8, ADR 0039): only on the app's Unix socket, which serves nothing else.
 RSpec.describe "Load test check-in", type: :request do
   let(:pair) { UNIXSocket.pair }
-  let(:report) { { state: "ready", cores: 4, memory_bytes: 16.gigabytes, memory_free_bytes: 9.gigabytes, disk_bytes: 100.gigabytes, disk_free_bytes: 64.gigabytes } }
+  let(:report) { load_test_report }
 
   after { pair.each(&:close) }
 
@@ -27,6 +27,18 @@ RSpec.describe "Load test check-in", type: :request do
     expect(LoadTestCheckIn.last_one).to be_answering.and have_attributes(report: include("cores" => 8))
   end
 
+  it "tells the container of a test, and keeps no result in the last check-in" do
+    allow(LoadTest::RealServer).to receive(:failing).and_return([])
+    run = load_test_run
+    check_in
+    expect(response.parsed_body).to include("command" => "run", "run" => { "id" => run.id, "hosts" => 300, "data" => "realistic", "minutes" => 60 })
+    check_in(report.merge(state: "setting_up", run: run.id, hosts_done: 0, disk_used_bytes: 0, answer_ms: 12).to_json)
+    expect(run.reload.state).to eq("setting_up")
+    check_in(report.merge(ended: { run: run.id, reason: "disk", at: Time.current.to_i, figure: 5 }).to_json)
+    expect(run.reload).to have_attributes(state: "finished", end_reason: "disk")
+    expect(LoadTestCheckIn.last_one.report.keys).not_to include("ended")
+  end
+
   it "sends the number of web processes Puma runs" do
     expect(LoadTest::RealServer.web_processes).to eq(1) # not run by Puma here
     allow(Concurrent).to receive(:available_processor_count).and_return(4)
@@ -38,7 +50,9 @@ RSpec.describe "Load test check-in", type: :request do
 
   it "refuses what is not a check-in, and keeps nothing" do
     [ "", "{", "[]", "{}", report.except(:cores).to_json, report.merge(state: "<b>").to_json, report.merge(cores: "4").to_json,
-      report.merge(disk_bytes: -1).to_json, report.merge(note: "x").to_json, "\xff".b ].each do |body|
+      report.merge(disk_bytes: -1).to_json, report.merge(note: "x").to_json, report.merge(instance: "<b>").to_json, "\xff".b,
+      report.merge(run: 1).to_json, report.merge(state: "running").to_json, report.merge(state: "running", run: 1).to_json, report.merge(run: 1, hosts_done: 1, disk_used_bytes: 1).to_json,
+      report.merge(ended: { run: 1, reason: "<b>", at: 1 }).to_json, report.merge(ended: { run: 1, reason: "disk" }).to_json ].each do |body|
       check_in(body)
       expect(response).to have_http_status(:unprocessable_content), body.inspect
     end

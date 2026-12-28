@@ -51,8 +51,9 @@ module FleetBenchmark
   # distribution follows the seed's shares (FleetSimulator::Phase2.distribution; host 0, the Debian template, is
   # Debian); a body for a given distribution can be asked for with distribution:.
   class Payloads
-    def initialize(shares = FleetBenchmark.shares)
+    def initialize(shares = FleetBenchmark.shares, name = "bench")
       @shares = shares
+      @name = name
     end
 
     def example(name, file) = FleetSimulator::Payloads.example(name, file)
@@ -87,7 +88,7 @@ module FleetBenchmark
 
     def task_poll = { "schema_version" => 1, "agent_version" => AGENT_VERSION, "agent_state" => "idle" }
 
-    def hostname(index) = format("bench-%07d.example.lan", index)
+    def hostname(index) = format("#{@name}-%07d.example.lan", index)
     def machine_id(index) = Digest::SHA256.hexdigest("fleet-benchmark #{index}")[0, 32]
   end
 

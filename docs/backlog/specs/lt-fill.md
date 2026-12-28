@@ -28,14 +28,14 @@ Only the sizes built so far are shown: up to 1,000 here.
 
 ## The fill
 
-- The copying code of `script/benchmark/seed.rb` moves to `lib/load_test/fill.rb`, used by both. `bin/benchmark` keeps its options, results and refusal in production. Here it runs only when `LOAD_TEST_COPY` is set and the database is the socket in `/data/load-test`.
+- The copying code of `script/benchmark/seed.rb` moves to `lib/load_test/host_copies.rb`, used by both. `lib/load_test/fill.rb` adds the batches and what a test needs. `bin/benchmark` keeps its options, results and refusal in production. Here it runs only when `LOAD_TEST_COPY` is set and the database is the socket in `/data/load-test`.
 - **PostgreSQL** starts in the empty folder, on a socket only, with `fsync`, `full_page_writes` and `synchronous_commit` off and `wal_level=minimal`. The first three are turned on, and the data written out, before the first request, so the test's numbers are not flattered.
-- **In batches of about one second,** each its own transaction and sized from the speed of the one before. After each comes a pause at least as long, longer while a check-in takes over half a second. The rebuilds at the end work the same way. So the set-up takes about twice as long as measured without pauses. Batches are not forced to the disk one by one: that made a second app slower, not faster.
+- **In batches of about one second,** each its own transaction and sized from the speed of the one before. After each comes a pause at least as long, longer while a check-in takes over half a second. So the set-up takes about twice as long as measured without pauses. Batches are not forced to the disk one by one: that made a second app slower, not faster.
 - **The set-up has its own limit:** twice the time the page showed, at least 10 minutes. Then the test ends.
 - The page shows the hosts done.
 - **Data:** light is one round of history a host, with findings on the first 100. Realistic is the benchmark's full history and about 4,450 findings on every host. Half of the hosts are Ubuntu, a tenth of those with Pro.
 - **Hosts** are `sim-0000001` and up, tagged `simulated`, offline, last seen an hour ago.
-- **Triggers** are off while it copies. The summaries and per-rule counts are rebuilt after.
+- **Triggers stay on,** so the summaries and per-rule counts are right without a rebuild. The plan was to turn them off for speed. Measured with batches of whole hosts, a realistic host takes about 0.11 s either way. [LT-MILLION](lt-million.md) looks at it again for its sizes.
 - **It leaves no work behind:** the evaluation runs its imports queue are marked finished and the job queue is emptied. Left alone, they were picked up minutes later and took much of the CPU.
 - **The copy's settings:** new keys for each test, placeholders for the Google client (production mode refuses to start without one), no Sentry, every feed address empty.
 
@@ -66,7 +66,7 @@ The rules are ADR 0039's.
 - A spec for each rule on both sides of its threshold. With the app paused, a test ends within a minute.
 - A spec: with `/data` full and the app not answering, the supervisor still exits.
 - Specs: the fill refuses any other database; the folder's path cannot be changed.
-- Measure what a fill of 1,000 realistic hosts does to a second app, and put it in the PR.
+- What a fill does to a second app, measured in Deploy CI (4 cores, 16 GB) with the real app as that second app, a new HTTPS connection each time: while 1,000 realistic hosts were made in 215 seconds, `/health` (76 queries) was answered within 36 ms for 95% of 1,630 requests, the slowest in 50 ms. Before it, it was 39 and 71 ms. So nothing was noticeable. A server with fewer cores was not measured.
 
 ## Open questions
 

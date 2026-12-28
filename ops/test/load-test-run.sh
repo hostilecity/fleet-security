@@ -1,0 +1,203 @@
+#!/usr/bin/env bash
+# Load tests on a real Docker (FR-S.8, AC-5.2, AC-5.4), started and stopped as an operator does: whatever ends one, nothing of
+# it is left, and the tab says why. Deploy CI runs it after load-test-deploy.sh, on the app and PostgreSQL it already has.
+set -euo pipefail
+
+# shellcheck source=ops/test/load-test-common.sh
+. "$(dirname "${BASH_SOURCE[0]}")/load-test-common.sh"
+
+operator() { docker exec -i -e "LOAD_TEST_DO=$1" fleet-cmdb bin/rails runner - < ops/test/load-test-operator.rb 2> /dev/null; }
+real() { docker exec postgres psql -U postgres -d cmdb_production -Atc "$1"; }
+simulated() { in_test psql -h /data/load-test/sockets -U cmdb -d cmdb_production -Atc "$1"; }
+last() { real "SELECT $1 FROM load_test_runs ORDER BY id DESC LIMIT 1"; }
+# until_true SECONDS WHAT COMMAND...: waits for it, and fails the check when it does not come.
+until_true() {
+  local seconds="$1" what="$2" from=$SECONDS
+  shift 2
+  while ! "$@" > /dev/null 2>&1; do
+    if ((SECONDS - from > seconds)); then
+      echo "FAIL $what: not within $seconds seconds. $(real "SELECT state, end_reason, hosts_done FROM load_test_runs ORDER BY id DESC LIMIT 1"); $(docker logs --tail 40 "$test" 2>&1 | tail -n 12)"
+      failed=1
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "ok   $what (after $((SECONDS - from)) s)"
+}
+is() { [ "$(last state)" = "$1" ]; }
+has_hosts() { [ "$(last hosts_done)" -ge "$1" ]; }
+start() { # start HOSTS DATA: as the operator does
+  contains "a test of $1 $2 hosts starts" "Setting up" "$(operator "start $1 $2 60")"
+}
+# The supervisor's process on the runner: Docker's own init is beside it.
+supervisor() { docker top "$test" -o pid,args | awk '/load-test-supervisor/ && !/docker-init/ { print $1 }' | head -n 1; }
+# shellcheck disable=SC2016 # expanded in the container
+processes() { in_test sh -c 'for p in /proc/[0-9]*; do [ "${p#/proc/}" = "$$" ] || cat "$p/comm"; done' 2> /dev/null | sort | uniq -c | xargs; }
+hosts_before="$(real "SELECT count(*) FROM hosts")"
+runs="$(real "SELECT count(*) FROM load_test_runs")"
+audited() { real "SELECT count(*) FROM audit_entries WHERE action LIKE 'load_test.%'"; }
+entries="$(audited)"
+# ended REASON WHAT: the test is over for that reason, and nothing of it is left anywhere but its row and two audit entries.
+ended() {
+  until_true 40 "$2: it is over" is finished
+  runs=$((runs + 1)) entries=$((entries + 2))
+  expect "$2: because" "$1" "$(last end_reason)"
+  expect "$2: its folder is gone, with everything in it" "" "$(in_test ls -A /data)"
+  expect "$2: no shared memory is left" "" "$(in_test ls -A /dev/shm)"
+  expect "$2: only the supervisor runs" "1 docker-init 1 ruby" "$(processes | sed 's/ 1 sh$//')"
+  expect "$2: the real database has its row, two audit entries, and none of its hosts" "$runs $entries $hosts_before 0" \
+    "$(real "SELECT count(*) FROM load_test_runs") $(audited) $(real "SELECT count(*) FROM hosts") $(real "SELECT count(*) FROM hosts WHERE name LIKE 'sim-%'")"
+}
+
+# probe FILE: asks the real server for /health (76 queries) every 100 ms, a new connection each time, until the file is gone.
+probe() {
+  python3 - "$1" "$AGENT" "$DEPLOY_HTTPS_PORT" << 'PY'
+import http.client, os, socket, ssl, sys, time
+flag, host, port = sys.argv[1], sys.argv[2], int(sys.argv[3])
+context = ssl._create_unverified_context()
+times = {"/health": [], "/up": []}
+while os.path.exists(flag):
+    for path in times:
+        started = time.monotonic()
+        connection = http.client.HTTPSConnection("127.0.0.1", port, context=context, timeout=30)
+        connection.request("GET", path, headers={"Host": host})
+        connection.getresponse().read()
+        connection.close()
+        times[path].append((time.monotonic() - started) * 1000)
+        time.sleep(0.05)
+for path, ms in times.items():
+    ms.sort()
+    at = lambda share: ms[min(int(len(ms) * share), len(ms) - 1)]
+    print(f"  {path}: {len(ms)} requests, half within {at(0.5):.0f} ms, 95% within {at(0.95):.0f}, 99% within {at(0.99):.0f}, slowest {ms[-1]:.0f}")
+PY
+}
+
+echo "== start 300 realistic hosts, see them, stop"
+ship "$first"
+deploy "$first" false true
+expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
+wait_for_check_in
+df -h --output=size,avail / | xargs echo "disk:"
+probing="$RUNNER_TEMP/probing"
+touch "$probing"
+probe "$probing" > "$RUNNER_TEMP/probe-before" & probe_pid=$!
+sleep 30
+rm "$probing"
+wait "$probe_pid"
+hosts="${LOAD_TEST_MEASURE_HOSTS:-300}"
+began=$SECONDS
+start "$hosts" realistic
+touch "$probing"
+probe "$probing" > "$RUNNER_TEMP/probe-during" & probe_pid=$!
+until_true 60 "the page says that it is being set up" is setting_up
+until_true 600 "every host is made" is running
+rm "$probing"
+wait "$probe_pid"
+echo "set-up of $hosts realistic hosts: $((SECONDS - began)) s, $(in_test du -sh /data/load-test | cut -f1) of disk"
+echo "the real server's answers before, and during the set-up:"
+cat "$RUNNER_TEMP/probe-before" "$RUNNER_TEMP/probe-during"
+expect "they are all there, offline, half of them Ubuntu" "$hosts $hosts $((hosts / 2))" \
+  "$(simulated "SELECT count(*) FROM hosts WHERE name LIKE 'sim-%'") $(simulated "SELECT count(*) FROM host_liveness WHERE liveness_status = 'offline'") $(simulated "SELECT count(*) FROM host_inventories WHERE stable #>> '{os,id}' = 'ubuntu'")"
+expect "with about 4,450 findings each" yes "$(simulated "SELECT CASE WHEN count(*) BETWEEN $hosts * 4400 AND $hosts * 4500 THEN 'yes' ELSE count(*)::text END FROM vulnerability_findings")"
+expect "PostgreSQL writes as safely as the real one again" "on on on" "$(simulated "SHOW fsync") $(simulated "SHOW full_page_writes") $(simulated "SHOW synchronous_commit")"
+contains "the page shows them" " simulated hosts" "$(operator page)"
+contains "the operator stops it" "Stopping" "$(operator stop)"
+ended operator "stopped on request"
+contains "the tab lists it" "Previous tests" "$(operator page)"
+
+echo "== stopped in the middle of the set-up"
+start 300 realistic
+until_true 120 "it has made some hosts" has_hosts 20
+operator stop > /dev/null
+ended operator "stopped during the set-up"
+
+echo "== the supervisor is killed in the middle of the set-up"
+start 300 realistic
+until_true 120 "it has made some hosts" has_hosts 20
+sudo kill -9 "$(supervisor)"
+ended interrupted "the supervisor killed"
+
+echo "== the test's PostgreSQL is killed"
+start 300 light
+until_true 120 "it has made some hosts" has_hosts 1
+# shellcheck disable=SC2016 # expanded in the container
+in_test sh -c 'kill -9 "$(head -n 1 /data/load-test/postgresql/postmaster.pid)"'
+ended process "its PostgreSQL killed"
+
+echo "== a deploy during a test"
+start 300 realistic
+until_true 120 "it has made some hosts" has_hosts 20
+deploy "$first" false true
+expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
+serves "after it"
+ended deploy "a deploy"
+
+echo "== the time limit"
+start 50 light
+until_true 120 "it runs" is running
+real "UPDATE load_test_runs SET minutes = 1 WHERE state = 'running'" > /dev/null
+until_true 75 "it ends" is finished
+ended time "the time limit"
+expect "after its minute" yes "$(last "CASE WHEN extract(epoch FROM ended_at - running_at) BETWEEN 57 AND 66 THEN 'yes' ELSE (ended_at - running_at)::text END")"
+
+echo "== the app restarts during a test"
+start 50 light
+until_true 120 "it runs" is running
+docker restart fleet-cmdb > /dev/null
+for _ in $(seq 1 60); do docker exec fleet-cmdb curl -fsS -o /dev/null http://localhost:3000/up 2> /dev/null && break; sleep 1; done
+sleep 35 # longer than it may go without an answer
+expect "it goes on" "running 50" "$(last state) $(simulated "SELECT count(*) FROM hosts")"
+echo "-- and when the app stays away"
+docker stop fleet-cmdb > /dev/null
+until_true 45 "the test ends without being told" in_test sh -c '! [ -e /data/load-test ]'
+docker start fleet-cmdb > /dev/null
+ended unanswered "the app away for over 30 seconds"
+
+echo "== the automatic stop: the real server becomes slow"
+start 50 light
+until_true 120 "it runs" is running
+docker pause fleet-cmdb > /dev/null # it takes connections and does not answer, as a server with no processor time left
+until_true 20 "the test ends without being told" in_test sh -c '! [ -e /data/load-test ]'
+docker unpause fleet-cmdb > /dev/null
+ended slow "the real server slow"
+contains "the page says so" "Stopped automatically: your real server was slowing down. At " "$(docker exec -i -e "LOAD_TEST_DO=page" fleet-cmdb bin/rails runner - < <(sed "s#open.call(\"/load-test\")#open.call(\"/load-test/runs/$(last id)\")#" ops/test/load-test-operator.rb) 2> /dev/null | sed 's/down\.At/down. At/')"
+
+echo "== the disk fills up until the test's PostgreSQL stops for good"
+# A disk of its own as /data, 15 GB on paper, so that filling it does not fill the runner's. The container is otherwise the
+# deploy's: its options are read back from it.
+truncate -s 15G "$RUNNER_TEMP/disk.img" && mkfs.ext4 -q -m 0 "$RUNNER_TEMP/disk.img"
+mkdir -p "$RUNNER_TEMP/disk" && sudo mount -o loop "$RUNNER_TEMP/disk.img" "$RUNNER_TEMP/disk" && sudo rmdir "$RUNNER_TEMP/disk/lost+found" && sudo chown 1000:1000 "$RUNNER_TEMP/disk"
+docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$test" | grep -E '^(APP_REVISION|FLEET_(DASHBOARD|AGENT)_HOST|LOAD_TEST_)' > "$RUNNER_TEMP/load-test.env"
+docker rm -f "$test" > /dev/null
+docker run -d --init --name "$test" --network none --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 --memory 4096m --shm-size 512m \
+  -v fleet-cmdb_loadtest_app:/run/load-test/app:ro -v fleet-cmdb_loadtest_copy:/run/load-test/copy -v "$RUNNER_TEMP/disk:/data" --env-file "$RUNNER_TEMP/load-test.env" \
+  "fleet-cmdb-loadtest:$first" > /dev/null
+wait_for_check_in
+sleep 6
+start 300 realistic
+until_true 120 "it has made some hosts" has_hosts 20
+held="$(supervisor)"
+sudo kill -STOP "$held" # so that it cannot step in first
+sudo sh -c "fallocate -l \$(df -B1 --output=avail '$RUNNER_TEMP/disk' | tail -n 1) '$RUNNER_TEMP/disk/filler' || dd if=/dev/zero of='$RUNNER_TEMP/disk/filler' bs=1M status=none || true"
+postgres_stopped() { in_test grep -q 'No space left on device' /data/load-test/log && ! in_test sh -c 'cat /proc/[0-9]*/stat 2> /dev/null' | grep -qE '^[0-9]+ \(postgres\) [^Z]'; }
+until_true 60 "its PostgreSQL has stopped" postgres_stopped
+# For the log only: its own last words may not have fitted on the disk.
+in_test grep -a -m 3 -e PANIC -e 'No space' /data/load-test/log || true
+sudo kill -CONT "$held"
+until_true 40 "the test is over" is finished
+expect "because" disk "$(last end_reason)"
+docker logs -t --tail 12 "$test" 2>&1 | cut -c12-170
+sudo rm "$RUNNER_TEMP/disk/filler"
+ended disk "the disk full"
+docker rm -f "$test" > /dev/null
+sudo umount "$RUNNER_TEMP/disk"
+rm -rf "$RUNNER_TEMP/disk.img" "$RUNNER_TEMP/disk"
+
+echo "== turned off"
+deploy "$first" false false
+expect "the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
+expect "no container, volume or image of it is left" "" \
+  "$(docker ps -a --format '{{.Names}}' | grep loadtest || true)$(docker volume ls -q | grep loadtest || true)$(docker images --format '{{.Repository}}' | grep loadtest || true)"
+
+rm -rf "$deploy_dir" "$RUNNER_TEMP/load-test-app.env" "$RUNNER_TEMP/load-test-deploy.log" "$RUNNER_TEMP"/probe-* "$RUNNER_TEMP/load-test.env"
+if [ "$failed" -ne 0 ]; then docker logs --tail 60 fleet-cmdb; exit 1; fi

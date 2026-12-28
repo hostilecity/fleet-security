@@ -1,0 +1,69 @@
+require "rails_helper"
+
+# Whether a load test can start (FR-S.8): what the disk or the memory cannot take is refused.
+RSpec.describe LoadTest::Start do
+  def start(report = {}, received_at: Time.current, **settings)
+    described_class.new(LoadTestCheckIn.new(report: load_test_report(**report).as_json, received_at:), **settings)
+  end
+
+  it "takes 300 realistic hosts for an hour by default" do
+    run = start.call(operator: load_test_operator)
+    expect(run).to have_attributes(hosts: 300, data: "realistic", minutes: 60, state: "requested", started_by: load_test_operator, online_at_start: 0)
+    expect(run.sizing).to include("cores" => 4, "memory_bytes" => 16.gigabytes, "limit_bytes" => 8.gigabytes, "web_processes" => 1)
+    expect(AuditEntry.where(action: "load_test.started").sole).to have_attributes(actor_id: load_test_operator.id, target_type: "LoadTestRun", target_id: run.id,
+                                                                                  changeset: { "simulated_hosts" => 300, "data" => "realistic", "minutes" => 60 })
+  end
+
+  it "remembers what already failed, and the hosts online" do
+    allow(LoadTest::RealServer).to receive_messages(failing: [ "jobs" ], online_hosts: 14)
+    expect(start.call(operator: load_test_operator)).to have_attributes(failing_at_start: [ "jobs" ], online_at_start: 14)
+  end
+
+  it "refuses when the disk would be left with less than its reserve" do
+    needed = 1.gigabyte + 600.megabytes
+    expect(start({ disk_free_bytes: 10.gigabytes + needed }).refused).to be_nil
+    short = start({ disk_free_bytes: 10.gigabytes + needed - 1 })
+    expect(short.refused).to eq(:disk)
+    expect(short.call(operator: load_test_operator)).to be_nil
+    expect(short).to have_attributes(disk_needed: needed, disk_room: needed - 1, hosts_that_fit: 299, fits_with_light_data?: true)
+    expect(start({ disk_bytes: 500.gigabytes, disk_free_bytes: 50.gigabytes })).to have_attributes(refused: :disk, disk_room: 0, hosts_that_fit: nil, fits_with_light_data?: false)
+    expect(start({ disk_free_bytes: 0 }, data: "light").fits_with_light_data?).to be(false)
+  end
+
+  it "refuses when less memory is free than the test may use and a gigabyte" do
+    expect(start({ memory_free_bytes: 9.gigabytes }).refused).to be_nil
+    expect(start({ memory_free_bytes: 9.gigabytes - 1 })).to have_attributes(refused: :memory, memory_needed: 9.gigabytes)
+  end
+
+  it "refuses after a resize, until the next deploy" do
+    expect(start({ cores: 8 }).refused).to eq(:resized)
+    expect(start({ deploy_memory_bytes: 8.gigabytes }).refused).to eq(:resized)
+    expect(start({ deploy_memory_bytes: 16.gigabytes - 100.megabytes }).refused).to be_nil
+  end
+
+  it "offers sizes up to 1,000 only" do
+    expect([ 1, 1_000, "300" ].map { |hosts| start(hosts:).refused }).to eq([ nil, nil, nil ])
+    expect([ 0, 1_001, "", "many", "1e3" ].map { |hosts| start(hosts:).refused }.uniq).to eq([ :hosts ])
+  end
+
+  it "does not start while the container does not answer, is not ready, or has a test" do
+    expect(described_class.new(nil).refused).to eq(:not_ready)
+    expect(start(received_at: 31.seconds.ago).refused).to eq(:not_ready)
+    expect(start({ state: "leftover" }).refused).to eq(:not_ready)
+    load_test_run
+    expect(start.refused).to eq(:not_ready)
+  end
+
+  it "starts one only when two are asked for at the same moment" do
+    second = start
+    allow(second).to receive(:refused).and_return(nil)
+    load_test_run
+    expect(second.call(operator: load_test_operator)).to be_nil
+    expect(LoadTestRun.count).to eq(1)
+  end
+
+  it "takes no other settings than the page offers" do
+    expect { start(data: "huge").call(operator: load_test_operator) }.to raise_error(LoadTest::Start::BadSettings)
+    expect { start(minutes: 6_000).call(operator: load_test_operator) }.to raise_error(LoadTest::Start::BadSettings)
+  end
+end

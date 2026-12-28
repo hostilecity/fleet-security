@@ -109,6 +109,10 @@ module Audit
     # a trace (owner, 2026-12-05, OP-HOSTS #347). Written after the refused request's transaction rolled back.
     SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED = "service_credential.preregistration_refused"
 
+    # Load tests (FR-S.8, ADR 0039): started by an operator; stopped by an operator, or by the system for the reason given.
+    LOAD_TEST_STARTED = "load_test.started"
+    LOAD_TEST_STOPPED = "load_test.stopped"
+
     ALL = constants.map { |name| const_get(name) }.freeze
   end
 end

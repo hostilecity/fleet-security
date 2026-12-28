@@ -32,6 +32,9 @@ class HealthController < ActionController::API
   }.freeze
   STATES = { true => "ok", warning: "warning", false => "failing" }.freeze
 
+  # One check by name, as #show makes it, for the load test's automatic stop (LoadTest::RealServer). A warning passes.
+  def self.passes?(name) = new.send(:run, CHECKS.fetch(name)) != false
+
   def show
     results = CHECKS.transform_values { |check| run(check) }
     healthy = results.values.none?(false)
