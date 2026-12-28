@@ -15,7 +15,7 @@ RSpec.describe "theme controller" do
     const { default: Theme } = await import("data:text/javascript," + encodeURIComponent(source))
     const page = (choiceValue, versionValue) => {
       const buttons = ["system", "light", "dark"].map((value) => ({ value, setAttribute(name, state) { this[name] = state } }))
-      const theme = Object.assign(new Theme(), { choiceValue, versionValue, schemeValue: choiceValue === "system" ? "light dark" : choiceValue, element: { querySelectorAll: () => buttons } })
+      const theme = Object.assign(new Theme(), { choiceValue, versionValue, element: { querySelectorAll: () => buttons } })
       return Object.assign(theme, { buttons })
     }
     const state = (theme) => [root.dataset.theme, meta.content, theme.buttons.filter((button) => button["aria-pressed"] === "true").map((button) => button.value).join()]
@@ -34,6 +34,25 @@ RSpec.describe "theme controller" do
     result.broughtBack = state(back)
     back.disconnect()
     result.listeners = shown.length
+
+    // A live refresh: an old copy that took the newest theme gets a newer version of the choice it had.
+    show("dark", 5)
+    const copy = page("light", 3)
+    copy.choiceValueChanged()
+    result.copyBeforeRefresh = state(copy)
+    copy.versionValue = 6
+    copy.versionValueChanged()
+    result.copyAfterRefresh = state(copy)
+
+    // Storage that holds something else, is full, or is blocked.
+    result.odd = ['{', 'null', '7', '[]', '{"version":9e15}', '{"version":9e15,"choice":"sepia"}', '{"version":9e15,"choice":"toString"}'].map((value) => {
+      kept.theme = value
+      return show("dark", 7)
+    })
+    sessionStorage.setItem = () => { throw new Error("QuotaExceededError") }
+    result.full = show("light", 8)
+    Object.defineProperty(globalThis, "sessionStorage", { get() { throw new Error("SecurityError") } })
+    result.blocked = show("dark", 9)
     console.log(JSON.stringify(result))
   JS
 
@@ -48,7 +67,8 @@ RSpec.describe "theme controller" do
     expect(JSON.parse(out)).to eq(
       "chosen" => dark, "again" => dark, "oldCopy" => dark, "newer" => light, "oldCopyAfter" => light,
       "signedOut" => [ "system", "light dark", "system" ], "signedInAgain" => dark,
-      "loaded" => "light", "broughtBack" => dark, "listeners" => 0
+      "loaded" => "light", "broughtBack" => dark, "listeners" => 0,
+      "copyBeforeRefresh" => dark, "copyAfterRefresh" => light, "odd" => [ dark ] * 7, "full" => light, "blocked" => dark
     )
   end
 end

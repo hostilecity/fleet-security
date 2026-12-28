@@ -39,7 +39,7 @@ RSpec.describe "Theme", type: :request do
       stream = Nokogiri::HTML5.fragment(response.body).at_css("turbo-stream")
       expect(stream.then { |node| [ node["action"], node["target"] ] }).to eq(%w[replace theme])
       form = Nokogiri::HTML5.fragment(stream.at_css("template").inner_html).at_css("form#theme")
-      expect(form.then { |node| [ node["data-controller"], node["data-theme-choice-value"], node["data-theme-scheme-value"] ] }).to eq(%w[theme dark dark])
+      expect(form.then { |node| [ node["data-controller"], node["data-theme-choice-value"] ] }).to eq(%w[theme dark])
       expect(form.css("[aria-pressed='true'], [autofocus]").map(&:text)).to eq(%w[Dark]) # the focus goes back to it
     end
 
@@ -59,13 +59,26 @@ RSpec.describe "Theme", type: :request do
     end
 
     # Without a script a choice loads the page again. One that answers a form would be lost, with a secret shown once.
-    it "needs a script on a page that answers a form, and on no other" do
-      get "/hosts/new"
-      expect(page.at_css("#theme")["class"]).to be_nil
+    it "needs a script on a page that answers a form or shows a secret, and on no other" do
+      %w[/ /hosts/new /settings/second-factor].each do |path|
+        get path
+        expect(page.at_css("#theme")["class"]).to be_nil, path
+      end
+      sign_in_with_google # the authenticator's key, shown on a GET
+      get "/settings/second-factor/setup"
+      expect(page.at_css("#totp_key")).to be_present
+      expect(page.at_css("#theme")["class"]).to eq("needs-script")
       post "/hosts", params: { host: { name: "Media server", hostname: "vm-01.example.lan" } }
       expect(response).to have_http_status(:created).or have_http_status(:ok)
       expect(page.at_css("#theme")["class"]).to eq("needs-script")
       expect(Rails.root.join("app/assets/stylesheets/application.css").read).to include("@media (scripting: none) { .needs-script { display: none; } }")
+    end
+
+    it "keeps every page that shows a one-time value out of Turbo's cache, which leaves the control out there" do
+      once = Rails.root.glob("app/views/**/*.erb").select { |path| path.read.match?(/shown only once|only now|shown once\."|id="(totp_key|recovery_codes)"/) }
+      expect(once.map { |path| path.relative_path_from(Rails.root.join("app/views")).to_s })
+        .to contain_exactly("alert_destinations/secret.html.erb", "hosts/token.html.erb", "second_factors/recovery_codes.html.erb", "second_factors/setup.html.erb", "service_credentials/secret.html.erb")
+      expect(once.map(&:read)).to all(include("turbo_exempts_page_from_cache"))
     end
 
     it "refuses any other value" do
@@ -93,7 +106,7 @@ RSpec.describe "Theme", type: :request do
       delete "/sign_out"
       follow_redirect!
       expect(shown).to eq([ "system", "light dark" ])
-      expect(page.at_css(".door").then { |node| [ node["data-controller"], node["data-theme-choice-value"], node["data-theme-scheme-value"] ] }).to eq([ "theme", "system", "light dark" ])
+      expect(page.at_css(".door").then { |node| [ node["data-controller"], node["data-theme-choice-value"] ] }).to eq(%w[theme system])
     end
   end
 
