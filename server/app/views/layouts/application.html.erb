@@ -16,7 +16,7 @@
         </main>
       </div>
     <% else %>
-      <header class="plain-head"><%= link_to root_path, class: "brand" do %><span class="brand-lamp" aria-hidden="true"></span>Fleet Security<% end %></header>
+      <header class="plain-head"><%= link_to root_path, class: "brand" do %><%= render "layouts/brand" %><% end %></header>
       <main class="main" id="main" tabindex="-1">
         <%= render "layouts/notices" %>
         <%= yield %>

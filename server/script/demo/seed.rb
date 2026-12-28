@@ -8,7 +8,7 @@ module FleetDemo
   class Seed
     attr_reader :directory, :machines
 
-    def initialize(days: DAYS, names: nil, out: $stdout, directory: Release::DIRECTORY)
+    def initialize(days: DAYS, names: nil, out: $stdout, directory: FleetDemo::DIRECTORY)
       @days = days
       @machines = Machine.all.select { |machine| names.nil? || names.include?(machine.name) }
       raise ArgumentError, "a host is silent for longer than the demo" if @machines.any? { |machine| machine.silent.to_f >= days }
@@ -45,6 +45,15 @@ module FleetDemo
     # Puts a block so long before now.
     def ago(duration, &block) = @events << [ @now - duration, @events.size, block ]
 
+    # Runs the block so long after the event it is in, for what takes a while. The clock is then back at the event.
+    def later(duration)
+      before = Time.current
+      @clock.go(before + duration)
+      yield
+    ensure
+      @clock.go(before)
+    end
+
     def op(key) = @operators.fetch(key)
     def machine(name) = @machines.find { |machine| machine.name == name }
 
@@ -58,6 +67,25 @@ module FleetDemo
       end
     end
 
+    # Sends what changed since the machine's last reports; all of it with every: true.
+    def report(machine, day, every: false)
+      now = Time.current
+      AgentCredential.where(id: machine.credential_id).update_all(last_used_at: now) # as the agent API notes it
+      payloads = { inventory: machine.inventory(day, now:), config: machine.config(day, now:), packages: machine.packages(day, now:) }
+      payloads.each do |kind, payload|
+        content = payload.except("report_id", "collected_at", "uptime_seconds", "in_use").hash
+        next if @sent[[ machine, kind ]] == content && !every
+
+        @sent[[ machine, kind ]] = content
+        recorder, parser = { inventory: [ InventoryRecorder, AgentApi::InventoryReport ], config: [ ConfigRecorder, AgentApi::ConfigReport ],
+                             packages: [ PackageRecorder, AgentApi::PackageReport ] }.fetch(kind)
+        Host.transaction { recorder.record!(host_id: machine.host.id, credential_id: machine.credential_id, report: parser.new(payload)) }
+      end
+    end
+
+    # Whether it is silent by now.
+    def asleep?(machine) = !machine.silent.nil? && Time.current > silence(machine)
+
     private
 
     def day_time(day, time)
@@ -66,6 +94,7 @@ module FleetDemo
     end
 
     def run(clock)
+      @clock = clock
       steps = @events.sort_by { |at, order, _| [ at, order ] }
       steps.each_with_index do |(at, _, block), i|
         clock.go(at)
@@ -146,22 +175,6 @@ module FleetDemo
       report(machine, [ machine.enrolled, @days ].min)
     end
 
-    # Sends what changed since the machine's last reports; all of it with every: true.
-    def report(machine, day, every: false)
-      now = Time.current
-      AgentCredential.where(id: machine.credential_id).update_all(last_used_at: now) # as the agent API notes it
-      payloads = { inventory: machine.inventory(day, now:), config: machine.config(day, now:), packages: machine.packages(day, now:) }
-      payloads.each do |kind, payload|
-        content = payload.except("report_id", "collected_at", "uptime_seconds", "in_use").hash
-        next if @sent[[ machine, kind ]] == content && !every
-
-        @sent[[ machine, kind ]] = content
-        recorder, parser = { inventory: [ InventoryRecorder, AgentApi::InventoryReport ], config: [ ConfigRecorder, AgentApi::ConfigReport ],
-                             packages: [ PackageRecorder, AgentApi::PackageReport ] }.fetch(kind)
-        Host.transaction { recorder.record!(host_id: machine.host.id, credential_id: machine.credential_id, report: parser.new(payload)) }
-      end
-    end
-
     # What runs every night: the day's totals, and decisions past their last day. And each afternoon's re-triage, and the reports in which
     # nothing changed: a report with the same content only moves these times (InventoryRecorder, ConfigRecorder, PackageRecorder).
     def nights
@@ -173,7 +186,7 @@ module FleetDemo
         end
         on(day, "15:37") { TriageDailyJob.perform_now }
         on(day, "17:00") do
-          ids = @machines.select { |machine| machine.host && !machine.pending? && !(machine.silent && Time.current > silence(machine)) }.map { |machine| machine.host.id }
+          ids = @machines.select { |machine| machine.host && !machine.pending? && !asleep?(machine) }.map { |machine| machine.host.id }
           [ HostInventory, HostConfig, HostPackageSet ].each { |model| model.where(host_id: ids).update_all(collected_at: Time.current, received_at: Time.current) }
         end
       end
@@ -190,7 +203,7 @@ module FleetDemo
 
     # A heartbeat of every enrolled host that is not silent by now, then the server's look at who is.
     def pulse(except: [])
-      @machines.each { |machine| beat(machine) if machine.host && !machine.pending? && !except.include?(machine.name) && !(machine.silent && Time.current > silence(machine)) }
+      @machines.each { |machine| beat(machine) if machine.host && !machine.pending? && !except.include?(machine.name) && !asleep?(machine) }
       Liveness.evaluate!
     end
 
@@ -203,7 +216,7 @@ module FleetDemo
           @events << [ silence(machine), @events.size, -> { pulse } ]
           @events << [ silence(machine) + 20.minutes, @events.size, -> { pulse } ]
         else
-          ago((machine.quiet? ? 40 : (machine.index % 13) + 2).minutes) { report(machine, 0, every: true) }
+          ago((machine.agent["recovering"] ? 40 : (machine.index % 13) + 2).minutes) { report(machine, 0, every: true) }
         end
         restarts(machine, machine.agent["restarts"]) if machine.agent["restarts"]
       end
