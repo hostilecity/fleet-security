@@ -7,7 +7,10 @@ module Exports
   class Source
     # rows: one array a row, in the order of columns, of texts, numbers, true or false, times, dates, lists, hashes and nil for what
     # is not known. after: the position of the next batch, nil on the last.
-    Batch = Data.define(:rows, :after)
+    # host_rows: how many of them, at the end, are of a host and not of the subject.
+    Batch = Data.define(:rows, :after, :host_rows) do
+      def initialize(host_rows: 0, **) = super
+    end
 
     # The names of the filters it takes from a page. Others are dropped.
     def self.filters = []
@@ -20,14 +23,17 @@ module Exports
     end
     FILTER_MAX = 254
 
+    # What one row is, for the count of them.
+    def self.subject = "host"
+
     # What narrows the file beyond its title, in the page's words.
     def conditions = []
 
     # Whether a filter cannot be applied, since what it looks at is not known: then there is no file, never an empty one.
     def unknown? = false
 
-    # What is not known of what was asked for, read as the file ends: { code => { "count", "names" (of hosts, the first NAMED) } }. silent:
-    # hosts that are in the file as last known. not_evaluated, not_known, left_out: hosts, and undecided: findings, that belong in it,
+    # What is not known of what was asked for, read as the file ends: { code => { "count", "names" (of hosts, the first NAMED) } }. silent and
+    # report_old: hosts that are in the file as last known. not_evaluated, not_known, left_out: hosts, and undecided: findings, that belong in it,
     # or may, and are not (ExportsHelper::GAPS).
     def gaps = {}
 
@@ -51,12 +57,15 @@ module Exports
     NAMED = 3
     # Each a relation of hosts, or left out when it has none.
     def host_gaps(**relations)
-      relations.to_h { |code, hosts| [ code.to_s, { "count" => (count = hosts.count), "names" => count.zero? ? [] : hosts.order(:name, :id).limit(NAMED).pluck(:name) } ] }
+      relations.to_h { |code, hosts| [ code.to_s, { "count" => (count = hosts.count), "names" => count.zero? ? [] : hosts.order(:name, :id).limit(NAMED).pluck(:name), "days" => (Evidence.report_max_age.in_days.round if code == :report_old) }.compact ] }
                .reject { |_, gap| gap["count"].zero? }
     end
 
-    # Those of findings: a host that is not evaluated and silent is named for the first.
-    def evidence_gaps(hosts) = { not_evaluated: Evidence.not_evaluated(hosts), silent: Evidence.silent(hosts).where("s.vuln_evaluated") }
+    # The hosts that are in the file as last known. One that is silent is named for that alone.
+    def last_known_gaps(hosts) = { silent: Evidence.silent(hosts), report_old: Evidence.report_old(hosts).where.not(id: Evidence.silent(hosts)) }
+
+    # Those of findings: a host that is not evaluated is named for that alone.
+    def evidence_gaps(hosts) = { not_evaluated: Evidence.not_evaluated(hosts), **last_known_gaps(hosts).transform_values { |old| old.where("s.vuln_evaluated") } }
 
     # The ids of a page's hosts, whatever it selects.
     def ids_of(scope) = scope.except(:select, :includes, :preload).select("hosts.id")

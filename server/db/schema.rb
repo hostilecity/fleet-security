@@ -587,6 +587,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.bigint "expected_rows"
     t.integer "chunk_count", default: 0, null: false
     t.bigint "row_count", default: 0, null: false
+    t.bigint "host_row_count", default: 0, null: false
     t.bigint "text_size", default: 0, null: false
     t.bigint "byte_size", default: 0, null: false
     t.bigint "checksum", default: 0, null: false

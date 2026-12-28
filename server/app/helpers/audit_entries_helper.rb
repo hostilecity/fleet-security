@@ -212,7 +212,8 @@ module AuditEntriesHelper
     "export" => [ "Export", false ],
     "format" => [ "Format", true ],
     "filters" => [ "Filters", true ],
-    "rows" => [ "Rows", true ],
+    "records" => [ "Records", true ],
+    "hosts_not_fully_known" => [ "Hosts not fully known", true ],
     # Create-task flow (P3-S08, #32): a refused creation.
     "problems" => [ "Why refused", false ],
     **TASK_LIMIT_NAMES.transform_values { |label| [ label, true ] },

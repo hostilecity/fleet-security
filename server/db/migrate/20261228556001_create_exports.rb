@@ -18,7 +18,8 @@ class CreateExports < ActiveRecord::Migration[8.1]
       t.integer :resumes, null: false, default: 0 # after a lost job, since it last moved
       t.bigint :expected_rows
       t.integer :chunk_count, null: false, default: 0
-      t.bigint :row_count, null: false, default: 0
+      t.bigint :row_count, null: false, default: 0 # of what the file is about
+      t.bigint :host_row_count, null: false, default: 0 # beside them: hosts of which not all is known
       t.bigint :text_size, null: false, default: 0
       t.bigint :byte_size, null: false, default: 0
       t.bigint :checksum, null: false, default: 0 # CRC-32 of the text

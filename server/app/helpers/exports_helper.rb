@@ -18,6 +18,7 @@ module ExportsHelper
   GAPS = {
     "not_evaluated" => [ "is not evaluated, so what is open on it now is not known", "are not evaluated, so what is open on them now is not known" ],
     "silent" => [ "is silent for over a day, so the file has it as last known", "are silent for over a day, so the file has them as last known" ],
+    "report_old" => [ "has a package report older than %{days} days, so the file has it as last known", "have package reports older than %{days} days, so the file has them as last known" ],
     "not_known" => [ "is not in it: whether it is affected is not known", "are not in it: whether they are affected is not known" ],
     "left_out" => [ "is not in it: it is not evaluated, so whether it matches is not known", "are not in it: they are not evaluated, so whether they match is not known" ],
     "undecided" => [ "finding is not in it: whether it matches is not known", "findings are not in it: whether they match is not known" ]
@@ -30,10 +31,18 @@ module ExportsHelper
   # One sentence for each gap: "Old CRM and 2 more hosts are not evaluated, …".
   def export_gaps(export)
     GAPS.filter_map do |code, (one, many)|
-      count, names = export.gaps[code]&.values_at("count", "names")
-      "#{export_gap_subject(count, names)} #{count == 1 ? one : many}." if count
+      count, names, days = export.gaps[code]&.values_at("count", "names", "days")
+      "#{export_gap_subject(count, names)} #{format(count == 1 ? one : many, days:)}." if count
     end
   end
+
+  # "1,024 findings", of what the file is about; the rows of hosts after them are export_host_rows.
+  def export_count(export) = pluralize(number_with_delimiter(export.row_count), Exports::KINDS.fetch(export.kind).subject)
+
+  def export_host_rows(export) = ("and #{pluralize(number_with_delimiter(export.host_row_count), 'host')} not fully known" if export.host_row_count.positive?)
+
+  # What a download's audit entry says is in the file.
+  def export_audit(export) = { "export" => export.title, "records" => export.row_count, "hosts_not_fully_known" => export.host_row_count.nonzero? }.compact
 
   private
 

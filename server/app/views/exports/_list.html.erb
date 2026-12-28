@@ -9,13 +9,13 @@
   <% else %>
     <div class="table-wrap" role="region" aria-label="Exports table" tabindex="0"><table class="middle stack" id="exports_table">
       <caption class="visually-hidden">Your exports, newest first</caption>
-      <thead><tr><th scope="col">Export</th><th scope="col">Asked for</th><th scope="col">Rows</th><th scope="col">File</th></tr></thead>
+      <thead><tr><th scope="col">Export</th><th scope="col">Asked for</th><th scope="col">Contents</th><th scope="col">File</th></tr></thead>
       <tbody>
         <% exports.each do |export| %>
           <tr id="<%= dom_id(export) %>">
             <td><strong><%= export.title %></strong><% if export.conditions.any? %><span class="state-note"><%= export.conditions.join(". ") %></span><% end %></td>
             <td data-label="Asked for"><%= utc(export.created_at) %></td>
-            <td data-label="Rows"><%= number_with_delimiter(export.row_count) unless export.failed? || export.state == "queued" %></td>
+            <td data-label="Contents"><% unless export.failed? || export.state == "queued" %><%= export_count(export) %><% if (hosts = export_host_rows(export)) %><span class="state-note"><%= hosts %></span><% end %><% end %></td>
             <td data-label="File">
               <% if export.done? %>
                 <%= link_to "Download #{Export::FORMATS.fetch(export.file_format)}", export_download_path(export), "aria-label": "Download #{Export::FORMATS.fetch(export.file_format)}: #{export.title}", data: { turbo: false } %>

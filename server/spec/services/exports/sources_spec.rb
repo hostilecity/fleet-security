@@ -58,8 +58,19 @@ RSpec.describe Exports::Source do
       expect([ gap(export, "silent"), gap(export, "left_out"), export.incomplete? ]).to eq([ %w[Old], %w[Bare], true ])
       expect(export.file_name).to start_with("hosts-filtered-incomplete-")
       all = export!("hosts")
-      expect([ gap(all, "silent"), gap(all, "left_out"), all.file_name ]).to match([ %w[Old], nil, /\Ahosts-\d/ ])
+      expect([ gap(all, "silent"), gap(all, "left_out"), all.file_name ]).to match([ %w[Old], nil, /\Ahosts-incomplete-\d/ ])
       expect(gap(export!("hosts", { vulns: "not_evaluated" }), "left_out")).to be_nil
+    end
+
+    # R2 of the re-check of #639: the CVE page's rule, whether or not the host is heard from.
+    it "names a host that is heard from with an old package report" do
+      now, dated = host!("Now"), host!("Dated")
+      heard!(now, dated)
+      HostPackageSet.where(host: dated).update_all(received_at: 4.days.ago)
+      export = export!("hosts")
+      expect(export_rows(export).to_h { |row| [ row["host"], row.values_at("silent", "package_report_old") ] }).to eq("Now" => [ false, false ], "Dated" => [ false, true ])
+      expect(export.gaps).to eq("report_old" => { "count" => 1, "names" => %w[Dated], "days" => 3 })
+      expect(export).to be_incomplete
     end
 
     it "is refused for known exploited while the list of what is was never imported" do
@@ -86,11 +97,31 @@ RSpec.describe Exports::Source do
       expect(rows.pluck("finding_id")).to eq([ *open.map(&:id), nil, nil ])
       # What is open on these now is not known, though no finding says so.
       expect(rows.last(2).map { |row| row.values_at("host", "state", "note", "last_seen_at", "silent", "severity") })
-        .to match([ [ "New", "not_known", "not evaluated", String, false, nil ], [ "Old", "not_known", "silent for over a day", "2026-01-02T00:00:00Z", true, nil ] ])
+        .to match([ [ "New", "not_known", "not evaluated", String, false, nil ], [ "Old", "not_known", "silent for over a day; package report older than 3 days", "2026-01-02T00:00:00Z", true, nil ] ])
       expect(rows.last["packages_reported_at"]).to eq("2026-01-02T00:00:00Z")
       expect(rows.first).to include("silent" => false, "note" => nil, "last_seen_at" => String, "packages_reported_at" => String, "host" => "Web", "hostname" => "web.example.lan", "installed_version" => "1.0-1", "state" => "open", "bucket" => nil, "known_exploited" => nil, "host_evaluated" => true)
       expect(rows.first["host_evaluated_at"]).to be_present
       expect(export.gaps).to eq("not_evaluated" => { "count" => 1, "names" => %w[New] }, "silent" => { "count" => 1, "names" => %w[Old] })
+    end
+  end
+
+  describe "findings of a host with an old package report" do
+    it "are followed by a row of the host, and counted without it" do
+      fine, dated, bare = host!("Fine"), host!("Dated"), host!("Bare")
+      [ fine, dated, bare ].each { |host| vulns_evaluated!(host) }
+      heard!(fine, dated, bare)
+      findings!(fine, "low")
+      findings!(dated, "high")
+      expect(export!("findings")).to have_attributes(row_count: 2, host_row_count: 0, gaps: {}, incomplete?: false)
+      HostPackageSet.where(host: [ dated, bare ]).update_all(received_at: 20.days.ago)
+      export = export!("findings")
+      expect(export).to have_attributes(row_count: 2, host_row_count: 2, incomplete?: true, gaps: { "report_old" => { "count" => 2, "names" => %w[Bare Dated], "days" => 3 } })
+      expect(export_rows(export).last(2).map { |row| row.values_at("host", "finding_id", "state", "note", "silent", "package_report_old") })
+        .to eq([ [ "Dated", nil, "not_known", "package report older than 3 days", false, true ], [ "Bare", nil, "not_known", "package report older than 3 days", false, true ] ])
+      expect(export!("host_findings", { host_id: bare.id })).to have_attributes(row_count: 0, host_row_count: 1, incomplete?: true)
+      # The same limit as the CVE page's, also when it is changed.
+      allow(Setting).to receive(:vulnerability_badges).and_wrap_original { |badges| badges.call.merge(report_max_age: 30.days) }
+      expect(export!("findings")).to have_attributes(host_row_count: 0, gaps: {})
     end
   end
 
@@ -179,8 +210,8 @@ RSpec.describe Exports::Source do
 
     it "names the host in the title and the file, and says when it is not evaluated" do
       export = export!("host_findings", { host_id: host.id, severity: "low" })
-      expect(export).to have_attributes(title: "Open findings on Web 1; shop", file_stem: "findings-web-1-shop-open-filtered", conditions: [ "Severity: low" ], gaps: { "not_evaluated" => { "count" => 1, "names" => [ host.name ] } }, row_count: 1)
-      expect(export_rows(export).sole).to include("finding_id" => nil, "state" => "not_known", "note" => "not evaluated; silent for over a day")
+      expect(export).to have_attributes(title: "Open findings on Web 1; shop", file_stem: "findings-web-1-shop-open-filtered", conditions: [ "Severity: low" ], gaps: { "not_evaluated" => { "count" => 1, "names" => [ host.name ] } }, row_count: 0, host_row_count: 1)
+      expect(export_rows(export).sole).to include("finding_id" => nil, "state" => "not_known", "note" => "not evaluated; silent for over a day; package report older than 3 days")
       expect(export.file_name).to start_with("findings-web-1-shop-open-filtered-incomplete-")
       vulns_evaluated!(host)
       heard!(host)

@@ -66,10 +66,12 @@ class FleetCve
   # The reasons that are the host's own, whatever the CVE: before those of the CVE's data, and after them. An evaluation's
   # list of pairs it could not compare is cut, so one that was may have left out this CVE.
   NOT_EVALUATED_SQL = "WHEN NOT s.vuln_evaluated OR e.host_id IS NULL THEN 'not_evaluated'".freeze
+  # A package report this old says nothing of the host's packages now; report_since is report_max_age ago. Exports mark such hosts too.
+  REPORT_OLD_SQL = "(p.received_at IS NULL OR p.received_at < :report_since)".freeze
   HOST_REASONS_SQL = <<~SQL.squish.freeze
     WHEN runs.failed OR (q.host_id IS NOT NULL AND q.check_at IS NULL) THEN 'matching_failed'
     WHEN runs.pending OR q.host_id IS NOT NULL THEN 'matching_pending'
-    WHEN p.received_at IS NULL OR p.received_at < :report_since THEN 'package_report_old'
+    WHEN #{REPORT_OLD_SQL} THEN 'package_report_old'
     WHEN p.package_set_id IS DISTINCT FROM e.package_set_id THEN 'package_report_pending'
     WHEN jsonb_array_length(p.skipped) > 0 OR p.warnings @> '[{"field": "packages"}]' OR e.not_evaluated_count > jsonb_array_length(e.not_evaluated) THEN 'packages_not_checked'
   SQL

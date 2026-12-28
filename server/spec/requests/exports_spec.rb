@@ -64,14 +64,14 @@ RSpec.describe "Exports", :signed_in, type: :request do
     get "/exports/progress?tick=1"
     expect(page.at_css("turbo-frame#exports")).to be_present
     expect(page.at_css("[data-controller=evaluation-progress]")).to be_nil
-    expect(listed.sole.values_at(2, 3)).to match([ "1", /\ADownload CSV.* Bytes, until/ ])
+    expect(listed.sole.values_at(2, 3)).to match([ "1 host", /\ADownload CSV.* Bytes, until/ ])
     get page.at_css("#exports_table a")["href"], headers: { "Accept-Encoding" => "gzip, br" }
     expect(response).to have_http_status(:ok)
     expect(response.headers).to include("content-type" => "text/csv; charset=utf-8; header=present", "content-encoding" => "gzip", "cache-control" => "no-store", "content-length" => response.body.bytesize.to_s)
     expect(response.headers["content-disposition"]).to match(/\Aattachment; filename="hosts-filtered-\d{4}-\d\d-\d\d-\d{4}Z\.csv"/)
     expect(Zlib.gunzip(response.body)).to start_with("host_id,host,hostname").and include(%("Web"))
     entry = AuditEntry.where(action: "export.downloaded").sole
-    expect(entry).to have_attributes(actor_id: operator.id, changeset: { "export" => "Hosts", "rows" => 1 })
+    expect(entry).to have_attributes(actor_id: operator.id, changeset: { "export" => "Hosts", "records" => 1 })
     get "/audit?action=export.requested"
     expect(words(page.at_css("table.audit tbody tr"))).to include("Export requested", "Export #{Export.sole.id}", "Export Hosts", "Format csv", "Filters Agent: Pending enrollment")
   end
@@ -108,6 +108,24 @@ RSpec.describe "Exports", :signed_in, type: :request do
     expect(names.size).to eq(5)
     get "/exports"
     expect(page.at_css("#exports_table a")["href"]).to end_with("/download")
+  end
+
+  # R1 of the re-check of #639.
+  it "counts the findings apart from the rows of hosts after them, on the page and in the audit log" do
+    web, dated = enrolled_host(name: "Web").first, enrolled_host(name: "Dated").first
+    [ web, dated ].each { |host| vulns_evaluated!(host) }
+    heard!(web, dated)
+    findings!(web, "low", "high")
+    HostPackageSet.where(host: dated).update_all(received_at: 4.days.ago)
+    export = export!("findings", operator:)
+    expect(export_rows(export).size).to eq(3)
+    get "/exports"
+    expect(listed.sole[2]).to eq("2 findingsand 1 host not fully known")
+    expect(listed.sole[3]).to include("Dated has a package report older than 3 days, so the file has it as last known.")
+    get "/exports/#{export.id}/download"
+    expect(AuditEntry.where(action: "export.downloaded").sole.changeset).to eq("export" => "Open findings", "records" => 2, "hosts_not_fully_known" => 1)
+    get "/audit?action=export.downloaded"
+    expect(words(page.at_css("table.audit tbody tr"))).to include("Records 2", "Hosts not fully known 1")
   end
 
   it "does not offer an export of a filter that cannot be applied, and refuses one, saying why" do

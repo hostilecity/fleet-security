@@ -15,6 +15,7 @@ module Exports
     end
 
     def columns = Findings::COLUMNS
+    def self.subject = "finding"
     def title = "#{{ 'open' => 'Open findings', 'resolved' => 'Resolved findings', 'all' => 'Findings' }.fetch(@state)} on #{@host.name}"
 
     def conditions
@@ -30,7 +31,8 @@ module Exports
       ids = ids.order(VulnerabilityFinding.arel_table[:id].asc).limit(SIZE + 1).pluck(VulnerabilityFinding.arel_table[:id])
       page = ids.first(SIZE)
       found = VulnerabilityFinding.with_details_of(VulnerabilityFinding.where(id: page), host_id: @host.id).joins(:advisory).pluck(*DETAILS).map { |values| FleetFindings::Finding.new(*values) }
-      Batch.new(rows: Findings.rows(found.sort_by(&:id)) + (ids.size > SIZE ? [] : host_row), after: (page.last if ids.size > SIZE))
+      hosts = ids.size > SIZE ? [] : host_row
+      Batch.new(rows: Findings.rows(found.sort_by(&:id)) + hosts, host_rows: hosts.size, after: (page.last if ids.size > SIZE))
     end
 
     def gaps

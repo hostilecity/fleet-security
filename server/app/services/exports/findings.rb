@@ -1,6 +1,6 @@
 module Exports
   # Every open finding of the active hosts, those kept on a host that is not evaluated now included, as the Findings page counts them.
-  # After them, a row without a finding for each host that is not evaluated or silent: what is open there now is not known.
+  # After them, a row without a finding for each host that is not evaluated, silent or has an old package report: what is open there now is not known.
   class Findings < Source
     STEM = "open-findings".freeze
     SIZE = 5_000
@@ -9,6 +9,8 @@ module Exports
                     bucket rule known_exploited listening needs_ubuntu_pro first_seen_at reopened_at resolved_at], *Evidence.columns, "note" ].freeze
     LISTENING = { 1 => "loopback", 2 => "network" }.freeze
     NOT_KNOWN = "not_known".freeze
+
+    def self.report_old_words = "package report older than #{Evidence.report_max_age.in_days.round} days"
 
     # findings: FleetFindings::Finding of any hosts.
     def self.rows(findings, active_only: false)
@@ -27,7 +29,7 @@ module Exports
     # cannot tell.
     def self.host_row(id, host, undecided: 0)
       active = host.enrollment_state == "active"
-      why = [ ("not evaluated" if active && !host.evaluated), ("silent for over a day" if active && host.silent), ("findings left out, not known whether they match the filters: #{undecided}" if undecided.positive?) ].compact
+      why = [ ("not evaluated" if active && !host.evaluated), ("silent for over a day" if active && host.silent), (report_old_words if active && host.report_old), ("findings left out, not known whether they match the filters: #{undecided}" if undecided.positive?) ].compact
       return if why.empty?
 
       { "host_id" => id, "host" => host.name, "hostname" => host.hostname, "state" => NOT_KNOWN, **Evidence.columns.zip(host.to_a).to_h, "note" => why.join("; ") }.values_at(*COLUMNS)
@@ -35,6 +37,7 @@ module Exports
 
     def columns = COLUMNS
     def title = "Open findings"
+    def self.subject = "finding"
 
     # position: the last finding's id, then { "hosts" => the last host's }.
     def batch(position)
@@ -51,11 +54,12 @@ module Exports
     private
 
     def hosts_batch(after)
-      hosts = Evidence.not_evaluated(Host.active).or(Evidence.silent(Host.active)).where(Host.arel_table[:id].gt(after))
+      hosts = Evidence.not_evaluated(Host.active).or(Evidence.silent(Host.active)).or(Evidence.report_old(Host.active)).where(Host.arel_table[:id].gt(after))
       ids = hosts.order(:id).limit(HOSTS + 1).pluck(:id)
       page = ids.first(HOSTS)
       evidence = Evidence.load(page)
-      Batch.new(rows: page.filter_map { |id| Findings.host_row(id, evidence.fetch(id)) }, after: ({ "hosts" => page.last } if ids.size > HOSTS))
+      rows = page.filter_map { |id| Findings.host_row(id, evidence.fetch(id)) }
+      Batch.new(rows:, host_rows: rows.size, after: ({ "hosts" => page.last } if ids.size > HOSTS))
     end
   end
 end

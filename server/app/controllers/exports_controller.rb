@@ -30,7 +30,7 @@ class ExportsController < ApplicationController
     export = Export.kept.where(operator: current_operator).find(params[:id])
     return redirect_to(exports_path, alert: "There is no file to download. Export it again.") unless export.file?
 
-    Export.transaction { Audit.record(actor: current_operator, action: Audit::Actions::EXPORT_DOWNLOADED, target: export, changes: { "export" => export.title, "rows" => export.row_count }) }
+    Export.transaction { Audit.record(actor: current_operator, action: Audit::Actions::EXPORT_DOWNLOADED, target: export, changes: helpers.export_audit(export)) }
     file = Exports::Download.new(export, gzip: takes_gzip?)
     response.headers.merge!(file.headers)
     self.response_body = file

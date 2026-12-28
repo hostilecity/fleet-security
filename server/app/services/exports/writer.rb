@@ -25,11 +25,11 @@ module Exports
       checksum = Zlib.crc32(text, @export.checksum)
       size = @export.text_size + text.bytesize
       data = Gzip.slice(text, first:, last: (Gzip::Ending.new(checksum:, size:) if batch.after.nil?))
-      rows, bytes = @export.row_count + batch.rows.size, @export.byte_size + data.bytesize
+      rows, hosts, bytes = @export.row_count + batch.rows.size - batch.host_rows, @export.host_row_count + batch.host_rows, @export.byte_size + data.bytesize
       return stop("too_large") if bytes > MAX_BYTES || too_large_ahead?(bytes, rows, expected)
       return stop("no_room") if Export.where.not(id: @export.id).sum(:byte_size) + bytes > Exports.storage
 
-      commit(data, gaps:, checksum:, text_size: size, byte_size: bytes, row_count: rows, position: batch.after, expected_rows: expected)
+      commit(data, gaps:, checksum:, text_size: size, byte_size: bytes, row_count: rows, host_row_count: hosts, position: batch.after, expected_rows: expected)
     end
 
     private

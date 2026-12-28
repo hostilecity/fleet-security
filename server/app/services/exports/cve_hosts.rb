@@ -5,7 +5,7 @@ module Exports
     TITLES = { "affected" => "Hosts affected by", "not_known" => "Hosts not known to be affected or not by", "not_affected" => "Hosts not affected by", "last_known" => "Silent hosts, last known not affected by", "fixed" => "Hosts fixed for" }.freeze
     WORK = { "fix" => "update", "reboot" => "reboot", "kernel" => "new kernel", "part" => "update, for a part", "pro" => "fixed in Ubuntu Pro only", "ignorable" => "none", "none" => "no fix yet" }.freeze
     COLUMNS = %w[host_id host hostname distribution cve answer not_known_because last_known open_findings packages installed_versions fixed_versions remaining_work bucket known_exploited listening
-                 decision decision_until fixed_at host_evaluated host_evaluated_at last_seen_at packages_reported_at silent].freeze
+                 decision decision_until fixed_at host_evaluated host_evaluated_at last_seen_at packages_reported_at silent package_report_old].freeze
 
     def self.filters = %i[cve hosts]
 
@@ -28,7 +28,7 @@ module Exports
     end
 
     # The hosts nothing can be said of, which a list of the affected or of the others leaves out.
-    def gaps = host_gaps(not_known: @list == "not_known" ? Host.none : Host.where(id: hosts.ids("not_known")), silent: Host.where(id: hosts.ids(@list, silent: true)))
+    def gaps = host_gaps(not_known: @list == "not_known" ? Host.none : Host.where(id: hosts.ids("not_known")), **last_known_gaps(Host.where(id: hosts.ids(@list))))
 
     private
 

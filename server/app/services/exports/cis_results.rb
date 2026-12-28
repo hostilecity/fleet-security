@@ -16,6 +16,7 @@ module Exports
 
     def columns = COLUMNS
     def title = "CIS-aligned results"
+    def self.subject = "result"
 
     # The filters choose hosts, never checks: every check of a chosen host is in the file.
     def conditions

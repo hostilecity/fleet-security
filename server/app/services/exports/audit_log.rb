@@ -17,6 +17,7 @@ module Exports
 
     def columns = COLUMNS
     def title = "Audit log"
+    def self.subject = "entry"
 
     def conditions
       helpers = ApplicationController.helpers

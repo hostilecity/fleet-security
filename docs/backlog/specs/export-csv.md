@@ -15,13 +15,13 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 ## Rules and edge cases
 
 - At most 3 unfinished an operator, the newest 10 that ended are kept, 512 MB compressed a file, and 2 GB for the server. What is over a limit is refused or fails with its reason, early where the first rows tell the size: a file is whole or there is none.
-- The file name says when its reading began, `filtered` when filters narrowed it, and `incomplete` when something is missing because it is not known. The CSV header stays the first line.
-- Each row about a host carries its evaluation time, when it was last heard from, when its packages were reported, and whether it is silent for over a day. Exceptions and audit entries say nothing of a host's state, so they do not.
+- The file name says when its reading began, `filtered` when filters narrowed it, and `incomplete` when anything is named beside the file: something is missing because it is not known, or a host is in it as last known. The CSV header stays the first line.
+- Each row about a host carries its evaluation time, when it was last heard from, when its packages were reported, whether it is silent for over a day, and whether its package report is older than the CVE page's limit (`FleetCve::REPORT_OLD_SQL`; not in CIS results, which rest on the configuration report). Exceptions and audit entries say nothing of a host's state, so they do not.
 - What a row says is from one moment: each batch is one snapshot.
 - A filter the page would ignore is dropped, so the exports page never claims it. Filters are shown in the pages' words.
 - **A filter that cannot be applied gives no file**, never an empty one: no current scan of the host's listeners, KEV or EPSS data never imported, or a distribution's triage missing or out of date. The button is hidden, asking is refused, and an export for which it becomes so fails.
-- Not known is never 0 or none: empty cells for what was not evaluated, `not_evaluated` for a check without a result, a row at the end of a findings file for each host that is not evaluated or silent, and names beside the file. Findings that a filter cannot tell (not triaged, no vector, no score) are counted there and in the host's row.
-- An export whose job was lost goes on by itself, within about 2 minutes of the job being marked failed, and fails after 3 tries without progress. One whose job waits is left alone. One whose job failed every retry fails.
+- Not known is never 0 or none: empty cells for what was not evaluated, `not_evaluated` for a check without a result, a row at the end of a findings file for each host that is not evaluated, is silent or has an old package report, and names beside the file. The Exports page and the audit entry count these rows apart from the findings. Findings that a filter cannot tell (not triaged, no vector, no score) are counted there and in the host's row.
+- An export whose job was lost goes on by itself, within about 2 minutes of the job being marked failed (up to about 12 minutes after the whole server was killed), and fails after 3 tries without progress. One whose job waits is left alone. One whose job failed every retry fails.
 
 ## As built (#556)
 
