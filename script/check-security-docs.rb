@@ -14,7 +14,8 @@
 # 3. what follows a path, in backticks or double quotes, is not in that file, or only in a comment. After a *_spec.rb a
 #    quoted name must be on an `it` line. After a .rs file a lower_case name must be a function, and in "Proven by" a
 #    test that runs: #[test] and not #[ignore]. After a systemd unit it must be a whole line, and the only one that
-#    sets that option;
+#    sets that option. Not noticed: a test switched off otherwise (skip, xdescribe, #[cfg]), spaces around a unit's "=",
+#    and another option that widens the unit;
 # 4. a row of a "Claim | Code | Proven by" table names no file in Code, or neither a file nor "None" in Proven by;
 # 5. a field of the "Field | Why" table is not in the data dictionary;
 # 6. agent code outside tests opens a listening socket (TcpListener and the like), which the overview says it never does.

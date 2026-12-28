@@ -96,7 +96,8 @@ module DataDictionary
     schema.fetch("anyOf", []).each { |alternative| collect(alternative, at, rows) }
   end
 
-  # Stops at a field that `condition` declares, at any depth, and `schema` does not.
+  # Stops at a field that `condition` declares, at any depth, and `schema` does not. Not read, as no schema has one: a
+  # field below additionalProperties in a condition, or in a `not` outside allOf.
   def restricts_only(condition, schema, at)
     condition.fetch("properties", {}).each do |name, part|
       field = schema.fetch("properties", {})[name]
