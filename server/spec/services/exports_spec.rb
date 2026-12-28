@@ -117,6 +117,9 @@ RSpec.describe Exports do
 
     it "has nothing to do for one that is gone" do
       expect { ExportJob.perform_now(0) }.not_to raise_error
+      export = request!
+      Export.where(id: export.id).delete_all
+      expect(described_class.fail!(export, "error")).to be(false)
     end
   end
 

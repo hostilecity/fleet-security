@@ -35,6 +35,7 @@ RSpec.describe Exports::Format do
     time = Time.utc(2026, 12, 28, 4, 5, 6)
     row = [ nil, 0, 0.25, true, false, "a \"b\"", time, Date.new(2026, 1, 2), %w[x =y], { "k" => [ nil, 1 ] } ]
     expect(csv(*row)).to eq(%(,0,0.25,true,false,"a ""b""",2026-12-28T04:05:06Z,2026-01-02,"x; '=y","{""k"":[null,1]}"\r\n))
+    expect { csv(:symbol) }.to raise_error(ArgumentError, "no cell for Symbol")
     lines = described_class::JsonLines.new(("a".."j").to_a)
     expect(lines.header).to eq("")
     expect(JSON.parse(lines.rows([ row ])).values).to eq([ nil, 0, 0.25, true, false, "a \"b\"", "2026-12-28T04:05:06Z", "2026-01-02", %w[x =y], { "k" => [ nil, 1 ] } ])

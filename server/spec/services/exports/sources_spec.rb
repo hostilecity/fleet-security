@@ -110,6 +110,18 @@ RSpec.describe Exports::Source do
       expect(unknown.gaps).to eq({})
     end
 
+    it "says what was decided about a host's findings, and whether it still holds" do
+      host = debian_host(name: "Hit", hostname: "hit.example.lan", packages: [ [ "openssl", "3.5.0-1", "openssl" ] ])
+      import_advisories(osv_record(id: "DEBIAN-#{cve}", fixed: "3.5.1-1"), full: true)
+      VulnerabilityMatcher.match!([ host.id ])
+      decision = FindingDecision.create!(host:, advisory: Advisory.sole, kind: "accepted", reason: "Accepted for the example.", expires_on: Date.current + 5, created_by: operator, evidence: {})
+      said = -> { export_rows(export!("cve_hosts", { cve: })).sole["decision"] }
+      expect(said.call).to eq("accepted")
+      travel_to(6.days.from_now) { expect(said.call).to eq("past its last day") }
+      decision.update_columns(ended_at: Time.current, ended_why: "suspended")
+      expect(said.call).to eq("suspended")
+    end
+
     it "walks a list in batches" do
       stub_const("Exports::CveHosts::SIZE", 2)
       hosts = Array.new(5) { |i| host!("Host #{i}") }
@@ -156,6 +168,26 @@ RSpec.describe Exports::Source do
   end
 
   describe "the audit log" do
+    it "names each kind of actor and target, and nothing that is gone" do
+      host, rule = host!("Web"), compliance_rules(1).values.flatten.first
+      credential = ServiceCredentials.create!(name: "SIEM", scopes: %w[hosts:read], expiry: "90d", actor: operator).record
+      Setting.update_liveness_thresholds!(online_minutes: 5, stale_minutes: 15, actor: operator)
+      setting = Setting.find_by!(key: "liveness.online_threshold_minutes")
+      allowed = OperatorAllowlistEntry.allow!("new@example.com", actor: operator)
+      request = OnboardingRequest.new(id: 987_654)
+      write = lambda do |actor, target_type, target_id|
+        actor_type, actor_id = Audit.actor_columns(actor)
+        AuditEntry.create!(actor_type:, actor_id:, action: Audit::Actions::HOST_EDITED, target_type:, target_id:, changeset: {}).id
+      end
+      wanted = {
+        write.(host, "Host", host.id) => %w[Web Web], write.(credential, "Operator", operator.id) => [ "SIEM", operator.email ], write.(Audit::SYSTEM, "CisRule", rule.id) => [ nil, rule.key ],
+        write.(operator, "ServiceCredential", credential.id) => [ operator.email, "SIEM" ], write.(operator, "Setting", setting.id) => [ operator.email, setting.key ],
+        write.(operator, "OperatorAllowlistEntry", allowed.id) => [ operator.email, "new@example.com" ], write.(operator, "OnboardingRequest", request.id) => [ operator.email, nil ]
+      }
+      rows = export_rows(export!("audit_log")).index_by { |row| row["entry_id"] }
+      expect(rows.slice(*wanted.keys).transform_values { |row| row.values_at("actor", "target") }).to eq(wanted)
+    end
+
     it "has the entries of the page's filters, newest first, with who and what they name" do
       host = host!("Web")
       Host.transaction { Audit.record(actor: operator, action: Audit::Actions::HOST_EDITED, target: host, changes: { "notes" => [ nil, "=1+1" ] }) }

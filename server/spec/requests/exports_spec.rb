@@ -72,6 +72,8 @@ RSpec.describe "Exports", :signed_in, type: :request do
     expect(Zlib.gunzip(response.body)).to start_with("host_id,host,hostname").and include(%("Web"))
     entry = AuditEntry.where(action: "export.downloaded").sole
     expect(entry).to have_attributes(actor_id: operator.id, changeset: { "export" => "Hosts", "rows" => 1 })
+    get "/audit?action=export.requested"
+    expect(words(page.at_css("table.audit tbody tr"))).to include("Export requested", "Export #{Export.sole.id}", "Export Hosts", "Format csv", %(Filters {"status":"pending"}))
   end
 
   it "gives a client that does not take gzip the text" do
