@@ -51,6 +51,7 @@ No service gets Docker's socket, which would be root on the machine. A server of
 - The dashboard and the agent API keep separate hostnames, and the app keeps refusing each on the other's name.
 - Both are served on one address and port. The hostname a client claims is what separates them, so **whoever can reach the port can try the agent API**. The address must therefore be private. `init` and `up` refuse a public address and "all addresses".
 - To reach the dashboard from outside, put a proxy, VPN or tunnel in front that forwards the dashboard's name only.
+- **IPv4 only, for now.** Docker carries IPv6 clients to these containers through a proxy of its own, so every agent would seem to have one address, and one client's failed sign-ins would count against all. An IPv6 address is refused until a test shows the real addresses (found in the review of slice 1, 2026-12-28).
 - The check cannot see a router or cloud network that forwards a public address to the private one. The doctor says so.
 
 ### 4. Certificates
@@ -141,7 +142,7 @@ Nothing changes for the owner's server: `cd.yml`, `ops/deploy/`, its container a
 - A database role that is a superuser, or an external database without verified TLS
 - An image without a digest, an older version through `upgrade`, and an upgrade without a fresh backup
 
-Not offered at first: rootless Docker and Podman (they can hide agents' addresses, which the sign-in limits rely on), more than one app server (OPS-SCALE), and load testing.
+Not offered at first: rootless Docker and Podman (they can hide agents' addresses, which the sign-in limits rely on), listening on IPv6 (section 3), more than one app server (OPS-SCALE), and load testing.
 
 ## What this means for AGENT-DEPLOY (#573)
 
