@@ -374,6 +374,7 @@ The primary's pool of 40 assumes each agent request holds a server connection fo
 - **The cost of no prepared statements:** `bin/benchmark queries` with `FLEET_DB_POOLER=transaction` and the URLs through PgBouncer, against the same run without. Statements and rows per request must not change; SQL time a request may rise a little, because each statement is parsed again.
 - **Jobs:** `bin/benchmark jobs` for the liveness evaluation with `DIRECT_DATABASE_URL` set; it must cost the same as before, with one extra statement a batch (the lock check).
 - **The replica:** `bin/benchmark explain` covers the fleet list, compliance, and audit log statements; on the replica, the same plans should hold. In production, count `[replica] not caught up` in the dashboard nodes' log against page views, and watch `pg_stat_replication.replay_lag` on the primary. A steady share of pages reading the primary means the replica lags more than `FLEET_REPLICA_MAX_WAIT_MS`.
+- **The CVE search:** a list's time follows the findings it reads. At 10,000 hosts, counting took 61 ms for one id, 230 ms for 10, 603 ms for 25 and 1.2 s for 50, each on 80% or more of the hosts (review of #620). Expect ten times as much at 100,000 hosts, so about 12 s for 50 such ids; ids that affect few hosts stay fast. A read replica takes that off the primary.
 - **The edge rate limit** and the load balancer: `bin/benchmark load` from more than one machine, so the limit sees more than one address.
 
 ## Step 3: up to a million agents (not built yet)

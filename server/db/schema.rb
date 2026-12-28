@@ -567,6 +567,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.integer "reboot_hosts", null: false
     t.integer "kernel_hosts", null: false
     t.integer "ignorable_hosts", null: false
+    t.integer "part_hosts", default: 0, null: false
+    t.integer "pro_hosts", default: 0, null: false
   end
 
   create_table "finding_decisions", force: :cascade do |t|

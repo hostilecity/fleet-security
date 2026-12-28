@@ -5,7 +5,7 @@
   <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <% end %>
 <div class="page-head"><div><h1>CVEs</h1></div></div>
-<%= form_with url: cves_path, method: :get, class: "lookup", role: "search", local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+<%= form_with url: cves_path, class: "lookup", role: "search", local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
   <div class="search"><label class="visually-hidden" for="ids">CVE ids</label>
     <%= text_area_tag :ids, @text, id: "ids", rows: 3, placeholder: "CVE-2026-1234", spellcheck: false, autocomplete: "off", autocapitalize: "characters",
                       "aria-describedby": [ ("ids_error" if @not_ids.any?), "ids_hint" ].compact.join(" "), "aria-invalid": (@not_ids.any? ? "true" : nil) %>
@@ -15,8 +15,11 @@
 <% if @not_ids.any? %>
   <p class="error-text" id="ids_error" role="alert">Not a CVE id: <%= safe_join(@not_ids.first(5).map { |word| tag.span(truncate(word, length: 40), class: "mono") }, ", ") %><%= " and #{@not_ids.size - 5} more" if @not_ids.size > 5 %>. An id reads CVE-2026-1234.</p>
 <% end %>
-<% if @ids.size > FleetCves::MAX %>
-  <p class="error-text" id="ids_cut" role="alert"><%= @ids.size %> ids were given. Only the first <%= FleetCves::MAX %> are answered.</p>
+<% if @rest %>
+  <p class="<%= @ids.any? ? "hint" : "error-text" %>" id="ids_rest" role="<%= @ids.any? ? "status" : "alert" %>"><%= @ids.any? ? "The text around the ids was left out." : "No CVE id was found in that text. An id reads CVE-2026-1234." %></p>
+<% end %>
+<% if @given > FleetCves::MAX %>
+  <p class="error-text" id="ids_cut" role="alert"><%= cve_number(@given) %> ids were given. Only the first <%= FleetCves::MAX %> are answered.</p>
 <% end %>
 
 <% if @answers %>
@@ -45,9 +48,9 @@
 <% end %>
 
 <section class="section" aria-labelledby="fleet_h" id="in_this_fleet">
-  <div class="section-head"><h2 id="fleet_h">In this fleet</h2><% if @exposed.any? %><span class="muted">Known exploited first, then most hosts. Counted <%= seen_ago(@exposed_at) %></span><% end %></div>
+  <div class="section-head"><h2 id="fleet_h">In this fleet</h2><% if @exposed.any? %><span class="muted"><%= "The first #{@exposed.size}. " if @more_exposed %>Known exploited first, then most hosts. Counted <%= utc(@exposed_at) %></span><% end %></div>
   <% if @exposed.empty? %>
-    <p class="muted" id="none_exposed"><%= @exposed_at ? "No open finding named a CVE when this was counted, #{seen_ago(@exposed_at)}." : "Not counted yet. It is within the next 10 minutes, then every hour." %></p>
+    <p class="muted" id="none_exposed"><%= @exposed_at ? "No open finding named a CVE when this was counted, #{utc(@exposed_at)}." : "Not counted yet. It is within the next 10 minutes, then every hour." %></p>
   <% else %>
     <% cves = @exposed_cves.cves.index_by(&:cve_id) %>
     <div class="table-wrap" role="region" aria-label="CVEs in this fleet table" tabindex="0"><table class="middle"><caption class="visually-hidden">CVEs in this fleet, known exploited first, then by hosts affected</caption>

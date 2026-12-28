@@ -25,6 +25,7 @@ class BaselineEvaluation
   UNCOMPARED = %w[snaps_installed apt_sources_outside_baseline vendor_packages_untracked baseline_unknown].freeze
 
   SOURCE_FACTS = %w[apt.sources apt.vendor_packages].freeze
+  SNAPS_FACT = "snaps.count".freeze
   UBUNTU_FACTS = %w[pro.attached pro.services pro.contract_expires livepatch.state snaps.count needrestart.mode kernel.metapackage auto_updates.enabled].freeze
   FACTS = (SOURCE_FACTS + UBUNTU_FACTS).freeze
 
@@ -60,10 +61,12 @@ class BaselineEvaluation
   end
 
   # What a config report stores, from its facts alone, on the os the host reports: the state for the fleet list, and its
-  # codes in UNCOMPARED, nil on an os with no baseline to say. Who reads them checks the report's age and machine again.
+  # codes in UNCOMPARED, nil on an os with no baseline to say. baseline_unknown is stored only where the report does not say
+  # what other software the host has (software_unknown?): another fact that could not be read says nothing of that. Who
+  # reads them checks the report's age and machine again.
   def self.stored(os:, facts:, dated_at:, now: Time.current)
     evaluation = new(os:, facts:, dated_at:, now:, kernel_not_matched: false)
-    { baseline_state: STATES.fetch(evaluation.state), uncompared: (UNCOMPARED & evaluation.codes if evaluation.in_profile?) }
+    { baseline_state: STATES.fetch(evaluation.state), uncompared: (evaluation.uncompared if evaluation.in_profile?) }
   end
 
   # Again with the os an inventory has just reported, for the config report the host already sent.
@@ -100,6 +103,13 @@ class BaselineEvaluation
   def items = @items ||= in_profile? ? [ *(reported? ? [ *sources, *ubuntu, *unknown, *vendor ] : [ item("baseline_unknown") ]) ] : []
   def codes = CODES & items.map(&:code)
   def find(code) = items.find { |found| found.code == code }
+
+  # Its codes in UNCOMPARED, baseline_unknown only for what the report leaves open about the host's software.
+  def uncompared = [ *(UNCOMPARED & codes).without("baseline_unknown"), ("baseline_unknown" if software_unknown?) ].compact
+
+  # Whether the report is old, or does not say which package sources the host uses, what it has from a vendor's, or (where
+  # snaps are looked for) how many snaps.
+  def software_unknown? = !reported? || old? || [ *SOURCE_FACTS, (SNAPS_FACT if full?) ].compact.any? { |key| value(key).nil? }
 
   def state
     return :deviates if !in_profile? || items.any? { |found| found.kind == :deviation }

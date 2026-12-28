@@ -13,7 +13,7 @@
         <% page.rows.each do |row| %>
           <tr><th scope="row"><%= link_to row.host.name, cve_host_path(row, cve.cve_id) %><span class="host-line"><%= row.host.hostname %></span><% if row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></th>
             <td><%= distribution_label(row.host) %></td>
-            <td><% row.versions.first(3).each do |installed, fixed| %><span class="fix-line mono"><%= installed || "Not known" %></span><span class="host-line"><%= fixed || "No fix yet" %></span><% end %><% if row.versions.size > 3 %><span class="state-note"><%= row.versions.size - 3 %> more</span><% end %></td>
+            <td><% row.versions.first(3).each do |installed, fixed, pro| %><span class="fix-line mono"><%= installed || "Not known" %></span><span class="host-line"><%= cve_fixed_version(fixed, pro) %></span><% end %><% if row.versions.size > 3 %><span class="state-note"><%= row.versions.size - 3 %> more</span><% end %></td>
             <td><%= cve_reach(row) %></td>
             <td><%= cve_bucket(row) %><% if (decision = cve_decision(row)) %><span class="decided"><%= decision %></span><% end %></td></tr>
         <% end %>
@@ -24,7 +24,7 @@
     <ul class="log" id="<%= list %>_hosts">
       <% page.rows.each do |row| %>
         <li><span><%= link_to row.host.name, vulnerabilities_host_path(row.host) %></span>
-          <span><%= list == "not_known" ? cve_unknown_reason(row) : cve_not_affected_reason(row, sources) %><% if list != "not_known" && row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></span></li>
+          <span><%= list == "not_known" ? cve_unknown_reason(row) : cve_not_affected_reason(row, sources) %><% if row.besides.present? %><span class="state-note"><%= cve_beside_note(row) %></span><% end %><% if list != "not_known" && row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></span></li>
       <% end %>
     </ul>
   <% end %>

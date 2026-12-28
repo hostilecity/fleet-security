@@ -24,20 +24,25 @@ module CvesHelper
   BESIDES = { "snaps_installed" => [ "has snaps", "have snaps" ], "apt_sources_outside_baseline" => [ "uses other package sources", "use other package sources" ],
               "vendor_packages_untracked" => [ "has a vendor’s packages", "have a vendor’s packages" ], "baseline_unknown" => [ "may have other software", "may have other software" ] }.freeze
 
+  # FleetCveHosts::WORK: what hosts have, and the step to take on one or for a CVE, where that is not just the update.
+  WORK_WORDS = { "fix" => "a fix waiting", "reboot" => "a reboot waiting", "kernel" => "a new kernel to install", "part" => "a fix for part of it", "pro" => "a fix in Ubuntu Pro",
+                 "none" => "no fix yet" }.freeze
+  WORK_STEP = { "reboot" => "Reboot", "kernel" => "New kernel to install", "part" => "A fix for part of it", "pro" => "A fix in Ubuntu Pro" }.freeze
+
   VECTOR_FROM = { "N" => "Over the network", "A" => "From a neighbouring network", "L" => "On the host itself", "P" => "With physical access" }.freeze
 
   def cve_date(time) = time&.utc&.strftime("%-d %B %Y")
   def cve_number(count) = number_with_delimiter(count)
 
-  # "Affected", "None of 141 affected" or "Not known", with its shape. As on the CVE's page, none being affected is said of the
-  # hosts that were checked, and those that were not stand beside it. The operator API's answer for the fleet is stricter: not
-  # known while any host is.
+  # "Affected", "None of 141 affected" or "Not known", with its shape. None being affected is said of the hosts that were
+  # checked: while others are not known it says how many, and has the mark of an unknown, not of a clear answer. The operator
+  # API's answer for the fleet is then not known.
   def cve_answer(counts)
     words, mark = if counts.affected.positive? then [ "Affected", "is" ]
-    elsif counts.not_affected.positive? then [ "None of #{cve_number(counts.not_affected)} affected", "clear" ]
+    elsif counts.not_affected.positive? then [ "None of #{cve_number(counts.not_affected)} affected", counts.not_known.zero? ? "clear" : "open" ]
     else [ "Not known", "unknown" ]
     end
-    tag.span(words, class: [ "verdict", mark ])
+    safe_join([ tag.span(words, class: [ "verdict", mark ]), (tag.span("#{cve_number(counts.not_known)} not known", class: "state-note") if mark == "open") ].compact)
   end
 
   # The last known part of an answer: "4 as last known", or nil.
@@ -62,21 +67,21 @@ module CvesHelper
 
   # What is left to do for one of the most exposed CVEs, on most of its hosts that have something to do, with how many when not on all.
   def cve_todo(exposed)
-    done = { "Fix available" => exposed.fix_hosts, "Reboot" => exposed.reboot_hosts, "New kernel to install" => exposed.kernel_hosts }.max_by { |_, hosts| hosts }
-    return exposed.ignorable_hosts == exposed.hosts ? "Ignorable" : "No fix yet" if done.last.zero?
+    work, hosts = exposed.work.without("ignorable").max_by(&:last)
+    return exposed.ignorable_hosts == exposed.hosts ? "Ignorable" : "No fix yet" unless work
 
-    words, hosts = done
+    words = WORK_STEP.fetch(work, "Fix available")
     hosts == exposed.hosts ? words : safe_join([ words, tag.span("on #{cve_number(hosts)} of #{cve_number(exposed.hosts)}", class: "state-note") ])
   end
 
   # Under the Affected figure: what the hosts wait for.
   def cve_work_words(work, affected)
-    none = affected - work.fix - work.reboot - work.kernel - work.ignorable
-    return "#{affected == 1 ? 'It is' : 'All are'} ignorable" if work.ignorable == affected
+    ignored = work.hosts.fetch("ignorable", 0)
+    return "#{affected == 1 ? 'It is' : 'All are'} ignorable" if ignored == affected
 
-    parts = { "a fix waiting" => work.fix, "a reboot waiting" => work.reboot, "a new kernel to install" => work.kernel, "no fix yet" => none }.select { |_, hosts| hosts.positive? }
-    if parts.size > 1 || work.ignorable.positive?
-      ignorable = "#{cve_number(work.ignorable)} #{work.ignorable == 1 ? 'is' : 'are'} ignorable" if work.ignorable.positive?
+    parts = WORK_WORDS.filter_map { |name, words| [ words, work.hosts[name] ] if work.hosts[name] }.to_h
+    if parts.size > 1 || ignored.positive?
+      ignorable = "#{cve_number(ignored)} #{ignored == 1 ? 'is' : 'are'} ignorable" if ignored.positive?
       return [ *parts.map { |words, hosts| "#{cve_number(hosts)} #{hosts == 1 ? 'has' : 'have'} #{words}" }, ignorable ].compact.join(", ")
     end
 
@@ -85,11 +90,16 @@ module CvesHelper
   end
 
   # Under the Not affected figure. A host with the package may never have had an affected version, so it is not said to be fixed.
+  # Of a host with other software (Figures' beside), only what the distribution's packages show is said: its nginx may be a
+  # vendor's build, which nothing was compared with, and one without the package may have the software from elsewhere.
   def cve_not_affected_words(figures, sources)
-    without = figures.not_affected - figures.holding
-    package = sources.one? ? sources.first : "any of its packages"
-    [ ("#{cve_number(figures.holding)} #{figures.holding == 1 ? 'runs' : 'run'} a version that is not affected" if figures.holding.positive?),
-      ("#{cve_number(without)} #{without == 1 ? 'does' : 'do'} not have #{package}" if without.positive?) ].compact.join(", ")
+    name = sources.first if sources.one?
+    beside_without = figures.beside - figures.beside_holding
+    [ [ figures.holding - figures.beside_holding, "runs", "run", "a version that is not affected" ],
+      [ figures.not_affected - figures.holding - beside_without, "does not have", "do not have", name || "any of its packages" ],
+      [ figures.beside_holding, "has", "have", "#{name || 'one of its packages'}, perhaps from another source" ],
+      [ beside_without, "has", "have", "#{name ? "no #{name}" : 'none of its packages'} from the distribution" ] ]
+      .filter_map { |hosts, one, more, words| "#{cve_number(hosts)} #{hosts == 1 ? one : more} #{words}" if hosts.positive? }.join(", ")
   end
 
   def cve_unknown_words(unknown) = unknown.map { |code, hosts| "#{cve_number(hosts)} #{UNKNOWN_COUNTED.fetch(code)}" }.join(", ")
@@ -116,12 +126,21 @@ module CvesHelper
     end
   end
 
+  # As cve_not_affected_words, for one host.
   def cve_not_affected_reason(row, sources)
-    if row.fixed_at then "Fixed on #{cve_date(row.fixed_at)}"
+    name = sources.first if sources.one?
+    if row.besides.any?
+      return "Updated on #{cve_date(row.fixed_at)}" if row.fixed_at
+
+      row.holding ? "Has #{name || 'one of its packages'}, perhaps from another source" : "#{name ? "No #{name}" : 'None of its packages'} from the distribution"
+    elsif row.fixed_at then "Fixed on #{cve_date(row.fixed_at)}"
     elsif row.holding then "Runs a version that is not affected"
-    else "Does not have #{sources.one? ? sources.first : 'any of its packages'}"
+    else "Does not have #{name || 'any of its packages'}"
     end
   end
+
+  # "Has snaps and uses other package sources": why no more is said of a host.
+  def cve_beside_note(row) = row.besides.map { |code| BESIDES.fetch(code).first }.to_sentence.upcase_first
 
   # When a host's answer is from, for one that is shown as last known.
   def cve_as_of(row) = row.host.last_seen_at ? "As last known, #{seen_ago(row.host.last_seen_at)}" : "As last known"
@@ -135,13 +154,13 @@ module CvesHelper
     end
   end
 
-  # The bucket of an affected host, with the step that is left when it is no package update.
+  # The bucket of an affected host, with the step that is left when it is not just the update.
   def cve_bucket(row)
-    return tag.span("Not sorted yet", class: "muted") unless row.bucket
-
-    step = { %w[K1] => "Reboot", %w[K2] => "New kernel to install" }[row.rules] if row.bucket == "fix"
-    safe_join([ bucket_tag(row.bucket), (tag.span(step, class: "state-note") if step) ].compact)
+    safe_join([ row.bucket ? bucket_tag(row.bucket) : tag.span("Not sorted yet", class: "muted"), (tag.span(WORK_STEP[row.work], class: "state-note") if WORK_STEP.key?(row.work)) ].compact)
   end
+
+  # Where a finding is fixed: its version, or that the fix is one the host's profile does not install.
+  def cve_fixed_version(version, pro) = version || (pro ? "In Ubuntu Pro" : "No fix yet")
 
   # The decision about the CVE on a host, with its link: in force, past its last day, or suspended.
   def cve_decision(row)
@@ -177,14 +196,14 @@ module CvesHelper
     status.stale ? safe_join([ otherwise, " ", tag.span("(data #{signal_when(status)})", class: "stale-word") ]) : otherwise
   end
 
-  # [[source package, [[version or nil, Ubuntu Pro service or nil], …]], …] for each distribution of the fleet profile the CVE is
+  # [[source package, [[version or nil, whether it is Ubuntu Pro's], …]], …] for each distribution of the fleet profile the CVE is
   # named for, by the distribution's standard profile; nil for one whose data does not name it. The CVE's own record comes first.
   def cve_fixes(cve)
     entries = cve.in_force.flat_map { |advisory| cve.packages.fetch(advisory.id, []) }
     Ecosystems.supported.to_h do |profile|
       read = Ecosystems.reads(profile)
       own = entries.select { |entry| read.key?(entry.ecosystem) && read[entry.ecosystem] != "backports" }
-      fixes = own.group_by(&:package).sort.map { |package, list| [ package, list.map { |entry| [ entry.fixed_version, entry.pocket ] }.uniq.then { |all| all.many? ? all.select(&:first).presence || all.first(1) : all } ] }
+      fixes = own.group_by(&:package).sort.map { |package, list| [ package, list.map { |entry| [ entry.fixed_version, Ecosystems.pocketed?(entry.ecosystem) ] }.uniq.then { |all| all.many? ? all.select(&:first).presence || all.first(1) : all } ] }
       [ profile, fixes.presence ]
     end
   end

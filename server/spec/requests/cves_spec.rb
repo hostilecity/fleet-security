@@ -20,6 +20,11 @@ RSpec.describe "CVEs", :signed_in, type: :request do
 
   def record(id = "DEBIAN-#{cve}", **options) = osv_record(id:, fixed:, **options)
   def vm!(name, version: "3.5.0-1", **options) = debian_host(name:, hostname: "#{name.parameterize}.example.lan", packages: [ [ "openssl", version, "openssl" ] ], **options)
+  # Its config report says that it has nothing but the distribution's packages, or facts on top of that.
+  def only_distribution!(*hosts, **facts) = hosts.each { |host| record_config(host, baseline_facts(**facts.stringify_keys), Time.current) }
+  def triage!(package, rule, **attributes)
+    VulnerabilityFinding.where(package:).update_all(bucket: VulnerabilityTriage::BUCKETS.fetch(VulnerabilityTriage::RULES.fetch(rule)), bucket_rule: VulnerabilityTriage::RULE_IDS.fetch(rule), **attributes)
+  end
   # Not heard from since.
   def silent!(host, since)
     HostLiveness.find_or_initialize_by(host_id: host.id).update!(liveness_status: "offline", last_seen_at: since)
@@ -57,14 +62,75 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       silent!(Host.find_by!(name: "Web 2"), 2.days.ago)
       get "/cves", params: { ids: "CVE-2099-0001, cve-2099-0002\nCVE-2099-0404;CVE-2099-0001 DSA-9001-1" }
       expect(words(page.at_css("#answers h2"))).to eq("3 answers")
-      expect(answer_rows).to eq([ [ "CVE-2099-0001", "openssl", "Affected", "1", "11 as last known", "1" ], [ "CVE-2099-0002", "nginx", "None of 2 affected", "0", "21 as last known", "1" ],
+      expect(answer_rows).to eq([ [ "CVE-2099-0001", "openssl", "Affected", "1", "11 as last known", "1" ], [ "CVE-2099-0002", "nginx", "None of 2 affected1 not known", "0", "21 as last known", "1" ],
                                   [ "CVE-2099-0404", "Not named", "Not known", "Not known", "Not known", "3" ] ])
       expect(words(page.at_css("#ids_error"))).to eq("Not a CVE id: DSA-9001-1. An id reads CVE-2026-1234.")
       expect(page.at_css("textarea#ids").text).to include("DSA-9001-1") # to be corrected, not typed again
       expect(page.css("turbo-cable-stream-source")).to be_empty # an answer is of when it was asked
+      expect(page.css("#answers .verdict").map { |verdict| verdict["class"] }).to eq([ "verdict is", "verdict open", "verdict unknown" ])
       HostPackageSet.update_all(received_at: 4.days.ago)
       get "/cves", params: { ids: "CVE-2099-0001 CVE-2099-0002" }
       expect(answer_rows.last).to eq([ "CVE-2099-0002", "nginx", "Not known", "0", "0", "3" ]) # none was checked, so none is said to be unaffected
+    end
+
+    it "has the mark of a clear answer only while no host is not known" do
+      vm!("Web 1")
+      import!(record("DEBIAN-CVE-2099-0002", package: "nginx"))
+      get "/cves", params: { ids: "CVE-2099-0002 CVE-2099-0404" }
+      expect(page.css("#answers tbody tr").first.css("td")[1].inner_html).to eq('<span class="verdict clear">None of 1 affected</span>')
+    end
+
+    it "finds every id, whatever joins them, and names what else their words say" do
+      { "CVE-2099-0404/cve-2099-0405|CVE-2099-0406:DSA-9001-1" => [ 3, "DSA-9001-1" ], "https://example.org/vuln/CVE-2099-0404?a=1 example.org/CVE-2099-0405" => [ 2, nil ],
+        "DEBIAN-CVE-2099-0404 CVE-2099-0405-openssl" => [ 2, "openssl" ], "CVE-2099-0404 CVE-2099-0405-1 XCVE-2099-0406 CVE-2099-04" => [ 1, "CVE-2099-0405-1, XCVE-2099-0406, CVE-2099-04" ] }.each do |ids, (found, refused)|
+        get "/cves", params: { ids: }
+        expect(answer_rows.size).to eq(found), ids
+        expect(page.at_css("#ids_error")&.then { |error| words(error)[/id: (.*)\. An/, 1] }).to eq(refused), ids
+      end
+      get "/cves", params: { ids: "https://example.org/vuln/#{cve}" }
+      expect(response).to redirect_to("/cves/#{cve}")
+    end
+
+    it "is sent as a form, so that a report too long for an address is answered by its ids, saying what was left out" do
+      ask = ->(ids) { post "/cves", params: { ids: }; expect(response).to have_http_status(:see_other); follow_redirect! }
+      get "/cves"
+      expect(page.at_css("form#cve_search").then { |form| [ form["method"], form["action"] ] }).to eq(%w[post /cves])
+      ask.("CVE-2099-0404 openssl")
+      expect(words(page.at_css("#ids_error"))).to start_with("Not a CVE id: openssl.")
+      post "/cves", params: { ids: cve }
+      expect(response).to redirect_to("/cves?ids=#{cve}")
+
+      ids = (1..60).map { |i| format("CVE-2099-%04d", i) }
+      ask.(ids.map { |id| "#{id} openssl 3.5.0-1 #{'needs an update ' * 20}" }.join("\n"))
+      expect(request.fullpath.bytesize).to be < 2_000
+      expect(answer_rows.map(&:first)).to eq(ids.first(50))
+      expect(words(page.at_css("#ids_cut"))).to eq("60 ids were given. Only the first 50 are answered.")
+      expect(words(page.at_css("#ids_rest"))).to eq("The text around the ids was left out.")
+      ask.("#{cve} #{'needs an update ' * 400}")
+      expect([ answer_rows.size, words(page.at_css("#ids_rest")) ]).to eq([ 1, "The text around the ids was left out." ])
+      ask.("needs an update " * 400)
+      expect(words(page.at_css("#ids_rest"))).to eq("No CVE id was found in that text. An id reads CVE-2026-1234.")
+      ask.({ "a" => "b" })
+      expect(page.at_css("#answers, #ids_error, #ids_rest")).to be_nil
+    end
+
+    it "names the package of a CVE whose advisory was withdrawn, while a finding of it is open" do
+      vm!("Web 1")
+      import!(record)
+      Advisory.update_all(withdrawn_at: Time.current, withdrawn_reason: "withdrawn")
+      get "/cves", params: { ids: "#{cve} CVE-2099-0404" }
+      expect(answer_rows.first).to eq([ cve, "openssl", "Affected", "1", "0", "0" ])
+    end
+
+    it "says when it lists only the first of the most exposed" do
+      stub_const("CvesController::LISTED", 1)
+      ExposedCves::WORK.map { |work| :"#{work}_hosts" }.then { |none| 2.times { |i| ExposedCve.create!(cve_id: "CVE-2099-000#{i}", known_exploited: false, hosts: 2, **none.index_with(0)) } }
+      TriageCheckpoint.move!(ExposedCves::BUILT, Time.utc(2026, 12, 28, 9, 5))
+      get "/cves"
+      expect(words(page.at_css("#in_this_fleet .section-head"))).to eq("In this fleetThe first 1. Known exploited first, then most hosts. Counted 2026-12-28 09:05 UTC")
+      stub_const("CvesController::LISTED", 2)
+      get "/cves"
+      expect(words(page.at_css("#in_this_fleet .section-head"))).not_to include("The first")
     end
 
     it "answers the first fifty of a longer list and says so, and sends what is no id from a CVE's address to the search" do
@@ -91,7 +157,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       get "/cves"
       list = page.css("#in_this_fleet tbody tr").map { |row| row.css("th, td").map { |cell| words(cell) } }
       expect(list).to eq([ [ "CVE-2099-0002 curl", "Unknown", "Known exploited", "No fix yet", "1" ], [ "CVE-2099-0001 openssl", "Unknown", "", "Fix available", "3" ] ].map { |r| r.map { |c| c.sub("CVE-2099-0002 curl", "CVE-2099-0002curl").sub("CVE-2099-0001 openssl", "CVE-2099-0001openssl") } })
-      expect(words(page.at_css("#in_this_fleet .section-head"))).to match(/Known exploited first, then most hosts. Counted .* ago\z/)
+      expect(words(page.at_css("#in_this_fleet .section-head"))).to match(/Known exploited first, then most hosts. Counted \d{4}-\d\d-\d\d \d\d:\d\d UTC\z/)
       expect(page_streams(page)).to eq([ FleetBroadcast::STREAM ])
     end
   end
@@ -99,8 +165,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
   describe "a CVE that affects hosts" do
     it "gives the three answers together, and each affected host with its versions, reach, bucket and decision" do
       web, ftp = vm!("Web 1"), vm!("Shop", os: ubuntu)
-      vm!("Web 2", version: fixed)
-      debian_host(name: "Print", packages: [ [ "bash", "5.2", "bash" ] ])
+      only_distribution!(vm!("Web 2", version: fixed), debian_host(name: "Print", packages: [ [ "bash", "5.2", "bash" ] ]))
       vm!("Lab", os: ubuntu.merge("version_id" => "26.10"))
       KevEntry.create!(cve_id: cve, date_added: Date.new(2026, 12, 21))
       EpssScore.create!(cve_id: cve, score: 0.42, percentile: 0.97, band: "high", score_date: "2026-12-26")
@@ -134,6 +199,34 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(rows.map(&:last)).to eq([ "Fix availableReboot", "Fix availableNew kernel to install", "Ignorable" ])
     end
 
+    it "says a fix is for part of it while another package has none, and still offers the update" do
+      debian_host(name: "Web 1", packages: [ [ "openssl", "3.5.0-1", "openssl" ], [ "curl", "8.0-1", "curl" ] ])
+      import!(record, osv_record(id: "DSA-9001-1", package: "curl", fixed: nil, aliases: [ cve ]))
+      open_page
+      expect(answers["affected"].last).to eq("It has a fix for part of it")
+      expect(rows.first.last).to end_with("A fix for part of it")
+      expect(FleetCveHosts.new(FleetCve.new(cve)).work(limit: 5)).to have_attributes(hosts: { "part" => 1 }, updatable: 1, update_ids: [ Host.last.id ])
+      triage!("curl", "I1") # nothing to do about that one, so the update is all there is
+      open_page
+      expect(answers["affected"].last).to eq("It has a fix waiting")
+      triage!("curl", "K1")
+      open_page
+      expect(answers["affected"].last).to eq("It has a fix waiting")
+    end
+
+    it "says that the fix is in Ubuntu Pro where the host cannot install it, also when the data names no service" do
+      vm!("Shop", os: ubuntu)
+      affected = [ nil, "3.5.0-1ubuntu1~esm1" ].zip(%w[Ubuntu:26.04:LTS Ubuntu:Pro:26.04:LTS]).flat_map { |version, ecosystem| osv_record(id: "UBUNTU-#{cve}", ecosystem:, fixed: version)["affected"] }
+      import!(osv_record(id: "UBUNTU-#{cve}", ecosystem: "Ubuntu:26.04:LTS", fixed: nil).merge("affected" => affected))
+      open_page
+      expect(answers["affected"].last).to eq("It has a fix in Ubuntu Pro")
+      expect(rows.first.values_at(2, 4)).to eq([ "3.5.0-1In Ubuntu Pro", "Needs attentionA fix in Ubuntu Pro" ])
+      expect(words(page.css("#fixed_in dd").last)).to eq("3.5.0-1ubuntu1~esm1 (Pro)")
+      ExposedCves.build!
+      get "/cves"
+      expect(words(page.css("#in_this_fleet tbody td")[2])).to eq("A fix in Ubuntu Pro")
+    end
+
     it "says what reaches the package only as far as that is known, and how old a list is that does not have the CVE" do
       web, print = vm!("Web 1"), vm!("Print")
       import!(record)
@@ -147,6 +240,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
 
     it "names the hosts an update fixed, and lists any of the answers" do
       web = vm!("Web 1")
+      only_distribution!(web)
       vm!("Web 2")
       import!(record)
       report_packages(web, [ [ "openssl", fixed, "openssl" ] ])
@@ -155,7 +249,11 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       expect(words(page.at_css("#fixed_hosts"))).to match(/\AFixed on 1 host Web 1\. The last was updated on \d+ \w+ \d{4}\.\z/)
       open_page(cve, hosts: "not_affected")
       expect(words(page.at_css("#hosts_h"))).to eq("Not affected: 1 host")
-      expect(page.css("#not_affected_hosts li").map { |li| words(li) }).to match([ /\AWeb 1 Fixed on / ])
+      expect(page.css("#not_affected_hosts li").map { |li| words(li) }).to match([ /\AWeb 1 Fixed on [^A-Z]+[A-Z][a-z]+ \d{4}\z/ ])
+      only_distribution!(web, "apt.sources": [ "deb.debian.org trixie main", "security.debian.org trixie-security main", "packages.example.org trixie main" ])
+      open_page(cve, hosts: "not_affected")
+      expect(page.css("#not_affected_hosts li").map { |li| words(li) }).to match([ /\AWeb 1 Updated on .*\d{4}Uses other package sources\z/ ]) # perhaps to a vendor's version
+      expect(page.at_css("#fixed_hosts")).to be_nil
       expect(page.at_css("#hosts .section-head a")["href"]).to eq("/cves/#{cve}")
       open_page(cve, hosts: "everything")
       expect(words(page.at_css("#hosts_h"))).to eq("Affected hosts")
@@ -231,8 +329,31 @@ RSpec.describe "CVEs", :signed_in, type: :request do
   end
 
   describe "a CVE that affects none" do
+    # Review of #620, B1: a vendor's build is compared with nothing, whatever its version number.
+    it "says no more of a host with other software than what the distribution's packages show" do
+      other = [ "deb.debian.org trixie main", "security.debian.org trixie-security main", "nginx.org trixie nginx" ]
+      hosts = [ [ "Vendor", "nginx", "9.27.1-1~trixie", other ], [ "Vendor 2", "bash", "5.2", other ], [ "Web 1", "nginx", "1.26.3-3+deb13u2", nil ], [ "Web 2", "bash", "5.2", nil ] ].map do |name, package, version, sources|
+        debian_host(name:, hostname: "#{name.parameterize}.example.lan", packages: [ [ package, version, package ] ]).tap { |host| only_distribution!(host, **{ "apt.sources": sources }.compact) }
+      end
+      import!(osv_record(id: "DEBIAN-#{cve}", package: "nginx", fixed: "1.26.3-3+deb13u2"))
+      open_page(cve, hosts: "not_affected")
+      expect(answers["not_affected"]).to eq([ "4", "1 runs a version that is not affected, 1 does not have nginx, 1 has nginx, perhaps from another source, 1 has no nginx from the distribution" ])
+      listed = -> { page.css("#not_affected_hosts li").map { |li| words(li) } }
+      expect(listed.call).to eq([ "Vendor Has nginx, perhaps from another sourceUses other package sources", "Vendor 2 No nginx from the distributionUses other package sources",
+                                  "Web 1 Runs a version that is not affected", "Web 2 Does not have nginx" ])
+
+      import!(osv_record(id: "DEBIAN-#{cve}", package: "nginx", fixed: "1.26.3-3+deb13u2"), osv_record(id: "DSA-9001-1", package: "curl", aliases: [ cve ])) # about more than one package
+      HostConfig.where(host_id: hosts.first(2)).update_all(uncompared: nil) # from before this was stored
+      HostConfig.where(host_id: hosts[2]).update_all(collected_at: 30.days.ago) # old: what was installed since is not known
+      open_page(cve, hosts: "not_affected")
+      expect(answers["not_affected"].last).to eq("1 does not have any of its packages, 2 have one of its packages, perhaps from another source, 1 has none of its packages from the distribution")
+      expect(listed.call).to eq([ "Vendor Has one of its packages, perhaps from another sourceMay have other software", "Vendor 2 None of its packages from the distributionMay have other software",
+                                  "Web 1 Has one of its packages, perhaps from another sourceMay have other software", "Web 2 Does not have any of its packages" ])
+      expect(words(page.at_css("#besides"))).to end_with("Of the hosts not affected, 3 may have other software.")
+    end
+
     it "is only that of the hosts that were checked, with the rest beside it and why each is not known" do
-      vm!("Web 1", version: fixed)
+      silent = vm!("Web 1", version: fixed) # sent no config report
       vm!("Lab 1", os: ubuntu.merge("version_id" => "26.10"))
       debian_host(name: "Lab 2", packages: nil)
       old = vm!("Lab 3", version: fixed)
@@ -240,13 +361,20 @@ RSpec.describe "CVEs", :signed_in, type: :request do
       import!(record)
       HostPackageSet.where(host: old).update_all(received_at: 4.days.ago)
       open_page
-      expect(answers).to eq("affected" => [ "0", "No evaluated host" ], "not_affected" => [ "1", "1 runs a version that is not affected" ],
+      expect(answers).to eq("affected" => [ "0", "No evaluated host" ], "not_affected" => [ "1", "1 has openssl, perhaps from another source" ],
                             "not_known" => [ "4", "3 not evaluated, 1 with an old package report, so it cannot be said" ])
-      expect(page.at_css("#not_affected")["class"]).to eq("clear")
+      expect(page.at_css("#not_affected")["class"]).to be_blank # green only when nothing is unknown
       expect(words(page.at_css("#hosts_h"))).to eq("Not known on 4 hosts")
       expect(page.css("#not_known_hosts li").map { |li| words(li) }).to eq([ "Lab 1 Ubuntu 26.10 is not in the fleet profile", "Lab 2 No package report yet", "Lab 3 Last package report 4 days ago",
                                                                              "Lab 4 Waiting for its first report" ])
       expect(words(page.at_css("#besides"))).to eq("Only the distribution’s packages are compared. Of the hosts not affected, 1 may have other software.")
+      only_distribution!(silent)
+      open_page
+      expect(answers["not_affected"].last).to eq("1 runs a version that is not affected")
+      expect(page.at_css("#besides")).to be_nil
+      Host.where.not(id: silent.id).each { |host| host.retire!(actor: Audit::SYSTEM) }
+      open_page
+      expect([ answers["not_known"].first, page.at_css("#not_affected")["class"] ]).to eq(%w[0 clear])
     end
 
     it "is never tinted as clear, nor said, while no host was checked" do
@@ -266,7 +394,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
 
     it "says of each host whether the data does not name the CVE, was not fully read, or the host has no such package" do
       vm!("Shop", os: ubuntu)
-      debian_host(name: "Print", packages: [ [ "bash", "5.2", "bash" ] ])
+      only_distribution!(debian_host(name: "Print", packages: [ [ "bash", "5.2", "bash" ] ]))
       other = osv_record(id: "UBUNTU-CVE-2099-0009", ecosystem: "Ubuntu:26.04:LTS")
       import!(record, other)
       open_page

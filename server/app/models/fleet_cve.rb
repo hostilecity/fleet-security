@@ -107,16 +107,18 @@ class FleetCve
   SUMMARY_SQL = <<~SQL.squish.freeze
     SELECT reason, open > 0, count(*), sum(open)::bigint, sum(resolved)::bigint FROM answers GROUP BY 1, 2
   SQL
-  # The not affected hosts that each of BESIDES holds for, from what their config reports stored (BaselineEvaluation.stored),
-  # never the facts, which are large (#614). A report that is another machine's says nothing of this one, and one from before
-  # the codes were stored, or none, leaves the host baseline_unknown; an old one still says what it saw, and that it is old.
-  BESIDES_SQL = <<~SQL.squish.freeze
-    SELECT #{BESIDES.map { |code| "count(*) FILTER (WHERE '#{code}' = ANY (h.codes)#{" OR h.codes IS NULL OR h.old" if code == 'baseline_unknown'})" }.join(', ')}
-      FROM answers a LEFT JOIN LATERAL (
-        SELECT c.uncompared AS codes, #{BaselineEvaluation.dated_sql('c')} <= :facts_since AS old FROM host_configs c
-         WHERE c.host_id = a.host_id AND #{BaselineEvaluation.current_sql('c')}) h ON true
-     WHERE a.open = 0 AND a.reason IS NULL
+  # What the config report of a not affected host (a) stored about its other software (BaselineEvaluation.stored), as h, never
+  # the facts, which are large (#614). A report that is another machine's says nothing of this one, and one from before the
+  # codes were stored, or none, leaves the host baseline_unknown; an old one still says what it saw, and that it is old.
+  OTHER_SOFTWARE_SQL = <<~SQL.squish.freeze
+    LEFT JOIN LATERAL (SELECT c.uncompared AS codes, #{BaselineEvaluation.dated_sql('c')} <= :facts_since AS old FROM host_configs c
+      WHERE a.open = 0 AND a.reason IS NULL AND c.host_id = a.host_id AND #{BaselineEvaluation.current_sql('c')}) h ON true
   SQL
+  # How many of them each of BESIDES holds for, and whether any does for one: then the host may have the CVE's software from
+  # where nothing is compared.
+  BESIDES_COUNTS_SQL = BESIDES.map { |code| "count(*) FILTER (WHERE a.open = 0 AND a.reason IS NULL AND ('#{code}' = ANY (h.codes)#{" OR h.codes IS NULL OR h.old" if code == 'baseline_unknown'}))" }.join(", ").freeze
+  BESIDE_SQL = "COALESCE(h.old OR cardinality(h.codes) > 0, true)".freeze
+  BESIDES_SQL = "SELECT #{BESIDES_COUNTS_SQL} FROM answers a #{OTHER_SOFTWARE_SQL}".freeze
   CONDITIONS = { "affected" => "open > 0", "not_affected" => "open = 0 AND reason IS NULL", "not_known" => "reason IS NOT NULL" }.freeze
 
   # "CVE-2026-1234" for any case of it, with spaces around it, or nil when it is no CVE id.

@@ -68,21 +68,21 @@ class FleetCves
     @cves ||= begin
       advisories = Hash.new { |all, id| all[id] = [] }
       (@ids.any? ? FleetCve.naming(@ids).to_a : []).each { |advisory| (AdvisoryCves.of(advisory.advisory_id, advisory.aliases) & @ids).each { |id| advisories[id] << advisory } }
-      in_force = advisories.values.flatten.uniq.reject(&:withdrawn?).map(&:id)
-      @packages = AdvisoryPackage.where(advisory_id: in_force).distinct.pluck(:advisory_id, :ecosystem, :package).group_by(&:first)
+      @packages = AdvisoryPackage.where(advisory_id: advisories.values.flatten.map(&:id).uniq).distinct.pluck(:advisory_id, :ecosystem, :package).group_by(&:first)
       kev = KevEntry.where(cve_id: @ids).index_by(&:cve_id)
       epss = EpssScore.where(cve_id: @ids).index_by(&:cve_id)
       imports = FleetCve::Imports.new(now: @now)
       report_max_age = Setting.vulnerability_badges[:report_max_age]
       @ids.map do |id|
-        ecosystems = packages_of(advisories[id]).map(&:first).uniq
+        ecosystems = packages_of(advisories[id].reject(&:withdrawn?)).map(&:first).uniq
         FleetCve.new(id, now: @now, report_max_age:, read: { advisories: advisories[id], ecosystems:, kev: kev[id], epss: epss[id], imports: })
       end
     end
   end
 
   # The source packages a CVE is about in the fleet's distributions, by name: not those named only for a later release's backports.
-  def sources(cve) = packages_of(cve.in_force).filter_map { |ecosystem, package| package unless Ecosystems.backports_ecosystems.include?(ecosystem) }.uniq.sort
+  # Of a CVE whose advisories are all withdrawn, those they named: its findings stay open until the hosts are matched again.
+  def sources(cve) = packages_of(cve.in_force.presence || cve.advisories).filter_map { |ecosystem, package| package unless Ecosystems.backports_ecosystems.include?(ecosystem) }.uniq.sort
 
   # { CVE id => Counts }
   def counts

@@ -6,7 +6,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 ## The CVEs page (#554)
 
-**No step.** Migration `20261227554002` adds the small table `exposed_cves`. "In this fleet" on the CVEs page is empty until the job has counted, within 10 minutes; the search works at once. **Rolling back:** the older code ignores the table.
+**No step.** Migrations `20261227554002` and `20261227554003` add the small table `exposed_cves`. "In this fleet" on the CVEs page is empty until the job has counted, within 10 minutes; the search works at once. **Rolling back:** the older code ignores the table.
 
 ## What a CVE's answer says nothing about (#614)
 

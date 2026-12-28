@@ -4,56 +4,70 @@
 class FleetCveHosts
   PER_PAGE = 50
   # The lists, by their condition on an answer (a). last_known: not affected as far as was last known, since the host has been
-  # silent for over a day. fixed: not affected, and an update resolved a finding of the CVE.
+  # silent for over a day. fixed: not affected, and an update resolved a finding of the CVE, on a host with nothing but its
+  # distribution's packages (h: FleetCve::OTHER_SOFTWARE_SQL): elsewhere the update may have been to a vendor's build.
   NOT_AFFECTED = "a.open = 0 AND a.reason IS NULL".freeze
   LISTS = { "affected" => "a.open > 0", "not_known" => "a.reason IS NOT NULL", "not_affected" => NOT_AFFECTED, "last_known" => "#{NOT_AFFECTED} AND a.silent",
-            "fixed" => "#{NOT_AFFECTED} AND a.fixed_at IS NOT NULL" }.freeze
+            "fixed" => "#{NOT_AFFECTED} AND a.fixed_at IS NOT NULL AND NOT #{FleetCve::BESIDE_SQL}" }.freeze
 
   # The figures. last_known: hosts an answer counts that have been silent for over a day, or, among the affected, are not
-  # evaluated now. holding: the not affected hosts that have a package the CVE is about.
-  Figures = Data.define(:affected, :affected_last_known, :not_affected, :last_known, :holding, :fixed, :fixed_at, :not_known, :unknown) do
+  # evaluated now. holding: the not affected hosts that have a package the CVE is about. beside: those that have, or may
+  # have, software that is never compared (FleetCve::BESIDES), so what is said of their packages holds for the
+  # distribution's only; beside_holding: those of them that hold such a package. besides: how many each code is about.
+  Figures = Data.define(:affected, :affected_last_known, :not_affected, :last_known, :holding, :beside, :beside_holding, :besides, :fixed, :fixed_at, :not_known, :unknown) do
     def hosts = affected + not_affected + not_known
     def of(list) = public_send(list)
   end
+  # OFFSET 0: the package lookup is read twice and done once.
   FIGURES_SQL = <<~SQL.squish.freeze
-    SELECT a.reason, a.open > 0, count(*), count(*) FILTER (WHERE a.silent OR NOT a.evaluated), count(*) FILTER (WHERE HOLDING),
-           count(*) FILTER (WHERE a.fixed_at IS NOT NULL), max(a.fixed_at) FROM answers a GROUP BY 1, 2
+    SELECT a.reason, a.open > 0, count(*), count(*) FILTER (WHERE a.silent OR NOT a.evaluated), count(*) FILTER (WHERE a.holding),
+           count(*) FILTER (WHERE #{FleetCve::BESIDE_SQL}), count(*) FILTER (WHERE a.holding AND #{FleetCve::BESIDE_SQL}),
+           count(*) FILTER (WHERE a.fixed_at IS NOT NULL AND NOT #{FleetCve::BESIDE_SQL}), max(a.fixed_at) FILTER (WHERE NOT #{FleetCve::BESIDE_SQL}), #{FleetCve::BESIDES_COUNTS_SQL}
+      FROM (SELECT a.*, HOLDING AS holding FROM answers a OFFSET 0) a #{FleetCve::OTHER_SOFTWARE_SQL} GROUP BY 1, 2
   SQL
 
-  # What would clear the open findings on the affected hosts: how many hosts have an update waiting (fix: rules F1 and F2, or a
-  # fixed version before triage), wait for a reboot (K1), need a new kernel package (K2), or have only ignorable findings (a
-  # kernel that is installed and not running has a fix, and nothing to do), each host once, in that order; and the first hosts
-  # with an update, by id. The rest have no fix yet.
-  Work = Data.define(:fix, :reboot, :kernel, :ignorable, :fix_ids)
+  # What is left to do about the open findings of the CVE on a host (f, grouped by host), leaving out the ignorable ones (a
+  # kernel that is installed and not running has a fix, and nothing to do):
+  # - fix, reboot, kernel: everything open has a fix. An update is waiting (rules F1 and F2, or a fixed version before
+  #   triage), else it waits for a reboot (K1), or needs a new kernel package (K2);
+  # - pro: everything open has a fix, in Ubuntu Pro alone, which the host cannot install;
+  # - part: some of it has a fix, so the host stays affected after it;
+  # - none: no fix yet. ignorable: nothing but ignorable findings.
+  WORK = %w[fix reboot kernel part pro ignorable none].freeze
   WORK_RULES = { fix: VulnerabilityTriage::RULE_IDS.values_at("F1", "F2"), reboot: VulnerabilityTriage::RULE_IDS.fetch("K1"), kernel: VulnerabilityTriage::RULE_IDS.fetch("K2"),
                  ignorable: VulnerabilityTriage::BUCKETS.fetch("ignorable") }.freeze
-  FIX_SQL = "COALESCE(f.bucket_rule IN (:fix), f.last_fixed_version IS NOT NULL)".freeze
-  REBOOT_SQL = "COALESCE(bool_or(f.bucket_rule = :reboot), false)".freeze
-  KERNEL_SQL = "COALESCE(bool_or(f.bucket_rule = :kernel), false)".freeze
-  IGNORABLE_SQL = "COALESCE(bool_and(COALESCE(f.bucket = :ignorable, false)), false)".freeze
+  UPDATE_SQL = "COALESCE(f.bucket_rule IN (:fix), f.last_fixed_version IS NOT NULL)".freeze
+  FIXED_SQL = "(#{UPDATE_SQL} OR COALESCE(f.bucket_rule IN (:reboot, :kernel), false))".freeze
+  LEFT_SQL = "f.bucket IS DISTINCT FROM :ignorable".freeze
   WORK_SQL = <<~SQL.squish.freeze
-    SELECT count(*) FILTER (WHERE h.fix), count(*) FILTER (WHERE h.reboot AND NOT h.fix), count(*) FILTER (WHERE h.kernel AND NOT h.reboot AND NOT h.fix), count(*) FILTER (WHERE h.ignorable),
-           ARRAY(SELECT w.host_id FROM waiting w WHERE w.fix ORDER BY w.host_id LIMIT :limit) FROM waiting h
+    CASE WHEN bool_or(#{LEFT_SQL}) IS NOT TRUE THEN 'ignorable'
+         WHEN bool_and(#{FIXED_SQL}) FILTER (WHERE #{LEFT_SQL}) THEN
+           CASE WHEN bool_or(#{UPDATE_SQL}) FILTER (WHERE #{LEFT_SQL}) THEN 'fix' WHEN bool_or(f.bucket_rule = :reboot) THEN 'reboot' ELSE 'kernel' END
+         WHEN bool_and(f.pro_fix AND NOT #{FIXED_SQL}) FILTER (WHERE #{LEFT_SQL}) THEN 'pro'
+         WHEN bool_or(f.pro_fix OR #{FIXED_SQL}) FILTER (WHERE #{LEFT_SQL}) THEN 'part' ELSE 'none' END
   SQL
+  # hosts: { one of WORK => affected hosts }, each host once. updatable: how many have an update waiting, for all of it or
+  # for a part, and update_ids the first of them, by id.
+  Work = Data.define(:hosts, :updatable, :update_ids)
   WAITING_SQL = <<~SQL.squish.freeze
-    WITH waiting AS (
-      SELECT f.host_id, bool_or(#{FIX_SQL}) AS fix, #{REBOOT_SQL} AS reboot, #{KERNEL_SQL} AS kernel, #{IGNORABLE_SQL} AS ignorable
+    WITH waiting AS MATERIALIZED (
+      SELECT f.host_id, #{WORK_SQL} AS work, COALESCE(bool_or(#{UPDATE_SQL}) FILTER (WHERE #{LEFT_SQL}), false) AS updatable
         FROM vulnerability_findings f JOIN host_compliance_summaries s ON s.host_id = f.host_id AND s.enrollment_state = 'active'
        WHERE f.advisory_id IN (:ids) AND f.state <> 'resolved' GROUP BY f.host_id
-    )
+    ) SELECT #{WORK.map { |work| "count(*) FILTER (WHERE w.work = '#{work}')" }.join(', ')}, count(*) FILTER (WHERE w.updatable),
+             ARRAY(SELECT u.host_id FROM waiting u WHERE u.updatable ORDER BY u.host_id LIMIT :limit) FROM waiting w
   SQL
 
   # One host of a list. findings: its open ones of the CVE, with details. decision: the newest one in force or suspended.
+  # besides: the FleetCve::BESIDES codes of a not affected host. work: one of WORK for an affected one.
   # listening: whether it is known which packages the host's listeners load. evaluation: its evaluation's reason, when that is why.
-  Row = Data.define(:host, :reason, :silent, :evaluated, :holding, :fixed_at, :findings, :decision, :listening, :evaluation, :packages_received_at) do
+  Row = Data.define(:host, :reason, :silent, :evaluated, :holding, :besides, :fixed_at, :findings, :work, :decision, :listening, :evaluation, :packages_received_at) do
     def last_known? = silent || !evaluated
     # The bucket that comes first for the operator; nil while none of its findings is triaged.
     def bucket = %w[attention fix low_risk ignorable].find { |name| findings.any? { |finding| finding.bucket == VulnerabilityTriage::BUCKETS.fetch(name) } }
-    # The rules (VulnerabilityTriage::RULES) of its findings in that bucket.
-    def rules = findings.select { |finding| finding.bucket == VulnerabilityTriage::BUCKETS[bucket] }.filter_map { |finding| VulnerabilityTriage.rule_for(finding.bucket_rule) }.uniq
     def listener = findings.filter_map(&:listener).max
-    # [[installed, fixed in or nil]], each once.
-    def versions = findings.map { |finding| [ finding.installed_version, finding.fixed_version ] }.uniq
+    # [[installed, fixed in or nil, whether the fix is in Ubuntu Pro alone]], each once.
+    def versions = findings.map { |finding| [ finding.installed_version, finding.fixed_version, finding.pro_fix ] }.uniq
   end
 
   Page = Data.define(:rows, :previous, :next)
@@ -72,7 +86,8 @@ class FleetCveHosts
       clear, unknown = rest.partition { |reason, *| reason.nil? }
       sum = ->(list, column) { list.sum { |row| row[column] } }
       Figures.new(affected: sum.(affected, 2), affected_last_known: sum.(affected, 3), not_affected: sum.(clear, 2), last_known: sum.(clear, 3), holding: sum.(clear, 4),
-                  fixed: sum.(clear, 5), fixed_at: clear.first&.last, not_known: sum.(unknown, 2),
+                  beside: sum.(clear, 5), beside_holding: sum.(clear, 6), fixed: sum.(clear, 7), fixed_at: clear.first&.at(8),
+                  besides: FleetCve::BESIDES.each_with_index.to_h { |code, i| [ code, sum.(clear, 9 + i) ] }.select { |_, hosts| hosts.positive? }, not_known: sum.(unknown, 2),
                   unknown: FleetCve::UNKNOWN.filter_map { |code| (row = unknown.find { |reason, *| reason == code }) && [ code, row[2] ] }.to_h)
     end
   end
@@ -82,11 +97,10 @@ class FleetCveHosts
 
   # limit: how many hosts with an update to name, one more than the caller can use.
   def work(limit:)
-    @work ||= if figures.affected.zero? then Work.new(fix: 0, reboot: 0, kernel: 0, ignorable: 0, fix_ids: [])
+    @work ||= if figures.affected.zero? then Work.new(hosts: {}, updatable: 0, update_ids: [])
     else
-      binds = { ids: @cve.advisories.map(&:id), limit:, **WORK_RULES }
-      fix, reboot, kernel, ignorable, ids = ApplicationRecord.connection.select_all(ApplicationRecord.sanitize_sql_array([ "#{WAITING_SQL} #{WORK_SQL}", binds ])).cast_values.first
-      Work.new(fix:, reboot:, kernel:, ignorable:, fix_ids: ids)
+      *hosts, updatable, update_ids = ApplicationRecord.connection.select_all(ApplicationRecord.sanitize_sql_array([ WAITING_SQL, { limit:, **finding_binds } ])).cast_values.first
+      Work.new(hosts: WORK.zip(hosts).to_h.select { |_, count| count.positive? }, updatable:, update_ids:)
     end
   end
 
@@ -110,7 +124,7 @@ class FleetCveHosts
   def recently_fixed(limit)
     return [] if figures.fixed.zero?
 
-    ids = @cve.over_answers("SELECT a.host_id FROM answers a WHERE #{LISTS.fetch('fixed')} ORDER BY a.fixed_at DESC, a.host_id LIMIT :limit", limit:)
+    ids = @cve.over_answers("SELECT a.host_id FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch('fixed')} ORDER BY a.fixed_at DESC, a.host_id LIMIT :limit", limit:)
     hosts = Host.where(id: ids).index_by(&:id)
     ids.filter_map { |id| hosts[id] }
   end
@@ -120,7 +134,7 @@ class FleetCveHosts
   def answers(list, cursor, reverse: false)
     past = "AND (a.name_key, a.host_id) #{reverse ? '<' : '>'} (SELECT c.name_key, c.host_id FROM host_compliance_summaries c WHERE c.host_id = :cursor)" if cursor
     order = reverse ? "DESC" : "ASC"
-    @cve.over_answers("SELECT a.host_id, a.reason, a.silent, a.evaluated, HOLDING, a.fixed_at FROM answers a WHERE #{LISTS.fetch(list)} #{past} ORDER BY a.name_key #{order}, a.host_id #{order} LIMIT :limit",
+    @cve.over_answers("SELECT a.host_id, a.reason, a.silent, a.evaluated, HOLDING, a.fixed_at, h.codes, h.old FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch(list)} #{past} ORDER BY a.name_key #{order}, a.host_id #{order} LIMIT :limit",
                       cursor:, limit: PER_PAGE + 1)
   end
 
@@ -130,17 +144,30 @@ class FleetCveHosts
 
     hosts = Host.where(id: ids).joins(FleetCompliance::SUMMARIES).select("hosts.*", *FleetCompliance::DISTRIBUTION_COLUMNS).preload(:liveness).index_by(&:id)
     affected = rows.any? { |_, reason, *| reason.nil? } ? findings(ids) : {}
+    works = affected.any? ? works(affected.keys) : {}
     decisions = affected.any? ? decisions(ids) : {}
     listening = affected.any? ? VulnerabilityTriage::HostFacts.listener_coverages(ids, now: @now) : {}
     unknown = rows.any? { |_, reason, *| reason }
     evaluations = unknown ? evaluations(ids) : {}
     received = unknown ? HostPackageSet.where(host_id: ids).pluck(:host_id, :received_at).to_h : {}
-    rows.filter_map do |id, reason, silent, evaluated, holding, fixed_at|
+    rows.filter_map do |id, reason, silent, evaluated, holding, fixed_at, codes, old|
       host = hosts[id] or next # deleted since
-      Row.new(host:, reason:, silent:, evaluated:, holding:, fixed_at:, findings: affected.fetch(id, []), decision: decisions[id], listening: listening[id] == :known,
+      Row.new(host:, reason:, silent:, evaluated:, holding:, fixed_at:, besides: (besides(codes, old) if !reason && !affected.key?(id)),
+              findings: affected.fetch(id, []), work: works[id], decision: decisions[id], listening: listening[id] == :known,
               evaluation: evaluations[id], packages_received_at: received[id])
     end
   end
+
+  def finding_binds = { ids: @cve.advisories.map(&:id), **WORK_RULES }
+
+  # { host id => its one of WORK }.
+  def works(ids)
+    VulnerabilityFinding.from("vulnerability_findings f").where("f.state <> 'resolved' AND f.host_id IN (:hosts) AND f.advisory_id IN (:ids)", hosts: ids, **finding_binds)
+                        .group("f.host_id").pluck(Arel.sql("f.host_id"), Arel.sql(ApplicationRecord.sanitize_sql_array([ WORK_SQL, WORK_RULES ]))).to_h
+  end
+
+  # As FleetCve::BESIDES_COUNTS_SQL counts them.
+  def besides(codes, old) = FleetCve::BESIDES & [ *codes, ("baseline_unknown" if codes.nil? || old) ]
 
   def findings(ids) = VulnerabilityFinding.with_details.where(host_id: ids, advisory_id: @cve.advisories.map(&:id)).active.order(:host_id, :id).group_by(&:host_id)
 

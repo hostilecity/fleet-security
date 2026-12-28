@@ -14,21 +14,21 @@
   <div class="sub"><%= severity_tag(cve.severity || "unknown") %><% cve_signals(cve.kev, cve.epss, dated: true).each do |signal| %> <%= signal %><% end %>
     <% if (about = worst&.summary.presence || cve_packages(sources)) %><span><%= truncate(about, length: 160) %></span><% end %></div></div>
   <% if @updatable.to_i.positive? %>
-    <div class="actions"><%= link_to "Update all packages on #{pluralize(@updatable, 'host')}", new_task_confirm_path(type: "apply_package_updates", target: { host_ids: @work.fix_ids }), class: "btn", id: "update_hosts" %></div>
+    <div class="actions"><%= link_to "Update all packages on #{pluralize(@updatable, 'host')}", new_task_confirm_path(type: "apply_package_updates", target: { host_ids: @work.update_ids }), class: "btn", id: "update_hosts" %></div>
   <% end %></div>
 
 <dl class="answer" id="answer">
   <div class="<%= figures.affected.positive? ? "is" : "zero" %>" id="affected"><dt>Affected</dt><dd class="figure"><%= cve_number(figures.affected) %></dd>
     <dd><% if figures.affected.positive? %><%= cve_work_words(@work, figures.affected) %><% if (words = cve_last_known(figures.affected_last_known)) %>. <span class="nowrap"><%= words %></span><% end %>
       <% else %><%= figures.not_affected.positive? ? "No evaluated host" : "No host is known to be" %><% end %></dd></div>
-  <div class="<%= "clear" if figures.affected.zero? && figures.not_affected.positive? %>" id="not_affected"><dt>Not affected</dt><dd class="figure"><%= cve_number(figures.not_affected) %></dd>
+  <div class="<%= "clear" if figures.affected.zero? && figures.not_known.zero? && figures.not_affected.positive? %>" id="not_affected"><dt>Not affected</dt><dd class="figure"><%= cve_number(figures.not_affected) %></dd>
     <dd><% if figures.not_affected.positive? %><%= list_link.(cve_not_affected_words(figures, sources), "not_affected") %><% if (words = cve_last_known(figures.last_known)) %>. <%= list_link.(words, "last_known", class: "nowrap") %><% end %>
       <% else %>No host is known not to be<% end %></dd></div>
   <div class="unknown" id="not_known"><dt>Not known</dt><dd class="figure"><%= cve_number(figures.not_known) %></dd>
     <dd><% if figures.not_known.positive? %><%= list_link.(figures.unknown.keys == %w[not_evaluated] ? "Not evaluated" : cve_unknown_words(figures.unknown), "not_known") %>, so it cannot be said
       <% elsif figures.hosts.zero? %>No active host to check<% else %>Every active host was checked<% end %></dd></div>
 </dl>
-<% if @besides.any? %><p class="small muted" id="besides"><%= cve_besides_words(@besides) %></p><% end %>
+<% if figures.besides.any? %><p class="small muted" id="besides"><%= cve_besides_words(figures.besides) %></p><% end %>
 
 <div class="columns lead">
   <div>
@@ -60,7 +60,7 @@
           <dt><%= Ecosystems.distribution_name(profile) %></dt>
           <dd><% if packages.nil? %><span class="muted">Not named in its data</span>
             <% else %><% packages.first(5).each do |package, versions| %>
-              <% versions.each do |version, pocket| %><span class="fix-line"><% if sources.many? %><%= package %> <% end %><% if version %><span class="mono"><%= version %></span><% if pocket %> <span class="pro-mark">(Pro)</span><% end %><% else %>No fix yet<% end %></span><% end %>
+              <% versions.each do |version, pro| %><span class="fix-line"><% if sources.many? %><%= package %> <% end %><% if version %><span class="mono"><%= version %></span><% if pro %> <span class="pro-mark">(Pro)</span><% end %><% else %>No fix yet<% end %></span><% end %>
             <% end %><% if packages.size > 5 %><span class="fix-line muted"><%= pluralize(packages.size - 5, "more package") %></span><% end %><% end %></dd>
         <% end %>
       </dl></section>

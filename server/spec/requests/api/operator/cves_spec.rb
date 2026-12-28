@@ -231,7 +231,8 @@ RSpec.describe "Operator API CVEs", type: :request do
       debian_host(hostname: "#{name}.example.lan", os:, packages: [ [ "openssl", "3.5.1-1+deb13u1", "openssl" ] ])
     end
 
-    # { hostname => codes }, as each host's own caveats say them, which the counts must agree with.
+    # { hostname => codes }, as each host's own caveats say them, which the counts must agree with. (A host's own
+    # baseline_unknown also covers what is not about software: the next example.)
     def agreed
       answer = cve!(cve, answer: "not_affected")
       hosts = answer["hosts"].to_h { |host| [ host["hostname"].delete_suffix(".example.lan"), host["caveats"].pluck("code") & FleetCve::BESIDES ] }
@@ -261,6 +262,21 @@ RSpec.describe "Operator API CVEs", type: :request do
       [ snaps, snaps_unread ].each { |host| kernel_checked!(host, false) }
       expect(agreed).to eq("old" => %w[vendor_packages_untracked baseline_unknown], "rebuilt" => %w[baseline_unknown], "unread" => %w[baseline_unknown],
                            "moved" => %w[vendor_packages_untracked], "snaps" => %w[snaps_installed], "snaps-unread" => %w[baseline_unknown])
+    end
+
+    # Review of #620, N1.
+    it "counts baseline_unknown only for what is not known of a host's software: not its kernel, nor another fact" do
+      kernel, mode = %w[kernel mode].map { |name| current_openssl(name, os: ubuntu) }
+      vendor_unread = current_openssl("vendor-unread")
+      record_config(kernel, ubuntu_baseline_facts, Time.current)
+      record_config(mode, ubuntu_baseline_facts.merge("needrestart.mode" => { "state" => "unreadable", "reason" => "permission denied" }), Time.current)
+      record_config(vendor_unread, baseline_facts.except("apt.vendor_packages"), Time.current)
+      import!(*records)
+      HostVulnerabilityEvaluation.where(host: kernel).update_all(kernel_not_matched: nil)
+      kernel_checked!(mode, false)
+      answer = cve!(cve, answer: "not_affected")
+      expect(answer["hosts"].map { |host| host["caveats"].pluck("code") }).to all(include("baseline_unknown"))
+      expect(answer["not_affected_besides"]).to eq([ { "code" => "baseline_unknown", "hosts" => 1 } ])
     end
 
     it "counts a report from before the upgrade as not known until the next one, though its content is the same" do
