@@ -100,7 +100,7 @@ Do not fight Docker by setting `net.ipv4.ip_forward = 0`: its containers lose th
 
 | Setting | The kernel goes by |
 |---|---|
-| IPv4 `forwarding` | The interface's own value. Writing `ip_forward` or `all` sets every interface, and one can be set back alone |
+| IPv4 `forwarding` | The interface's own value. Changing `ip_forward` or `all` sets every interface. Writing the value it already has does not, so an interface switched on alone stays on: `net.ipv4.conf.*.forwarding = 0` switches it off |
 | IPv4 `rp_filter` | The higher of `all` and the interface's |
 | IPv4 `accept_source_route` | On only if both are |
 | IPv4 `accept_redirects` | On if either is; where the interface forwards, only if both are |
@@ -113,8 +113,11 @@ Do not fight Docker by setting `net.ipv4.ip_forward = 0`: its containers lose th
 
 **To meet the settings,** put them in one file, `/etc/sysctl.d/99-local.conf`, and run `sudo sysctl --system`. Set the interfaces too, with a pattern, and put `ip_forward` first: when it goes from 1 to 0, the kernel sets `net.ipv4.conf.all.accept_redirects` back to 1.
 
+**On a container host, a VPN server or a router, leave out the first two lines:** they cut off its containers or networks.
+
 ```
 net.ipv4.ip_forward = 0
+net.ipv4.conf.*.forwarding = 0
 net.ipv4.conf.all.accept_redirects = 0
 net.ipv4.conf.default.accept_redirects = 0
 net.ipv4.conf.*.accept_redirects = 0

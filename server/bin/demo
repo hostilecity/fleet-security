@@ -4,34 +4,35 @@
 #   bin/demo              make the demo's databases afresh (about a minute), then serve it on http://localhost:3100
 #   bin/demo --keep       serve the demo made last time
 #   bin/demo --seed-only  make it and stop
+#   bin/demo --remote     on a PostgreSQL server that is not this machine
 #   PORT=4000 bin/demo    on another port
 require "fileutils"
-require "uri"
+require_relative "../script/demo/databases"
 
 APP_ROOT = File.expand_path("..", __dir__)
-STATE = File.join(APP_ROOT, "tmp/demo")
 NAME = ENV.fetch("FLEET_DEMO_DATABASE", "cmdb_demo")
-KNOWN = %w[--keep --seed-only].freeze
+STATE = File.join(APP_ROOT, "tmp/demo", NAME)
+REMOTE = ARGV.include?("--remote")
 
-abort "Usage: bin/demo [--keep | --seed-only]" unless (ARGV - KNOWN).empty? && ARGV.size < 2
+abort "Usage: bin/demo [--keep | --seed-only] [--remote]" unless (ARGV - %w[--keep --seed-only --remote]).empty? && (ARGV - %w[--remote]).size < 2
 abort "The demo never runs in #{ENV['RAILS_ENV']}." unless [ nil, "", "development" ].include?(ENV["RAILS_ENV"])
-abort "FLEET_DEMO_DATABASE must hold the word demo, such as cmdb_demo_2 (got #{NAME})." unless NAME.match?(/\A[a-z0-9_]{1,50}\z/) && NAME.split("_").include?("demo")
 
 # The PostgreSQL server a developer uses (DATABASE_URL, here or in .env, else libpq's own defaults), but never their databases.
-def server
-  file = File.join(APP_ROOT, ".env")
-  saved = File.exist?(file) ? File.read(file)[/^\s*(?:export\s+)?DATABASE_URL=["']?([^"'\s]+)/, 1] : nil
-  URI(ENV["DATABASE_URL"].to_s.empty? ? saved || "postgresql:///" : ENV["DATABASE_URL"])
+file = File.join(APP_ROOT, ".env")
+given = ENV["DATABASE_URL"].to_s
+given = File.read(file)[/^\s*(?:export\s+)?DATABASE_URL\s*=\s*["']?([^"'\s]+)/, 1].to_s if given.empty? && File.exist?(file)
+begin
+  urls = FleetDemo::Databases.urls(NAME, given:, remote: REMOTE)
+rescue FleetDemo::Refused => e
+  abort "bin/demo: #{e.message}"
 end
 
-def database(suffix) = server.tap { |uri| uri.path = "/#{NAME}#{suffix}" }.to_s
-
-# A setting given here wins over .env; an empty one is off. The demo downloads nothing: its feeds are addresses that do not exist, so the pages
-# read as on a server that has them, and a refresh fails instead of replacing the demo's data with real advisories.
+# A setting given here wins over .env; an empty one is off. The demo's feeds are addresses that do not exist, so the pages read as on a server
+# that has them, and a refresh fails instead of replacing the demo's data with real advisories.
 port = ENV.fetch("PORT", "3100")
 ENV.update(
-  "RAILS_ENV" => "development", "FLEET_DEMO" => "1", "SKIP_TEST_DATABASE" => "1", "PORT" => port,
-  "DATABASE_URL" => database(""), "CACHE_DATABASE_URL" => database("_cache"), "QUEUE_DATABASE_URL" => database("_queue"), "CABLE_DATABASE_URL" => database("_cable"),
+  urls,
+  "RAILS_ENV" => "development", "FLEET_DEMO" => "1", "FLEET_DEMO_DATABASE" => NAME, "FLEET_DEMO_REMOTE" => (REMOTE ? "1" : ""), "SKIP_TEST_DATABASE" => "1", "PORT" => port,
   "DIRECT_DATABASE_URL" => "", "REPLICA_DATABASE_URL" => "", "FLEET_DB_POOLER" => "", "SENTRY_DSN" => "",
   "FLEET_DASHBOARD_HOST" => "", "FLEET_AGENT_HOST" => "", "FLEET_DASHBOARD_URL" => "http://localhost:#{port}",
   "FLEET_ADVISORY_FEED_URL" => "https://feeds.example.lan/debian-osv.zip", "FLEET_UBUNTU_ADVISORY_FEED_URL" => "https://feeds.example.lan/ubuntu-osv.tar.xz",
@@ -41,13 +42,14 @@ ENV.update(
   "SOLID_QUEUE_IN_PUMA" => "1", "SOLID_QUEUE_RECURRING_SCHEDULE" => "script/demo/recurring.yml"
 )
 
-def run(*command, quiet: false) = system(*command, **(quiet ? { out: File::NULL } : {})) || abort("bin/demo stopped: #{command.join(' ')} failed. Is another demo running?")
+def run(*command, quiet: false) = system(*command, **(quiet ? { out: File::NULL } : {})) || abort("bin/demo stopped: #{command.join(' ')} failed. If its databases are in use, stop the demo that is running.")
 
 Dir.chdir(APP_ROOT) do
   unless ARGV.include?("--keep")
     FileUtils.mkdir_p(STATE)
-    puts "Making the demo databases (#{NAME}) ..."
-    run("bin/rails", "db:drop", "db:prepare", quiet: true)
+    puts "Making the demo databases (#{NAME}) on #{FleetDemo::Databases.server(urls.fetch('DATABASE_URL'))} ..."
+    $stdout.flush
+    run("bin/rails", "db:drop", "db:prepare", quiet: true) # FleetDemo::Server checks the databases as Rails sees them before either
     run("bin/rails", "runner", "script/demo/run.rb")
   end
   exit if ARGV.include?("--seed-only")
@@ -59,5 +61,6 @@ Dir.chdir(APP_ROOT) do
   ENV["FLEET_RELEASE_KEY_CURRENT"] = File.read(key)
   puts "", "Open http://localhost:#{port} and press Open the demo.",
        "To create a task, add this key to an authenticator app: #{File.read(factor)}", ""
+  $stdout.flush # exec would drop it when this is not a terminal
   exec "bin/rails", "server", "-b", "127.0.0.1", "-p", port, "-P", File.join(STATE, "server.pid")
 end

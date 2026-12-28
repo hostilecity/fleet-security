@@ -184,6 +184,7 @@ main :is(h1, h2, h3, p, li, dd, td, th, code, ins, del, strong, span, a, q, .mon
 .rail { position: sticky; top: 0; align-self: start; height: 100vh; display: flex; flex-direction: column; border-right: 1px solid var(--line); background: var(--surface-rail); overflow-y: auto; }
 .brand { display: flex; align-items: center; gap: 0.625rem; min-height: 3.75rem; padding: 0 var(--s4) 0 1.25rem; font-weight: 700; font-size: 1.0625rem; color: var(--text); text-decoration: none; }
 .brand:hover { color: var(--text); }
+.demo-data { white-space: nowrap; } /* bin/demo only */
 .brand-lamp { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--brand-lamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-lamp) 26%, transparent); flex: none; }
 .menu-box { display: none; }
 .nav { padding: 0 var(--s3) var(--s4); }

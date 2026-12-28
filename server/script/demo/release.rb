@@ -4,12 +4,11 @@ module FleetDemo
   # Agent releases to show, signed with a key made for this demo and forgotten: only its public half is written, for the server to trust.
   # The files are not agents and run nothing (their first line says so).
   class Release
-    DIRECTORY = Rails.root.join("tmp/demo")
     PUBLIC_KEY = "release-keys/current.pub".freeze
     COMMENT = "fleet-agent demo release manifest".freeze
 
     # Trusts the key in this process. The server reads the same file through its settings (bin/demo).
-    def initialize(directory: DIRECTORY)
+    def initialize(directory: FleetDemo::DIRECTORY)
       @key = OpenSSL::PKey.generate_key("ED25519")
       @key_id = SecureRandom.bytes(8)
       FileUtils.rm_rf(directory.join("releases"))
