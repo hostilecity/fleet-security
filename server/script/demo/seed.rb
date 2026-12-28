@@ -11,6 +11,7 @@ module FleetDemo
     def initialize(days: DAYS, names: nil, out: $stdout, directory: Release::DIRECTORY)
       @days = days
       @machines = Machine.all.select { |machine| names.nil? || names.include?(machine.name) }
+      raise ArgumentError, "a host is silent for longer than the demo" if @machines.any? { |machine| machine.silent.to_f >= days }
       @out = out
       @directory = directory
       @events = []
@@ -37,7 +38,7 @@ module FleetDemo
     # Puts a block at a time of a day (in days ago), unless the demo is shorter than that or the time has not come yet.
     def on(day, time, &block)
       at = day_time(day, time)
-      @events << [ at, @events.size, block ] if day <= @days + 1 && at < @now - 1.hour
+      @events << [ at, @events.size, block ] if day <= @days + 1 && at < @now
     end
 
     # Puts a block so long before now.
@@ -147,6 +148,7 @@ module FleetDemo
     # Sends what changed since the machine's last reports; all of it with every: true.
     def report(machine, day, every: false)
       now = Time.current
+      AgentCredential.where(id: machine.credential_id).update_all(last_used_at: now) # as the agent API notes it
       payloads = { inventory: machine.inventory(day, now:), config: machine.config(day, now:), packages: machine.packages(day, now:) }
       payloads.each do |kind, payload|
         content = payload.except("report_id", "collected_at", "uptime_seconds", "in_use").hash
@@ -163,7 +165,7 @@ module FleetDemo
     # nothing changed: a report with the same content only moves these times (InventoryRecorder, ConfigRecorder, PackageRecorder).
     def nights
       @days.downto(0) do |day|
-        on(day, "00:05") do
+        on(day, "00:01") do
           VulnerabilityDailyTotalsJob.perform_now
           ComplianceDailyTotalsJob.perform_now
           FindingDecisionExpiryJob.perform_now
@@ -224,7 +226,7 @@ module FleetDemo
     # After the clock is back: what the seed's own speed left behind, and planner statistics for tables that were empty a minute ago.
     def finish
       PendingRefresh.delete_all
-      Operators.enrol_second_factor!
+      @directory.join("second-factor").tap { |path| path.dirname.mkpath }.write(Operators.enrol_second_factor!, perm: 0o600)
       CisRuleCountsFoldJob.perform_now
       ApplicationRecord.connection.execute("ANALYZE") unless ApplicationRecord.connection.transaction_open?
       self

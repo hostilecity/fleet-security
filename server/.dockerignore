@@ -40,3 +40,8 @@
 # Tests and their output are not needed to run the server.
 /spec/
 /coverage/
+
+# The demo server (UX-DEMO #546) is development tooling, and its sign-in asks for nothing: it is never in an image.
+/bin/demo
+/bin/demo-screenshots
+/script/demo/

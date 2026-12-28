@@ -1,0 +1,5 @@
+# The jobs of a demo server: development's (config/recurring.yml), the daily totals a real server keeps, and its agents' heartbeats.
+<%= jobs = YAML.load_file(Rails.root.join("config/recurring.yml")).values_at("development", "production")
+    totals = jobs.last.slice("vulnerability_daily_totals", "compliance_daily_totals", "vulnerability_quick_wins")
+    heartbeats = { "demo_heartbeats" => { "class" => "Demo::HeartbeatsJob", "schedule" => "every minute" } }
+    { "development" => jobs.first.merge(totals, heartbeats) }.to_yaml.delete_prefix("---\n") %>

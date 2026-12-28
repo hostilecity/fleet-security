@@ -101,11 +101,16 @@ module FleetDemo
         "allowed_services" => units & TASK_SERVICES, "local_config" => "valid" }
     end
 
-    def recovery(now)
+    # The heartbeat's `recovery` object: in recovery mode since then, trying again every hour.
+    def recovery(now, since: nil)
       return unless agent["recovering"]
 
-      { "entered_at" => (now - 25.minutes).iso8601(3), "retry_at" => (now + 35.minutes).iso8601(3), "reason" => "the agent stopped 5 times in 10 minutes: its state directory is full" }
+      since ||= now - 25.minutes
+      { "entered_at" => since.iso8601(3), "retry_at" => (since + (((now - since) / 1.hour).floor + 1).hours).iso8601(3), "reason" => "the agent stopped 5 times in 10 minutes: its state directory is full" }
     end
+
+    # Whether the running demo sends its heartbeat this minute. A flaky host's come so rarely that it is stale most of the time.
+    def beats_at?(now) = !pending? && !silent && (!agent["flaky"] || (now.min % 12).zero?)
 
     private
 

@@ -73,4 +73,10 @@ Rails.application.configure do
   config.x.fleet_hosts.dashboard ||= "localhost"
   config.x.onboarding.dashboard_url ||= ENV["FLEET_DASHBOARD_URL"].presence || "http://localhost:3000"
   config.x.fleet_hosts.agent ||= "agent.localhost"
+
+  # bin/demo's sign-in and heartbeats (UX-DEMO #546). Here and nowhere else, so no other environment can have them.
+  if ENV["FLEET_DEMO"] == "1"
+    require Rails.root.join("script/demo/server").to_s
+    FleetDemo::Server.add_to(config)
+  end
 end

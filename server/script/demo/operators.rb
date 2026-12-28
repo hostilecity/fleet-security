@@ -19,11 +19,13 @@ module FleetDemo
     def lead = Operator.find_by!(google_uid: "demo-lead")
 
     # A second factor for the lead, so a visitor can create a task: bin/demo prints its key, a new one for each demo.
+    # Returns the key.
     def enrol_second_factor!(now: Time.current)
       FleetDemo.guard!
       SecondFactor.transaction do
         factor = SecondFactor.create!(operator: lead, secret: SecondFactors::Totp.generate_secret, enrolled_at: now)
         SecondFactors::RecoveryCodes.issue!(factor, now:)
+        factor.secret
       end
     end
   end
