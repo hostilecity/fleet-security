@@ -4,7 +4,7 @@
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <div class="page-head"><div><h1>Overview</h1></div>
   <%# The CVEs page's search (CVE-SEARCH #554), which takes several ids too. %>
-  <%= form_with url: cves_path, class: "lookup head-lookup", role: "search", local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+  <%= form_with url: cves_path, class: "lookup head-lookup", html: { role: "search" }, local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <div class="search"><label class="visually-hidden" for="ids">CVE</label><%= search_field_tag :ids, nil, id: "ids", placeholder: "CVE-2026-1234", spellcheck: false, autocomplete: "off", autocapitalize: "characters" %></div>
     <button class="btn quiet" type="submit">Are we affected?</button>
   <% end %></div>
