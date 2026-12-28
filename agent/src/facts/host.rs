@@ -185,6 +185,11 @@ pub trait Host: Send + Sync {
         ))
     }
 
+    /// Whether `path` leads to a regular file. The default takes anything with a `stat` for one.
+    fn is_file(&self, path: &Path) -> io::Result<bool> {
+        self.stat(path).map(|_| true)
+    }
+
     /// The first `bytes` bytes of a file, however long it is (a process's `fdinfo`, the library scan).
     /// The default reads it through [`Host::read`].
     fn head(&self, path: &Path, bytes: usize) -> io::Result<Vec<u8>> {
@@ -437,6 +442,10 @@ impl Host for RealHost {
 
     fn head(&self, path: &Path, bytes: usize) -> io::Result<Vec<u8>> {
         self.bounded(Op::Read, path, move |path| fsx::read_prefix(path, bytes))
+    }
+
+    fn is_file(&self, path: &Path) -> io::Result<bool> {
+        self.bounded(Op::Stat, path, |path| Ok(fs::metadata(path)?.is_file()))
     }
 
     fn identity(&self, path: &Path) -> io::Result<(u64, u64)> {

@@ -13,6 +13,7 @@
 //! - Nothing here reads a password, a hash, `/etc/security/opasswd` or the failure records.
 
 use std::collections::{BTreeSet, HashMap};
+use std::io;
 
 use serde_json::json;
 
@@ -20,6 +21,7 @@ use super::manifest::FactType;
 use super::pam_stack::{
     self, AUTH_ERR, AUTHTOK_ERR, Answer, IGNORE, Kind, MAXTRIES, Module, SUCCESS, Stack,
 };
+use super::sshd_options::may_be_hidden;
 use super::{Ctx, Outcome, io_reason};
 
 const AUTH: &str = "common-auth";
@@ -56,6 +58,43 @@ const SET: &str = "set";
 const NOT_SET: &str = "not_set";
 /// Until an administrator unlocks the account.
 const NEVER: &str = "never";
+/// The longest time `pam_faillock` takes, in seconds. It ignores a longer one and keeps what it had.
+const MAX_SECONDS: u32 = 604_800;
+/// Nobody fails so often within the interval, and the module's own counter is not much longer (16 bits).
+const MAX_DENY: u32 = 1000;
+/// Failures further apart than `fail_interval` are not added up. `pam_unix` waits about two seconds after each, so a shorter interval
+/// than this lets somebody go on for ever.
+const MIN_INTERVAL: u32 = 60;
+/// Where the module keeps the failures unless `dir` says otherwise.
+const FAILURES: &str = "/var/run/faillock";
+const OLD_PASSWORDS: &str = "/etc/security/opasswd";
+/// What has to be the same on every line of `pam_faillock`: together they count and look.
+const SHARED: &[&str] = &[
+    "deny",
+    "fail_interval",
+    "unlock_time",
+    "dir",
+    "admin_group",
+    "local_users_only",
+];
+/// Modules whose success means that they checked who somebody is. Success of any other one (`pam_env`, `pam_succeed_if`, one not known
+/// here) is no login.
+const LOGINS: &[&str] = &[
+    "pam_duo.so",
+    "pam_fprintd.so",
+    "pam_google_authenticator.so",
+    "pam_krb5.so",
+    "pam_ldap.so",
+    "pam_oath.so",
+    "pam_pkcs11.so",
+    "pam_radius_auth.so",
+    "pam_rootok.so",
+    "pam_sss.so",
+    "pam_systemd_home.so",
+    "pam_u2f.so",
+    "pam_winbind.so",
+    "pam_yubico.so",
+];
 /// The lockout leaves root out.
 const EXEMPT: &str = "exempt";
 
@@ -78,7 +117,7 @@ pub fn read(ctx: &Ctx) -> HashMap<&'static str, Outcome> {
                 Some("faillock") => faillock
                     .as_ref()
                     .map_err(Clone::clone)
-                    .and_then(|(stack, options)| faillock_word(key, stack, options)),
+                    .and_then(|(stack, options)| faillock_word(ctx, key, stack, options)),
                 Some("pwhistory") => pwhistory
                     .as_ref()
                     .map_err(Clone::clone)
@@ -93,10 +132,12 @@ pub fn read(ctx: &Ctx) -> HashMap<&'static str, Outcome> {
         .collect()
 }
 
+type Set = HashMap<String, Option<String>>;
+
 /// The options of each line of one module: those of its file, then its own.
 struct Options {
     module: &'static str,
-    lines: Vec<HashMap<String, Option<String>>>,
+    lines: Vec<Set>,
 }
 
 impl Options {
@@ -137,7 +178,7 @@ impl Options {
     fn agreed(
         &self,
         what: &str,
-        of: impl Fn(&HashMap<String, Option<String>>) -> Result<String, String>,
+        of: impl Fn(&Set) -> Result<String, String>,
     ) -> Result<String, String> {
         let words: BTreeSet<String> = self.lines.iter().map(of).collect::<Result<_, _>>()?;
         let mut words = words.into_iter();
@@ -152,12 +193,7 @@ impl Options {
     }
 
     /// A whole number, or `default` when it is not set.
-    fn number(
-        &self,
-        line: &HashMap<String, Option<String>>,
-        name: &str,
-        default: u32,
-    ) -> Result<u32, String> {
+    fn number(&self, line: &Set, name: &str, default: u32) -> Result<u32, String> {
         match line.get(name) {
             None => Ok(default),
             Some(value) => value
@@ -169,20 +205,36 @@ impl Options {
     }
 
     /// Seconds, or `never`, which is also what 0 means.
-    fn seconds(
-        &self,
-        line: &HashMap<String, Option<String>>,
-        name: &str,
-        default: &str,
-    ) -> Result<String, String> {
+    fn seconds(&self, line: &Set, name: &str, default: &str) -> Result<String, String> {
         match line.get(name) {
             None => Ok(default.to_owned()),
             Some(Some(value)) if value == NEVER => Ok(NEVER.to_owned()),
-            Some(_) => self.number(line, name, 0).map(|n| match n {
+            Some(_) => self.time(line, name, 0).map(|n| match n {
                 0 => NEVER.to_owned(),
                 n => n.to_string(),
             }),
         }
+    }
+
+    /// A time that the module takes.
+    fn time(&self, line: &Set, name: &str, default: u32) -> Result<u32, String> {
+        let seconds = self.number(line, name, default)?;
+        if seconds > MAX_SECONDS {
+            return Err(format!(
+                "{name} of {} is over {MAX_SECONDS}, so the module ignores it",
+                self.module
+            ));
+        }
+        Ok(seconds)
+    }
+
+    /// Whether every line has the same of these.
+    fn same(&self, names: &[&str]) -> bool {
+        self.lines.windows(2).all(|pair| {
+            names
+                .iter()
+                .all(|name| pair[0].get(*name) == pair[1].get(*name))
+        })
     }
 
     fn flag(&self, name: &str) -> Result<String, String> {
@@ -203,7 +255,7 @@ fn lines_of<'a>(stack: &'a Stack, module: &'a str) -> impl Iterator<Item = &'a M
 
 /// `name = value` and `name` lines; `#` starts a comment, and the last line for a name wins. The number of a line that says
 /// something else is the error.
-fn conf(bytes: &[u8]) -> Result<HashMap<String, Option<String>>, usize> {
+fn conf(bytes: &[u8]) -> Result<Set, usize> {
     let mut found = HashMap::new();
     for (index, line) in bytes.split(|b| *b == b'\n').enumerate() {
         let number = index + 1;
@@ -240,23 +292,85 @@ fn conf(bytes: &[u8]) -> Result<HashMap<String, Option<String>>, usize> {
     Ok(found)
 }
 
-fn faillock_word(key: &str, stack: &Stack, options: &Options) -> Result<String, String> {
+fn faillock_word(ctx: &Ctx, key: &str, stack: &Stack, options: &Options) -> Result<String, String> {
+    let unlock = |line: &Set| options.seconds(line, "unlock_time", "600");
+    // root_unlock_time alone does nothing, whatever pam_faillock(8) says of it: measured with 1.5.3 and 1.7.0.
+    let root = |line: &Set| {
+        if line.contains_key("even_deny_root") {
+            options.seconds(line, "root_unlock_time", &unlock(line)?)
+        } else {
+            Ok(EXEMPT.to_owned())
+        }
+    };
     match key {
-        "pam.faillock.state" => lockout(stack, options),
+        "pam.faillock.state" => lockout(ctx, stack, options),
         "pam.faillock.deny" => options.agreed("deny", |line| {
             options.number(line, "deny", 3).map(|n| n.to_string())
         }),
+        // Members of admin_group are treated as root: the shorter time is the one that holds for everybody.
         "pam.faillock.unlock_time" => options.agreed("unlock_time", |line| {
-            options.seconds(line, "unlock_time", "600")
-        }),
-        // root_unlock_time alone does nothing, whatever pam_faillock(8) says of it: measured with 1.5.3 and 1.7.0.
-        _ => options.agreed("root's lockout", |line| {
-            if !line.contains_key("even_deny_root") {
-                return Ok(EXEMPT.to_owned());
+            let everybody = unlock(line)?;
+            if !line.contains_key("admin_group") {
+                return Ok(everybody);
             }
-            let default = options.seconds(line, "unlock_time", "600")?;
-            options.seconds(line, "root_unlock_time", &default)
+            let length = |word: &String| match word.as_str() {
+                NEVER => u32::MAX,
+                EXEMPT => 0,
+                seconds => seconds.parse().unwrap_or(0),
+            };
+            Ok([everybody, root(line)?]
+                .into_iter()
+                .min_by_key(length)
+                .unwrap_or_default())
         }),
+        _ => options.agreed("root's lockout", root),
+    }
+}
+
+/// Whether the options let the lines work together, for every account but root. What cannot be told is an error.
+fn counts_for_everybody(ctx: &Ctx, options: &Options) -> Result<bool, String> {
+    if !options.same(SHARED) {
+        return Ok(false);
+    }
+    for line in &options.lines {
+        let deny = options.number(line, "deny", 3)?;
+        let interval = options.time(line, "fail_interval", 900)?;
+        options.seconds(line, "unlock_time", "600")?;
+        let left_out = line.contains_key("local_users_only")
+            || (line.contains_key("admin_group") && !line.contains_key("even_deny_root"));
+        if !(1..=MAX_DENY).contains(&deny) || interval < MIN_INTERVAL || left_out {
+            return Ok(false);
+        }
+        if let Some(dir) = line.get("dir")
+            && dir.as_deref() != Some(FAILURES)
+        {
+            keeps_failures(ctx, dir.as_deref().unwrap_or_default())?;
+        }
+    }
+    Ok(true)
+}
+
+/// An error unless the module can keep the failures in `dir`: it makes the directory, but not the one above it.
+fn keeps_failures(ctx: &Ctx, dir: &str) -> Result<(), String> {
+    let above = dir.rsplit_once('/').map_or("", |(above, _)| above);
+    // With a slash and a dot at the end, only a directory is found.
+    let safe = |path: &str| {
+        let stat = ctx.stat(&format!("{path}/."));
+        stat.is_ok_and(|stat| stat.uid == 0 && stat.mode & 0o002 == 0)
+    };
+    let missing = || {
+        ctx.stat(dir)
+            .is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    };
+    if dir.starts_with('/')
+        && !may_be_hidden(ctx, dir)
+        && (safe(dir) || (missing() && !above.is_empty() && safe(above)))
+    {
+        Ok(())
+    } else {
+        Err(format!(
+            "whether {FAILLOCK} can keep the failures in its dir is not known"
+        ))
     }
 }
 
@@ -275,27 +389,19 @@ fn step(module: &Module) -> &str {
 /// 1. where `pam_unix` refuses a password, nobody gets in, and the failure is recorded (`authfail`) and not forgotten again
 ///    (`authsucc`), however the stack goes on;
 /// 2. where the account is locked, no path ends well once `pam_unix` has taken the password;
-/// 3. the count can reach the number that locks: the lines' options can differ.
+/// 3. the options leave nobody out but root, who has a fact of its own ([`counts_for_everybody`]).
 ///
-/// Another module may return anything. One that lets somebody in by itself (a fingerprint, a directory) is no failure of
-/// the lockout: `pam_unix` then took no password.
-fn lockout(stack: &Stack, options: &Options) -> Result<String, String> {
+/// Another module may return anything. One that lets somebody in by itself (a fingerprint, a directory: [`LOGINS`]) is no failure of the
+/// lockout: `pam_unix` then took no password.
+fn lockout(ctx: &Ctx, stack: &Stack, options: &Options) -> Result<String, String> {
     if options.lines.is_empty() {
         return Ok(NOT_USED.to_owned());
     }
-    // deny = 0 locks nobody out. Nor does a line of any step that waits for more failures than another one counts.
-    let mut looked_for = Vec::new();
-    let mut counted = Vec::new();
-    for (line, set) in lines_of(stack, FAILLOCK).zip(&options.lines) {
-        let deny = options.number(set, "deny", 3)?;
-        looked_for.push(deny);
-        if step(line) == "authfail" {
-            counted.push(deny);
-        }
-    }
-    if looked_for.contains(&0) || counted.iter().min() < looked_for.iter().max() {
+    if !counts_for_everybody(ctx, options)? {
         return Ok(NOT_ENFORCED.to_owned());
     }
+    // The third refusal of one login has a code of its own.
+    const WRONG: &[u8] = &[AUTH_ERR, MAXTRIES];
     const ASKED: u8 = 1;
     const RECORDED: u8 = 2;
     const LET_IN: u8 = 4;
@@ -306,7 +412,7 @@ fn lockout(stack: &Stack, options: &Options) -> Result<String, String> {
         FAILLOCK if step(module) == "authfail" => marks | RECORDED,
         FAILLOCK if step(module) == "authsucc" && code == SUCCESS => marks | FORGOTTEN,
         FAILLOCK | "pam_deny.so" | "pam_permit.so" => marks,
-        _ if code == SUCCESS => marks | LET_IN,
+        name if code == SUCCESS && LOGINS.contains(&name) => marks | LET_IN,
         _ => marks,
     };
     let ends = |unix: &'static [u8], gate: &'static [u8], record: &'static [u8]| {
@@ -314,13 +420,13 @@ fn lockout(stack: &Stack, options: &Options) -> Result<String, String> {
             UNIX => Answer::Codes(unix),
             FAILLOCK if step(module) == "authfail" => Answer::Codes(record),
             FAILLOCK => Answer::Codes(gate),
-            _ => fixed(module),
+            _ => fixed(module, AUTH_ERR),
         };
         stack.explore(answer, mark).ok_or_else(too_many)
     };
     // One attempt can be the last that is counted and the first that is refused.
-    let either = ends(&[AUTH_ERR], &[SUCCESS, AUTH_ERR], &[IGNORE, AUTH_ERR])?;
-    let refused = ends(&[AUTH_ERR], &[SUCCESS], &[IGNORE])?;
+    let either = ends(WRONG, &[SUCCESS, AUTH_ERR], &[IGNORE, AUTH_ERR])?;
+    let refused = ends(WRONG, &[SUCCESS], &[IGNORE])?;
     let locked = ends(&[SUCCESS], &[AUTH_ERR], &[AUTH_ERR])?;
     let asked = |marks: u8| marks & ASKED != 0;
     let recorded = refused.iter().all(|(code, marks)| {
@@ -346,8 +452,10 @@ fn too_many() -> String {
     "the PAM stack has more paths than this agent follows".to_owned()
 }
 
-fn fixed(module: &Module) -> Answer {
+/// `refusal`: what `pam_deny` returns, which depends on what it is asked.
+fn fixed(module: &Module, refusal: u8) -> Answer {
     match module.name.as_str() {
+        "pam_deny.so" if refusal == AUTHTOK_ERR => Answer::Codes(&[AUTHTOK_ERR]),
         "pam_deny.so" => Answer::Codes(&[AUTH_ERR]),
         "pam_permit.so" => Answer::Codes(&[SUCCESS]),
         _ => Answer::Any,
@@ -373,11 +481,23 @@ fn history(stack: &Stack, options: &Options) -> Result<String, String> {
     if options.lines.is_empty() {
         return Ok(NOT_USED.to_owned());
     }
-    // remember = 0 switches the module off.
+    // 0 switches the module off. It refuses one password fewer than it is told, so with 1 it refuses none.
     for line in &options.lines {
-        if options.number(line, "remember", 10)? == 0 {
+        if options.number(line, "remember", 10)? < 2 {
             return Ok(NOT_ENFORCED.to_owned());
         }
+        if line
+            .get("file")
+            .is_some_and(|file| file.as_deref() != Some(OLD_PASSWORDS))
+        {
+            return Err(format!(
+                "{PWHISTORY} keeps the old passwords in another file, which this agent does not check"
+            ));
+        }
+    }
+    // They write the same file, and each cuts it to its own length. So does pam_unix.
+    if !options.same(&["remember"]) || lines_of(stack, UNIX).any(|line| has(line, "remember=")) {
+        return Ok(NOT_ENFORCED.to_owned());
     }
     const SEEN: u8 = 1;
     const REFUSED: u8 = 2;
@@ -402,7 +522,7 @@ fn history(stack: &Stack, options: &Options) -> Result<String, String> {
             PWHISTORY => Answer::Codes(verdict),
             // It fails where it has no password to take, and another line may then ask for one.
             UNIX => Answer::Codes(&[SUCCESS, AUTHTOK_ERR]),
-            _ => fixed(module),
+            _ => fixed(module, AUTHTOK_ERR),
         };
         let ends = stack.explore(answer, mark).ok_or_else(too_many)?;
         if ends.iter().any(|(_, marks)| marks & REUSED != 0) {
@@ -566,6 +686,95 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_lockout_that_leaves_somebody_out_is_not_enforced() {
+        // The first five are cases of the review of #630. Scenario 316 tries them with the system's own library.
+        for (conf, args, want) in [
+            ("admin_group = sudo\n", "", "not_enforced 3 exempt exempt"),
+            ("", " dir=/run/other", "not_enforced 3 600 exempt"),
+            ("fail_interval = 0\n", "", "not_enforced 3 600 exempt"),
+            ("deny = 65536\n", "", "not_enforced 65536 600 exempt"),
+            ("deny = 5\n", " [deny=0]", "not_enforced"),
+            ("fail_interval = 59\n", "", "not_enforced 3 600 exempt"),
+            ("fail_interval = 60\n", "", "enforced 3 600 exempt"),
+            ("deny = 1001\n", "", "not_enforced 1001 600 exempt"),
+            ("local_users_only\n", "", "not_enforced 3 600 exempt"),
+            // Its members then wait as long as root does.
+            (
+                "admin_group = sudo\neven_deny_root\nunlock_time = 900\nroot_unlock_time = 60\n",
+                "",
+                "enforced 3 60 60",
+            ),
+            (
+                "admin_group = sudo\neven_deny_root\nunlock_time = 0\n",
+                "",
+                "enforced 3 never never",
+            ),
+        ] {
+            let got = lockout_with(conf, "", args).join(" ");
+            assert!(
+                got == want || (want == NOT_ENFORCED && got.starts_with(want)),
+                "{conf:?} {args:?}: {got}"
+            );
+        }
+        for (conf, reason) in [
+            (
+                "unlock_time = 1000000\n",
+                "unlock_time of pam_faillock.so is over 604800, so the module ignores it",
+            ),
+            (
+                "fail_interval = 604801\n",
+                "fail_interval of pam_faillock.so is over 604800, so the module ignores it",
+            ),
+            (
+                "fail_interval = never\n",
+                "fail_interval of pam_faillock.so is not a whole number",
+            ),
+        ] {
+            assert_eq!(lockout_with(conf, "", "")[0], reason, "{conf:?}");
+        }
+        assert_eq!(lockout_with("unlock_time = 604800\n", "", "")[2], "604800");
+        let long = lockout_with("even_deny_root\nroot_unlock_time = 604801\n", "", "");
+        assert_eq!(
+            long[3],
+            "root_unlock_time of pam_faillock.so is over 604800, so the module ignores it"
+        );
+    }
+
+    #[test]
+    fn failures_have_to_be_kept_somewhere() {
+        let state = |dir: &str| {
+            let lines = format!(
+                "requisite pam_faillock.so preauth\n[success=2 default=ignore] pam_unix.so\n[default=die] pam_faillock.so authfail\n{DENY}"
+            );
+            let host = auth(&lines)
+                .with_file(FAILLOCK_CONF, format!("dir = {dir}\n").as_bytes())
+                .with_stat("/var/lib/.", 0o755, 0, 0)
+                .with_stat("/var/lib/faillock/.", 0o755, 0, 0)
+                .with_stat("/var/lib/faillock", 0o755, 0, 0)
+                .with_stat("/var/lib/open/.", 0o777, 0, 0)
+                .with_stat("/var/lib/open", 0o777, 0, 0)
+                .with_file("/var/lib/file", b"");
+            of(&host, "faillock").remove(0)
+        };
+        for dir in ["/var/run/faillock", "/var/lib/faillock", "/var/lib/new"] {
+            assert_eq!(state(dir), ENFORCED, "{dir}");
+        }
+        for dir in [
+            "/var/lib/new/deeper",
+            "/var/lib/open",
+            "/var/lib/file",
+            "relative",
+            "/tmp/faillock",
+        ] {
+            assert_eq!(
+                state(dir),
+                "whether pam_faillock.so can keep the failures in its dir is not known",
+                "{dir}"
+            );
+        }
+    }
+
     // Each answer here and in the next test was seen of the real library too, by trying passwords (1.5.3 and 1.7.0; #564).
     #[test]
     fn a_lockout_that_does_not_hold_is_not_enforced() {
@@ -613,6 +822,11 @@ mod tests {
             (format!("{gate}requisite pam_unix.so\n{count}{DENY}"), false),
             (
                 format!("{gate}{unix}requisite pam_deny.so\n{count}{DENY}"),
+                false,
+            ),
+            // A module that lets nobody in by itself, and succeeds where a wrong password was given.
+            (
+                "[success=ignore default=die] pam_faillock.so preauth\n[default=ignore] pam_unix.so\n[default=ignore] pam_faillock.so authfail\nrequired pam_succeed_if.so uid >= 1000\n".to_owned(),
                 false,
             ),
             // Members of a group skip the check.
@@ -704,6 +918,27 @@ mod tests {
                 ),
                 false,
             ),
+            (
+                format!("requisite pam_pwhistory.so remember=1\n{unix} use_authtok\n{DENY}"),
+                false,
+            ),
+            (
+                format!("requisite pam_pwhistory.so remember=2\n{unix} use_authtok\n{DENY}"),
+                true,
+            ),
+            // Both cut the one file of old passwords to their own length.
+            (
+                format!(
+                    "requisite pam_pwhistory.so remember=24\n{unix} use_authtok remember=1\n{DENY}"
+                ),
+                false,
+            ),
+            (
+                format!(
+                    "requisite pam_pwhistory.so remember=1\nrequisite pam_pwhistory.so remember=24\n{unix} use_authtok\n{DENY}"
+                ),
+                false,
+            ),
             // The next module may ask for another password.
             (
                 format!(
@@ -777,7 +1012,8 @@ mod tests {
         let got = lockout_with("deny = 10\n", "", " deny=3");
         assert_eq!(got, ["not_enforced", differ, "600", "exempt"]);
         let got = lockout_with("deny = 10\n", " deny=3", "");
-        assert_eq!(got, ["enforced", differ, "600", "exempt"]);
+        // Also where it would work here: on another path through a stack it may not.
+        assert_eq!(got, ["not_enforced", differ, "600", "exempt"]);
         let got = lockout_with("", " even_deny_root", "");
         assert_eq!(
             got[3],
@@ -908,6 +1144,7 @@ mod tests {
             ("nullok", "set"),
             ("nullok_secure", "set"),
             ("nullresetok", "not_set"),
+            ("[nullok]", "set"),
         ] {
             assert_eq!(
                 of(&auth(&format!("required pam_unix.so {args}\n")), "unix")[0],
@@ -937,11 +1174,9 @@ mod tests {
             };
             let host = FakeHost::captured_auth().with_file(path, lines.as_bytes());
             let state = of(&host, module).remove(0);
-            assert!(state != ENFORCED || real == "out", "{lines}");
-            assert!(
-                [ENFORCED, NOT_ENFORCED].contains(&state.as_str()),
-                "{state}: {lines}"
-            );
+            assert!(state != ENFORCED || real == "out", "FALSE PASS {lines}");
+            // An option that the reader does not judge gives a reason; a line it does not understand is not among these.
+            assert!(!state.contains("understands"), "{state}: {lines}");
             enforced += usize::from(state == ENFORCED);
             got_in += usize::from(real == "in");
         }

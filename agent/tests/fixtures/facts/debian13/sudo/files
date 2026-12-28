@@ -1,0 +1,12 @@
+# /etc/sudoers
+Defaults	env_reset
+Defaults	mail_badpass
+Defaults	secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Defaults	use_pty
+root	ALL=(ALL:ALL) ALL
+%sudo	ALL=(ALL:ALL) ALL
+@includedir /etc/sudoers.d
+# /etc/sudoers.d/90-cloud-init-users
+user1 ALL=(ALL) NOPASSWD:ALL
+# /etc/sudoers.d/README
+# /etc/sudo.conf

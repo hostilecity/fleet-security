@@ -343,6 +343,12 @@ impl<'a> Ctx<'a> {
         self.host.stat(std::path::Path::new(path))
     }
 
+    /// [`Host::is_file`], within the budget.
+    fn is_file(&self, path: &str) -> io::Result<bool> {
+        self.in_time()?;
+        self.host.is_file(std::path::Path::new(path))
+    }
+
     pub fn list(&self, dir: &str, max_entries: usize) -> io::Result<Vec<String>> {
         self.in_time()?;
         self.host.list(std::path::Path::new(dir), max_entries)

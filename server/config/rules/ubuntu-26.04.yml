@@ -1378,16 +1378,16 @@ rules:
     condition: { eq: "set" }
     remediation: "With it, a program there cannot be started, but an interpreter still runs a script. A mount inside /var/log/audit has options of its own, which this rule does not read. Add noexec to the options of /var/log/audit in /etc/fstab, then run mount -o remount /var/log/audit. If it reads not_mounted, /var/log/audit is not a mount of its own, and this rule does not count what the one above it has: see the rule for its partition."
 
-  # Account lockout, password history, sudo and who may log in over SSH (CIS-AUTH, FR-6.9)
+  # Account lockout, password history and who may log in over SSH (CIS-AUTH, FR-6.9)
 
   - key: ubuntu-2604-account-lockout
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.2"
-    title: "common-auth locks accounts after failed passwords (a service can differ)"
+    title: "common-auth locks accounts except root after failures (a service can differ)"
     severity: medium
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.faillock.state"
     condition: { eq: "enforced" }
-    remediation: "pam_faillock does this. It takes two profiles in /usr/share/pam-configs, then pam-auth-update: one with a high priority for the line that refuses a locked account (requisite pam_faillock.so preauth) and for account (required pam_faillock.so), one with priority 0 for the line that counts a failure ([default=die] pam_faillock.so authfail). docs/operations/cis-rules.md has both. If it reads not_enforced, a line is there, but it is skipped, comes too late or its result is ignored. A service whose own file in /etc/pam.d does not include common-auth is not covered. Keep a second session open while you change this."
+    remediation: "pam_faillock does this. It takes two profiles in /usr/share/pam-configs, then pam-auth-update: one with a high priority for the line that refuses a locked account (requisite pam_faillock.so preauth) and for account (required pam_faillock.so), one with priority 0 for the line that counts a failure ([default=die] pam_faillock.so authfail). docs/operations/cis-rules.md has both. If it reads not_enforced, a line is there, but it is skipped, comes too late or its result is ignored, or an option leaves accounts out: admin_group without even_deny_root, local_users_only, a fail_interval under a minute, a deny over 1000, lines that differ. Root has a rule of its own. A service whose own file in /etc/pam.d does not include common-auth is not covered. Keep a second session open while you change this."
 
   - key: ubuntu-2604-account-lockout-attempts
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.3.1"
@@ -1396,7 +1396,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.faillock.deny"
     condition: { matches: "[1-5]" }
-    remediation: "Set deny = 5 or less, but not 0, in /etc/security/faillock.conf, and no other deny on the pam_faillock lines. It counts the failures within fail_interval, 15 minutes unless it is set, which this rule does not read. If it reads not_used, see the account-lockout rule."
+    remediation: "Set deny = 5 or less, but not 0, in /etc/security/faillock.conf, and no other deny on the pam_faillock lines. It counts the failures within fail_interval, 15 minutes unless it is set, which the account-lockout rule reads. If it reads not_used, see that rule."
 
   - key: ubuntu-2604-account-lockout-time
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.3.1"
@@ -1405,20 +1405,20 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.faillock.unlock_time"
     condition: { matches: "never|9[0-9][0-9]|[1-9][0-9]{3,}" }
-    remediation: "Set unlock_time = 900 or more in /etc/security/faillock.conf. The default is 600. With 0 or never, only an administrator unlocks the account (faillock --user NAME --reset), so anybody can lock others out for good."
+    remediation: "Set unlock_time = 900 or more in /etc/security/faillock.conf. The default is 600, and the module ignores a value over 604800. With 0 or never, only an administrator unlocks the account (faillock --user NAME --reset), so anybody can lock others out for good. If it reads exempt, admin_group names accounts that are not locked at all."
 
   - key: ubuntu-2604-account-lockout-root
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.3.1"
-    title: "pam_faillock locks root too, for 60 seconds or more (even_deny_root)"
+    title: "pam_faillock's even_deny_root is set, with 60 seconds or more for root"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.faillock.root_unlock_time"
     condition: { matches: "never|[6-9][0-9]|[1-9][0-9]{2,}" }
-    remediation: "Set even_deny_root in /etc/security/faillock.conf, and root_unlock_time = 60 or more if root is to wait less than others. root_unlock_time alone does nothing in this system's PAM, although its manual says otherwise. Weigh it: failed passwords for root then lock the console too."
+    remediation: "Set even_deny_root in /etc/security/faillock.conf, and root_unlock_time = 60 or more if root is to wait less than others. root_unlock_time alone does nothing in this system's PAM, although its manual says otherwise. This rule reads the options alone: root is locked only where the account-lockout rule passes too. Weigh it: failed passwords for root then lock the console as well."
 
   - key: ubuntu-2604-password-history
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.2"
-    title: "common-password refuses a user's old passwords (a service can differ)"
+    title: "common-password refuses a user's remembered passwords (a service can differ)"
     severity: low
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.pwhistory.state"
@@ -1432,7 +1432,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.pwhistory.remember"
     condition: { matches: "2[4-9]|[3-9][0-9]|[1-9][0-9]{2,}" }
-    remediation: "Set remember = 24 or more in /etc/security/pwhistory.conf, and no other remember on the pam_pwhistory line. The default is 10. If it reads not_used, see the password-history rule."
+    remediation: "Set remember = 24 or more in /etc/security/pwhistory.conf, and no other remember on the pam_pwhistory line. The default is 10. The module refuses one password fewer than the number. If it reads not_used, see the password-history rule."
 
   - key: ubuntu-2604-password-history-root
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.3.3.2"
@@ -1477,7 +1477,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "pam.unix.remember"
     condition: { in: ["not_set", "not_used"] }
-    remediation: "Take remember= off the pam_unix line and let pam_pwhistory do this: see the password-history rule."
+    remediation: "Take remember= off the pam_unix line and let pam_pwhistory do this: see the password-history rule. Both write the same file, and pam_unix cuts it to its own length."
 
   - key: ubuntu-2604-pam-unix-use-authtok
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.3.3.4"
@@ -1487,6 +1487,17 @@ rules:
     fact: "pam.unix.use_authtok"
     condition: { eq: "set" }
     remediation: "Install and enable a module that checks the new password first (libpam-pwquality, or a pam_pwhistory profile), and run pam-auth-update, which then writes use_authtok itself. Without one before it, pam_unix must not have it: no password could be changed."
+
+  - key: ubuntu-2604-ssh-access-lists
+    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.1"
+    title: "At least one of sshd's AllowUsers, AllowGroups, DenyUsers and DenyGroups is set"
+    severity: medium
+    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
+    fact: "sshd.access_lists"
+    condition: { ne: [] }
+    remediation: "Set AllowGroups to the group of those who need SSH, in /etc/ssh/sshd_config or a file in sshd_config.d, then reload ssh. Check that you are in it before you close your session. This rule sees that a list is set, not whom it lets in: AllowUsers * passes."
+
+  # sudo (CIS-AUTH, ADR 0046): no other rule depends on these five
 
   - key: ubuntu-2604-sudo-use-pty
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.2"
@@ -1532,12 +1543,3 @@ rules:
     fact: "sudo.no_authenticate_lines"
     condition: { eq: 0 }
     remediation: "Remove !authenticate from the Defaults lines in /etc/sudoers and /etc/sudoers.d with visudo. The observed number is how many have it. sudo-rs, the default here, ignores such a line, but classic sudo is installed as sudo.ws and obeys it."
-
-  - key: ubuntu-2604-ssh-access-lists
-    reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 5.1"
-    title: "At least one of sshd's AllowUsers, AllowGroups, DenyUsers and DenyGroups is set"
-    severity: medium
-    applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
-    fact: "sshd.access_lists"
-    condition: { ne: [] }
-    remediation: "Set AllowGroups to the group of those who need SSH, in /etc/ssh/sshd_config or a file in sshd_config.d, then reload ssh. Check that you are in it before you close your session. This rule sees that a list is set, not whom it lets in: AllowUsers * passes."

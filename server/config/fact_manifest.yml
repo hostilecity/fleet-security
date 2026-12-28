@@ -832,7 +832,7 @@ facts:
     max_length: 32
     example: "set"
 
-  # Account lockout, password history, sudo and SSH access (CIS-AUTH, FR-6.9). Words, numbers and counts: no name, no rule.
+  # Account lockout, password history and SSH access (CIS-AUTH, FR-6.9). Words and numbers: no name.
   - key: sshd.access_lists
     type: string_list
     since: 6
@@ -843,7 +843,7 @@ facts:
   - key: pam.faillock.state
     type: string
     since: 6
-    description: "Whether the common-auth stack locks accounts with pam_faillock: it counts each password that pam_unix refuses, and lets nobody in to a locked account with one. `enforced`, `not_enforced` (a line is there, and one of the two does not hold) or `not_used`."
+    description: "Whether the common-auth stack locks accounts with pam_faillock: it counts each password that pam_unix refuses, and lets nobody in to a locked account with one. Root is apart, in root_unlock_time. `enforced`, `not_enforced` (a line is there, and this does not hold for every other account) or `not_used`."
     max_length: 32
     example: "enforced"
   - key: pam.faillock.deny
@@ -855,7 +855,7 @@ facts:
   - key: pam.faillock.unlock_time
     type: string
     since: 6
-    description: "Seconds until an account that pam_faillock locked can be used again (`unlock_time`), `never`, or `not_used`."
+    description: "Seconds until an account that pam_faillock locked can be used again (`unlock_time`), the shorter time where a group is treated as root, `never`, `exempt` (that group is not locked) or `not_used`."
     max_length: 32
     example: "900"
   - key: pam.faillock.root_unlock_time
@@ -912,6 +912,8 @@ facts:
     description: "Whether pam_unix takes the new password from the module before it in common-password (`use_authtok`). `set`, `not_set` or `not_used`."
     max_length: 32
     example: "set"
+
+  # sudo (CIS-AUTH, ADR 0046). Words, minutes and counts: no name, no rule. Nothing else depends on these five.
   - key: sudo.use_pty
     type: string
     since: 6

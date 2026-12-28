@@ -171,7 +171,7 @@ lsmod | grep -E '^(overlay|squashfs|udf|usb_storage|sctp) '; grep -rhE '^(instal
 **PAM and sudo, on the op-works image.** Only the cloud image was measured (#564). On A: `grep -hv '^#' /etc/pam.d/common-auth /etc/pam.d/common-password; ls -l /etc/alternatives/sudo; sudo cvtsudoers -f json 2> /dev/null | grep -cE 'use_pty|logfile|timestamp_timeout'`. Do not copy the rules themselves.
 
 **See:** `pam.faillock.state` and `pam.pwhistory.state` under **Other** on **Configuration** are `enforced` if the image has the modules, else `not_used`; the five `sudo.*` facts have values. **Evidence:** those facts, and `sudo faillock --user NAME` after one wrong password for a test account.
-**Otherwise:** `not_enforced` or a reason points at a line that does not do what it was meant to: compare it with [cis-rules.md](cis-rules.md#account-lockout-password-history-sudo-and-ssh-access) before you open an issue.
+**Otherwise:** `not_enforced` or a reason points at a line that does not do what it was meant to: compare it with [cis-rules.md](cis-rules.md#account-lockout-password-history-and-ssh-access) before you open an issue.
 
 ### 11. A finding opens, and an upgrade closes it
 

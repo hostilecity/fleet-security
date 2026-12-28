@@ -40,8 +40,8 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 | `sysctl_files.differences` | `*.conf` in `/etc/sysctl.d`, `/run/sysctl.d`, `/usr/local/lib/sysctl.d` and `/usr/lib/sysctl.d` | The settings above that run with another value than these files give them, each with both values and the file. |
 | `kernel_module.*` (13) | `/proc/modules`, `/proc/filesystems`, `/boot/config-<release>`; `*.conf` in `/etc/modprobe.d`, `/run/modprobe.d`, `/usr/local/lib/modprobe.d` and `/usr/lib/modprobe.d` | One word, explained below. `modprobe` is not run. |
 | `mount.*` (26) | `/proc/1/mountinfo` | For `/tmp`, `/dev/shm`, `/home`, `/var`, `/var/tmp`, `/var/log` and `/var/log/audit`: whether the path is a file system of its own, and whether `nodev`, `nosuid` and `noexec` are set there. See "Mounts" below. |
-| `pam.*` (12) | `/etc/pam.d/common-auth`, `common-password` and what they include; `/etc/security/faillock.conf`, `pwhistory.conf`; `/etc/login.defs` | Account lockout, password history and the options of `pam_unix`. See "PAM, sudo and SSH access" below. |
-| `sudo.*` (5) | `/etc/sudoers` and what it includes; where `/usr/bin/sudo` leads; `/etc/sudo.conf`, `/etc/nsswitch.conf` | Words and counts, and nothing of a rule. sudo is not run. See below. |
+| `pam.*` (12) | `/etc/pam.d/common-auth`, `common-password` and what they include; `/etc/security/faillock.conf`, `pwhistory.conf`; `/etc/login.defs` | Account lockout, password history and the options of `pam_unix`. See "PAM and SSH access" below. |
+| `sudo.*` (5) | `/etc/sudoers` and what it includes; where `/usr/bin/sudo` leads; `/etc/sudo.conf`, `/etc/nsswitch.conf` | Words and counts, and nothing of a rule. sudo is not run. See "sudo" below. |
 | `file:<path>` | `stat` only | `{mode, owner, group}`; `null` for a file that does not exist. `/etc/shadow`, `/etc/gshadow`, and other secret paths are never opened, and the test suite asserts it. Paths that are not canonical absolute paths are `unsupported`. |
 | `service:<unit>` | `systemctl show` | `{active, enabled}`; `null` for a unit that does not exist. Unit names are validated before use and passed after `--`. |
 
@@ -131,18 +131,18 @@ Each path has a `mount.<path>.partition` fact and one for each option the benchm
 
 **Check one by hand:** `findmnt -o TARGET,SOURCE,FSTYPE,OPTIONS --mountpoint /home` (nothing printed: `not_mounted`; two lines: the last counts).
 
-## PAM, sudo and SSH access
+## PAM and SSH access
 
 **PAM** (`pam.*`). Each fact reads `/etc/pam.d/common-auth` or `common-password`, with every file they include. Options come from `/etc/security/faillock.conf` or `pwhistory.conf`, and an option on the module's own line wins.
 
 | Fact | Word | Meaning |
 |---|---|---|
-| `pam.faillock.state` | `enforced` | Each password that `pam_unix` refuses is counted, and a locked account does not get in with the right one |
-| | `not_enforced` | A line names the module, and one of the two does not hold |
+| `pam.faillock.state` | `enforced` | For every account but root: each password that `pam_unix` refuses is counted, and a locked account does not get in with the right one |
+| | `not_enforced` | A line names the module, and this does not hold on every path, or an option leaves accounts out (`admin_group` without `even_deny_root`, `local_users_only`), lets nobody reach the number (`deny` of 0 or over 1000, a `fail_interval` under 60 seconds), or differs between the lines |
 | | `not_used` | No line names it |
 | `pam.pwhistory.state` | `enforced` | `pam_unix` stores a new password only after `pam_pwhistory` has seen it, and not once that has refused it |
-| | `not_enforced`, `not_used` | As above. `remember = 0` is `not_enforced` too |
-| `pam.faillock.deny`, `.unlock_time`; `pam.pwhistory.remember` | a number, `not_used` | The option in effect, or the module's default. `never` for an `unlock_time` of 0 |
+| | `not_enforced`, `not_used` | As above. `remember` of 0 or 1 is `not_enforced` too (the module refuses one password fewer than it is told), and so is `remember=` on `pam_unix`, which cuts the same file |
+| `pam.faillock.deny`, `.unlock_time`; `pam.pwhistory.remember` | a number, `not_used` | The option in effect, or the module's default. `never` for an `unlock_time` of 0. With `admin_group`, the shorter of the two times, and `exempt` where its members are not locked |
 | `pam.faillock.root_unlock_time` | a number, `never`, `exempt`, `not_used` | `exempt`: root is not locked out, since `even_deny_root` is missing |
 | `pam.unix.hash` | `yescrypt`, `sha512`, … | The method on the `pam_unix` line of `common-password`; without one, the first `ENCRYPT_METHOD` of `login.defs`; else `not_set`, which is DES |
 | the others | `set`, `not_set`, `not_used` | Whether the option is there. `pam.unix.nullok` covers both stacks |
@@ -153,9 +153,25 @@ Each path has a `mount.<path>.partition` fact and one for each option the benchm
 
 - A line that PAM would refuse, or that the agent does not understand. PAM then fails the whole service.
 - A `conf=` option, or an include from outside `/etc/pam.d`.
-- Two lines of one module that differ in the option. With `deny=3` on one `pam_faillock` line and 10 on the other, nobody is ever locked out.
+- A time over 604800 seconds, which `pam_faillock` ignores. A `dir` that the agent cannot tell to be there and safe, or another `file` for old passwords.
+- Brackets or a backslash inside an option. Brackets around a whole option are taken off, as libpam does.
+- Two lines of one module that differ in the option.
 
-**sudo** (`sudo.*`). The agent reads `/etc/sudoers` and every file it includes, in sudo's order. **It reports words, a number of minutes and two counts: no account, host, command, path or line.** A reason gives a line's number, and calls every other file than `/etc/sudoers` "a file that /etc/sudoers includes", because such a file is often named after somebody. `visudo -c` names it.
+**SSH** (`sshd.access_lists`): which of `allowusers`, `allowgroups`, `denyusers` and `denygroups` `sshd -T` prints. The names in them are not reported.
+
+**Not seen:**
+
+- A service with a PAM file of its own that does not include `common-auth` or `common-password`, and what a service has around the include.
+- How long `fail_interval` is, above a minute: failures further apart than that (15 minutes by default) are not added up.
+- A login by another module of a short list (`pam_sss`, `pam_fprintd`, …), which has its own rules. Where any other module lets somebody in, the state is `not_enforced`.
+- Accounts that already have no password or a weakly hashed one.
+- Whom an SSH list lets in (`AllowUsers *`), and one inside a `Match` block.
+
+**Check one by hand:** `grep -v '^#' /etc/pam.d/common-auth`; `sudo faillock --user NAME`; `sudo sshd -T | grep -E '^(allow|deny)(users|groups)'`.
+
+## sudo
+
+The agent reads `/etc/sudoers` and every file it includes, in sudo's order. **It reports words, a number of minutes and two counts: no account, host, command, path or line.** A reason gives a line's number, and calls every other file than `/etc/sudoers` "a file that /etc/sudoers includes", because such a file is often named after somebody. `visudo -c` names it.
 
 | Fact | Word | Meaning |
 |---|---|---|
@@ -167,20 +183,13 @@ Each path has a `mount.<path>.partition` fact and one for each option the benchm
 | `sudo.nopasswd_rules` | a count | Rules with the tag `NOPASSWD`. A comment after a `"` or `^` in the same rule can be counted too |
 | `sudo.no_authenticate_lines` | a count | `Defaults` lines with `!authenticate`. sudo-rs ignores them. On Ubuntu classic sudo is installed beside it as `sudo.ws`, and obeys |
 
-**What makes all five `unreadable`:** sudo drops a line it cannot parse and a file that others than root can write to, and goes on without them. So a setting in one of those is not in effect. The agent does not say which: it reports none of the five. So it does when sudo takes rules from elsewhere too (`sudoers: files sss` in `/etc/nsswitch.conf`, a `Plugin` line in `/etc/sudo.conf`), and when `/etc/sudoers-rs` exists, which sudo-rs reads instead while `sudo.ws` reads `/etc/sudoers`.
+**What makes all five `unreadable`:** sudo drops a line it cannot parse and a file that others than root can write to, and goes on without them. So a setting in one of those is not in effect. The agent does not say which: it reports none of the five. A directory and a link that leads nowhere in `sudoers.d` are passed over, as sudo does. The five are also unreadable when sudo takes rules from elsewhere too (`sudoers: files sss` in `/etc/nsswitch.conf`, a `Plugin` line in `/etc/sudo.conf`), and when `/etc/sudoers-rs` exists, which sudo-rs reads instead while `sudo.ws` reads `/etc/sudoers`.
 
-**SSH** (`sshd.access_lists`): which of `allowusers`, `allowgroups`, `denyusers` and `denygroups` `sshd -T` prints. The names in them are not reported.
+**Why the agent may read these files,** and what that puts at risk: [ADR 0046](../decisions/0046-reading-sudoers.md).
 
-**Not seen:**
+**Not seen:** `exempt_group`, `rootpw`, `targetpw` and `timestamp_type`; what a rule without `NOPASSWD` allows. `sudo.ws` where sudo-rs is the default: `use_pty` and the timeout are the same lines for it, and it writes the log file that sudo-rs does not.
 
-- A service with a PAM file of its own that does not include `common-auth` or `common-password`, and what a service has around the include.
-- `fail_interval`: failures further apart than that (15 minutes by default) are not added up. `local_users_only` leaves accounts from a directory out of the lockout.
-- Accounts that already have no password or a weakly hashed one.
-- `exempt_group`, `rootpw`, `targetpw` and `timestamp_type` in sudoers, and rules that `NOPASSWD` leaves alone but that give a shell.
-- `sudo.ws` where sudo-rs is the default: `use_pty` and the timeout are the same lines for it, and it writes the log file that sudo-rs does not.
-- Whom an SSH list lets in (`AllowUsers *`), and one inside a `Match` block.
-
-**Check one by hand:** `grep -v '^#' /etc/pam.d/common-auth`; `sudo faillock --user NAME`; `sudo cvtsudoers -f json`; `sudo sshd -T | grep -E '^(allow|deny)(users|groups)'`.
+**Check one by hand:** `sudo cvtsudoers -f json`.
 
 ## The three states
 

@@ -136,11 +136,9 @@ fn a_stock_debian_13_host() {
     assert_eq!(ok(&facts, "mount.tmp.partition"), json!("separate"));
     assert_eq!(ok(&facts, "mount.tmp.noexec"), json!("not_set"));
     assert_eq!(ok(&facts, "mount.home.nodev"), json!("not_mounted"));
-    // PAM and sudo: no lockout, and cloud-init's rule for the first user.
+    // PAM: no lockout.
     assert_eq!(ok(&facts, "pam.faillock.state"), json!("not_used"));
     assert_eq!(ok(&facts, "pam.unix.nullok"), json!("set"));
-    assert_eq!(ok(&facts, "sudo.use_pty"), json!("set"));
-    assert_eq!(ok(&facts, "sudo.nopasswd_rules"), json!(1));
     // File attributes: owner and group by name, mode in octal.
     assert_eq!(
         ok(&facts, "file:/etc/shadow"),
@@ -271,7 +269,6 @@ fn each_source_is_read_once_per_collection() {
         "read /etc/login.defs",
         "read /etc/default/useradd",
         "read /etc/pam.d/common-auth",
-        "read-sudoers /etc/sudoers",
         "read /etc/security/pwquality.conf",
     ] {
         assert_eq!(
@@ -310,30 +307,6 @@ fn sensitive_files_are_only_ever_statted() {
 }
 
 #[test]
-fn sudos_rules_are_read_by_one_reader_only_and_never_for_its_file_fact() {
-    // CIS-AUTH: until then no reader opened them. The `sudo.*` facts need them, and nothing else may.
-    let (host, _) = collect_stock();
-    let reads = |log: Vec<String>| -> Vec<String> {
-        let read = |e: &String| e.contains("sudoers") && e.starts_with("read");
-        log.into_iter().filter(read).collect()
-    };
-    assert_eq!(
-        reads(host.log()),
-        [
-            "read-sudoers /etc/sudoers",
-            "read-sudoers /etc/sudoers.d/90-cloud-init-users",
-            "read-sudoers /etc/sudoers.d/README"
-        ]
-    );
-    let mut manifest = server_manifest_parsed();
-    manifest.facts.retain(|fact| !fact.key.starts_with("sudo."));
-    let host = FakeHost::debian13();
-    let facts = collect(&host, &manifest);
-    assert_eq!(facts["file:/etc/sudoers"].state(), State::Ok);
-    assert_eq!(reads(host.log()), Vec::<String>::new());
-}
-
-#[test]
 fn a_reader_cannot_read_a_secret_file_even_if_it_asks() {
     let host =
         FakeHost::debian13().with_file("/etc/shadow", b"root:$y$j9T$secret:19000:0:99999:7:::\n");
@@ -346,11 +319,6 @@ fn a_reader_cannot_read_a_secret_file_even_if_it_asks() {
     ] {
         let error = ctx.read(path, 1024).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{path}");
-        // Nor can the reader of sudo's rules, unless it is one of them.
-        if !path.contains("sudoers") {
-            let error = ctx.read_sudoers(path, 1024).unwrap_err();
-            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{path}");
-        }
     }
     assert!(
         host.log().is_empty(),

@@ -1,20 +1,16 @@
 #!/usr/bin/env python3
-"""What this host's own PAM and sudo do, in the words of the agent's `pam.*` and `sudo.*` facts, for scripts/vm-test.sh (CIS-AUTH).
+"""What this host's own PAM does, in the words of the agent's `pam.*` facts, for scripts/vm-test.sh (CIS-AUTH).
 
-    auth-host-words.py SUDOERS_GENERATOR
+    auth-host-words.py
 
-Run as root in a VM that is thrown away: it makes accounts, tries passwords with libpam through common-auth and common-password, and
-asks cvtsudoers what the sudoers files say. It prints "key value" lines, only for what it can observe:
+Run as root in a VM that is thrown away: it makes accounts, tries passwords with libpam through common-auth and common-password. It prints "key value" lines, only for what it can observe:
 - pam.faillock.deny: after how many wrong passwords the right one is refused; `none` when it never is.
 - pam.unix.hash: how the hash of a changed password starts.
 The password it uses is made up and never printed.
 """
 import ctypes
-import importlib.util
-import json
 import os
 import subprocess
-import sys
 
 FIRST, SECOND, WRONG = b"Vm-test-first-1", b"Vm-test-second-2", b"wrong"
 USER, OPEN = "vmt-user", "vmt-open"
@@ -121,9 +117,6 @@ def reuse(user, caller):
 
 
 def main():
-    spec = importlib.util.spec_from_file_location("generate", sys.argv[1])
-    generate = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(generate)
     for user in (USER, OPEN):
         if subprocess.run(["id", user], capture_output=True, check=False).returncode:
             run("useradd", "--no-create-home", user)
@@ -142,14 +135,6 @@ def main():
     print("reused_by_root", reuse(USER, 0)[0])
     print("pam.unix.hash", hashed)
     run("passwd", "--lock", "root")
-    for name in ("cvtsudoers", "cvtsudoers.ws"):
-        if any(os.access(os.path.join(path, name), os.X_OK) for path in ("/usr/bin", "/usr/sbin")):
-            words = generate.words(json.loads(run(name, "-f", "json", "/etc/sudoers") or "{}")).split(" ")
-            for key, word in zip(("use_pty", "logfile", "timestamp_timeout", "nopasswd_rules", "no_authenticate_lines"), words):
-                print(f"sudo.{key}", word)
-            break
-    else:
-        print("no cvtsudoers")
 
 
 if __name__ == "__main__":

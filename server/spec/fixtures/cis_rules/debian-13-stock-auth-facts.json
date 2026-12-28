@@ -63,30 +63,5 @@
     "state": "ok",
     "value": [],
     "reason": null
-  },
-  "sudo.logfile": {
-    "state": "ok",
-    "value": "not_set",
-    "reason": null
-  },
-  "sudo.no_authenticate_lines": {
-    "state": "ok",
-    "value": 0,
-    "reason": null
-  },
-  "sudo.nopasswd_rules": {
-    "state": "ok",
-    "value": 1,
-    "reason": null
-  },
-  "sudo.timestamp_timeout": {
-    "state": "ok",
-    "value": "default",
-    "reason": null
-  },
-  "sudo.use_pty": {
-    "state": "ok",
-    "value": "set",
-    "reason": null
   }
 }

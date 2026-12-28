@@ -294,11 +294,27 @@ impl Files<'_> {
         };
         self.trusted(path)?;
         for name in names {
-            if !name.contains('.') && !name.ends_with('~') {
-                self.file(&format!("{path}/{name}"), depth + 1)?;
+            let path = format!("{path}/{name}");
+            if !name.contains('.') && !name.ends_with('~') && self.is_there(&path)? {
+                self.file(&path, depth + 1)?;
             }
         }
         Ok(())
+    }
+
+    /// Whether sudo finds a file at this name of a directory. It passes over a directory and a link that leads nowhere.
+    fn is_there(&self, path: &str) -> Result<bool, String> {
+        match self.ctx.is_file(path) {
+            Ok(file) => Ok(file),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                if dead_link(self.ctx, path) {
+                    Ok(false)
+                } else {
+                    Err(format!("{} may be hidden from this agent", name(path)))
+                }
+            }
+            Err(e) => Err(problem(path, &e)),
+        }
     }
 
     /// The agent's unit has a `/tmp` of its own, and more: what is not there for it may be there for sudo.
@@ -372,6 +388,35 @@ impl Files<'_> {
         }
         Some(())
     }
+}
+
+/// Whether nothing is behind the link at `path`, on the host too: where it leads is no place
+/// that the agent cannot see. `false` also for what is no link.
+fn dead_link(ctx: &Ctx, path: &str) -> bool {
+    let mut path = path.to_owned();
+    for _ in 0..8 {
+        let Ok(target) = ctx.link(&path) else {
+            return false;
+        };
+        let mut parts: Vec<&str> = if target.starts_with('/') {
+            Vec::new()
+        } else {
+            path.split('/').filter(|part| !part.is_empty()).collect()
+        };
+        parts.pop();
+        for part in target.split('/') {
+            match part {
+                "" | "." => {}
+                ".." => drop(parts.pop()),
+                part => parts.push(part),
+            }
+        }
+        path = format!("/{}", parts.join("/"));
+        if ctx.link(&path).is_err() {
+            return !may_be_hidden(ctx, &path);
+        }
+    }
+    false
 }
 
 /// How a reason names a file: one that is included can be named after an account.
@@ -526,11 +571,12 @@ struct Part<'a> {
 fn part<'a>(row: &'a str, defaults: bool, quoted: &mut bool) -> Part<'a> {
     let mut doubtful = false;
     let mut odd = false;
+    let end = row.trim_end_matches(BLANKS).len();
     let mut chars = row.char_indices();
     while let Some((at, c)) = chars.next() {
         match c {
             '\\' => {
-                if row[at + 1..].trim_matches(BLANKS).is_empty() {
+                if at + 1 >= end {
                     return Part {
                         text: &row[..at],
                         goes_on: true,
@@ -725,8 +771,8 @@ fn has_nopasswd(rule: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::super::BUDGET;
-    use super::super::fake::FakeHost;
+    use super::super::fake::{FakeHost, server_manifest_parsed};
+    use super::super::{BUDGET, State, collect};
     use super::*;
 
     const DROP_IN: &str = "/etc/sudoers.d/x";
@@ -766,6 +812,41 @@ mod tests {
         // Both images' cloud-init gives the first user a rule with NOPASSWD.
         for host in [FakeHost::captured_auth(), FakeHost::ubuntu2604()] {
             assert_eq!(words(&host), ["set", "not_set", "default", "1", "0"]);
+        }
+    }
+
+    #[test]
+    fn only_this_reader_opens_the_files_and_only_for_its_facts() {
+        // ADR 0046: until CIS-AUTH no reader opened them.
+        let reads = |host: &FakeHost| -> Vec<String> {
+            let read = |e: &String| e.contains("sudoers") && e.starts_with("read");
+            host.log().into_iter().filter(read).collect()
+        };
+        let mut manifest = server_manifest_parsed();
+        let host = FakeHost::debian13();
+        collect(&host, &manifest);
+        assert_eq!(
+            reads(&host),
+            [
+                "read-sudoers /etc/sudoers",
+                "read-sudoers /etc/sudoers.d/90-cloud-init-users",
+                "read-sudoers /etc/sudoers.d/README"
+            ]
+        );
+        manifest.facts.retain(|fact| !fact.key.starts_with("sudo."));
+        let host = FakeHost::debian13();
+        let facts = collect(&host, &manifest);
+        assert_eq!(facts["file:/etc/sudoers"].state(), State::Ok);
+        assert_eq!(reads(&host), Vec::<String>::new());
+        // Nor does it open anything that holds a credential.
+        let ctx = Ctx::new(&host, BUDGET);
+        for path in [
+            "/etc/shadow",
+            "/etc/gshadow-",
+            "/etc/ssh/ssh_host_ed25519_key",
+        ] {
+            let error = ctx.read_sudoers(path, 1024).unwrap_err();
+            assert_eq!(error.kind(), io::ErrorKind::PermissionDenied, "{path}");
         }
     }
 
@@ -895,6 +976,36 @@ mod tests {
         assert_eq!(
             words(&debian("@includedir /etc/none\nDefaults use_pty\n"))[0],
             "set"
+        );
+    }
+
+    #[test]
+    fn a_directory_and_a_dead_link_among_the_files_are_passed_over() {
+        // As sudo and sudo-rs do (scenario 317; the review of #630).
+        let host = || {
+            debian("@includedir /etc/sudoers.d\n")
+                .with_sudoers_d(&["old", "x"])
+                .with_file(DROP_IN, b"Defaults use_pty\n")
+        };
+        assert_eq!(
+            words(&host().with_stat("/etc/sudoers.d/old", 0o755, 0, 0))[0],
+            "set"
+        );
+        let link = |target: &str| host().with_link("/etc/sudoers.d/old", target);
+        assert_eq!(words(&link("/etc/gone"))[0], "set");
+        assert_eq!(words(&link("gone"))[0], "set");
+        for target in ["/tmp/rules", "../../tmp/rules", "/run/credentials/x"] {
+            assert_eq!(
+                why(&link(target)),
+                "a file that /etc/sudoers includes may be hidden from this agent",
+                "{target}"
+            );
+        }
+        assert!(why(&link("/etc/a").with_link("/etc/a", "/var/tmp/b")).contains("may be hidden"));
+        // Named by itself, it is an error for sudo too.
+        assert!(
+            why(&debian("@include /etc/gone\n").with_link("/etc/gone", "/etc/none"))
+                .contains("hidden")
         );
     }
 
@@ -1136,6 +1247,12 @@ mod tests {
             format!("bob ALL={}\n", "NOPASSWD:".repeat(25_000)),
             "Defaults \\\n".repeat(25_000),
             format!("Defaults:{} !use_pty\n", "a,".repeat(100_000)),
+            format!(
+                "bob ALL={}{}x\n",
+                "\\\\".repeat(60_000),
+                " ".repeat(120_000)
+            ),
+            format!("bob ALL={}{}\n", "\\\\".repeat(60_000), " ".repeat(120_000)),
         ] {
             words(&debian(&text));
         }

@@ -291,7 +291,7 @@ fn parse(line: &str) -> Option<Line> {
         return None;
     }
     let module = words.next()?;
-    let args: Vec<String> = words.map(str::to_owned).collect();
+    let args = words.map(argument).collect::<Option<Vec<_>>>()?;
     let control = control(second)?;
     // A file's own line has nothing after it, and its name is no path to cut.
     let name = match control {
@@ -299,7 +299,7 @@ fn parse(line: &str) -> Option<Line> {
         _ if !args.is_empty() => return None,
         _ => module,
     };
-    if name.is_empty() {
+    if name.is_empty() || name.contains(BRACKETS) {
         return None;
     }
     let module = Module {
@@ -307,6 +307,18 @@ fn parse(line: &str) -> Option<Line> {
         args,
     };
     Some(Line::Module(kind.to_owned(), control, module))
+}
+
+const BRACKETS: [char; 3] = ['[', ']', '\\'];
+
+/// An argument as the module gets it: libpam takes off the brackets around one. What it makes of brackets or a backslash in any other
+/// place is not followed.
+fn argument(word: &str) -> Option<String> {
+    let inner = word
+        .strip_prefix('[')
+        .and_then(|word| word.strip_suffix(']'))
+        .unwrap_or(word);
+    (!inner.contains(BRACKETS)).then(|| inner.to_owned())
 }
 
 /// The words of a line; one that starts with `[` goes on to its `]`.
@@ -636,6 +648,10 @@ mod tests {
                 "auth required pam_permit.so\nauht required pam_permit.so\n",
             ),
             (1, "auth required\n"),
+            (1, "auth required [pam_permit.so]\n"),
+            (1, "auth required pam_unix.so [nullok]x\n"),
+            (1, "auth required pam_unix.so x[nullok]\n"),
+            (1, "auth required pam_unix.so [nu\\]llok]\n"),
             (1, "auth [success=okk default=bad] pam_permit.so\n"),
             (1, "auth [success=0 default=bad] pam_permit.so\n"),
             (1, "auth [succes=ok default=bad] pam_permit.so\n"),
@@ -685,7 +701,7 @@ mod tests {
             [
                 "pam_a.so [\"x=1\"]",
                 "pam_b.so []",
-                "pam_c.so [\"[a b]\", \"c\"]"
+                "pam_c.so [\"a b\", \"c\"]"
             ]
         );
     }
