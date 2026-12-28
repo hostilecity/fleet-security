@@ -35,7 +35,10 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - **How the files are read** was checked against kmod 34.2 (Ubuntu 26.04's package) and systemd-sysctl 255. Debian 13 has kmod 34.2 too.
 - **Fixtures** are what scenario 314 printed on the two images. op-works' hardened image and Debian's other kernels were not measured: [the acceptance runbook](../../operations/ubuntu-acceptance.md) captures the first.
 - **Section numbers.** The CIS documents were not available to this work. For Debian 13, 12 rules name a recommendation whose number Tenable's public audit index shows; the others, and all of Ubuntu's, name the section. `kernel.yama.ptrace_scope` names the section because the index shows two numbers for it. The profile levels are not stated.
-- **Left out:** `atm`, `can` and `firewire-core`, which other systems' newer benchmarks list, because nothing showed that these two do; the benchmark's open list of other unused file systems (1.1.1.11); an interface's own settings; the kernel's command line.
+- **Left out:** `atm`, `can` and `firewire-core`, which other systems' newer benchmarks list, because nothing showed that these two do; the benchmark's open list of other unused file systems (1.1.1.11); an interface's own settings ([CIS-KERNEL-IFACES](cis-kernel-ifaces.md)); the kernel's command line.
+- **Titles** of the `all` and `default` rules name the setting, and say that an interface can differ (review of #599): an interface can forward, or check loosely, while they pass.
+- **Bounded:** the files of one kind may hold 512 KiB together, else the facts that need them are unreadable. The most costly 512 KiB take the `sysctl.d` reader about 0.3 s; before the review of #599 it took a minute and a half for 1 MB.
+- **Alerts:** importing before the agents are updated makes a rule go from not readable to fail, 27 of them on a stock Ubuntu server. #595 raises nothing for a check's first readable result on a host (its `2eafd7a2`), which was checked with these rules in both orders. [cis-rules.md](../../operations/cis-rules.md#kernel-settings-and-modules) says to update the agents first all the same, for the history.
 - **Not decided here:** the facts and checks show under "Other" on the Configuration tab. A heading of their own is new wording, for the owner.
 
 ## Open questions

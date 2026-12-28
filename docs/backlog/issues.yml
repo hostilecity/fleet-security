@@ -1442,6 +1442,20 @@
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 
+- key: CIS-KERNEL-IFACES
+  title: "FR-6.9: interfaces whose own kernel settings are looser than the checks"
+  milestone: 9
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.9]
+  goal: "A host does not look hardened when one of its network interfaces is not."
+  done:
+    - "The agent reports the interfaces whose effective forwarding, source check, redirect, source route or router advertisement setting is looser than the checks ask for, and names each setting."
+    - "Both rule files gain a rule on it, and an interface that cannot be read makes it not readable."
+    - "Container interfaces that come and go do not write a new snapshot for each."
+  blocked_by: [CIS-KERNEL]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
 - key: CIS-MOUNTS
   title: "FR-6.9: mount option and partition facts and rules"
   milestone: 9

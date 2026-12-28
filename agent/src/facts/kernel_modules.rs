@@ -223,8 +223,8 @@ impl KernelConfig {
 
 /// `modprobe`'s configuration, as kmod 34 applies it (checked against its `modprobe -n -v`):
 ///
-/// - a `\` at the end of a line joins the next one to it, in a comment too; a `#` starts a comment only at the
-///   start of a line;
+/// - a `\` at the end of a line joins the next one to it, in a comment too, and before anything else it is dropped
+///   ([`logical_lines`]); a `#` starts a comment only at the start of a line;
 /// - `install <pattern> <command>`: the command runs instead of the load. The **first** line that fits wins, in
 ///   order of file name and then of line;
 /// - `blacklist <name>`: the module's aliases do not load it. Asking for it by name does;
@@ -246,12 +246,12 @@ impl Modprobe {
     }
 
     fn add(&mut self, file: &str, text: &str) {
-        for line in text.replace("\\\n", "").lines() {
+        for line in logical_lines(text) {
             if line.starts_with('#') {
                 continue;
             }
             let space = [' ', '\t'];
-            let (word, rest) = split_word(line, space);
+            let (word, rest) = split_word(&line, space);
             let (name, command) = split_word(rest, space);
             if name.is_empty() {
                 continue;
@@ -291,6 +291,28 @@ impl Modprobe {
             NOT_BLOCKED
         })
     }
+}
+
+/// The lines as kmod's `freadline_wrapped` gives them: a `\` takes the next character as it is, whatever it is,
+/// except the end of a line, which goes with it. So `\\` at the end of a line is one backslash, and joins nothing.
+fn logical_lines(text: &str) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    let mut characters = text.chars();
+    while let Some(c) = characters.next() {
+        let (c, escaped) = match c {
+            '\\' => match characters.next() {
+                Some(next) => (next, true),
+                None => break,
+            },
+            c => (c, false),
+        };
+        match (c, escaped) {
+            ('\n', true) => {}
+            ('\n', false) => lines.push(String::new()),
+            (c, _) => lines.last_mut().expect("never empty").push(c),
+        }
+    }
+    lines
 }
 
 /// The first word of a line, and what follows it.
@@ -492,6 +514,21 @@ mod tests {
             // The comment goes on.
             (vec!["# x \\\ninstall cramfs /bin/false"], Ok(NOT_BLOCKED)),
             (vec!["#install cramfs /bin/false"], Ok(NOT_BLOCKED)),
+            // A backslash before anything else is dropped: the first line is modprobe's own, or the block.
+            (
+                vec!["\\install cramfs /bin/echo x\ninstall cramfs /bin/false"],
+                Err("unknown"),
+            ),
+            (
+                vec!["install cr\\amfs /bin/echo x\ninstall cramfs /bin/false"],
+                Err("unknown"),
+            ),
+            (
+                vec!["# art \\\\\ninstall cramfs /bin/echo x\ninstall cramfs /bin/false"],
+                Err("unknown"),
+            ),
+            (vec!["install cr\\amfs /bin/false"], Ok(BLOCKED)),
+            (vec!["install cramfs /bin/false \\"], Ok(BLOCKED)),
             // Bad lines: modprobe says so, and loads the module.
             (vec!["install cramfs"], Ok(NOT_BLOCKED)),
             (vec!["INSTALL cramfs /bin/false"], Ok(NOT_BLOCKED)),
