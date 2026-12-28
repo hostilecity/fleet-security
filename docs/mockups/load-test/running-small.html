@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Load test: 300 hosts · Fleet Security mockup</title>
+<link rel="stylesheet" href="../phase-1/mockup.css">
+<link rel="stylesheet" href="../phase-2/phase2.css">
+<link rel="stylesheet" href="../vuln-triage/triage.css">
+<link rel="stylesheet" href="load-test.css">
+</head>
+<body>
+<header class="bar">
+  <a class="brand" href="../ubuntu/fleet.html"><span class="lamp online" aria-hidden="true"></span>Fleet Security</a>
+  <nav aria-label="Main"><a href="../ubuntu/fleet.html">Fleet</a><a href="../phase-3/tasks.html">Tasks</a><a href="../ubuntu/compliance.html">Compliance</a><a href="../ubuntu/risk.html">Risk</a><a href="../phase-2/rules.html">Rules</a><a href="../ubuntu/data-sources.html">Data sources</a><a href="../phase-1/agents.html">Agents</a><a href="ready.html" aria-current="page">Load test</a><a href="../phase-1/audit.html">Audit log</a><a href="../phase-1/settings.html">Settings</a></nav>
+  <div class="who"><span>Example Operator</span><button type="button">Sign out</button></div>
+</header>
+<main>
+<div class="page-head"><div><h1>Load test</h1><p class="run-line"><span class="lamp online">Running</span><span>300 hosts</span><span>Realistic data</span><span>Started 4 minutes ago</span><span>Stops at 19:16 UTC</span></p></div><div class="actions"><a class="btn" href="simulated-fleet.html">Open the simulated fleet</a><a class="btn danger quiet" href="stopping.html">Stop test</a></div></div>
+<div class="answer" role="status"><span class="big">All 300 hosts are online</span><span class="detail">The server is keeping up. Its limit is higher.</span></div>
+<div class="figures"><div class="figure"><span class="label">Asked for</span><span class="big">300</span><span class="detail">of 300 hosts</span></div><div class="figure"><span class="label">Requests answered</span><span class="big">6 a second</span><span class="detail">all that are due</span></div><div class="figure"><span class="label">Response time</span><span class="big">45 ms</span><span class="detail">95% are faster</span></div><div class="figure"><span class="label">Disk used</span><span class="big">0.6 GB</span><span class="detail">63 GB free</span></div></div>
+<section class="real" aria-labelledby="rs"><h2 id="rs">Your real server</h2><span class="lamp online">Normal</span><span>Answers in 20 ms</span><span>14 of 14 hosts online</span></section>
+</main>
+</body>
+</html>

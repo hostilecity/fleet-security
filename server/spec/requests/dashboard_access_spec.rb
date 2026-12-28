@@ -9,8 +9,8 @@ RSpec.describe "Dashboard access", type: :request do
     Rails.application.routes.routes.filter_map do |route|
       controller, action = route.defaults.values_at(:controller, :action)
       # Not dashboard routes: the agent API, the operator API (#346), Rails' own /up, and /health (monitoring, agent hostname
-      # and localhost only).
-      next if controller.nil? || controller.start_with?("api/", "operator_api/", "rails/") || controller == "health"
+      # and localhost only), and the load test's check-in (the app's Unix socket only, spec/requests/load_test).
+      next if controller.nil? || controller.start_with?("api/", "operator_api/", "rails/", "load_test/") || controller == "health"
 
       verb = route.verb.presence&.split("|")&.first || "GET"
       path = route.path.spec.to_s.sub("(.:format)", "").gsub(/[:*]\w+/, "1")

@@ -209,6 +209,10 @@ The Deploy workflow installs a daily backup on the VM ([backup-and-restore.md](b
 | `FLEET_LIVE_REFRESH_SECONDS` | `2` | Open dashboard pages refresh at most once in this many seconds per stream: a burst of host or task changes is sent as one refresh, one job, at the end of the window (#194). A whole number from 1 to 15; any other value stops the boot. Raise it (for example to 10) for a large fleet with many open browsers, where each fleet-list refresh is expensive |
 | `FLEET_JOBS_CONTAINER` | `false` (workflow variable) | `true`: background jobs run in a second container, `fleet-cmdb-jobs`, from the same image and settings, instead of inside the app container ([scaling.md](scaling.md#solid-queue-in-its-own-container-fleet_jobs_container)). The deploy stops on any other value |
 | `FLEET_JOBS_MEMORY_MB` | `1536` (workflow variable) | The memory the jobs container may use, in MiB, with no swap on top; not used without `FLEET_JOBS_CONTAINER=true` ([what happens at the limit](scaling.md#its-memory-limit-fleet_jobs_memory_mb)). A whole number, at least 1024; the deploy stops on any other value |
+| `FLEET_LOAD_TEST` | `false` (workflow variable) | `true`: load testing can be used ([scaling.md](scaling.md#load-testing-fleet_load_test)). The deploy stops on any other value |
+| `FLEET_LOAD_TEST_CPUS` | all cores but half of one (workflow variable) | The cores all of a load test may use, such as `3` or `1.5`. More than the server has, and load testing does not start |
+| `FLEET_LOAD_TEST_MEMORY_MB` | half of the server's memory, from `3072` to `8192` (workflow variable) | The memory all of a load test may use, in MiB, with no swap on top. At least 3072 |
+| `LOAD_TEST_SOCKET` | *fixed* by the workflow with `FLEET_LOAD_TEST=true` | The app's socket for the load test's container |
 | `RAILS_ENV` | *fixed* by the image: `production` | |
 | `PORT` | *fixed* by the image: `3000` | Puma's plain-HTTP port inside the container, for its health checks; not published |
 | `SOLID_QUEUE_IN_PUMA` | *fixed* by the workflow: `1`, or unset with `FLEET_JOBS_CONTAINER=true` | Background jobs and the recurring schedule run inside the app container |

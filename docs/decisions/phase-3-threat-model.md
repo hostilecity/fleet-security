@@ -331,7 +331,21 @@ Proposed with [ADR 0036](0036-ubuntu-2604-lts.md), which the owner accepted on 2
 | U10 | A compromised or hostile vendor repository (the per-distribution allow-lists of owner decisions 7 and 10, on Debian and Ubuntu hosts) serves a huge or malformed index file, which the agent reads to find vendor packages, exhausting its memory or time, or the server names a path for the agent to open (D, I) (plan once-over, 2026-12-07) | The agent opens only the index files of allow-listed repositories, by a name built from the manifest's host, suite, component and architecture, never a path or glob from the server; it streams each file with a size cap and skips over-long lines, holding only the offers that match an installed package, so memory does not grow with the file (review of #497), and reports `unreadable` with the reason when a cap is reached; the unit's sandbox and memory limit are unchanged. The facts only mark packages "vendor, not tracked"; they add or remove no finding | ADR 0036 (owner decisions 7 and 10) | Built (UB-AGENT-EVIDENCE, #387) | UB-AGENT-EVIDENCE tests (cap reached, a path outside the lists directory refused), on Debian and Ubuntu fixtures |
 | U11 | A provisioning tool gating an image on the compliance read passes a host outside the fleet profile (another release or distribution), because its CIS part reads as evaluated with every rule not applicable and no failures, and its vulnerability part as not evaluated (T) (plan once-over, 2026-12-07) | The host caveat `distribution_not_in_profile` on both parts (served by UB-API, #427, which took it from UB-DEVIATIONS; ADR 0036 once-over default 1, decided by the owner 2026-12-07), also while the host's distribution is unknown; tools treat an unknown or unaccepted code as not accepted (ADR 0033). The installer refuses such systems, so only a host upgraded after install reaches this | ADR 0033, ADR 0036 (honesty rule 1) | Built (UB-API, #427) | `spec/requests/api/operator/distribution_spec.rb` |
 
-### 6.13 Alert webhooks (ADR 0042)
+### 6.13 Load testing (ADR 0039)
+
+Off unless the owner turns it on (`FLEET_LOAD_TEST`). Then one more container runs on the server, `fleet-cmdb-loadtest`. It will run a copy of the server and simulated agents, so it is treated as compromised here. Spec: [LT-CONTAINER](../backlog/specs/lt-container.md).
+
+| ID | Threat | Mitigation | Source | Status | Proven by |
+|---|---|---|---|---|---|
+| T1 | The load test's container reaches the real PostgreSQL, the app, the server's own services, the LAN or the internet (I, T, E) | `--network none`: no interface but its loopback. The deploy reads that back before it starts the container, and the supervisor runs nothing if it finds a network. It shares two small volumes in memory with the app, each writable by one side only, and no capability | ADR 0039, LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "it has no network" and "each side writes to its own volume only"; `ops/test/load-test-test.sh` "Docker reports 'bridge …'"; `supervisor_spec.rb` "a network, which its container must not have" |
+| T2 | The container uses the app's socket to reach the dashboard, the agent API or `/health`, for example with forged `Host` or `X-Forwarded-Host` headers from an address that is trusted (S, E) | `HostSeparation` tells the socket by the connection's own type before it reads any header, and serves only `POST /load-test/check-in` there | LT-CONTAINER | Built (#604) | `spec/requests/load_test/check_in_spec.rb` "serves nothing else, whatever the headers claim"; `ops/test/load-test-deploy.sh` "over the app's socket, the check-in and nothing else" |
+| T3 | Someone on the network poses as the load test, to change what the tab shows (S) | The check-in exists on the socket only: over HTTP and HTTPS it is a `404` on every hostname. There is no token to leak | LT-CONTAINER | Built (#604) | `check_in_spec.rb` "over the network" |
+| T4 | The container floods the check-in, sends a huge body, or stores text that the dashboard then shows (D, T) | At most 16 KB, refused before the body is read; one request at a time in each web process, a second gets `503` at once; a strict schema with no free text; one row in the database | LT-CONTAINER | Built (#604) | `check_in_spec.rb` "takes one at a time", "refuses what is not a check-in"; `spec/config/puma_spec.rb` "takes at most 16 KB in a request on the socket" |
+| T5 | The container takes the server's cores, memory or disk, so real agents and operators suffer (D) | Limits on cores and memory, without swap, read back before it starts; the lowest priority for the processor; the kernel ends it first when memory runs out; at most 30 MB of log. The disk is watched from LT-FILL on: until then the container writes nothing | ADR 0039, LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "its limits" |
+| T6 | The container learns a production secret (I) | Its settings are named one by one: two hostnames, the revision, the server's size, the socket's path | LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "what it knows" |
+| T7 | Load testing keeps the real server from starting or being deployed (D) | Puma adds the socket only after a trial; the app is started without the volumes if they fail; the image is built and the container started after the app is up, each with a time limit; failures are warnings | LT-CONTAINER | Built (#604) | `ops/test/load-test-deploy.sh` "the app starts whatever the socket's folder is like", "a deploy whose load testing fails"; `ops/test/load-test-test.sh`; `puma_spec.rb` "with load testing on" |
+
+### 6.14 Alert webhooks (ADR 0042)
 
 The server sends host names and findings to addresses an operator chose (FR-6.5). Until ALERT-UI only someone with a shell on the server can choose them.
 
@@ -360,6 +374,7 @@ An index of the rows above, so each component's owner can check coverage.
 | Server: agent API (poll, start, result) | V1, V9, V11 | R1–R4, V2 | V2 | V1 | V4, V11 | V5 |
 | Server: operator API (ADR 0033) | K1, K2, K3, K8, K10 | K2, K10, K11 | K9, K10 | K3, K7, K11 | K2, K5, K6, K8 | K4, K6 |
 | Server: jobs and state machine | — | L1–L6 | A1 | — | — | — |
+| Server: load testing (ADR 0039) | T2, T3 | T1, T4 | — | T1, T6 | T4, T5, T7 | T1, T2 |
 | PostgreSQL | C13 | C14, A3 | A3 | C13 | — | — |
 | Agent: poller and ledger | — | C7, R2, L2, L3, L7, L8 | A3 | — | D5 | — |
 | Agent: executor and tasks | — | C2 | — | C11 | C6, D3, D4, D6, D7 | C1–C5, S7 |
@@ -480,6 +495,7 @@ None of these blocks Phase 3 acceptance (#39): each is either a hardening beyond
 - An agent whose units are older than #182 runs without memory and task limits until they are written again: by a re-install, or by a confirmed update whose supervisor refreshes the units (D10, #232).
 - Retention's general window (resolved findings that are fixed, withdrawn, or not affected) takes no host lock, so a decision committed during one of its DELETE statements, milliseconds long, is not seen by that statement, and a finding the decision names can be deleted (A6, #320; accepted by the owner 2026-12-02). The removed-package job has no such gap.
 - An agent killed for memory less often than four times in five minutes (a slow leak, or a host with more than about 35,000 packages, where the restart splay spaces the kills) is restarted indefinitely, and the server does not see the restarts yet (D10, #251).
+- Whoever controls the load test's container controls what the Load test tab says about it, and later what the simulated pages under `/load-test/fleet` show (T1 to T4, ADR 0039). It also shares the server's kernel, as the app's container does.
 
 ## 13. Keeping this document current
 
