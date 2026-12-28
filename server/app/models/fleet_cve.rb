@@ -181,6 +181,14 @@ class FleetCve
     template.split(/(#{Regexp.union(generated.keys)})/).map { |part| generated.key?(part) ? generated[part].call : ApplicationRecord.sanitize_sql_array([ part, binds ]) }.join
   end
 
+  # The rows of a statement over the fleet. Without JIT: PostgreSQL would take about 0.1 s to compile what runs in half of that.
+  def self.rows(sql)
+    ApplicationRecord.transaction do
+      ApplicationRecord.connection.execute("SET LOCAL jit = off")
+      ApplicationRecord.connection.select_all(sql).cast_values
+    end
+  end
+
   attr_reader :cve_id
 
   # report_max_age: the badge setting, when the caller has read it already. read: what a list has read for all of its CVEs
@@ -308,6 +316,6 @@ class FleetCve
     binds = { advisory_ids: advisories.map(&:id), names: advisories.map(&:advisory_id), named:, stale: stale_profiles, unreadable: unreadable_profiles,
               facts_since: @now - ProEvidence::FRESH, **host_binds, **binds }
     sql = self.class.bound("#{ANSWERS_SQL} #{sql}", binds, "UNCOMPARED" => -> { uncompared_backports }, "HOLDING" => -> { @holding_sql ||= holding_sql })
-    ApplicationRecord.connection.select_all(sql).cast_values
+    self.class.rows(sql)
   end
 end

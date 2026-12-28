@@ -107,10 +107,7 @@ class FleetCves
     naming = cves.each_with_index.flat_map { |cve, n| cve.advisories.map { |advisory| [ n, advisory.id, advisory.advisory_id ] } }
     places, advisory_ids, names = naming.any? ? naming.transpose : [ [], [], [] ]
     sql = FleetCve.bound(COUNTS_SQL, { places:, advisory_ids:, names:, **cves.first.host_binds }, "UNCOMPARED" => -> { uncompared })
-    ApplicationRecord.transaction do
-      ApplicationRecord.connection.execute("SET LOCAL jit = off") # compiling it takes longer than running it
-      ApplicationRecord.connection.select_all(sql).cast_values
-    end
+    FleetCve.rows(sql)
   end
 
   def uncompared
