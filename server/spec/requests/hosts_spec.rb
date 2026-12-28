@@ -179,8 +179,10 @@ RSpec.describe "Hosts", :signed_in, type: :request do
         expect(cells(backup)).to eq([ "100% None failing", "Minimal 0 points Not checked against KEV, EPSS, or Debian's tracker", "Nothing to install Not checked against Debian's tracker" ])
         expect(cells(dns)).to eq([ "Not known No config report yet", "Not evaluated Waiting for its first report", "Not known" ])
         expect(cells(pending)).to eq([ "Not tracked", "Not tracked", "Not tracked" ])
+        # Apart in the text itself, for a screen reader and for compact rows (review of #637, N5).
+        expect(page.at_css("tr#row_host_#{media.id} .c-work").text).to eq("1 item 1 update Not checked against Debian's tracker")
         # What qualifies a figure stays in the compact rows; the rest leaves them.
-        expect(page.css("tr#row_host_#{media.id} .sub.keep").map(&:text)).to eq([ "24 points, 1 needs attention", "Not checked against KEV, EPSS, or Debian's tracker", "Not checked against Debian's tracker" ])
+        expect(page.css("tr#row_host_#{media.id} .sub.keep:not(.moved)").map(&:text)).to eq([ "24 points, 1 needs attention", "Not checked against KEV, EPSS, or Debian's tracker", "Not checked against Debian's tracker" ])
       end
 
       it "says how many checks are excepted, which still count as failing, and how many are not readable" do

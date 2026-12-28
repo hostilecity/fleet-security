@@ -70,8 +70,12 @@ module FleetListHelper
 
   # ---- Cells ----
 
-  # A line under a cell's first. keep: it qualifies the figure.
-  def fleet_line(text, keep: false) = (tag.span(text, class: [ "sub", ("keep" if keep) ]) if text.present?)
+  # A line under a cell's first, beside it in compact rows. keep: it qualifies the figure. moved: the column it stands in for where a
+  # width drops that column.
+  def fleet_line(text, keep: false, moved: nil) = (tag.span(text, class: [ "sub", ("keep" if keep), ("moved for-#{moved}" if moved) ]) if text.present?)
+
+  # A cell's parts, apart in the text too: compact rows put them on one line, and a screen reader reads them as one.
+  def fleet_cell_parts(*parts) = safe_join(parts.flatten.compact, " ")
 
   # "35 seconds", "4 minutes", "27 hours", "23 days".
   def short_age(time, now: Time.current)
@@ -92,13 +96,13 @@ module FleetListHelper
 
   def fleet_list_exposure(host, row, fleet, scores)
     return tag.span("Not tracked", class: "muted") unless row
-    return safe_join([ tag.span("Not evaluated", class: "not-eval"), *fleet_not_evaluated_lines(host, row).map { |line| fleet_line(line, keep: true) } ]) unless row.vulns_evaluated?
+    return fleet_cell_parts(tag.span("Not evaluated", class: "not-eval"), *fleet_not_evaluated_lines(host, row).map { |line| fleet_line(line, keep: true) }) unless row.vulns_evaluated?
 
     figures = row.scores
     return tag.span("Not triaged yet", class: "not-eval") unless figures.scored?
     return fleet_not_known(row) if figures.exposure_points.zero? && scores_stale?(figures, scores[:badges])
 
-    safe_join([ tier_label(figures.exposure_tier), fleet_exposure_line(host, row, fleet, scores), *row_qualifiers(row, scores[:sources]).map { |line| fleet_line(line.upcase_first, keep: true) } ])
+    fleet_cell_parts(tier_label(figures.exposure_tier), fleet_exposure_line(host, row, fleet, scores), *row_qualifiers(row, scores[:sources]).map { |line| fleet_line(line.upcase_first, keep: true) })
   end
 
   # "402 points, 9 need attention", or, of old figures, "8 needed attention 23 days ago".
@@ -126,7 +130,7 @@ module FleetListHelper
   end
 
   def fleet_not_known(row)
-    safe_join([ tag.span("Not known", class: "muted"), fleet_line("Last package report #{seen_ago(row.packages_received_at)}", keep: true) ])
+    fleet_cell_parts(tag.span("Not known", class: "muted"), fleet_line("Last package report #{seen_ago(row.packages_received_at)}", keep: true))
   end
 
   def fleet_list_work(row, scores)
@@ -142,7 +146,7 @@ module FleetListHelper
     first = if figures.work_items.positive? then tag.b(pluralize(number_with_delimiter(figures.work_items), "item"))
     else tag.span(reboot ? "Not known" : "Nothing to install", class: "muted")
     end
-    safe_join([ first, fleet_line(fleet_work_line(figures)), *qualifiers.map { |line| fleet_line(line, keep: true) } ].compact)
+    fleet_cell_parts(first, fleet_line(fleet_work_line(figures)), *qualifiers.map { |line| fleet_line(line, keep: true) })
   end
 
   # "4 updates and reboot", "3 updates, new kernel and reboot".
@@ -154,20 +158,20 @@ module FleetListHelper
   # "88.7%" with "8 failing, 1 excepted, 1 not readable". An excepted check still fails (ADR 0044).
   def fleet_list_checks(row, rules_defined)
     return tag.span("Not tracked", class: "muted") unless row
-    return safe_join([ tag.span("Not known", class: "muted"), fleet_line(cis_reason_line(row, rules_defined)) ]) unless row.cis_evaluated?
+    return fleet_cell_parts(tag.span("Not known", class: "muted"), fleet_line(cis_reason_line(row, rules_defined))) unless row.cis_evaluated?
 
     pending = row.config_report_pending?
     excepted = FleetCompliance::EXCEPTED.sum { |column| row.host.public_send(column) }
     unread = row.host.cis_not_readable
     past = " when last evaluated" if pending
     detail = [ "#{row.cis_failed.zero? ? 'None' : number_with_delimiter(row.cis_failed)} failing#{past}", ("#{excepted} excepted" if excepted.positive?), ("#{unread} not readable" if unread.positive?) ].compact.join(", ")
-    safe_join([ pass_percent(row.pass_rate), fleet_line(detail), (fleet_line(ComplianceHelper::CONFIG_REPORT_PENDING, keep: true) if pending) ].compact)
+    fleet_cell_parts(tag.span(pass_percent(row.pass_rate), class: "rate"), fleet_line(detail), (fleet_line(ComplianceHelper::CONFIG_REPORT_PENDING, keep: true) if pending))
   end
 
   def fleet_list_distribution(host)
-    return safe_join([ tag.span(host_release(host), class: "dist off"), fleet_line("Not in the fleet profile", keep: true) ]) if off_profile?(host)
+    return fleet_cell_parts(tag.span(host_release(host), class: "dist off"), fleet_line("Not in the fleet profile", keep: true)) if off_profile?(host)
 
-    safe_join([ distribution_label(host), baseline_line(host) ].compact)
+    fleet_cell_parts(distribution_label(host), baseline_line(host))
   end
 
   # The lamp, how long ago it was heard from, and whether it is likely gone (#343): a guess from silence, which the list for those hosts
@@ -176,24 +180,28 @@ module FleetListHelper
     seen = host.last_seen_at
     flagged = LikelyTerminated.host?(host, cutoff:)
     age = safe_join([ short_age(seen, now: fleet.now), tag.span(" ago", class: "visually-hidden"), (safe_join([ ", ", tag.b("likely terminated", class: "nowrap") ]) if flagged) ].compact) if seen && host.enrollment_state == "active"
-    safe_join([ status_lamp(host), fleet_line(age, keep: flagged || fleet.silent?(host)), recovery_badge(host) ].compact)
+    fleet_cell_parts(status_lamp(host), fleet_line(age, keep: flagged || fleet.silent?(host)), recovery_badge(host))
   end
 
-  # What the columns not shown would say to qualify the others: a caveat never goes with its column (review of #637, S2). Under the
-  # host's name, in the columns' order.
+  # What the columns not shown would say to qualify the others: a caveat never goes with its column (review of #637, S2 and S6). Under the
+  # host's name, in the columns' order. A column that some widths drop has its line here at every width, and the stylesheet shows it
+  # exactly where it drops the column (moved, for-<column>).
   def fleet_caveats(host, row, fleet, scores, shown:, cutoff:)
-    hidden = FleetLayout::COLUMNS.keys - shown
-    lines = []
-    lines.concat(fleet_exposure_caveats(host, row, fleet, scores)) if row && hidden.include?("exposure")
-    lines << reboot_unknown_words(row.scores, row.reboot_unknown) if row&.vulns_evaluated? && row.scores.scored? && hidden.include?("work")
-    lines << ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending? && hidden.include?("cis")
-    lines << (off_profile?(host) ? "Not in the fleet profile" : baseline_line(host)) if hidden.include?("distribution")
-    lines.concat(fleet_agent_caveats(host, fleet, cutoff)) if hidden.include?("agent")
-    safe_join(lines.compact.map { |line| fleet_line(line, keep: true) })
+    caveats = { "exposure" => -> { fleet_exposure_caveats(host, row, fleet, scores) }, "work" => -> { [ fleet_reboot_caveat(row) ] },
+                "cis" => -> { [ (ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending?) ] },
+                "distribution" => -> { [ off_profile?(host) ? "Not in the fleet profile" : baseline_line(host) ] }, "agent" => -> { fleet_agent_caveats(host, fleet, cutoff) } }
+    safe_join(caveats.flat_map do |column, lines|
+      next [] if shown.include?(column) && FleetLayout::DROPPED.exclude?(column)
+
+      lines.call.compact.map { |line| fleet_line(line, keep: true, moved: (column if shown.include?(column))) }
+    end, " ")
   end
+
+  def fleet_reboot_caveat(row) = (reboot_unknown_words(row.scores, row.reboot_unknown) if row&.vulns_evaluated? && row.scores.scored?)
 
   # The tier itself is not one: the operator chose not to see it.
   def fleet_exposure_caveats(host, row, fleet, scores)
+    return [] unless row
     return fleet_not_evaluated_lines(host, row).each_with_index.map { |line, i| i.zero? ? "Not evaluated: #{line.sub(/\A(?:Re-enrolled|Waiting|No|Its|Not)\b/, &:downcase_first)}" : line } unless row.vulns_evaluated?
 
     figures = row.scores

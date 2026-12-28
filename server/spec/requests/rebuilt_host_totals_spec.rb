@@ -158,6 +158,6 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
     expect_said(cis: false, vulns: false)
     # The CIS, exposure and work cells.
     row = page(hosts_path).at_css("#row_host_#{vm.id}")
-    expect(%w[cis exposure work].map { |column| row.at_css(".c-#{column}").text.squish }).to eq([ "Not known#{words}", "Not evaluated#{words}", "Not known" ])
+    expect(%w[cis exposure work].map { |column| row.at_css(".c-#{column}").text.squish }).to eq([ "Not known #{words}", "Not evaluated #{words}", "Not known" ])
   end
 end

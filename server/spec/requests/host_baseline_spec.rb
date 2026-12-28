@@ -245,6 +245,9 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
         [ "Debian 13", "Debian 13", "Debian 13 Deviates from the baseline", "Ubuntu 26.04 LTS Baseline not known", "Ubuntu 26.10 Not in the fleet profile",
           "Ubuntu 26.04 LTS Deviates from the baseline", "Not reported" ]
       )
+      expect([ web, vendor, git, old, sandbox, kernel, pending ].map { |host| fleet_moved(host)["distribution"] }).to eq(
+        [ nil, nil, "Deviates from the baseline", "Baseline not known", "Not in the fleet profile", "Deviates from the baseline", nil ]
+      )
       expect(page.css("#baseline option").map(&:text)).to eq([ "Any", "Deviates or not known" ])
 
       get "/hosts", params: { baseline: "deviates" }

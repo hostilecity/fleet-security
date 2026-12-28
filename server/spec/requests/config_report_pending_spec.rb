@@ -28,7 +28,7 @@ RSpec.describe "A config report that is not evaluated yet", :signed_in, type: :r
     get config_host_path(host)
     tab = { config: page.at_css("#config_report_pending").present?, tile: text("#glance_cis").include?(line), sentence: text("#results_section").include?("when last evaluated") }
     get hosts_path
-    fleet = { fleet_row: text("#row_host_#{host.id}").include?(line) }
+    fleet = { fleet_row: fleet_cell(host, "cis").include?(line), fleet_row_narrow: fleet_moved(host)["cis"] == line }
     get compliance_path
     fleet.merge!(lowest: text("#lowest_host_#{host.id}").to_s.include?(line), count: page.at_css("#fleet_pass_rate #cis_pending").present?)
     get compliance_hosts_path

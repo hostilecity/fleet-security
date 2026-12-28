@@ -35,6 +35,24 @@ RSpec.describe "Stylesheet" do
     expect(sources.select { |path| path.read.match?(/\sstyle=["']|\bstyle: ["']/) }.map { |path| path.relative_path_from(Rails.root).to_s }).to eq([])
   end
 
+  # Review of #637, S6: a caveat goes under the host's name exactly where its column is dropped, so one of the two shows at any width.
+  it "drops a column of the fleet list only together with showing what qualifies the host under its name, and saying so beside its box" do
+    display = lambda do |block, value|
+      block.scan(/([^{}]+)\{ display: #{value}; \}/).flat_map { |selector,| selector.scan(/\.(?:c|for)-(cis|tags|version|reports|distribution)\b/).flatten.map { |column| [ selector[/:has\(#density_compact:checked\)/], selector[/\.moved|\.no-room/], column ] } }
+    end
+    blocks = css.scan(/^@container main \((max-width: [\d.]+rem)\) \{\n(.*?)^\}/m)
+    dropped = blocks.flat_map do |width, block|
+      display.(block, "none").map do |compact, _, column|
+        expect(display.(block, "inline")).to include([ compact, ".no-room", column ]), "#{width} drops #{column} and does not say so"
+        expect(display.(block, "block")).to include([ compact, ".moved", column ]), "#{width} drops #{column} and what it says" if FleetLayout::DROPPED.include?(column)
+        [ compact.present?, column ]
+      end
+    end
+    expect(dropped).to match_array([ true, false ].product(%w[distribution cis tags version reports]))
+    expect(blocks.sum { |_, block| display.(block, "block").count { |_, kind,| kind == ".moved" } }).to eq(4) # and nowhere else
+    expect(css).to include(".fleet .c-name > .moved { display: none; }")
+  end
+
   it "prints in the light theme" do
     expect(css).to match(/@media not print \{\s*:root\[data-theme="dark"\]/)
   end

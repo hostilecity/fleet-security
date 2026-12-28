@@ -14,6 +14,8 @@ class FleetLayout
     "version" => [ "Agent version", "agent" ],
     "reports" => [ "Last report", nil ]
   }.freeze
+  # The columns a narrow page drops though they are chosen, and that say something to qualify the others (application.css, "No room").
+  DROPPED = %w[cis distribution].freeze
   DEFAULT_COLUMNS = %w[exposure work cis distribution agent].freeze
 
   attr_reader :density, :columns

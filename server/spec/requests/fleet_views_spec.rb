@@ -176,6 +176,19 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       expect(under.(web)).to start_with("Not evaluated: waiting for its first report")
     end
 
+    # Review of #637, S6: a narrow page drops the column though it is chosen, and shows this line there (stylesheet_spec.rb).
+    it "have what a dropped column says ready under the host's name, and only while the column is chosen" do
+      outside = enrolled_host(name: "Outside").first
+      record_inventory(outside, os: { "id" => "ubuntu", "version_id" => "26.10" })
+      get "/hosts"
+      expect([ web, outside ].map { |host| fleet_moved(host) }).to eq([ { "distribution" => "Baseline not known" }, { "distribution" => "Not in the fleet profile" } ])
+      expect([ web, outside ].map { |host| fleet_cell(host, "distribution") }).to eq([ "Not reported Baseline not known", "Ubuntu 26.10 Not in the fleet profile" ])
+      FleetLayout.update!(operator, columns: %w[exposure])
+      get "/hosts"
+      expect(fleet_moved(web)).to eq({})
+      expect(fleet_cell(web, "name")).to end_with("Baseline not known")
+    end
+
     it "ignores what is stored and no longer a choice" do
       [ { "hosts" => "x" }, { "hosts" => { "density" => 3, "columns" => "exposure" } }, {} ].each do |stored|
         operator.update!(list_layouts: stored)

@@ -16,7 +16,7 @@ RSpec.describe "A re-enrolled host's pages", :signed_in, type: :request do
     VulnerabilityMatcher.match!([ host.id ])
     CisEvaluation.evaluate!([ host.id ])
     token = Enrollment::IssueToken.call(host:, actor: Audit::SYSTEM)
-    row = -> { get(hosts_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").text }
+    row = -> { get(hosts_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").tap { |tr| tr.css(".moved").remove }.text }
 
     get vulnerabilities_host_path(host)
     expect(response.body).to include("Not evaluated now. The open findings below are from an earlier evaluation.", HostEvidence::DETAIL, "DEBIAN-CVE-2026-94001")

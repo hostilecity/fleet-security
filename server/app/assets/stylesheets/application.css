@@ -1240,6 +1240,7 @@ tr.group-row:hover { background: none; }
 .fleet .pick label { display: block; }
 .fleet .pick label[hidden] { display: none; }
 .fleet .sub { display: block; font-weight: 400; font-size: var(--text-xs); color: var(--text-muted); }
+.fleet .c-name > .moved { display: none; } /* until its column is dropped, below */
 .fleet .sub.mono { overflow-wrap: anywhere; }
 /* A hostname can be selected with a mouse, above the row's link. */
 @media (hover: hover) and (pointer: fine) { .fleet .sub.mono { position: relative; z-index: 1; width: fit-content; max-width: 100%; } }
@@ -1258,15 +1259,16 @@ tr.group-row:hover { background: none; }
 @container main (min-width: 42.5625rem) {
   .main:has(#density_compact:checked) .fleet { --row: 0.25rem; }
   .main:has(#density_compact:checked) .fleet :is(th, td) { padding-right: var(--s3); }
-  .main:has(#density_compact:checked) .fleet .sub { display: inline; }
-  .main:has(#density_compact:checked) .fleet :is(.c-agent, .c-exposure) .sub { white-space: nowrap; }
+  .main:has(#density_compact:checked) .fleet .sub:not(.moved) { display: inline; }
+  .main:has(#density_compact:checked) .fleet :is(.c-agent .sub, .c-exposure .tier + .sub) { white-space: nowrap; }
   .main:has(#density_compact:checked) .fleet .c-exposure { min-width: 16rem; }
   .main:has(#density_compact:checked) .fleet .who { display: flex; align-items: baseline; width: clamp(11rem, 24.5cqi, 30rem); white-space: nowrap; }
   .main:has(#density_compact:checked) .fleet .who > * { overflow: hidden; text-overflow: ellipsis; }
   .main:has(#density_compact:checked) .fleet .who > .name { flex: 0 1 auto; max-width: 70%; }
   .main:has(#density_compact:checked) .fleet .who > .sub { flex: 1 1 0; min-width: 0; }
-  .main:has(#density_compact:checked) .fleet .c-name > .sub { display: block; }
-  .main:has(#density_compact:checked) .fleet :is(.name, .tier, .lamp, .not-eval) { margin-right: 0.625rem; }
+  .main:has(#density_compact:checked) .fleet .c-name { min-width: 0; }
+  .main:has(#density_compact:checked) .fleet .c-name > .sub:not(.moved) { display: block; }
+  .main:has(#density_compact:checked) .fleet :is(.name, .tier, .lamp, .not-eval, .rate, .c-work > :is(b, .muted), td .sub.keep):not(:last-child) { margin-right: 0.375rem; } /* beside the space between them */
   .main:has(#density_compact:checked) .fleet :is(.c-exposure, .c-work, .c-cis) .sub:not(.keep), .main:has(#density_compact:checked) .fleet .extra { display: none; }
 }
 
@@ -1323,16 +1325,33 @@ tr.group-row:hover { background: none; }
   .agents > div:nth-child(3) { padding-left: 0; border-left: 0; }
 }
 
-/* The host list drops the columns there is no room for, and says so beside their boxes. */
+/* The host list drops the columns there is no room for, says so beside their boxes, and moves what qualifies the host under its name. Each
+   of these blocks does all three (stylesheet_spec.rb). Compact rows need more width, being one line. */
+@container main (max-width: 69.25rem) {
+  .main:has(#density_compact:checked) .fleet .c-distribution { display: none; }
+  .main:has(#density_compact:checked) .no-room.for-distribution { display: inline; }
+  .main:has(#density_compact:checked) .fleet .c-name > .moved.for-distribution { display: block; }
+}
 @container main (max-width: 60.1875rem) {
   .fleet .c-distribution { display: none; }
   .no-room.for-distribution { display: inline; }
+  .fleet .c-name > .moved.for-distribution { display: block; }
+  .main:has(#density_compact:checked) .fleet .c-agent .sub:has(b) { white-space: normal; }
+}
+@container main (max-width: 55.5rem) {
+  .main:has(#density_compact:checked) .fleet :is(.c-cis, .c-tags, .c-version, .c-reports) { display: none; }
+  .main:has(#density_compact:checked) .no-room:is(.for-cis, .for-tags, .for-version, .for-reports) { display: inline; }
+  .main:has(#density_compact:checked) .fleet .c-name > .moved.for-cis { display: block; }
 }
 @container main (max-width: 54.4375rem) {
   .fleet :is(.c-cis, .c-tags, .c-version, .c-reports) { display: none; }
   .main:has(#density_compact:checked) .fleet .c-exposure { min-width: 12.25rem; }
-  .main:has(#density_compact:checked) .fleet .c-agent .sub { white-space: normal; }
+  .fleet .c-name > .moved.for-cis { display: block; }
   .no-room:is(.for-cis, .for-tags, .for-version, .for-reports) { display: inline; }
+}
+@container main (max-width: 46rem) {
+  .fleet:not(.stack) > tbody > tr > .c-name:has(> .who:first-child) { min-width: 12.5rem; }
+  .main:has(#density_compact:checked) .fleet .c-exposure { min-width: 10.25rem; }
 }
 /* Phones: the host table is a list. */
 @container main (max-width: 42.5rem) {
