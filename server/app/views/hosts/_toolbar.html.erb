@@ -6,7 +6,7 @@
 <% here = @fleet.list_params.merge(KeysetPage.cursor(params)).to_query %>
 <div class="toolbar">
   <%= form_with url: hosts_path, method: :get, class: "search", role: "search", data: { turbo_action: "replace", **edits } do %>
-    <label class="visually-hidden" for="q">Search hosts</label><%= search_field_tag :q, @fleet.q, placeholder: "Name or hostname", maxlength: 100 %>
+    <%= icon(:search) %><label class="visually-hidden" for="q">Search hosts</label><%= search_field_tag :q, @fleet.q, placeholder: "Name or hostname", maxlength: 100 %>
     <% @fleet.list_params.except(:q).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
   <% end %>
   <%= tag.details class: "pop", id: "filter", data: floating do %>

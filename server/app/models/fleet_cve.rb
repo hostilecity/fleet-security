@@ -110,10 +110,12 @@ class FleetCve
   # What the config report of a not affected host (a) stored about its other software (BaselineEvaluation.stored), as h, never
   # the facts, which are large (#614). A report that is another machine's says nothing of this one, and one from before the
   # codes were stored, or none, leaves the host baseline_unknown; an old one still says what it saw, and that it is old.
-  OTHER_SOFTWARE_SQL = <<~SQL.squish.freeze
-    LEFT JOIN LATERAL (SELECT c.uncompared AS codes, #{BaselineEvaluation.dated_sql('c')} <= :facts_since AS old FROM host_configs c
-      WHERE a.open = 0 AND a.reason IS NULL AND c.host_id = a.host_id AND #{BaselineEvaluation.current_sql('c')}) h ON true
-  SQL
+  # (answers: the hosts' table or alias; condition: which of them.)
+  def self.other_software_sql(answers, condition)
+    "LEFT JOIN LATERAL (SELECT c.uncompared AS codes, #{BaselineEvaluation.dated_sql('c')} <= :facts_since AS old FROM host_configs c " \
+      "WHERE #{condition} AND c.host_id = #{answers}.host_id AND #{BaselineEvaluation.current_sql('c')}) h ON true"
+  end
+  OTHER_SOFTWARE_SQL = other_software_sql("a", "a.open = 0 AND a.reason IS NULL").freeze
   # How many of them each of BESIDES holds for, and whether any does for one: then the host may have the CVE's software from
   # where nothing is compared.
   BESIDES_COUNTS_SQL = BESIDES.map { |code| "count(*) FILTER (WHERE a.open = 0 AND a.reason IS NULL AND ('#{code}' = ANY (h.codes)#{" OR h.codes IS NULL OR h.old" if code == 'baseline_unknown'}))" }.join(", ").freeze
@@ -258,7 +260,7 @@ class FleetCve
   end
 
   # What HOSTS_SQL's conditions compare with.
-  def host_binds = { runs_kept: @now - EvaluationRun::KEPT, report_since: @now - @report_max_age, silent_since: @now - SILENT_AFTER }
+  def host_binds = { runs_kept: @now - EvaluationRun::KEPT, report_since: @now - @report_max_age, silent_since: @now - SILENT_AFTER, facts_since: @now - ProEvidence::FRESH }
 
   # Rows of a statement over each active host's answer (ANSWERS_SQL's answers), for the CVE's page (FleetCveHosts). HOLDING in
   # it stands for holding_sql.
@@ -313,8 +315,7 @@ class FleetCve
 
   # sql after ANSWERS_SQL.
   def select(sql, **binds)
-    binds = { advisory_ids: advisories.map(&:id), names: advisories.map(&:advisory_id), named:, stale: stale_profiles, unreadable: unreadable_profiles,
-              facts_since: @now - ProEvidence::FRESH, **host_binds, **binds }
+    binds = { advisory_ids: advisories.map(&:id), names: advisories.map(&:advisory_id), named:, stale: stale_profiles, unreadable: unreadable_profiles, **host_binds, **binds }
     sql = self.class.bound("#{ANSWERS_SQL} #{sql}", binds, "UNCOMPARED" => -> { uncompared_backports }, "HOLDING" => -> { @holding_sql ||= holding_sql })
     self.class.rows(sql)
   end

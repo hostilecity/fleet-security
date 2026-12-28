@@ -1,22 +1,22 @@
-<% content_for :title, "New task: confirm" %>
-<% turbo_exempts_page_from_cache %>
-<%# Step 4 (mockup create-confirm.html, Q9 to Q11, Q13): exactly what the agent does on which hosts, the typed host
+<%# Step 4 (mockup create-confirm.html, Q9 to Q11, Q13; UX-HOST #543, approved mockups enterprise/task-confirm.html and task-confirm-batch.html):
+    what the task does on each host in a few lines, everything else it states in disclosures, the hosts beside it, the typed host
     count above TaskBatches::CONFIRM_ABOVE hosts (DEC-14), and the second factor, all in one form, so one submit checks
     everything. The form carries the signed confirmation (TaskConfirmation); a refused submit comes back here with
     the reasons, the current host list, and a new confirmation. %>
+<% turbo_exempts_page_from_cache %>
 <% parameters = @preview.parameters %>
 <% target = @preview.target %>
 <% count = @preview.targeted.size %>
-<% restart = @entry.type == "restart_service" %>
 <% expiry = TaskSettings.limits.expiry(@entry.type) %>
 <% hosts_by_id = @preview.hosts.index_by(&:id) %>
 <% errors = @errors || [] %>
 <% count_error = errors.find { |problem| problem["pointer"] == "/confirm_host_count" } %>
 <% targets_link = new_task_targets_path(task_request_query(type: @entry.type, parameters:, target:)) %>
-<%= crumbs([ "Tasks", tasks_path ], [ "Targets", targets_link ]) %>
-<div class="page-head"><div><h1>Confirm: <% if restart %>restart <span class="mono"><%= parameters["service"] %></span><% else %><%= @entry.name.downcase_first %><% end %> on <%= pluralize(count, "host") %></h1>
-  <p>Nothing has been created yet. Read what will happen, then confirm.</p></div></div>
-<%= task_flow(4, 1 => new_task_path(task_request_query(type: @entry.type, target:)), 2 => new_task_parameters_path(task_request_query(type: @entry.type, parameters:, target:)), 3 => targets_link) %>
+<% title = task_confirm_title(@entry, parameters) %>
+<% where = count == 1 ? @preview.targeted.first.name : pluralize(count, "host") %>
+<% content_for :title, "#{strip_tags(title)} on #{where}" %>
+<div class="page-head"><div><%= crumbs([ "Tasks", tasks_path ], [ "Targets", targets_link ]) %>
+  <h1><%= title %> on <%= where %></h1></div></div>
 
 <% if errors.any? %>
   <% changed = errors.any? { |problem| problem["pointer"] == "/target" && problem["problem"].include?("different hosts") } %>
@@ -27,10 +27,10 @@
       <% gone = Host.where(id: before - @preview.targeted_ids).order(:name).pluck(:name) %>
       <% added = @preview.targeted.reject { |host| before.include?(host.id) }.map(&:name) %>
       <strong>Nothing was created: the targets changed.</strong>
-      <p><%= [ ("#{gone.to_sentence} #{gone.size == 1 ? 'is' : 'are'} no longer in the list" if gone.any?), ("#{added.to_sentence} #{added.size == 1 ? 'is' : 'are'} now in it" if added.any?) ].compact.join(", and ") %>, since the page was drawn. Check the new list of <%= pluralize(count, "host") %> below and confirm again.</p>
+      <p><%= [ ("#{gone.to_sentence} #{gone.size == 1 ? 'is' : 'are'} no longer in the list" if gone.any?), ("#{added.to_sentence} #{added.size == 1 ? 'is' : 'are'} now in it" if added.any?) ].compact.join(", and ") %>, since the page was drawn. Check the new list of <%= pluralize(count, "host") %> and confirm again.</p>
     <% elsif expired %>
       <strong>Nothing was created: this page was out of date.</strong>
-      <p>More than <%= TaskConfirmation::MAX_AGE.in_minutes.to_i %> minutes passed since the targets were worked out. The list below is the current one; check it, as it may have changed, and confirm again.</p>
+      <p>More than <%= TaskConfirmation::MAX_AGE.in_minutes.to_i %> minutes passed since the targets were worked out. The list is the current one; check it, as it may have changed, and confirm again.</p>
     <% else %>
       <strong>Nothing was created.</strong>
       <p><%= pluralize(errors.size, "problem") %>:</p>
@@ -39,65 +39,63 @@
   </div>
 <% end %>
 
-<div class="confirm-sum" role="group" aria-label="Summary">
-  <div><span class="label">Task</span><span class="big"><%= @entry.name %></span><span class="detail mono"><%= @entry.type %></span></div>
-  <% if restart %>
-    <div><span class="label">Service</span><span class="big mono"><%= parameters["service"] %></span><span class="detail">The only parameter</span></div>
-  <% else %>
-    <div><span class="label">Parameters</span><span class="big">None</span><span class="detail">Always the same</span></div>
-  <% end %>
-  <div><span class="label">Hosts</span><span class="big"><%= count %></span>
-    <span class="detail"><%= target["tag"] ? "Tag #{target['tag']}" : "Picked" %><%= "; #{@preview.excluded.size} left out" if @preview.excluded.any? %></span></div>
-  <div><span class="label">Expires</span><span class="big"><%= task_duration(expiry) %></span><span class="detail">If not started by <%= utc(Time.current + expiry) %></span></div>
-</div>
-
-<section class="runs" aria-labelledby="runs_heading">
-  <h2 id="runs_heading">What the agent does on <%= count == 1 ? @preview.targeted.first.name : "each of the #{count} hosts" %></h2>
-  <%= render "task_creations/guides/#{@entry.type}", parameters:, entry: @entry %>
-  <details class="fixed"><summary>What the server sends each agent</summary>
-    <pre class="code"><%= JSON.pretty_generate("type" => @entry.type, "parameters" => parameters, "timeout_seconds" => @entry.timeout.to_i, "catalog_version" => TaskCatalog.current.version) %></pre>
-    <p class="muted">Only the task type and its parameters, plus a time limit and the catalog version, never a command. The agent checks them again against the catalog built into it before running anything.</p>
-  </details>
-</section>
-
-<h2>Hosts</h2>
-<p id="confirm_targeted"><strong><%= count %> <%= count == 1 ? "gets" : "get" %> the task:</strong>
-  <% @preview.targeted.each_with_index do |host, index| %><%= ", " if index.positive? %><%= link_to host.name, host_path(host) %><% if host.liveness_status.in?(%w[offline stale]) %> <span class="muted">(<%= host.liveness_status %>: runs when it returns, if within <%= task_duration(expiry) %>)</span><% end %><% end %>.</p>
-<% if @outside_profile.present? %>
-  <p id="confirm_outside_profile" class="state-sub warn"><strong><%= @outside_profile.size %> of them <%= @outside_profile.size == 1 ? "runs" : "run" %> a release outside the fleet profile: the agent will refuse.</strong>
-    <%= safe_join(@outside_profile.map { |row| safe_join([ link_to(row.host.name, host_path(row.host)), " (#{[ row.id, row.version_id ].compact.join(' ').presence || 'system not reported'})" ]) }, ", ") %>.
-    Their agents refuse tasks that change the VM on a release outside the fleet profile (Debian 13 or Ubuntu 26.04 LTS, on x86_64), with nothing run; the task is still sent, and the agent's check decides.</p>
-<% end %>
-<% if @preview.excluded.any? %>
-  <p id="confirm_excluded"><strong><%= @preview.excluded.size %> <%= @preview.excluded.size == 1 ? "is" : "are" %> left out:</strong>
-    <%= @preview.excluded.map { |exclusion| host = hosts_by_id.fetch(exclusion.host_id); "#{host.name} (#{task_exclusion_short(exclusion.reason, host)})" }.join(", ") %>. <%= link_to "Reasons", targets_link + "#excluded" %></p>
-<% end %>
-<p class="muted">
-  <% if count > 1 %>All hosts run their task within <%= task_pickup_spread %> of each other: each agent picks up its task when it next asks for work, and hosts do not wait for each other.<% end %>
-  <% if restart %>A VM that does not list <span class="mono"><%= parameters["service"] %></span> in its own allowlist refuses it.<% end %>
-</p>
-
-<%= form_with url: tasks_path, method: :post, class: "form wide spaced-top", id: "create_task", local: true do %>
+<div class="form-split">
+<%= form_with url: tasks_path, method: :post, class: "form confirm-form", id: "create_task", local: true do %>
   <%= task_request_fields(type: @entry.type, parameters:, target:) %>
   <%= hidden_field_tag :confirmation, @token, id: nil %>
+  <div id="does">
+    <h2><%= count == 1 ? "On this host" : "On each host" %></h2>
+    <%= render "task_creations/briefs/#{@entry.type}", parameters:, entry: @entry %>
+    <details class="more" id="runs"><summary><h3>Step by step, with the exact commands</h3></summary>
+      <div class="inner"><%= render "task_creations/guides/#{@entry.type}", parameters:, entry: @entry %></div></details>
+    <details class="more" id="sent"><summary><h3>What is sent, checked and recorded</h3></summary>
+      <div class="inner">
+        <p>The server sends each agent this and nothing else:</p>
+        <pre class="code"><%= JSON.pretty_generate("type" => @entry.type, "parameters" => parameters, "timeout_seconds" => @entry.timeout.to_i, "catalog_version" => TaskCatalog.current.version) %></pre>
+        <p>Only the task type and its parameters, plus a time limit and the catalog version, never a command. The agent checks them again against the catalog built into it before running anything.</p>
+        <p id="confirm_checks">On submit the server checks everything again: the type, the parameters, the allowlist, each host, the count, and the code. If anything changed since this page was drawn, or it is over <%= TaskConfirmation::MAX_AGE.in_minutes.to_i %> minutes old, nothing is created and this page comes back with the reason. Creating the batch records one audit entry for the batch and one for each task, with you as the actor.</p>
+      </div></details>
+  </div>
   <% if count > TaskBatches::CONFIRM_ABOVE %>
     <div class="field<%= " invalid" if count_error %>">
-      <label for="confirm_host_count">Type the number of hosts to confirm</label>
-      <div class="count-row">
-        <%= text_field_tag :confirm_host_count, @typed_count, id: "confirm_host_count", class: "type-count", inputmode: "numeric", autocomplete: "off", required: true, maxlength: 3,
-              "aria-invalid": (count_error ? "true" : nil), "aria-describedby": (count_error ? "confirm_host_count_error confirm_host_count_hint" : "confirm_host_count_hint") %>
-        <span class="muted" id="confirm_host_count_hint">This batch has <strong><%= count %></strong> hosts. Batches of more than <%= TaskBatches::CONFIRM_ABOVE %> hosts ask for this.</span>
-      </div>
+      <label for="confirm_host_count">Type the number of hosts</label>
+      <%= text_field_tag :confirm_host_count, @typed_count, id: "confirm_host_count", class: "type-count", inputmode: "numeric", autocomplete: "off", required: true, maxlength: 3,
+            "aria-invalid": (count_error ? "true" : nil), "aria-describedby": (count_error ? "confirm_host_count_error confirm_host_count_hint" : "confirm_host_count_hint") %>
       <% if count_error %><p class="error-text" id="confirm_host_count_error">Type <%= count %>, the number of hosts in this batch.</p><% end %>
+      <p class="hint" id="confirm_host_count_hint">Asked for more than <%= TaskBatches::CONFIRM_ABOVE %> hosts.</p>
     </div>
-  <% else %>
-    <p class="muted"><%= pluralize(count, "host") %>: no number to type. Batches of more than <%= TaskBatches::CONFIRM_ABOVE %> hosts ask for it.</p>
   <% end %>
-  <%= render "second_factors/prompt", result: second_factor_result, intro: "Creating tasks needs a code from your authenticator app." %>
+  <%= render "second_factors/prompt", result: second_factor_result, intro: "Creating tasks needs a code from your authenticator app.", label: "Code from your authenticator app" %>
   <div class="actions">
-    <button class="btn" type="submit">Create <%= pluralize(count, "task") %></button>
-    <%= link_to "Back", targets_link, class: "btn quiet" %>
-    <%= link_to "Cancel", tasks_path, class: "btn quiet" %>
+    <button class="btn" type="submit"><%= task_confirm_button(@entry, count) %></button>
+    <%= link_to "Cancel", (target["host_ids"].is_a?(Array) && target["host_ids"].one? ? host_path(target["host_ids"].first) : tasks_path), class: "btn quiet" %>
   </div>
-  <p class="muted fine">On submit the server checks everything again: the type, the parameters, the allowlist, each host, the count, and the code. If anything changed since this page was drawn, or it is over <%= TaskConfirmation::MAX_AGE.in_minutes.to_i %> minutes old, nothing is created and this page comes back with the reason. Creating the batch records one audit entry for the batch and one for each task, with you as the actor.</p>
 <% end %>
+
+<aside class="aside" aria-labelledby="who">
+  <h2 id="who"><%= pluralize(count, "host") %><% if target["tag"] %> <span class="muted">tagged <%= target["tag"] %></span><% end %></h2>
+  <% outside = @outside_profile.to_a.index_by { |row| row.host.id } %>
+  <ul class="who" id="confirm_targeted">
+    <% @preview.targeted.each do |host| %>
+      <li><%= link_to host.name, host_path(host) %>
+        <% if host.liveness_status.in?(%w[offline stale]) %><span class="state-note"><%= FleetList::STATUSES.fetch(host.liveness_status) %>: runs if it returns within <%= task_duration(expiry) %></span><% end %>
+        <% if (row = outside[host.id]) %><span class="state-sub warn"><%= [ row.id, row.version_id ].compact.join(" ").presence || "System not reported" %>: the agent will refuse</span><% end %></li>
+    <% end %>
+  </ul>
+  <% if outside.any? %>
+    <p id="confirm_outside_profile" class="small"><strong><%= outside.size %> of them <%= outside.size == 1 ? "runs" : "run" %> a release outside the fleet profile: the agent will refuse.</strong>
+      Agents refuse tasks that change the VM on a release outside the fleet profile (Debian 13 or Ubuntu 26.04 LTS, on x86_64), with nothing run; the task is still sent, and the agent's check decides.</p>
+  <% end %>
+  <% if @preview.excluded.any? %>
+    <h2 id="left_out"><%= @preview.excluded.size %> left out</h2>
+    <ul class="who" id="confirm_excluded">
+      <% @preview.excluded.each do |exclusion| %>
+        <% host = hosts_by_id.fetch(exclusion.host_id) %>
+        <li><%= link_to host.name, host_path(host) %><span class="state-note"><%= exclusion.reason == "not_enabled" && @entry.type == HostNextActions::UPDATE ? "Updates are not enabled on this VM" : task_exclusion_short(exclusion.reason, host).upcase_first %></span></li>
+      <% end %>
+    </ul>
+    <p class="small"><%= link_to "Reasons", targets_link + "#excluded" %></p>
+  <% end %>
+  <p class="small muted" id="confirm_when"><% if count > 1 %>All start within <%= task_pickup_spread %> of each other: each agent picks up its task when it next asks for work, and hosts do not wait for each other. <% else %>It starts when the agent next asks for work, within <%= task_pickup_spread %>. <% end %>A task not started by <%= utc(Time.current + expiry) %> (<%= task_duration(expiry) %>) expires.</p>
+</aside>
+</div>

@@ -37,13 +37,13 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
       "linux-image-7.0.0-22-generic:amd64" => "/hosts/#{host.id}/vulnerabilities/package?package=linux-image-7.0.0-22-generic",
       "linux-modules-7.0.0-22-generic:amd64" => "/hosts/#{host.id}/vulnerabilities/package?package=linux-modules-7.0.0-22-generic")
     expect(kernel_rows.sole.element_children.map { |cell| words(cell) }).to match(
-      [ end_with("the running kernel and its modules, 7.0.0-22.22"), "1 advisory 2 findings, one work item", start_with("Unknown"), "Reboot into 7.0.0-28-generic (installed)" ])
+      [ end_with("the running kernel and its modules"), start_with("Unknown"), "7.0.0-22.22", "Reboot into 7.0.0-28-generic (installed)", "2 1 advisory, one work item" ])
     expect(words(page.at_css("#kernel_list summary"))).to eq("Show the 1 advisory Hide the 1 advisory for the running kernel")
     # The advisory once, with the mockup's reason, which speaks for both packages and so names neither.
     expect(nested.sole.last).to eq("Fixed in 7.0.0-28.28, which is installed. Reboot into it. The modules package linux-modules-7.0.0-22-generic takes the same fix and the same reboot. K1")
     expect(nested.sole.first).not_to include("linux-")
     expect(words(page.at_css("#work_items"))).to eq(
-      "Reboot into the newer kernel, which is installed but not running. It clears 1 kernel advisory on the running kernel, and on its modules package: " \
+      "Reboot into the newer kernel, which is installed but not running. It has fixes for 1 kernel advisory on the running kernel, and on its modules package: " \
       "an installed kernel does nothing until it is booted.")
   end
 
@@ -54,21 +54,21 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     kernel = open.where(bucket_rule: VulnerabilityTriage::RULE_IDS.fetch("K1"))
     expect([ open.count, kernel.count, kernel.distinct.count(:advisory_id) ]).to eq([ 4, 4, 2 ])
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(words(kernel_rows.sole.at_css("td"))).to eq("2 advisories 4 findings, one work item")
-    expect(page.at_css("#bucket_strip a.fix .count").text).to eq("4")
-    expect(words(page.at_css("#fix summary"))).to start_with("Fix available 4 findings ·")
+    expect(words(kernel_rows.sole.at_css("td.num"))).to eq("4 2 advisories, one work item")
+    expect(page.at_css("#fix > summary .count").text).to eq("4")
+    expect(words(page.at_css("#fix summary"))).to start_with("Fix available 4 ")
     summary = HostComplianceSummary.find_by!(host_id: host.id)
     expect([ summary.vuln_fix, summary.work_reboot, HostVulnerabilityWork.new(host.id).remaining ]).to eq([ 4, true, 1 ])
     expect(HostComplianceSummary.drift).to be_empty
     get "/hosts/#{host.id}/vulnerabilities", params: { q: "84002" }
-    expect(words(page.at_css("#fix summary"))).to include("4 findings (2 match the filters)")
-    expect(words(kernel_rows.sole.at_css("td"))).to eq("1 advisory 2 findings, one work item")
+    expect(words(page.at_css("#fix summary"))).to include("Fix available 4", "2 match the filters")
+    expect(words(kernel_rows.sole.at_css("td.num"))).to eq("2 1 advisory, one work item")
   end
 
   it "asks for the new kernel package on one row when none is installed, and draws no row for other installed kernels" do
     host = ubuntu_host([ image(20), modules(20), image(22), modules(22) ], running: "7.0.0-22-generic")
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(words(kernel_rows.sole)).to include("linux-image-7.0.0-22-generic:amd64 , linux-modules-7.0.0-22-generic:amd64", "2 findings, one work item",
+    expect(words(kernel_rows.sole)).to include("linux-image-7.0.0-22-generic:amd64 , linux-modules-7.0.0-22-generic:amd64", "2 1 advisory, one work item",
                                                "Install the new kernel package ( apt full-upgrade ), then reboot")
     expect(VulnerabilityFinding.active.where(host:).where("package LIKE '%-20-generic'").pluck(:bucket_rule).uniq).to eq([ VulnerabilityTriage::RULE_IDS.fetch("I1") ])
   end
@@ -76,12 +76,12 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
   it "keeps the row of a running kernel with one package as it was: no modules package, or only the modules match" do
     host = ubuntu_host([ image(22), image(28) ], running: "7.0.0-22-generic")
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(kernel_rows.sole.element_children.first(2).map { |cell| words(cell) }).to eq([ "linux-image-7.0.0-22-generic:amd64 the running kernel, source linux , installed 7.0.0-22.22", "1 advisory" ])
+    expect(kernel_rows.sole.element_children.first(3).map { |cell| words(cell) }).to eq([ "linux-image-7.0.0-22-generic:amd64 CVE-2026-84001 on the running kernel, source linux", "Unknown", "7.0.0-22.22" ])
     expect(nested.sole.last).to eq("Fixed in 7.0.0-28.28, which is installed. Reboot into it. K1")
 
     host = ubuntu_host([ image(22), modules(22), image(28) ], running: "7.0.0-22-generic")
     get "/hosts/#{host.id}/vulnerabilities", params: { q: "linux-modules" }
-    expect(kernel_rows.sole.element_children.first(2).map { |cell| words(cell) }).to eq([ "linux-modules-7.0.0-22-generic:amd64 the running kernel's modules, source linux , installed 7.0.0-22.22", "1 advisory" ])
+    expect(kernel_rows.sole.element_children.first(3).map { |cell| words(cell) }).to eq([ "linux-modules-7.0.0-22-generic:amd64 CVE-2026-84001 on the running kernel's modules, source linux", "Unknown", "7.0.0-22.22" ])
     expect(nested.sole.last).to include("The modules package linux-modules-7.0.0-22-generic takes the same fix and the same reboot.")
   end
 
@@ -93,8 +93,8 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     ChunkMatch.where(package: modules(22)[0], advisory_id: finding(host, modules(22)[0], 84_001).advisory_id).update_all(fixed_version: fix, triage_fixed_version: fix)
     finding(host, modules(22)[0], 84_002).destroy!
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(words(kernel_rows.sole.at_css("td"))).to eq("2 advisories 3 findings, 2 work items")
-    expect(words(kernel_rows.sole.element_children.last)).to eq("Reboot into 7.0.0-28-generic (installed) Install the new kernel package ( apt full-upgrade ), then reboot")
+    expect(words(kernel_rows.sole.at_css("td.num"))).to eq("3 2 advisories, 2 work items")
+    expect(words(kernel_rows.sole.at_css(".action"))).to eq("Reboot into 7.0.0-28-generic (installed) Install the new kernel package ( apt full-upgrade ), then reboot")
     expect(nested.map { |cells| [ cells.first[/UBUNTU-CVE-2026-\d+/], cells.first[/linux-\S+/], cells[2], cells.last ] }).to eq([
       [ "UBUNTU-CVE-2026-84001", "linux-modules-7.0.0-22-generic:amd64", "Fixed in #{fix}",
         "Fixed in #{fix}. Install the new kernel package (apt full-upgrade; the update task does not install new packages), then reboot. K2" ],
@@ -108,7 +108,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     finding(host, modules(22)[0], 84_001).update_columns(last_fixed_version: "7.0.0-27.27")
     get "/hosts/#{host.id}/vulnerabilities"
     expect(nested.map { |cells| [ cells.first[/linux-\S+/], cells[2] ] }).to eq([ [ "linux-image-7.0.0-22-generic:amd64", "Fixed in 7.0.0-28.28" ], [ "linux-modules-7.0.0-22-generic:amd64", "Fixed in 7.0.0-27.27" ] ])
-    expect(words(kernel_rows.sole.at_css("td"))).to end_with("2 findings, one work item")
+    expect(words(kernel_rows.sole.at_css("td.num"))).to start_with("2 ").and end_with(", one work item")
   end
 
   it "asks for a step that only a finding past the drawn ones needs, and says when its re-triage is pending" do
@@ -119,8 +119,8 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     last.update_columns(bucket_rule: VulnerabilityTriage::RULE_IDS.fetch("K2")) # its data still gives K1
     get "/hosts/#{host.id}/vulnerabilities"
     expect(nested.size).to eq(1)
-    expect(words(kernel_rows.sole.at_css("td"))).to eq("3 advisories 6 findings, 2 work items")
-    expect(words(kernel_rows.sole.element_children.last)).to eq("Reboot into the newer kernel Install the new kernel package ( apt full-upgrade ), then reboot #{HostVulnerabilitiesHelper::RETRIAGE_PENDING}")
+    expect(words(kernel_rows.sole.at_css("td.num"))).to eq("6 3 advisories, 2 work items")
+    expect(words(kernel_rows.sole.at_css(".action"))).to eq("Reboot into the newer kernel Install the new kernel package ( apt full-upgrade ), then reboot #{HostVulnerabilitiesHelper::RETRIAGE_PENDING}")
   end
 
   it "keeps a reopened finding, and one whose re-triage is pending, apart from the other package's" do
@@ -155,7 +155,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     [ image(22), modules(22) ].each { |package| finding(host, package[0], 84_002).update_columns(first_seen_at: 1.minute.from_now) } # drawn last
     get "/hosts/#{host.id}/vulnerabilities"
     expect(nested.map { |cells| cells.last[/K\d\z/] }).to eq(%w[K2 K1])
-    expect(words(kernel_rows.sole.element_children.last)).to eq("Reboot into 7.0.0-28-generic (installed) Install the new kernel package ( apt full-upgrade ), then reboot")
+    expect(words(kernel_rows.sole.at_css(".action"))).to eq("Reboot into 7.0.0-28-generic (installed) Install the new kernel package ( apt full-upgrade ), then reboot")
 
     [ image(22), modules(22) ].each { |package| finding(host, package[0], 84_002).update_columns(architecture: "arm64") }
     get "/hosts/#{host.id}/vulnerabilities"
@@ -165,7 +165,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
   it "names each package's version when they differ, and says so per advisory" do
     host = ubuntu_host([ image(22), [ modules(22)[0], "7.0.0-22.23", "linux" ], image(28) ], running: "7.0.0-22-generic")
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(words(kernel_rows.sole.at_css("th"))).to eq("linux-image-7.0.0-22-generic:amd64 7.0.0-22.22 , linux-modules-7.0.0-22-generic:amd64 7.0.0-22.23 the running kernel and its modules")
+    expect(words(kernel_rows.sole.at_css("th"))).to eq("linux-image-7.0.0-22-generic:amd64 7.0.0-22.22 , linux-modules-7.0.0-22-generic:amd64 7.0.0-22.23 CVE-2026-84001 on the running kernel and its modules")
     expect(nested.map { |cells| cells.first[/linux-\S+/] }).to eq([ "linux-image-7.0.0-22-generic:amd64", "linux-modules-7.0.0-22-generic:amd64" ])
   end
 
@@ -173,11 +173,12 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     uc = [ "linux-image-uc-7.0.0-22-generic", "7.0.0-22.22", "linux-signed" ]
     host = ubuntu_host([ image(22), uc, image(28) ], running: "7.0.0-22-generic")
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(words(kernel_rows.sole.at_css("th"))).to end_with("the running kernel, 7.0.0-22.22")
+    expect(words(kernel_rows.sole.at_css("th"))).to end_with("on the running kernel")
+    expect(words(kernel_rows.sole.at_css(".installed"))).to eq("7.0.0-22.22")
     expect(nested.size).to eq(1)
     record_inventory(host, os: ubuntu_os, kernel_version: "7.0.0-28-generic") # booted, not matched yet
     get "/hosts/#{host.id}/vulnerabilities"
-    expect(words(kernel_rows.sole.element_children.last)).to eq("Reboot into the newer kernel #{HostVulnerabilitiesHelper::RETRIAGE_PENDING}")
+    expect(words(kernel_rows.sole.at_css(".action"))).to eq("Reboot into the newer kernel #{HostVulnerabilitiesHelper::RETRIAGE_PENDING}")
   end
 
   it "links each package's page from \"N more\", which lists every finding the row does not draw, whatever each package's first seen" do
@@ -203,7 +204,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     VulnerabilityFinding.where(host:).where.not(advisory_id: finding(host, image(22)[0], 84_003).advisory_id).update_all(kev: true)
     [ image(22), modules(22) ].each { |package| finding(host, package[0], 84_004).update_columns(architecture: "arm64") }
     get "/hosts/#{host.id}/vulnerabilities", params: { signal: "kev" }
-    expect(kernel_rows.map { |row| words(row.at_css("td")) }).to eq([ "2 advisories 4 findings, one work item", "1 advisory 2 findings, one work item" ])
+    expect(kernel_rows.map { |row| words(row.at_css("td.num")) }).to eq([ "4 2 advisories, one work item", "2 1 advisory, one work item" ])
     listed = page.css("#kernel_list tr.nested.more").sole.css("a").map { |link| link["href"] }.map do |path|
       get path
       response.body.scan(/UBUNTU-CVE-2026-84\d+/).uniq.sort
@@ -223,7 +224,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     import_kernel((84_001..84_030).index_with("7.0.0-28.28"))
     VulnerabilityMatcher.match!([ host.id ])
     expect(statements.call).to eq(few)
-    expect(words(kernel_rows.sole.at_css("td"))).to eq("30 advisories 60 findings, one work item")
+    expect(words(kernel_rows.sole.at_css("td.num"))).to eq("60 30 advisories, one work item")
   end
 
   it "leaves Debian's kernel rows one per package" do
@@ -234,8 +235,8 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     expect(HostKernelGroups).not_to receive(:new)
     get "/hosts/#{host.id}/vulnerabilities"
     expect(kernel_rows.map { |row| row.element_children.first(2).map { |cell| words(cell) } }).to contain_exactly(
-      [ start_with("linux-image-6.12.48+deb13-amd64:amd64 the running kernel,"), "1 advisory" ],
-      [ start_with("linux-image-6.12.48+deb13-amd64-unsigned:amd64 the running kernel,"), "1 advisory" ])
+      [ start_with("linux-image-6.12.48+deb13-amd64:amd64 CVE-2026-84001 on the running kernel,"), "Unknown" ],
+      [ start_with("linux-image-6.12.48+deb13-amd64-unsigned:amd64 CVE-2026-84001 on the running kernel,"), "Unknown" ])
   end
 
   it "says above the buckets that a kernel it does not recognise may hide findings, and gives its packages no reboot" do
@@ -261,7 +262,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     host = ubuntu_host([ image(22), modules(22), tools, [ "bpftool", "7.7.0+7.0.0-22.22", "linux" ] ], running: "7.0.0-22-generic")
     get "/hosts/#{host.id}/vulnerabilities"
     expect(words(page.at_css("#work_items li"))).to eq(
-      "1 package upgrade clears 2 findings: linux ( bpftool , linux-tools-7.0.0-22-generic ). apt upgrade or the update task installs them. " \
+      "1 package upgrade has fixes for 2 findings: linux ( bpftool , linux-tools-7.0.0-22-generic ). apt upgrade or the update task installs them. " \
       "Not linux-tools-7.0.0-22-generic : each belongs to one kernel, so no upgrade replaces it, and the update task installs no new package. " \
       "Install the new kernel's package ( apt full-upgrade ), then remove the old one ( apt autoremove ).")
     get "/hosts/#{host.id}/vulnerabilities/package", params: { package: tools[0] }
@@ -285,7 +286,7 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     VulnerabilityMatcher.match!([ host.id ])
     get "/hosts/#{host.id}/vulnerabilities"
     expect(words(page.at_css("#work_items"))).to eq(
-      "Install the new kernel package ( apt full-upgrade ), then reboot. It clears 1 kernel advisory on the running kernel. The update task installs no new packages, so this step is manual.")
+      "Install the new kernel package ( apt full-upgrade ), then reboot. It has fixes for 1 kernel advisory on the running kernel. The update task installs no new packages, so this step is manual.")
     expect(ApplicationController.helpers.kernel_modules_words(HostVulnerabilityWork::Step.new(findings: 1, advisories: 1, packages: [ "linux-image-6.12.48+deb13-amd64" ]), "Ubuntu:26.04:LTS")).to eq("")
   end
 

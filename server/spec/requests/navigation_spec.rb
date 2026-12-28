@@ -44,7 +44,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
     nav = page.at_css("nav[aria-label=Main]")
     groups = nav.css("ul").map { |ul| [ ul["aria-labelledby"] && page.at_css("##{ul["aria-labelledby"]}").text, ul.css("a").map(&:text) ] }
     expect(groups).to eq([ [ nil, %w[Overview Hosts] ], [ "Risk", %w[Findings CVEs Decisions] ], [ "Compliance", %w[Results Rules Exceptions] ],
-                           [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Audit log", "Settings" ] ] ])
+                           [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Alerts", "Audit log", "Settings" ] ] ])
     nav.css("a").to_h { |a| [ a.text, a["href"] ] }.each do |label, path|
       get path
       expect(response).to have_http_status(:ok), path
@@ -71,7 +71,8 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
       "/tasks/new/confirm" => "a step of New task", "/agents/rollouts/new" => "the start form's confirmation", "/data-sources/refresh" => "Refresh now, while a feed can be refreshed",
       "/settings/second-factor/setup" => "from Your second factor", "/settings/second-factor/recovery-codes/new" => "from Your second factor, once set up",
       "/settings/service-credentials/new" => "the button on Service credentials", "/compliance/exceptions/effect" => "a part of the exception form",
-      "/compliance/hosts" => "All hosts on Compliance results, once there is one"
+      "/compliance/hosts" => "All hosts on Compliance results, once there is one",
+      "/alerts/destinations/new" => "the button on Destinations"
     }
     fixed = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s.delete_suffix("(.:format)")

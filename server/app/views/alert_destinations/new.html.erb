@@ -1,0 +1,6 @@
+<% content_for :title, "Add a destination" %>
+<% turbo_exempts_page_from_cache %>
+<%= crumbs([ "Alerts", alerts_path ], [ "Destinations", alert_destinations_path ]) %>
+<div class="page-head"><div><h1>Add a destination</h1></div></div>
+<%= render "fields", form: @form, url: alert_destinations_path, save: "Add destination", problems: @problems, cancel: alert_destinations_path,
+      intro: "Adding a destination needs a new code from your authenticator app." %>

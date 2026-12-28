@@ -10,8 +10,6 @@ module BaselineHelper
 
   def baseline_matches(baseline)
     at = utc(baseline.dated_at)
-    return safe_join([ "Matches the op-works baseline (as of ", at, ")." ]) if baseline.full?
-
     safe_join([ "Packages come only from #{baseline.distribution}'s archive and the allow-listed vendor repositories (as of ", at, ")." ])
   end
 

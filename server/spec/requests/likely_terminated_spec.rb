@@ -115,10 +115,12 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
   describe "the host page" do
     it "flags the host with what it means and the next step" do
       get "/hosts/#{gone.id}"
-      expect(words(page.at_css("#status_host_#{gone.id}"))).to include("OfflineLikely terminated")
+      expect(words(page.at_css("#status_host_#{gone.id}"))).to match(/\bOffline, \d+ days/)
       notice = page.at_css("#likely_terminated_host_#{gone.id}")
-      expect(words(notice)).to include("This host is likely terminated.", "more than 7 days", "This is a guess from silence",
-                                       "the flag clears with its next heartbeat")
+      expect(words(notice)).to include("Likely terminated.", "more than 7 days", "This is a guess from silence")
+      expect(page.css("#next li").map { |li| words(li) }).to match([ start_with("1 Find out whether this VM still exists").and(end_with("The mark clears with its next heartbeat.")), start_with("2 Retire it if it is gone") ])
+      expect(page.at_css("#update_packages")).to be_nil
+      expect(words(page.at_css("#retire_host"))).to eq("Retire host")
       expect(notice.css("a").pluck("href")).to eq([ "/hosts/#{gone.id}/retire", "/hosts?terminated=likely" ])
 
       get "/hosts/#{outage.id}"

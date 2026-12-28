@@ -60,7 +60,7 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
     expect(words(page.at_css("#glance_work"))).to include("not checked against Ubuntu's triage")
     expect(words(page.at_css("#run_badge"))).to eq("Run withheld: Ubuntu's triage data is out of date or not imported")
     expect(page.at_css("#triage_filter")).to be_nil # Debian's chip is on Debian hosts only
-    expect(page.at_css("#finding_filters input[name=q]")["placeholder"]).to eq("openssl or USN-1234-1")
+    expect(page.at_css("#finding_filters input[name=q]")["placeholder"]).to eq("Package or advisory")
     expect(page.at_css("#triage_legend").text.squish).to eq("Ubuntu's triage for resolute is not available on this server, so no Ubuntu line is shown beside findings. " \
                                                             "The rules that need it (F2, I3, I4, N3 for ignored, L4) do not apply, which is more cautious.")
     expect(page.at_css("#triage_legend q").text).to eq("ignored") # quoted by its q element
@@ -91,7 +91,7 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
     expect(words(page.at_css("#triage_freshness"))).to start_with("Debian's triage for trixie:")
     expect(page.at_css("#triage_freshness a")["href"]).to eq("/data-sources#tracker")
     expect(words(page.at_css("#triage_filter"))).to eq("Debian: no security update planned 0")
-    expect(page.at_css("#finding_filters input[name=q]")["placeholder"]).to eq("openssl or DSA-1234-1")
+    expect(page.at_css("#finding_filters input[name=q]")["placeholder"]).to eq("Package or advisory")
     expect(page.at_css("#triage_legend").text.squish).to start_with("Debian: … lines are the Debian security team's own note for this host's release (trixie), from the Debian Security Tracker.")
     expect(words(page.at_css("#glance_exposure"))).not_to include("checked against")
     expect(words(page.at_css("#run_badge"))).to eq("No fixable critical for 20 days")

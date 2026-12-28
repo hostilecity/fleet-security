@@ -31,6 +31,7 @@ module NavigationHelper
     ]),
     Group.new(label: "Administration", entries: [
       Entry.new(label: "Data sources", icon: :data, path: :data_sources_path, covers: %w[data_sources evaluation_runs]),
+      Entry.new(label: "Alerts", icon: :alerts, path: :alerts_path, covers: %w[alert_rules alert_destinations alert_deliveries]),
       Entry.new(label: "Audit log", icon: :audit, path: :audit_path, covers: %w[audit_entries]),
       Entry.new(label: "Settings", icon: :settings, path: :settings_path, covers: %w[settings second_factors task_settings service_credentials failed_jobs])
     ])
@@ -39,6 +40,7 @@ module NavigationHelper
   # Drawn on a 20 by 20 grid (docs/mockups/enterprise/components.html). Constant markup, never data.
   ICONS = {
     agents: '<rect x="5.5" y="5.5" width="9" height="9"/><path d="M8 2.5v3M12 2.5v3M8 14.5v3M12 14.5v3M2.5 8h3M2.5 12h3M14.5 8h3M14.5 12h3"/>',
+    alerts: '<path d="M5 14V8.75a5 5 0 0 1 10 0V14l1.5 1.5h-13zM8.25 17.75h3.5"/>',
     close: '<path d="m5 5 10 10M15 5 5 15"/>',
     columns: '<rect x="3" y="4" width="14" height="12"/><path d="M8 4v12M12.5 4v12"/>',
     audit: '<rect x="4" y="2.75" width="12" height="14.5"/><path d="M7 6.5h6M7 10h6M7 13.5h3"/>',
@@ -53,9 +55,10 @@ module NavigationHelper
     load: '<path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0M10 11.5l3.25-4.25M3.2 14.5h2.3M14.5 14.5h2.3M10 4v2"/>',
     menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
     overview: '<rect x="2.5" y="4.5" width="15" height="11"/><g class="solid"><circle cx="6.25" cy="8.25" r="1.2"/><circle cx="10" cy="8.25" r="1.2"/><circle cx="13.75" cy="8.25" r="1.2"/></g><path d="M5 12.25h10"/>',
+    plus: '<path d="M10 4v12M4 10h12"/>',
     results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
     rules: '<rect x="2" y="6.5" width="16" height="7"/><path d="M5.2 6.5v3.25M8.4 6.5v2M11.6 6.5v3.25M14.8 6.5v2"/>',
-    plus: '<path d="M10 4v12M4 10h12"/>',
+    search: '<circle cx="8.5" cy="8.5" r="5.25"/><path d="m12.5 12.5 4.75 4.75"/>',
     settings: '<path d="M2.5 6h8M15 6h2.5M2.5 14H5M9.5 14h8"/><circle cx="12.75" cy="6" r="2.1"/><circle cx="7.25" cy="14" r="2.1"/>',
     tasks: '<rect x="3" y="3.5" width="14" height="13"/><path class="solid" d="M8.25 6.9v6.2l4.75-3.1z"/>'
   }.transform_values(&:html_safe).freeze

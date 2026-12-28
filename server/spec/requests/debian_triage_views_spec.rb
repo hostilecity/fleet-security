@@ -146,7 +146,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       expect(texts.grep(/not affected|unaffected|no longer|is fixed|safe/i)).to eq([])
       expect(page.css("#untriaged_list tr.nested td:nth-child(4)").map { |td| td.text.squish }.uniq).to eq([ "Open" ])
       # The product says CIS-aligned, never CIS compliant (DEC-10).
-      expect(page.at_css("#glance_cis, .glance").text).to include("CIS-aligned checks")
+      expect(page.at_css("#glance_cis, .glance").text).to include("CIS checks")
       expect(page.text.match?(/\bCIS[- ]complian(t|ce)\b|\bcomplian(t|ce) (with|to) (the )?CIS\b/i)).to be(false)
     end
 

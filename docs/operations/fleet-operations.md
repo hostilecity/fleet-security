@@ -31,7 +31,7 @@ The old credential stops working the moment the new one is issued. Until the age
 
 ## Retire a host
 
-Use it when the VM is gone for good. Uninstall the agent first if the VM still exists ([install-agent.md](install-agent.md#uninstall)), then on the host's page, **Retire**, typing the hostname to confirm. Its credential is revoked, it leaves the fleet list and counts, and its history stays in the audit log. Hosts are never deleted.
+Use it when the VM is gone for good. Uninstall the agent first if the VM still exists ([install-agent.md](install-agent.md#uninstall)), then on the host's page, **More > Retire host**, typing the hostname to confirm. Its credential is revoked, it leaves the fleet list and counts, and its history stays in the audit log. Hosts are never deleted.
 
 ### Retire likely terminated hosts (#343)
 
@@ -132,7 +132,7 @@ Creating a task, cancelling one, changing **Settings > Tasks**, and re-enrolling
 
 ### Run a task
 
-**Tasks > New task**, or **Run a task on this host** on a host's page:
+**Tasks > New task**, or **Run a task** on a host's page:
 
 1. **Type.** Each type says in plain words what it runs, its time limit, whether it can be stopped once running, and how many hosts will run it. A type is drawn unavailable, with why, when no host runs it or (restarts) the allowlist is empty.
 2. **Parameters.** Only **Restart a service** has one: the service, chosen from the server's allowlist. There is no text box.

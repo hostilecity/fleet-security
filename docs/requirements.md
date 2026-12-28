@@ -429,6 +429,8 @@ An overview that shows posture, change and next actions; a fleet list and host p
 - Every filter is in the list's URL, behind one Filter button, and shown as a chip that removes it. Row height and columns are remembered for each operator.
 - A row leads to its host. Up to 25 ticked hosts can be given a task or have tags added and removed, each host with its own audit entry. The list says how many of them cannot take updates now, and the task's confirmation leaves them out with the reason.
 - A silent host's figures are dated by the report they are from. A host not evaluated says why, and is never shown as having no exposure.
+- A host's page has one header on every tab: whether it is heard from, its distribution and whether it deviates from its baseline, its exposure and why, its work, its CIS checks with exceptions beside the failures, and the age of its reports. Figures from an old report carry its day; what is not evaluated says so and why.
+- It then lists what to do about that host, in the overview's order, by the same rules: an update only where the host can take it now, else why not. An action says which fixes it has, not what it clears, since an update can be held back. With no action, it says what is open or not known.
 
 ### FR-6.3 First run and demonstration
 
@@ -440,7 +442,7 @@ For any CVE: affected, not affected, or not known, with hosts, fixes, exploitati
 
 ### FR-6.5 Alerts
 
-Important changes raise an event once and are delivered to webhooks, chat and email by rules operators set. An event is raised again only after it was over. Many events of one kind within 5 minutes are one message. Deliveries are signed where the channel allows, retried and recorded, and can arrive more than once. They never go to the server's own, link-local or cloud metadata addresses. Alert messages carry no secrets and no text an agent wrote beyond host names ([ADR 0042](decisions/0042-alerts.md)).
+Important changes raise an event once and are delivered to webhooks, chat and email by rules operators set. An event is raised again only after it was over. Many events of one kind within 5 minutes are one message. Deliveries are signed where the channel allows, retried and recorded, and can arrive more than once. Rules, destinations and deliveries are managed in the dashboard, where changing a destination needs the second factor. Messages never go to the server's own, link-local or cloud metadata addresses. Alert messages carry no secrets and no text an agent wrote beyond host names ([ADR 0042](decisions/0042-alerts.md)).
 
 ### FR-6.6 Compliance exceptions
 

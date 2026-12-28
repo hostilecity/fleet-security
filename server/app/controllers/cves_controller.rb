@@ -6,6 +6,7 @@
 #   last counted (ExposedCves). One id alone goes to its page.
 # - search: the form. A POST, since the server takes no address over 10,240 bytes, and a scanner's report is longer: it leads
 #   to index with the text, or, of a long one, with its first ids, how many it had (?given=) and whether it had other text (?rest=).
+#   A text over CveText::MAX is not read, and the page says so (?long=).
 # - show: one CVE's answer with its hosts, a list of them at a time (?hosts=, FleetCveHosts::LISTS) in pages.
 class CvesController < ApplicationController
   LISTED = 25 # of ExposedCve
@@ -13,15 +14,13 @@ class CvesController < ApplicationController
   # The longest query a text is sent on in whole; more than FleetCves::MAX of the longest ids need.
   QUERY_MAX = 4_000
   GIVEN_MAX = 1_000_000
-  # An id wherever it stands in a word, a distribution's own record of it included ("DEBIAN-CVE-2026-1234").
-  CVE_ID = /(?<![\p{L}\p{N}])(?:(?:DEBIAN|UBUNTU)-)?(CVE-\d{4}-\d{4,19})(?![\p{L}\p{N}]|-\d)/i
-  ADDRESS = %r{://|\A[\p{L}\p{N}-]+(?:\.[\p{L}\p{N}-]+)+/}
 
   reads_from_replica only: %i[index show]
 
   def index
     @text = text
-    @ids, @not_ids = parse(@text)
+    @ids, @not_ids = CveText.new(@text).then { |read| [ read.ids, read.others ] }
+    @long = params[:long].present?
     @rest = params[:rest].present?
     @given = [ params[:given].to_s.to_i.clamp(0, GIVEN_MAX), @ids.size ].max
     return redirect_to cve_path(@ids.first) if @ids.one? && @not_ids.empty? && !@rest
@@ -35,9 +34,12 @@ class CvesController < ApplicationController
   end
 
   def search
-    ids, others = parse(text)
     query = { ids: text }
-    query = { ids: ids.first(FleetCves::MAX).join(" "), given: (ids.size if ids.size > FleetCves::MAX), rest: (1 if others.any?) }.compact if query.to_query.bytesize > QUERY_MAX
+    if text.bytesize > CveText::MAX then query = { long: 1 }
+    elsif query.to_query.bytesize > QUERY_MAX
+      read = CveText.new(text)
+      query = { ids: read.ids.first(FleetCves::MAX).join(" "), given: (read.ids.size if read.ids.size > FleetCves::MAX), rest: (1 if read.others.any?) }.compact
+    end
     redirect_to cves_path(query), status: :see_other
   end
 
@@ -63,19 +65,6 @@ class CvesController < ApplicationController
   private
 
   def text = params[:ids].is_a?(String) ? params[:ids] : ""
-
-  # [the CVE ids in the text, what in it is none], each once in its order. Every id is found, in either case, with any kind of
-  # dash, whatever joins it to the next one (a slash, a bar) and inside a web address. What else its word says is named too,
-  # but for the rest of the address.
-  def parse(text)
-    words = text.scrub(" ").gsub(/\p{Pd}/, "-").split(/[\s,;]+/)
-    others = words.flat_map do |word|
-      next [ word ] unless word.match?(CVE_ID)
-
-      word.match?(ADDRESS) ? [] : word.gsub(CVE_ID, " ").split(%r{[\s/|:]+})
-    end
-    [ words.flat_map { |word| word.scan(CVE_ID).flatten }.map(&:upcase).uniq, others.map { |word| word.gsub(/\A[^\p{L}\p{N}]+|[^\p{L}\p{N}]+\z/, "") }.reject(&:empty?).uniq ]
-  end
 
   # The update that can be offered: of the affected hosts with one waiting, no more than a batch takes, and those whose agent
   # runs the task now. The confirmation lists the rest with why, and checks all of it again (TaskBatches).

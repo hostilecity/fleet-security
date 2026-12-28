@@ -186,8 +186,8 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       expect(page.css("tbody .pick input").pluck("name").uniq).to eq([ "target[host_ids][]" ])
 
       get "/tasks/new/confirm", params: { type: "apply_package_updates", target: { host_ids: [ able.id, off.id ] } }
-      expect(words(page.at_css("h1"))).to end_with("on 1 host")
-      expect(words(page.at_css("#confirm_excluded"))).to include("1 is left out: Host 1")
+      expect(words(page.at_css("h1"))).to end_with("on Host 0")
+      expect(words(page.at_css("#confirm_excluded"))).to start_with("Host 1")
       get "/tasks/new", params: { target: { host_ids: [ able.id, off.id ] } }
       expect(page.css("main form input[name='target[host_ids][]']").pluck("value")).to eq([ able.id.to_s, off.id.to_s ])
     end

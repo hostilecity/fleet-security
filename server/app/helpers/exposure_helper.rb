@@ -1,4 +1,4 @@
-# The exposure tier, points, work items, and run badge as the fleet list, the host summary tiles, and the host tab show
+# The exposure tier, points, work items, and run badge as the fleet list and the host's pages show
 # them (VT-SCORES #262, VT-D06; mockups fleet.html, tiles.html, states.html), with the honesty rules of the epic's VT-M5:
 #
 # - A host that is not evaluated, or not triaged yet, shows that in words, never a tier, 0 points, or "Nothing to
@@ -81,7 +81,7 @@ module ExposureHelper
     scores = row.scores
     lines = [ [ pluralize(number_with_delimiter(scores.exposure_points), "point"), attention_words(scores.vuln_attention), (host.distribution_name if Ecosystems.supported.include?(host.distribution)) ].compact.join(" · "),
               *row_qualifiers(row, sources), scores_as_of(scores, package_interval) ].compact
-    safe_join([ link_to(tier_label(scores.exposure_tier), vulnerabilities_host_path(host, anchor: "score")), *lines.map { |line| tag.span(line, class: "rate-detail") } ])
+    safe_join([ link_to(tier_label(scores.exposure_tier), host_path(host, anchor: "score")), *lines.map { |line| tag.span(line, class: "rate-detail") } ])
   end
 
   # A host among those with the most work: its work items and what they are. Only the tracker's data qualifies work (F2: Debian's fixes
@@ -203,45 +203,6 @@ module ExposureHelper
 
     safe_join([ "this host's re-check after its kernel or listeners changed has been queued for #{distance_of_time_in_words(requested_at, now)}, " \
                 "may read lower until it runs (if its job failed, it is listed on ", link_to("Failed jobs", failed_jobs_path), ")" ])
-  end
-
-  # The host summary tiles (mockup tiles.html): [big, detail] of Vulnerability exposure for a scored host.
-  # qualifiers: VulnerabilityExposure.qualifiers for the host.
-  def exposure_tile_parts(scores, qualifiers:, badges:, now: Time.current)
-    stale = scores_stale?(scores, badges, now:)
-    return [ tag.span("Not known", class: "not-eval"), "Last package report #{seen_ago(scores.packages_received_at)}" ] if stale && scores.exposure_points.zero?
-
-    detail = [ pluralize(number_with_delimiter(scores.exposure_points), "point"),
-               ("#{number_with_delimiter(scores.vuln_kev_advisories)} known exploited" if scores.vuln_kev_advisories.positive?),
-               attention_words(scores.vuln_attention), *qualifiers,
-               ("as of the package report #{seen_ago(scores.packages_received_at)}" if stale) ].compact.join(" · ")
-    [ tier_label(scores.exposure_tier), detail ]
-  end
-
-  # [big, detail] of Work remaining for a scored host: work items, what they are and the findings they clear, and the
-  # progress of the last 30 days (withheld when the package report is old, VT-M5 rule 2).
-  # qualifiers: the tracker's (VulnerabilityExposure.qualifiers with no signals), which can leave fixes uncounted.
-  # reboot_unknown: HostSummary#reboot_unknown_reason; with no other work, there is no count and no progress to show.
-  def work_tile_parts(scores, done:, badges:, qualifiers: [], reboot_unknown: nil, now: Time.current)
-    stale = scores_stale?(scores, badges, now:)
-    return [ tag.span("Not known", class: "not-eval"), "Last package report #{seen_ago(scores.packages_received_at)}" ] if stale && scores.work_items.zero?
-
-    items = scores.work_items
-    reboot = reboot_unknown_words(scores, reboot_unknown)
-    return [ tag.span("Not known", class: "not-eval"), [ reboot, attention_unfixed_words(scores), *qualifiers ].compact.join(" · ") ] if items.zero? && reboot
-
-    big = safe_join([ number_with_delimiter(items), " ", tag.small(items == 1 ? "work item" : "work items") ])
-    what = if items.zero?
-      [ "Nothing to install", attention_unfixed_words(scores), *qualifiers ].compact.join(" · ")
-    else
-      [ "#{work_words(scores)} · clears #{pluralize(number_with_delimiter(scores.vuln_fix), 'finding')}", *reboot, *qualifiers ].join(" · ")
-    end
-    progress = if stale then "progress withheld: last package report #{seen_ago(scores.packages_received_at)}"
-    elsif (total = done + items).zero? then nil
-    # The meter's own text is hidden from assistive technology: the words after it say the same (review of #305, N6).
-    else safe_join([ tag.meter("#{done} of #{total}", min: 0, max: total, value: done, "aria-hidden": "true"), " #{done} of #{total} done in 30 days" ])
-    end
-    [ big, safe_join([ what, progress ].compact, tag.br) ]
   end
 
   private

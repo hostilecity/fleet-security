@@ -274,15 +274,15 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       expect(risk_row).to eq("Releases outside the fleet profile. Findings kept from each host's last evaluation as Ubuntu 26.04 LTS (2026-11-30), not re-checked")
       get "/hosts/#{host.id}/vulnerabilities"
       expect(words(page.at_css("#not_evaluated"))).to include("The 1 finding below is kept from its last evaluation as Ubuntu 26.04 LTS (2026-11-30 06:10 UTC) and is not re-checked")
-      expect(page.css("#bucket_strip .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
-      expect(page.css("#bucket_strip .act").map { |n| words(n) }).to eq([ "Check by hand", "None then", "Watch", "Nothing to do" ])
+      expect(page.css("#bucket_sections .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
+      expect(page.css("#bucket_sections .act").map { |n| words(n) }).to eq([ "Check by hand", "None then", "Watch", "Nothing to do" ])
 
       # The next release that is in the profile: evaluated, and nothing is kept from before.
       record_inventory(host, os: ubuntu_os)
       VulnerabilityMatcher.match!([ host.id ], now: evaluated_on + 3.days)
       expect(HostVulnerabilityEvaluation.find_by!(host:)).to have_attributes(state: "evaluated", kept_from_at: nil, kept_from_ecosystem: nil)
       get "/hosts/#{host.id}/vulnerabilities"
-      expect(page.at_css("#bucket_strip").text).not_to include("re-checked", "Check by hand")
+      expect(page.at_css("#bucket_sections").text).not_to include("re-checked", "Check by hand")
     end
 
     it "gives the first and last day of several hosts, no release when they differ, and says how many have no date" do
@@ -297,7 +297,7 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       expect(fleet_cell(sandbox, "exposure")).to end_with("3 findings kept from its last evaluation, not re-checked")
       get "/hosts/#{sandbox.id}/vulnerabilities"
       expect(words(page.at_css("#not_evaluated"))).to include("kept from its last evaluation and are not re-checked")
-      expect(page.css("#bucket_strip .what").map { |n| words(n) }.uniq).to eq([ "from its last evaluation, not re-checked" ])
+      expect(page.css("#bucket_sections .what").map { |n| words(n) }.uniq).to eq([ "from its last evaluation, not re-checked" ])
       never = enrolled_host(name: "Never", hostname: "never.example.lan").first
       2.times { VulnerabilityMatcher.match!([ never.id ]) }
       expect(HostVulnerabilityEvaluation.find_by!(host: never).kept_from).to eq([ nil, nil ])
@@ -323,7 +323,7 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       expect(kept.call).to eq(from)
       get "/hosts/#{host.id}/vulnerabilities"
       expect(words(page.at_css("#not_evaluated"))).to include("They were last checked as Ubuntu 26.04 LTS (2026-11-30 06:10 UTC).")
-      expect(page.css("#bucket_strip .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
+      expect(page.css("#bucket_sections .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
     end
 
     it "gives the day in UTC, as every time here" do

@@ -1,7 +1,7 @@
 <%= render "hosts/header", host: @host, credential: @credential, token: @token, summary: @summary, tab: :vulnerabilities %>
 <% triage_line = triage_freshness_text(@triage_release, @triage_status) %>
 <% triage_name = DebianTriage::Trackers.label(@triage_tracker) %>
-<%= render "hosts/advisory_freshness", statuses: @freshness, signal_statuses: @signals, triage: (safe_join([ triage_line, " ", link_to("Data sources", data_sources_path(anchor: triage_anchor(@triage_tracker))) ]) if triage_line) %>
+<%= render "hosts/advisory_freshness", statuses: @freshness, signal_statuses: @signals, part: :notices %>
 <%# The host's own tracker's triage is out of date (T8; per tracker, UB-TRACKERS): a status, not an alert, since no finding, severity, or count depends on it. %>
 <% if triage_stale?(@triage_status) %>
   <div class="notice info" role="status" id="triage_stale"><strong><%= triage_name %>'s triage is out of date, so it is not shown.</strong>
@@ -65,8 +65,17 @@
 <% end %>
 <% if evaluated || @state_counts["all"].positive? %>
   <% link_params = { state: (@state unless @state == "open"), severity: @severity, signal: @signal, q: @query.presence, debian: @debian, triage: @ubuntu_chip, pro_fix: @pro_fix, bucket: @bucket, rule: @rule }.compact %>
-  <% if @sections && (@state_counts["open"].positive? || evaluated) %>
-    <%= render "host_vulnerabilities/buckets", host: @host, counts: @bucket_counts, open: @state_counts["open"], work: @work, link_params:, bucket: @bucket, summary: @summary %>
+  <% distribution = Ecosystems.family(@words_profile) || "Debian" %>
+  <% show_buckets = @sections && (@state_counts["open"].positive? || evaluated) %>
+  <% untriaged = @bucket_counts["untriaged"] %>
+  <% if show_buckets %>
+    <h2 class="visually-hidden" id="buckets_heading"><%= number_with_delimiter(@state_counts["open"]) %> open <%= @state_counts["open"] == 1 ? "finding" : "findings" %>, by what you can do about them</h2>
+    <% if untriaged.positive? && untriaged == @state_counts["open"] %>
+      <div class="notice info" role="status" id="not_triaged"><strong>Not triaged yet.</strong>
+        <p>This host's <%= pluralize(number_with_delimiter(@state_counts["open"]), "open finding") %> have no bucket yet: the re-triage that runs in the background after an upgrade has not reached this host. They are listed below by package, as before; nothing is counted as fixable, needing attention, low risk, or ignorable until then.</p></div>
+    <% elsif @state_counts["open"].positive? %>
+      <%= bucket_bar(@bucket_counts, @state_counts["open"] - untriaged) %>
+    <% end %>
     <%# The Pro-only fix count (UB-TRIAGE-RULES #386, owner decision 6; approved mockup ubuntu/app-vulns.html#pro_fix_count, O9): a line
         under the strip, not a fifth card, since those findings are inside Needs attention; drawn only above 0. %>
     <% if (pro_counted = @summary.pro_fix_count.positive? && @state == "open") %>
@@ -74,43 +83,49 @@
         <span><%= pro_fix_words(@summary.pro_fix_count, @bucket_counts["attention"], @words_profile) %></span>
         <%= link_to "Show them", vulnerabilities_host_path(@host, link_params.except(:bucket, :rule).merge(pro_fix: HostVulnerabilitiesController::PRO_FIX, bucket: "attention", anchor: "attn")) unless @pro_fix %></p>
     <% end %>
-    <% kev = @signals.find { |status| status.signal == Signals::KEV } %>
-    <%= render "host_vulnerabilities/work", host: @host, work: @work, summary: @summary, attention: @bucket_counts["attention"], untriaged: @bucket_counts["untriaged"], open: @state_counts["open"],
-                                             advisories_stale: @advisories_stale, kev: kev, ecosystem: @words_profile %>
-    <%= render "host_vulnerabilities/score", summary: @summary, exposure: @exposure, signals: @signals if @exposure %>
   <% end %>
-  <ul class="chips" aria-label="Filter findings by state" id="state_filters">
-    <% { "open" => "Open and reopened", "resolved" => "Resolved", "all" => "All" }.each do |state, label| %>
-      <li><%= link_to vulnerabilities_host_path(@host, { state: (state unless state == "open"), severity: @severity, q: @query.presence, signal: (@signal unless state == "resolved") }.compact), "aria-current": (@state == state ? "true" : nil) do %><%= label %> <span class="n"><%= @state_counts[state] %></span><% end %></li>
-    <% end %>
-  </ul>
-  <% if @state == "open" && @triage_tracker == DebianTriage::TRACKER %>
-    <%# Findings whose tracker entry has a no-DSA note of any reason: none, postponed, or ignored (T3). Counted within the state filter.
-        Debian hosts only (UB-TRACKERS). %>
-    <ul class="chips triage-filter" aria-label="Filter findings by Debian's triage: no-DSA, postponed, or ignored" id="triage_filter">
-      <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(debian: ("no_dsa" unless @debian)).compact), "aria-current": (@debian ? "true" : nil) do %>Debian: no security update planned <span class="n"><%= @no_dsa_count %></span><% end %></li>
-    </ul>
-  <% elsif @state == "open" && @triage_tracker == UbuntuTriage::TRACKER && @triage_status && !@triage_status.stale %>
-    <%# Its place on a Ubuntu host (UB-TRIAGE-SOURCE, once-over default 2; approved mockup ubuntu/app-vulns.html): Ubuntu's deferred or
-        ignored, read from the host's own pockets, counted within the state filter as Debian's is. Drawn only while the host's
-        triage is current, so its count is never a 0 read from data that is not there. %>
-    <ul class="chips triage-filter" aria-label="Filter findings by Ubuntu's triage: deferred or ignored" id="triage_filter">
-      <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(triage: (HostVulnerabilitiesController::UBUNTU_CHIP unless @ubuntu_chip)).compact), "aria-current": (@ubuntu_chip ? "true" : nil) do %>Ubuntu: fix deferred or not planned <span class="n"><%= @ubuntu_chip_count %></span><% end %></li>
-    </ul>
-  <% end %>
-  <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "filters", role: "search", id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+  <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "toolbar", role: "search", id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <% if @state != "open" %><%= hidden_field_tag :state, @state, id: nil %><% end %>
     <% if @debian %><%= hidden_field_tag :debian, @debian, id: nil %><% end %>
     <% if @ubuntu_chip %><%= hidden_field_tag :triage, @ubuntu_chip, id: nil %><% end %>
     <% if @pro_fix %><%= hidden_field_tag :pro_fix, @pro_fix, id: nil %><% end %>
     <% if @bucket %><%= hidden_field_tag :bucket, @bucket, id: nil %><% end %>
     <% if @rule %><%= hidden_field_tag :rule, @rule, id: nil %><% end %>
-    <label>Severity<%= select_tag :severity, options_for_select([ [ "All severities", "" ] ] + Advisory::SEVERITIES.map { |s| [ s.capitalize, s ] }, @severity) %></label>
-    <% if @state != "resolved" %>
-      <label>Signal<%= select_tag :signal, options_for_select([ [ "Any", "" ], [ "Known exploited (KEV)", "kev" ], [ "EPSS high (10% or more, kept until below 7%)", "epss" ], [ "Network, no login, no user action", "network" ], [ "Listening on the network", "listening" ] ], @signal) %></label>
-    <% end %>
-    <label>Package or advisory<%= search_field_tag :q, @query, placeholder: @triage_tracker == "ubuntu" ? "openssl or USN-1234-1" : "openssl or DSA-1234-1", maxlength: HostVulnerabilitiesController::QUERY_MAX %></label>
-    <button class="btn quiet" type="submit">Apply</button>
+    <span class="search"><%= icon(:search) %><%= label_tag :q, "Package or advisory", class: "visually-hidden" %><%= search_field_tag :q, @query, placeholder: "Package or advisory", maxlength: HostVulnerabilitiesController::QUERY_MAX %></span>
+    <% chosen = [ @severity, @signal, @debian, @ubuntu_chip, (@state unless @state == "open") ].compact.size %>
+    <details class="pop left" id="filter_menu" data-controller="keep-open menu floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary class="btn quiet"><%= icon(:filter) %>Filter<% if chosen.positive? %> <span class="n"><%= chosen %><span class="visually-hidden"> in use</span></span><% end %></summary>
+      <div class="pop-panel filters">
+        <label>Severity<%= select_tag :severity, options_for_select([ [ "All severities", "" ] ] + Advisory::SEVERITIES.map { |s| [ s.capitalize, s ] }, @severity) %></label>
+        <% if @state != "resolved" %>
+          <label>Signal<%= select_tag :signal, options_for_select([ [ "Any", "" ], [ "Known exploited (KEV)", "kev" ], [ "EPSS high (10% or more, kept until below 7%)", "epss" ], [ "Network, no login, no user action", "network" ], [ "Listening on the network", "listening" ] ], @signal) %></label>
+        <% end %>
+        <button class="btn" type="submit">Show findings</button>
+        <ul class="chips" aria-label="Filter findings by state" id="state_filters">
+            <% { "open" => "Open and reopened", "resolved" => "Resolved", "all" => "All" }.each do |state, label| %>
+              <li><%= link_to vulnerabilities_host_path(@host, { state: (state unless state == "open"), severity: @severity, q: @query.presence, signal: (@signal unless state == "resolved") }.compact), "aria-current": (@state == state ? "true" : nil) do %><%= label %> <span class="n"><%= @state_counts[state] %></span><% end %></li>
+            <% end %>
+          </ul>
+          <% if @state == "open" && @triage_tracker == DebianTriage::TRACKER %>
+            <%# Findings whose tracker entry has a no-DSA note of any reason: none, postponed, or ignored (T3). Counted within the state filter.
+                Debian hosts only (UB-TRACKERS). %>
+            <ul class="chips triage-filter" aria-label="Filter findings by Debian's triage: no-DSA, postponed, or ignored" id="triage_filter">
+              <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(debian: ("no_dsa" unless @debian)).compact), "aria-current": (@debian ? "true" : nil) do %>Debian: no security update planned <span class="n"><%= @no_dsa_count %></span><% end %></li>
+            </ul>
+          <% elsif @state == "open" && @triage_tracker == UbuntuTriage::TRACKER && @triage_status && !@triage_status.stale %>
+            <%# Its place on a Ubuntu host (UB-TRIAGE-SOURCE, once-over default 2; approved mockup ubuntu/app-vulns.html): Ubuntu's deferred or
+                ignored, read from the host's own pockets, counted within the state filter as Debian's is. Drawn only while the host's
+                triage is current, so its count is never a 0 read from data that is not there. %>
+            <ul class="chips triage-filter" aria-label="Filter findings by Ubuntu's triage: deferred or ignored" id="triage_filter">
+              <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(triage: (HostVulnerabilitiesController::UBUNTU_CHIP unless @ubuntu_chip)).compact), "aria-current": (@ubuntu_chip ? "true" : nil) do %>Ubuntu: fix deferred or not planned <span class="n"><%= @ubuntu_chip_count %></span><% end %></li>
+            </ul>
+          <% end %>
+      </div></details>
+    <span class="grow"></span>
+    <span class="muted small" id="open_count"><%= number_with_delimiter(@state_counts["open"]) %> open.<% if @work&.done&.positive? %> <%= number_with_delimiter(@work.cleared) %> cleared in the last 30 days.<% end %></span>
+  <% end %>
+  <% if filtered || @state != "open" %>
+    <p class="applied" id="applied_filters">Showing <%= [ ("open and resolved findings" if @state == "all"), ("resolved findings" if @state == "resolved"), ("open findings" if @state == "open"), (@severity && "severity #{@severity}"), HostVulnerabilitiesHelper::SIGNAL_FILTERS[@signal],
+      ("no security update planned by Debian" if @debian), ("fix deferred or not planned by Ubuntu" if @ubuntu_chip), ("“#{@query}”" if @query.present?) ].compact.join(", ") %>. <%= link_to "Clear", vulnerabilities_host_path(@host, { bucket: @bucket, rule: @rule }.compact) %></p>
   <% end %>
   <%# The "Listening on the network" filter (#280): what it lists and its limit, or why it cannot be applied to this host,
       in place of an empty list (HostVulnerabilitiesController#listening_filter). %>
@@ -131,21 +146,13 @@
     <div class="sheet" id="no_open_findings"><p><span class="none-open"><strong>No open vulnerability findings.</strong></span></p>
       <p class="muted">Evaluated <%= utc(@evaluation.evaluated_at) %>: <%= pluralize(number_with_delimiter(@package_set&.package_count.to_i), "package") %> matched against <% data = Ecosystems.primary(@evaluation.ecosystem) %><%= pluralize(number_with_delimiter(@advisory_count), "#{data} advisory", plural: "#{data} advisories") %>. <%= pluralize(@state_counts["resolved"], "resolved finding") %>.</p></div>
   <% end %>
-  <% if @sections && (@state_counts["open"].positive? || filtered) && !listening_unknown %>
-    <% if @triage && @triage_release && @sections.findings.any? %>
-      <% if triage_not_available?(@triage_status) %>
-        <%# No source for the host's tracker on this server: the legend alone says so, as the approved mockup draws it (states.html#no-triage,
-            with this state's own reason; UB-TRACKERS, review of #428). The tier says "not checked against" it. %>
-        <p class="triage-legend" id="triage_legend"><%= triage_name %>'s triage for <span class="mono"><%= @triage_release %></span> is not available on this server, so no <%= triage_name %> line is shown beside findings. <%= triage_rules_sentence(@triage_tracker) %></p>
-      <% else %>
-        <% words = DebianTriage::Trackers.words(@triage_tracker) %>
-        <p class="triage-legend" id="triage_legend"><span class="triage"><span class="who"><%= triage_name %>:</span> &hellip;</span> lines are <%= words[:who] %> for this host's release (<span class="mono"><%= @triage_release %></span>), from <%= words[:from] %>. They are shown beside the finding and never change its severity, its state, or any count: a finding stays open until the installed version is outside the affected range.</p>
-      <% end %>
-    <% end %>
-    <% if filtered && @sections.findings.empty? && @sections.rules&.rows.blank? %>
+  <% if @sections && (@state_counts["open"].positive? || filtered) %>
+    <% if filtered && !listening_unknown && @sections.findings.empty? && @sections.rules&.rows.blank? %>
       <p class="muted" id="no_match">No open findings match. <%= link_to "Clear the filters", vulnerabilities_host_path(@host, { state: (@state unless @state == "open") }.compact) %></p>
     <% end %>
-    <%= render "host_vulnerabilities/sections", host: @host, sections: @sections, counts: @bucket_counts, link_params:, open: @query.present?, filtered:,
+    <%= render "host_vulnerabilities/sections", host: @host, sections: @sections, counts: @bucket_counts, link_params:, open: @query.present?, filtered:, listed: !listening_unknown, update: @update,
+                                                words: bucket_words(@work, @bucket_counts, @summary, distribution).merge("untriaged" => [ "the background re-triage after an upgrade has not reached them", "Wait" ]),
+                                                untriaged_only: untriaged.positive? && untriaged == @state_counts["open"],
                                                 signals: @signals, triage: @triage, triage_status: @triage_status, triage_os: @triage_os, listeners: @listeners,
                                                 due_elsewhere: (@work.due_ids - @work.attention_ids).filter_map { |id| @decisions.for(id) }, ecosystem: @words_profile, pro_counted: %>
   <% end %>
@@ -163,4 +170,33 @@
       <% end %>
     </section>
   <% end %>
+  <div class="foot">
+  <% if show_buckets %>
+    <% kev = @signals.find { |status| status.signal == Signals::KEV } %>
+    <details class="more" id="work_details" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h2>Work and progress</h2><span class="muted"><%= work_brief(@work, @summary, triaged: !(untriaged.positive? && untriaged == @state_counts["open"])) %></span></summary>
+      <div class="inner"><%= render "host_vulnerabilities/work", host: @host, work: @work, summary: @summary, attention: @bucket_counts["attention"], untriaged:, open: @state_counts["open"],
+                                             advisories_stale: @advisories_stale, kev: kev, ecosystem: @words_profile, blocked: @update&.blocked, task: @update&.task %></div></details>
+  <% end %>
+  <details class="more" id="method" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><summary><h2>How findings are sorted, and from what data</h2></summary>
+    <div class="inner">
+      <% if show_buckets && @state_counts["open"].positive? && untriaged < @state_counts["open"] %>
+        <p id="bucket_legend">Findings: <%= bucket_shares(@bucket_counts, @state_counts["open"] - untriaged) %><%= " of the #{number_with_delimiter(@state_counts["open"] - untriaged)} triaged" if untriaged.positive? %>. Every open finding is counted once, in one bucket<%= " or as not triaged yet" if untriaged.positive? %>; they add up to <%= number_with_delimiter(@state_counts["open"]) %>. The bucket never changes a finding's severity or state.</p>
+        <p id="low_risk_meaning">Low risk is what has no fix for this release and is local only, needs a login or a user's action, is of low severity or minor, has no known sign of exploitation or exposure, or is under a recorded control.</p>
+        <p id="fix_note">The kernel comes first because its action differs: a kernel update is a new package, which the update task does not install, and it fixes nothing until the host boots it. A row's fix comes from the advisory data (F1), or from <%= distribution == "Ubuntu" ? "Ubuntu's triage" : "Debian's tracker" %> when the advisory data has not caught up (F2). Whether the host's mirror has the fix yet is not known.</p>
+      <% end %>
+      <% if @triage && @triage_release && @sections.findings.any? %>
+        <% if triage_not_available?(@triage_status) %>
+          <%# No source for the host's tracker on this server: the legend alone says so, as the approved mockup draws it (states.html#no-triage,
+              with this state's own reason; UB-TRACKERS, review of #428). The tier says "not checked against" it. %>
+          <p class="triage-legend" id="triage_legend"><%= triage_name %>'s triage for <span class="mono"><%= @triage_release %></span> is not available on this server, so no <%= triage_name %> line is shown beside findings. <%= triage_rules_sentence(@triage_tracker) %></p>
+        <% else %>
+          <% words = DebianTriage::Trackers.words(@triage_tracker) %>
+          <p class="triage-legend" id="triage_legend"><span class="triage"><span class="who"><%= triage_name %>:</span> &hellip;</span> lines are <%= words[:who] %> for this host's release (<span class="mono"><%= @triage_release %></span>), from <%= words[:from] %>. They are shown beside the finding and never change its severity, its state, or any count: a finding stays open until the installed version is outside the affected range.</p>
+        <% end %>
+      <% end %>
+      <%= render "hosts/advisory_freshness", statuses: @freshness, signal_statuses: @signals, part: :lines, triage: (safe_join([ triage_line, " ", link_to("Data sources", data_sources_path(anchor: triage_anchor(@triage_tracker))) ]) if triage_line) %>
+      <% unless triage_line %><p class="muted"><%= link_to "Data sources", data_sources_path %></p><% end %>
+    </div></details>
+  </div>
 <% end %>
+<% unless evaluated || @state_counts["all"].positive? %><%= render "hosts/advisory_freshness", statuses: @freshness, signal_statuses: @signals, part: :lines %><% end %>

@@ -1,0 +1,15 @@
+<% title = alert_title(@delivery) %>
+<% content_for :title, title %>
+<% lamp, word, detail = alert_result(@delivery) %>
+<%= crumbs([ "Alerts", alerts_path ], [ "Deliveries", alert_deliveries_path ]) %>
+<div class="page-head"><div><h1><%= title %></h1><p><%= alert_detail(@delivery) %></p></div>
+  <div class="actions"><%= render "send", delivery: @delivery, look: "btn quiet" %></div></div>
+<dl class="facts" id="delivery_facts">
+  <dt>Result</dt><dd><span class="lamp <%= lamp %>"><%= word %></span><span class="state-note"><%= detail %></span></dd>
+  <dt>To</dt><dd><%= link_to @delivery.alert_destination.name, alert_destination_path(@delivery.alert_destination) %></dd>
+  <% if @delivery.alert_rule %><dt>Rule</dt><dd><%= link_to @delivery.alert_rule.name, alert_rule_path(@delivery.alert_rule) %></dd><% end %>
+  <dt>Made</dt><dd><%= utc(@delivery.created_at) %></dd>
+  <% if @delivery.last_attempt_at %><dt>Last try</dt><dd><%= utc(@delivery.last_attempt_at) %></dd><% end %>
+</dl>
+<section class="sheet spaced" aria-labelledby="the_message"><h2 id="the_message">Message</h2>
+  <pre class="code" tabindex="0" role="region" aria-label="The message as it was sent"><%= JSON.pretty_generate(@delivery.message) %></pre></section>

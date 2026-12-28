@@ -14,14 +14,6 @@ module ApplicationHelper
     tag.span("Recovering", class: "recovering", title: "The agent is in recovery mode: it only heartbeats and installs agent updates")
   end
 
-  # "Likely terminated" beside the offline lamp of a host silent for longer than the setting (#343): a word, never colour
-  # alone. The page's notice says that it is a guess.
-  def likely_terminated_badge(host, cutoff:)
-    return unless LikelyTerminated.host?(host, cutoff:)
-
-    tag.span("Likely terminated", class: "terminated", title: "No heartbeat since #{utc(host.last_seen_at)}")
-  end
-
   # "28 seconds ago", or "Never".
   def seen_ago(time)
     time ? "#{time_ago_in_words(time, include_seconds: true)} ago" : "Never"

@@ -1,0 +1,4 @@
+<%# locals: (parameters:, entry:) %>
+<%# What the task does, in a few lines (approved mockup enterprise/task-confirm.html); guides/ has every step. %>
+<ol class="list"><li>Installed packages move to their newest versions, not only those with findings.</li><li>Updates that would add or remove a package, or that Ubuntu is still phasing in, are held back and listed. So are packages on hold.</li><li>Changed configuration files keep your version.</li><li>The host reports what changed, and whether it needs a reboot if it can tell.</li></ol>
+<p>It never reboots or installs a new kernel. A package's own scripts may restart its service. Once started it cannot be cancelled. It stops itself after <%= task_duration(entry.timeout) %>; the package database may then need repair, and the task says so.</p>

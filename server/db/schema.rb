@@ -206,11 +206,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.integer "response_code", limit: 2
     t.string "error", limit: 300
     t.datetime "created_at", null: false
+    t.bigint "sent_by_operator_id"
+    t.bigint "resent_from_id"
     t.index ["alert_batch_id", "alert_rule_id"], name: "index_alert_deliveries_on_alert_batch_id_and_alert_rule_id", unique: true
     t.index ["alert_destination_id"], name: "index_alert_deliveries_on_alert_destination_id"
     t.index ["alert_rule_id"], name: "index_alert_deliveries_on_alert_rule_id"
     t.index ["created_at"], name: "index_alert_deliveries_on_created_at"
     t.index ["next_attempt_at"], name: "index_alert_deliveries_on_next_attempt_at", where: "(next_attempt_at IS NOT NULL)"
+    t.index ["resent_from_id"], name: "index_alert_deliveries_on_resent_from_id", where: "(resent_from_id IS NOT NULL)"
     t.index ["uid"], name: "index_alert_deliveries_on_uid", unique: true
     t.check_constraint "(state::text = ANY (ARRAY['pending'::character varying, 'sending'::character varying]::text[])) = (next_attempt_at IS NOT NULL)", name: "alert_deliveries_next_attempt_when_unfinished"
     t.check_constraint "state::text = ANY (ARRAY['pending'::character varying, 'sending'::character varying, 'delivered'::character varying, 'failed'::character varying]::text[])", name: "alert_deliveries_state_valid"
@@ -1553,8 +1556,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
   add_foreign_key "agent_updates", "hosts"
   add_foreign_key "agent_updates", "rollouts"
   add_foreign_key "alert_deliveries", "alert_batches"
+  add_foreign_key "alert_deliveries", "alert_deliveries", column: "resent_from_id", on_delete: :nullify
   add_foreign_key "alert_deliveries", "alert_destinations"
   add_foreign_key "alert_deliveries", "alert_rules", on_delete: :nullify
+  add_foreign_key "alert_deliveries", "operators", column: "sent_by_operator_id"
   add_foreign_key "alert_rules", "alert_destinations"
   add_foreign_key "cis_exceptions", "cis_rules"
   add_foreign_key "cis_exceptions", "hosts"
