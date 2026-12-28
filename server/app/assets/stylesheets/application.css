@@ -192,6 +192,7 @@ main :is(h1, h2, h3, p, li, dd, td, th, code, ins, del, strong, span, a, q, .mon
 .brand { display: flex; align-items: center; gap: 0.625rem; min-height: 3.75rem; padding: 0 var(--s4) 0 1.25rem; font-weight: 700; font-size: 1.0625rem; color: var(--text); text-decoration: none; }
 .brand:hover { color: var(--text); }
 .demo-data { white-space: nowrap; } /* bin/demo only */
+@media (min-width: 56.25rem), (max-width: 23rem) { .rail .brand:has(.demo-data) { display: grid; grid-template-columns: auto 1fr; align-content: center; gap: 0.125rem 0.625rem; padding-block: var(--s2); } .rail .demo-data { grid-column: 2; justify-self: start; } } /* under the name, where there is no room beside it */
 .brand-lamp { width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--brand-lamp); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-lamp) 26%, transparent); flex: none; }
 .menu-box { display: none; }
 .nav { padding: 0 var(--s3) var(--s4); }
@@ -757,10 +758,9 @@ ol.next, ul.log { margin: 0; padding: 0; list-style: none; }
 .next .why { color: var(--text-muted); font-size: var(--text-sm); }
 .next .why .tier { margin-right: 0.375rem; }
 .next .btn { white-space: nowrap; }
-.how-to { margin-top: var(--s1); font-size: var(--text-sm); }
+.how-to { margin-top: var(--s3); font-size: var(--text-sm); }
 .how-to summary { width: fit-content; }
-.next li:has(.how-to[open]) .btn { align-self: start; }
-.next .how-to :is(p, pre) { margin: var(--s2) 0 0; }
+.how-to :is(p, pre) { margin: var(--s2) 0 0; }
 .how-to pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .ranking { position: relative; font-size: var(--text-sm); }
 .ranking summary { list-style: none; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }

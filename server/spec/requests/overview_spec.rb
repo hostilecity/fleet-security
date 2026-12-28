@@ -343,7 +343,28 @@ RSpec.describe "Overview", :signed_in, type: :request do
         enrolled_host(name: "Lab")
         start_onboarding
         get "/"
-        expect(words("#next_none")).to eq("No update to suggest. Still open: 1 VM waiting for approval, 1 host not evaluated or triaged, 1 failing CIS check, 3 CIS checks not readable and 1 host without CIS results.")
+        expect(words("#next_none")).to eq("No update to suggest. Still open: 1 host not evaluated or triaged.")
+      end
+
+      it "says what the other sections leave open when no finding or host needs work" do
+        passes!(scored("Web"))
+        HostComplianceSummary.update_all(cis_failed: 1, cis_high: 1, cis_not_readable: 3)
+        start_onboarding
+        get "/"
+        expect(words("#next_none")).to eq("No update to suggest. Still open: 1 VM waiting for approval, 1 failing CIS check and 3 CIS checks not readable.")
+      end
+
+      it "says that updates are not ranked when a fix came after a build that ranked none, but not of what a reboot clears" do
+        host = scored("Web")
+        findings!(host, "low", rule: "K1", source: "linux")
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions.map(&:first)).to eq([ "Reboot 1 host to finish its updates" ])
+        expect(page.at_css("#next_unranked")).to be_nil
+        findings!(host, "high", rule: "F1", source: "openssl")
+        get "/"
+        expect(actions.map(&:first)).to eq([ "Reboot 1 host to finish its updates" ])
+        expect(words("#next_unranked")).to eq("Updates are not ranked yet.")
       end
 
       it "says that low risk and ignorable findings are open when nothing else is" do
@@ -430,7 +451,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         findings!(scored("Proxy"), "high", rule: "N1", kev: true)
         get "/"
         expect(actions.first.values_at(0, 2)).to eq([ "Update all packages on 1 host", "Show 1 host" ])
-        expect(actions.first.second).to end_with("in samba. It cannot take updates from here.")
+        expect(actions.first.second).to eq("Known exploited Has the fix for a known exploited flaw in samba. It cannot take updates from here. 1 more has no fix yet.")
         expect(listed(page.at_css("#next .btn"))).to eq(1)
         expect(words("#linked_filters")).to eq("Only hosts with an update for a known exploited flaw. Show the other hosts too")
         get "/hosts", params: { fix: "known_exploited", q: "nowhere" }
@@ -438,6 +459,16 @@ RSpec.describe "Overview", :signed_in, type: :request do
         Host.find_by(name: "NAS").update_columns(task_types_enabled: %w[apply_package_updates])
         get "/"
         expect(actions.first.last).to eq("Update 1 host")
+      end
+
+      it "are told how to enable updates once, below all actions" do
+        scored("NAS", tier: 4, updates: false)
+        scored("Web", tier: 2, updates: false)
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions.map(&:last)).to eq([ "Show 1 host", "Show 1 host" ])
+        expect(page.css("#next details.how-to").size).to eq(1)
+        expect(page.css("#next li details.how-to")).to be_empty
       end
 
       it "do not hide the few that can among more hosts than one update takes" do
@@ -466,6 +497,14 @@ RSpec.describe "Overview", :signed_in, type: :request do
         EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "finished", shown_changed: true, finished_at: 1.minute.from_now)
         get "/" # listed again since: samba may not be the package most of them wait for
         expect(actions.first.first(2)).to eq([ "3 hosts have a known exploited flaw", "Known exploited The update that fixes it is not ranked yet." ])
+      end
+
+      it "says that another has no fix beside the update for the one that has" do
+        hosts = exploited!(3)
+        findings!(hosts.first, "high", rule: "N1", kev: true).first.advisory.update!(aliases: %w[CVE-2026-1001])
+        VulnerabilityQuickWins.build!
+        get "/"
+        expect(actions.first.second).to end_with("Up to 2 hosts at a time. Another known exploited flaw has no fix yet.")
       end
 
       it "says so first when it has no fix" do

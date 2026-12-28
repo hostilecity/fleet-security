@@ -13,12 +13,12 @@
             <div><p class="what"><%= title %></p><p class="why"><%= reason %></p></div><%= link_to "Open data sources", data_sources_path, class: "btn quiet" %>
           <% else %>
             <div><p class="what"><%= action_title(action) %></p>
-              <p class="why"><% if action.known_exploited %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(action_reasons(action, overview, actions.limit), " ") %></p>
-              <% if action.left_out.positive? %><%= render "overview/enable_updates", id: "enable_updates_#{i + 1}" %><% end %></div>
+              <p class="why"><% if action.known_exploited %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(action_reasons(action, overview, actions.limit), " ") %></p></div>
             <%= action_link(action) %>
           <% end %></li>
       <% end %>
     </ol>
+    <% if actions.to_a.any? { |action| action.left_out.positive? } %><%= render "overview/enable_updates" %><% end %>
     <% if actions.unranked? %><p id="next_unranked" class="small muted">Updates are not ranked yet.</p><% end %>
   <% elsif (open = still_open(overview, freshness, awaiting)).any? %>
     <p id="next_none"><%= no_action_lead(overview) %> Still open: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.</p>
