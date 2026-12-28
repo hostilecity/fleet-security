@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Hosts by hostname",
-  "description": "Body of GET /api/operator/v1/hosts?hostname= (scope hosts:read): the hosts with that hostname, by id, at most 50. Pass next_after as after= for the next page; null on the last. Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
+  "title": "Hosts by hostname, or of the fleet",
+  "description": "Body of GET /api/operator/v1/hosts (scope hosts:read): with hostname=, the hosts with that hostname, by id, at most 50; with all=true, every host, by id, limit at a time (100 by default, 500 at most). Pass next_after as after= for the next page; null on the last. Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -11,7 +11,7 @@
   "properties": {
     "hosts": {
       "type": "array",
-      "maxItems": 50,
+      "maxItems": 500,
       "items": {
         "type": "object",
         "additionalProperties": false,

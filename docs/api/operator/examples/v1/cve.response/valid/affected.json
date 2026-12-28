@@ -1,0 +1,80 @@
+{
+  "cve_id": "CVE-2099-0001",
+  "answer": "affected",
+  "not_known_because": [
+    {
+      "code": "not_evaluated",
+      "hosts": 1
+    }
+  ],
+  "counts": {
+    "hosts": 40,
+    "affected": 1,
+    "not_affected": 38,
+    "not_known": 1,
+    "open_findings": 2,
+    "resolved_findings": 5
+  },
+  "not_affected_besides": [
+    {
+      "code": "vendor_packages_untracked",
+      "hosts": 4
+    }
+  ],
+  "severity": "high",
+  "known_exploited": true,
+  "kev": {
+    "date_added": "2026-12-21",
+    "due_date": "2027-01-11",
+    "known_ransomware": false
+  },
+  "epss": {
+    "score": 0.42,
+    "percentile": 0.97,
+    "score_date": "2026-12-26"
+  },
+  "advisories": [
+    {
+      "id": "DEBIAN-CVE-2099-0001",
+      "severity": "high",
+      "published_at": "2026-12-19T00:00:00Z",
+      "modified_at": "2026-12-20T00:00:00Z",
+      "withdrawn_at": null,
+      "packages": [
+        {
+          "ecosystem": "Debian:13",
+          "source_package": "openssl",
+          "fixed_version": "3.5.1-1+deb13u1",
+          "ubuntu_pro_pocket": null
+        }
+      ]
+    }
+  ],
+  "advisories_truncated": false,
+  "data": [
+    {
+      "ecosystem": "Debian:13",
+      "updated_at": "2026-12-27T08:01:10Z",
+      "stale": false,
+      "unreadable_records": 0
+    }
+  ],
+  "caveats": [],
+  "hosts": [
+    {
+      "id": 1201,
+      "hostname": "vm-01.example.lan",
+      "enrollment_state": "active",
+      "last_evaluated_at": "2026-12-27T08:01:10Z",
+      "evaluated": true,
+      "evaluated_at": "2026-12-27T08:01:10Z",
+      "package_report_received_at": "2026-12-27T08:00:02Z",
+      "caveats": [],
+      "answer": "affected",
+      "not_known_because": null,
+      "open_findings": 2,
+      "resolved_findings": 0
+    }
+  ],
+  "next_cursor": null
+}

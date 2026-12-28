@@ -42,7 +42,7 @@ Every write checks the host's state after locking the host row, in the transacti
 
 ### List by hostname
 
-- `hostname` is required (`422` without it): the endpoint never lists the fleet.
+- `hostname` is required (`422` without it). Since #553 ([ADR 0041](../../decisions/0041-operator-api-reads.md)), `all=true` instead lists the fleet.
 - It matches exactly after the model's normalisation. Retired hosts are left out unless `include_retired=true`.
 - Hostnames are not unique, so it returns an array, ordered by id, at most 50 per page, with a keyset cursor (`after=<id>`, ADR 0026 style), served by `index_hosts_on_hostname`, which #347 makes `(hostname, id)` (below).
 

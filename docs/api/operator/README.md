@@ -1,6 +1,6 @@
 # Operator API (v1)
 
-The API that provisioning tools on the LAN use to pre-register, read, re-enroll, and retire the hosts they create ([ADR 0033](../../decisions/0033-operator-api.md), FR-S.6). Its conventions are the agent API's ([../README.md](../README.md), DEC-08), with the differences listed here. This contract is the source of truth: the server validates write bodies against the schemas in [`schemas/v1/`](schemas/v1/) at runtime, and the request specs load them and the examples in [`examples/v1/`](examples/v1/).
+The API that provisioning tools on the LAN use to pre-register, read, re-enroll, and retire the hosts they create ([ADR 0033](../../decisions/0033-operator-api.md), FR-S.6), and that other tools use to read findings, packages, CIS results and CVEs ([ADR 0041](../../decisions/0041-operator-api-reads.md), FR-6.7). Its conventions are the agent API's ([../README.md](../README.md), DEC-08), with the differences listed here. This contract is the source of truth: the server validates write bodies against the schemas in [`schemas/v1/`](schemas/v1/) at runtime, and the request specs load them and the examples in [`examples/v1/`](examples/v1/).
 
 ## Where
 
@@ -26,8 +26,10 @@ Fixed at creation; none implies another.
 | Scope | Allows |
 |---|---|
 | `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
-| `hosts:read` | Read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
-| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, and the fleet's daily compliance totals |
+| `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
+| `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, and the fleet's daily compliance totals |
+| `findings:read` | Read the vulnerability findings of any host, with its hostname, follow their changes, and look up a CVE across the fleet |
+| `packages:read` | Read the installed packages of any host |
 | `hosts:reenroll` | **High risk.** Issue a new enrollment token for its own **active** host, starting its re-enrollment |
 | `hosts:retire` | Retire its own host, which revokes its agent credential |
 
@@ -46,8 +48,14 @@ Every request: the failed-authentication lockout for the client address, then au
 | `POST /hosts/:id/reenroll` | `hosts:reenroll` | `201` | `{}` ([`reenroll.request`](schemas/v1/reenroll.request.schema.json)) | `host-token.response` |
 | `POST /hosts/:id/retire` | `hosts:retire` | `200` | [`retire.request`](schemas/v1/retire.request.schema.json): `{"hostname": ...}` | [`host.response`](schemas/v1/host.response.schema.json) |
 | `GET /hosts?hostname=` | `hosts:read` | `200` | `hostname` (required), `include_retired=true\|false`, `after=<id>` | [`hosts.response`](schemas/v1/hosts.response.schema.json) |
+| `GET /hosts?all=true` | `hosts:read` | `200` | `all=true`, `include_retired=true\|false`, `limit`, `after=<id>` | `hosts.response` |
 | `GET /hosts/:id` | `hosts:read` | `200` | none | `host.response` |
 | `GET /hosts/:id/compliance` | `compliance:read` | `200` | none | [`compliance.response`](schemas/v1/compliance.response.schema.json) |
+| `GET /findings` | `findings:read` | `200` | filters, `limit`, `cursor`, `updated_since` ([Findings](#findings-get-findings-and-get-hostsidfindings)) | [`findings.response`](schemas/v1/findings.response.schema.json) |
+| `GET /hosts/:id/findings` | `findings:read` | `200` | the same | [`host-findings.response`](schemas/v1/host-findings.response.schema.json) |
+| `GET /cves/:id` | `findings:read` | `200` | `answer`, `limit`, `cursor` ([CVEs](#cves-get-cvesid)) | [`cve.response`](schemas/v1/cve.response.schema.json) |
+| `GET /hosts/:id/packages` | `packages:read` | `200` | `name`, `source`, `architecture`, `limit`, `cursor` ([Packages](#packages-get-hostsidpackages)) | [`host-packages.response`](schemas/v1/host-packages.response.schema.json) |
+| `GET /hosts/:id/cis-results` | `compliance:read` | `200` | `result`, `severity`, `limit`, `cursor` ([CIS results](#cis-results-get-hostsidcis-results)) | [`cis-results.response`](schemas/v1/cis-results.response.schema.json) |
 | `GET /compliance/daily-totals?from=&to=` | `compliance:read` | `200` | `from`, `to` (required, UTC days) | [`compliance-daily-totals.response`](schemas/v1/compliance-daily-totals.response.schema.json) |
 
 `:id` is the host's numeric id. Each write is in the audit log with the service credential as actor; reads are not.
@@ -81,7 +89,8 @@ The body must carry the host's hostname (compared after the same normalisation),
 ### Reads
 
 - `GET /hosts/:id`: any host, retired included.
-- `GET /hosts?hostname=`: the hosts with exactly that hostname (after normalisation), ordered by id, 50 at most. `hostname` is required (`422 invalid_request`), so this endpoint never lists the fleet. That is not a confidentiality control: `GET /hosts/:id` reads any host, so a `hosts:read` credential can walk ids at the read limit. Retired hosts are left out unless `include_retired=true`. When there are more, `next_after` is an id: pass it as `after=` for the next page; it is `null` on the last. Any other query parameter is refused (`422 invalid_request`). A hostname no host could have (over 253 characters, or not RFC 1123 labels, a NUL included), a bad `after` or `include_retired`, and a query string that cannot be parsed (invalid %-encoding or UTF-8, or one name as both a value and a list) are `400 validation_failed`.
+- `GET /hosts?hostname=`: the hosts with exactly that hostname (after normalisation), ordered by id, 50 at most. `hostname` is required (`422 invalid_request`), unless `all=true` asks for the fleet (below), so a script whose hostname is empty never gets every host by accident. Retired hosts are left out unless `include_retired=true`. When there are more, `next_after` is an id: pass it as `after=` for the next page; it is `null` on the last. Any other query parameter is refused (`422 invalid_request`). A hostname no host could have (over 253 characters, or not RFC 1123 labels, a NUL included), a bad `after` or `include_retired`, and a query string that cannot be parsed (invalid %-encoding or UTF-8, or one name as both a value and a list) are `400 validation_failed`.
+- `GET /hosts?all=true`: every host, ordered by id, `limit` at a time (100 by default, 500 at most), with the same `after` and `include_retired`. It takes no `hostname`.
 - A host is `id`, `name`, `hostname`, `enrollment_state` (`pending`, `active`, `revoked`, `retired`), `liveness` (`online`, `stale`, `offline` for an active host; `null` otherwise and before its first heartbeat), `agent_version`, `first_seen_at`, `last_seen_at`, `tags`, `managed` (whether your lineage pre-registered it, so your write scopes can act on it), and `distribution`. Never the machine identifier, an agent credential, or a token.
 - **`distribution`** (owner decision 9 of [ADR 0036](../../decisions/0036-ubuntu-2604-lts.md), 2026-12-07; UB-API, [#405](https://github.com/hostilecity/fleet-cmdb/issues/405)): `id` and `version_id` as the host's latest inventory reports them from os-release `ID` and `VERSION_ID` (self-reported, like every agent fact: a host can claim another distribution, and so mislead only about itself), and `in_fleet_profile`, whether that pair is a row of the fleet profile (`debian` `13`, `ubuntu` `26.04`; DEC-01, DEC-36), compared as vulnerability matching compares it: `version_id` exactly, never as a number, `id` without regard to case. It says only what is known of the host's **current** machine:
   - `null` before the host's first inventory (a pre-registered host, or an enrolled one that has not reported): nothing is known, so nothing is claimed.
@@ -151,6 +160,98 @@ Any host, retired included, like `GET /hosts/:id`: a read is not limited to your
 - the flaws of packages from other sources: vendor repositories, snaps and software installed without apt. The caveats above say that a host has vendor packages, snaps or outside sources, never what is wrong with them. Software installed without apt gives no caveat at all;
 - a deviation newer than the host's latest config report (every 6 hours).
 
+### Lists: limit, cursor and what is refused
+
+For `/findings`, `/hosts/:id/findings`, `/cves/:id`, `/hosts/:id/packages` and `/hosts/:id/cis-results` (API-FINDINGS, [ADR 0041](../../decisions/0041-operator-api-reads.md)):
+
+- `limit` is 1 to 500, 100 by default.
+- **Go on until `next_cursor` is `null`:** send the same request again with `cursor=` set to it. A page can have fewer rows than `limit`, or none, and still have a next one. Only `limit` may change between pages.
+- A cursor is opaque. One used with another path or other filters is `400 validation_failed`.
+- An unknown parameter is `422 invalid_request`, and a value outside its list is `400 validation_failed`, so a typo never reads as "nothing found".
+- **`409 resync_required`:** the place a cursor or `updated_since` names cannot be followed any more. Start again without both, and replace what you kept.
+- Reads are of any host, retired included, and are not audited.
+
+### Findings (`GET /findings` and `GET /hosts/:id/findings`)
+
+One finding is one advisory on one binary package of one host.
+
+| Parameter | Values |
+|---|---|
+| `state` | `open`, `reopened`, `resolved`, or `active` (open and reopened) |
+| `bucket` | `fix`, `attention`, `low_risk`, `ignorable`, or `not_triaged`. Active findings only |
+| `severity` | `critical`, `high`, `medium`, `low`, `unknown` |
+| `known_exploited` | `true` or `false`. A finding not triaged yet is in neither |
+| `package` | A binary package's exact name |
+| `cve` | A CVE id |
+
+Without a filter, every finding is listed, resolved ones and those of retired hosts included. For the numbers of the dashboard, count the active findings of hosts whose `enrollment_state` is `active`.
+
+**No findings is not "no vulnerabilities".** Each answer says what it rests on:
+
+- `hosts` (or `host`) has each host's `evaluated` flag, times and `caveats`, exactly as the [compliance read](#compliance-get-hostsidcompliance) gives them. A host that is not evaluated keeps the findings of its last evaluation, at `last_evaluated_at`.
+- `fleet` counts the active hosts that are not evaluated. They may have no finding here, and nothing is known of them.
+- For one CVE, ask `/cves/:id`. An empty list for `cve=` does not say why it is empty.
+
+**Following changes.** The last page of a listing carries `updated_since`.
+
+1. List everything once, and keep each finding by its `id`.
+2. Later, send the last page's `updated_since` as `updated_since=`. The answer has the findings that changed since, oldest change first, each as it is now, and in `deleted` those deleted since. Replace or add each finding by `id`, and remove the deleted ones.
+3. Take `updated_since` from the last page of that answer for the next time.
+
+- **Nothing is missed,** whatever order the server's transactions finish in. A finding that changed several times comes once, as it is now.
+- **What can repeat:** a finding that changed while you were listing, or shortly before, can be in the listing and again, once, in a later follow-up. Two follow-ups never give the same change. After the server's database was restored, an unchanged finding can come again once.
+- **It is not a time,** and it is never one you make up. It can be followed for 30 days. After that, or after the database was restored, the answer is `409 resync_required`.
+- **Only `package` can be used with it.** With any other filter a finding that leaves the filter would silently stop appearing, so a listing with one gives `updated_since: null`, and sending both is `422 invalid_request`. Follow everything and filter what you receive.
+- **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
+- **Not a change of the finding:** a new installed version that is still affected, or a new severity or CVE id of its advisory. Those three fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
+- **So list everything again on a schedule,** for example once a day, and replace what you kept. Otherwise a copy that only follows changes can keep `unknown` for an advisory that has since become `critical`.
+- **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's). `null` in the fleet's list means that the server cannot tell, until its operator has built an index after an upgrade.
+
+**The fields** are described in the [schema](schemas/v1/findings.response.schema.json). `rule` is the triage rule that chose the bucket ([ADR 0032](../../decisions/0032-vulnerability-triage-buckets.md)). A `null` `bucket` on an open finding means it is not triaged yet, never that it is low risk.
+
+### CVEs (`GET /cves/:id`)
+
+Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of three, for the fleet and for each host:
+
+| Answer | A host | The fleet |
+|---|---|---|
+| `affected` | Has an open finding of it. One kept from an earlier evaluation counts | At least one active host is |
+| `not_known` | Has none, and that proves nothing: see the reasons | No host is affected, and at least one is not known, or there is no active host |
+| `not_affected` | Every package it reported was compared with current advisories that name the CVE for its distribution, and none is affected | Every active host is |
+
+`not_known_because` counts the hosts by the first reason that holds:
+
+| Code | Meaning |
+|---|---|
+| `not_evaluated` | The host is not evaluated now |
+| `cve_not_in_data` | No advisory in force names the CVE for the host's distribution. **This is not proof of safety** |
+| `advisory_data_stale` | The advisory data for the host's distribution is old, or was never imported in full |
+| `advisory_data_unreadable` | The last full import could not read a record that may name this CVE. One that is another CVE's own record is ruled out |
+| `matching_failed` | A re-matching run failed, or the host's own matching gave up, so its packages may not have been compared with the newest advisories |
+| `matching_pending` | Such a run or job waits or is running, normally for minutes after an import or a report |
+| `package_report_old` | The host's last package report is older than the dashboard's badge setting (3 days by default), or there is none |
+| `package_report_pending` | The host's newest package list has not been matched yet |
+| `packages_not_checked` | A package could not be compared with an advisory naming the CVE, or the host's report left a package out: an interrupted installation, or a line the agent could not read |
+| `backport_not_compared` | The host has a backport of an affected source package, and there is no data for that source in the release the backport is built from |
+
+- `answer=affected|not_affected|not_known` chooses the hosts listed (affected by default). For what is installed on one of them, use `/hosts/:id/findings?cve=`.
+- `data` says how old each distribution's advisory data is, and how many records could not be read. `caveats` lists the fleet-wide codes.
+- `known_exploited` is `null` when the server never imported CISA's catalog.
+- **Not covered:** software that is not a package of the distribution. A vendor's `nginx` can have the flaw while the answer is `not_affected`. `not_affected_besides` counts the `not_affected` hosts with snaps, with packages from other apt sources or a vendor's repository, and those of which the server does not know (`baseline_unknown`); `answer=not_affected` lists them with their caveats. Software installed without apt is never seen.
+
+### Packages (`GET /hosts/:id/packages`)
+
+The packages dpkg lists on the host, from its latest package report, by name and architecture.
+
+- `known: false` means the server has no list of the host's current machine. `packages` is then `null`, never empty, and `not_known_because` says why: `reenrolled` (the rebuilt machine has not reported), `no_package_report`, `unsupported_package_manager` or `package_database_unreadable`.
+- `unreadable: true` with `known: true`: the latest report could not read the package database, and these are the packages of the last one that could.
+- `caveats` has the compliance read's codes that are about packages and their sources.
+- When the host sends another list while you read, the next page is `409 resync_required`, so two lists are never mixed.
+
+### CIS results (`GET /hosts/:id/cis-results`)
+
+The host's result for each CIS-aligned rule, by rule key: the rows the compliance read counts, with the same `evaluated`, times, `score` and `caveats`. A host that is not evaluated has `results: null`. As there, never a rule's text or what the fact was. `reason` says in words why a rule has no pass or fail.
+
 ### Daily compliance totals (`GET /compliance/daily-totals`)
 
 The fleet's CIS-aligned totals for each UTC day of a range, by distribution, for a trend in a report ([CIS-TREND](../../backlog/specs/cis-trend.md)). Counts only: no host and no rule. Not audited.
@@ -192,9 +293,10 @@ The agent API's shape ([`schemas/v1/error.response.schema.json`](schemas/v1/erro
 | 409 | `host_exists` | Pre-registering a hostname a host that is not retired has; `error.host_id` names it |
 | 409 | `host_enrolled` | A new token for a host that has enrolled (use `hosts:reenroll`) |
 | 409 | `host_not_active` | Re-enrolling a host that is pending, revoked, or retired |
+| 409 | `resync_required` | A `cursor` or `updated_since` that cannot be followed any more: start again without both |
 | 409 | `host_retired` | A new token for, or retiring, a retired host |
 | 413 | `payload_too_large` | Body over the limit |
-| 422 | `invalid_request` | An unknown field on a write (`details` names each); a list without `hostname`, a range without `from` or `to`, or an unknown query parameter |
+| 422 | `invalid_request` | An unknown field on a write (`details` names each); a list of hosts with neither `hostname` nor `all=true`; a range without `from` or `to`; an unknown query parameter; `updated_since` with a filter it cannot follow |
 | 422 | `hostname_mismatch` | Retire, when the body's hostname is not the host's |
 | 429 | `rate_limited` | Over a limit below; `Retry-After` says when to try again |
 | 503 | `overloaded` | A pre-registration waited too long for its lock; `Retry-After` says when to try again |

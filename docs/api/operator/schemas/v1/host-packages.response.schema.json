@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Installed packages of one host",
+  "description": "Body of GET /api/operator/v1/hosts/:id/packages (scope packages:read, any host, retired included): the packages dpkg lists, by name and architecture, from the latest package report. Never what apt does not manage.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "host",
+    "known",
+    "not_known_because",
+    "unreadable",
+    "package_count",
+    "skipped_count",
+    "packages",
+    "next_cursor"
+  ],
+  "properties": {
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "hostname",
+        "enrollment_state",
+        "package_report_received_at",
+        "caveats"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hostname": {
+          "type": "string",
+          "maxLength": 253
+        },
+        "enrollment_state": {
+          "enum": [
+            "pending",
+            "active",
+            "revoked",
+            "retired"
+          ]
+        },
+        "package_report_received_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time",
+          "description": "When the host's latest package report arrived, or null."
+        },
+        "caveats": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The compliance read's caveats about what is installed and where it comes from, with their meaning there.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "code",
+              "scope"
+            ],
+            "properties": {
+              "code": {
+                "enum": [
+                  "distribution_not_in_profile",
+                  "snaps_installed",
+                  "apt_sources_outside_baseline",
+                  "vendor_packages_untracked",
+                  "baseline_unknown",
+                  "package_report_old"
+                ]
+              },
+              "scope": {
+                "const": "host"
+              }
+            }
+          }
+        }
+      }
+    },
+    "known": {
+      "type": "boolean",
+      "description": "Whether the server has a package list of the host's current machine. When false, packages and the counts are null, never empty."
+    },
+    "not_known_because": {
+      "enum": [
+        "reenrolled",
+        "no_package_report",
+        "unsupported_package_manager",
+        "package_database_unreadable",
+        null
+      ]
+    },
+    "unreadable": {
+      "type": "boolean",
+      "description": "The latest report could not read the package database. When known is true, the packages are those of the last one that could."
+    },
+    "package_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "skipped_count": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "Packages the report named but did not list as installed (not in packages)."
+    },
+    "packages": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "architecture",
+          "version",
+          "source_package"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "architecture": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "version": {
+            "type": "string",
+            "maxLength": 256
+          },
+          "source_package": {
+            "type": "string",
+            "maxLength": 128
+          }
+        }
+      }
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Send the same request with cursor= set to this for the next page; null on the last."
+    }
+  },
+  "if": {
+    "properties": {
+      "known": {
+        "const": false
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "package_count": {
+        "type": "null"
+      },
+      "skipped_count": {
+        "type": "null"
+      },
+      "packages": {
+        "type": "null"
+      },
+      "next_cursor": {
+        "type": "null"
+      },
+      "not_known_because": {
+        "type": "string"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "package_count": {
+        "type": "integer"
+      },
+      "skipped_count": {
+        "type": "integer"
+      },
+      "packages": {
+        "type": "array"
+      },
+      "not_known_because": {
+        "type": "null"
+      }
+    }
+  }
+}

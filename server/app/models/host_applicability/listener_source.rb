@@ -26,6 +26,12 @@ class HostApplicability
     # kernel before Linux 5.14: loaded_by_listeners NULL), :expired (the scan is older than LISTENER_FRESH), or :known.
     def coverage(host_id, now:) = evidence(host_id, now:).coverage
 
+    # The same for many hosts, in one query: { host id => coverage }.
+    def coverages(host_ids, now:)
+      rows = HostApplicability.where(host_id: host_ids).index_by(&:host_id)
+      host_ids.index_with { |id| coverage_of(rows[id], now) }
+    end
+
     # The coverage, and with it, when :known, the packages a process holding a socket on the network loads and when the
     # server received that scan, from the same row in the same query, for the tab's "Listening on the network" filter
     # (#280): the filter and the note beside it never read two different states of the row. Packages are [] unless

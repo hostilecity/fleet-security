@@ -1,0 +1,30 @@
+{
+  "host": {
+    "id": 1201,
+    "hostname": "vm-01.example.lan",
+    "enrollment_state": "active",
+    "distribution": {
+      "id": "debian",
+      "version_id": "13",
+      "in_fleet_profile": true
+    }
+  },
+  "evaluated": true,
+  "evaluated_at": "2026-12-27T08:01:10Z",
+  "config_report_received_at": "2026-12-27T08:01:10Z",
+  "score": 0.95,
+  "caveats": [],
+  "results": [
+    {
+      "rule": "ssh-max-auth-tries",
+      "rule_version": 2,
+      "severity": "medium",
+      "result": "fail",
+      "reason": null,
+      "evaluated_at": "2026-12-27T08:01:10Z",
+      "changed_at": "2026-12-01T08:00:04Z",
+      "title": "Limit SSH authentication tries"
+    }
+  ],
+  "next_cursor": null
+}

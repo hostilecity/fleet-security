@@ -1,0 +1,21 @@
+{
+  "host": {
+    "id": 1201,
+    "hostname": "vm-01.example.lan",
+    "enrollment_state": "active",
+    "package_report_received_at": "2026-12-27T08:00:02Z",
+    "caveats": [
+      {
+        "code": "snaps_installed",
+        "scope": "host"
+      }
+    ]
+  },
+  "known": false,
+  "not_known_because": "reenrolled",
+  "unreadable": false,
+  "package_count": null,
+  "skipped_count": null,
+  "packages": [],
+  "next_cursor": null
+}

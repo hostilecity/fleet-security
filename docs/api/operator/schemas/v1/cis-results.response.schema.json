@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CIS-aligned results of one host",
+  "description": "Body of GET /api/operator/v1/hosts/:id/cis-results (scope compliance:read, any host, retired included): the rows the compliance read counts. Never a rule's text, or the value a fact had.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "host",
+    "evaluated",
+    "evaluated_at",
+    "config_report_received_at",
+    "score",
+    "caveats",
+    "results",
+    "next_cursor"
+  ],
+  "properties": {
+    "host": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "hostname",
+        "enrollment_state",
+        "distribution"
+      ],
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "hostname": {
+          "type": "string",
+          "maxLength": 253
+        },
+        "enrollment_state": {
+          "enum": [
+            "pending",
+            "active",
+            "revoked",
+            "retired"
+          ]
+        },
+        "distribution": {
+          "description": "The host's distribution as its latest inventory reports it (os-release `ID` and `VERSION_ID`, self-reported, threat model U6), and whether that pair is exactly a row of the fleet profile's table (DEC-01, DEC-36): Debian 13 or Ubuntu 26.04 LTS. null before the host's first inventory: nothing is known, so nothing is claimed. Never pretty_name, the kernel, the matching profile, or anything about Ubuntu Pro (a Pro host reads as any host of its release; ADR 0036 Amendment 1). Owner decision 9 of DEC-36 (2026-12-07); served and required from the release with UB-API (#405). A v1 client that accepted it as optional still validates.",
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "version_id",
+            "in_fleet_profile"
+          ],
+          "properties": {
+            "id": {
+              "description": "os-release `ID`, for example `debian` or `ubuntu`; null when the host did not report it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            },
+            "version_id": {
+              "description": "os-release `VERSION_ID`, for example `13` or `26.04`; null when the host did not report it.",
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 64
+            },
+            "in_fleet_profile": {
+              "description": "Whether `id` and `version_id` are a row of the fleet profile's table (`debian` `13`, `ubuntu` `26.04`), compared as vulnerability matching compares them: `version_id` exactly, never as a number, and `id` without regard to case. false for any other release (`ubuntu` `26.10` or `24.04`), another distribution, or a missing `id` or `version_id`, and then the host is not evaluated for vulnerabilities. true is never given with a null `id` or `version_id`.",
+              "type": "boolean"
+            }
+          },
+          "if": {
+            "type": "object",
+            "required": [
+              "in_fleet_profile"
+            ],
+            "properties": {
+              "in_fleet_profile": {
+                "const": true
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version_id": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      }
+    },
+    "evaluated": {
+      "type": "boolean",
+      "description": "As cis.evaluated of the compliance read. When false, results is null."
+    },
+    "evaluated_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "The latest evaluation of a rule on the host (results other than not evaluated). For an evaluated host with no such stored result (no rule can apply to its os, UB-CIS-SKIP), the time its latest config report arrived."
+    },
+    "config_report_received_at": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "date-time",
+      "description": "When the host's latest config report arrived, or null."
+    },
+    "score": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "maximum": 1,
+      "description": "passed / (passed + failed + not_readable); null when that sum is 0 or the part is not evaluated."
+    },
+    "caveats": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "Each listed state in which the counts may be behind the evidence. scope is host (about this host) or fleet (a fleet-wide state that may or may not reach it). A tool must treat a code it does not recognise as not accepted.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "scope"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "not_evaluated",
+              "distribution_not_in_profile",
+              "config_report_overdue",
+              "config_report_pending",
+              "rule_evaluation_pending",
+              "rule_evaluation_failed"
+            ]
+          },
+          "scope": {
+            "enum": [
+              "host",
+              "fleet"
+            ]
+          }
+        }
+      }
+    },
+    "results": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "rule",
+          "rule_version",
+          "severity",
+          "result",
+          "reason",
+          "evaluated_at",
+          "changed_at"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The rule's key."
+          },
+          "rule_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low"
+            ]
+          },
+          "result": {
+            "enum": [
+              "pass",
+              "fail",
+              "not_readable",
+              "not_applicable",
+              "not_evaluated"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "description": "Why there is no pass or fail, in words for people. null for a pass or a fail."
+          },
+          "evaluated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the rule was last evaluated on the host. null for a rule that has no stored result."
+          },
+          "changed_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the result last changed."
+          }
+        }
+      },
+      "description": "By rule key."
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Send the same request with cursor= set to this for the next page; null on the last."
+    }
+  },
+  "if": {
+    "properties": {
+      "evaluated": {
+        "const": false
+      }
+    }
+  },
+  "then": {
+    "properties": {
+      "evaluated_at": {
+        "type": "null"
+      },
+      "score": {
+        "type": "null"
+      },
+      "results": {
+        "type": "null"
+      },
+      "next_cursor": {
+        "type": "null"
+      }
+    }
+  },
+  "else": {
+    "properties": {
+      "results": {
+        "type": "array"
+      },
+      "evaluated_at": {
+        "type": "string"
+      }
+    }
+  }
+}

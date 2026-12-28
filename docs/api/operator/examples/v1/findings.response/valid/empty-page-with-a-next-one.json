@@ -1,0 +1,19 @@
+{
+  "fleet": {
+    "hosts": 40,
+    "evaluated": 39,
+    "not_evaluated": 1,
+    "caveats": [
+      {
+        "code": "epss_data_stale",
+        "scope": "fleet"
+      }
+    ]
+  },
+  "hosts": [],
+  "findings": [],
+  "deleted": [],
+  "changes_waiting": false,
+  "next_cursor": "eyJleGFtcGxlIjoiY3Vyc29yIn0",
+  "updated_since": null
+}

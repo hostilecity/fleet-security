@@ -1,0 +1,24 @@
+{
+  "host": {
+    "id": 1201,
+    "hostname": "vm-01.example.lan",
+    "enrollment_state": "active",
+    "distribution": {
+      "id": "debian",
+      "version_id": "13",
+      "in_fleet_profile": true
+    }
+  },
+  "evaluated": false,
+  "evaluated_at": null,
+  "config_report_received_at": "2026-12-27T08:01:10Z",
+  "score": null,
+  "caveats": [
+    {
+      "code": "not_evaluated",
+      "scope": "host"
+    }
+  ],
+  "results": null,
+  "next_cursor": null
+}

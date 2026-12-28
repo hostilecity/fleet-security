@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_27_553003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -473,6 +473,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.check_constraint "jsonb_typeof(evidence) = 'object'::text AND octet_length(evidence::text) <= 8192", name: "finding_decisions_evidence_object"
     t.check_constraint "kind::text <> 'control'::text OR confirmed", name: "finding_decisions_control_confirmed"
     t.check_constraint "kind::text = ANY (ARRAY['control'::character varying, 'accepted'::character varying]::text[])", name: "finding_decisions_kind_valid"
+  end
+
+  create_table "finding_deletions", id: :bigint, default: nil, force: :cascade do |t|
+    t.bigint "host_id", null: false
+    t.string "package", limit: 128, null: false
+    t.bigint "changed_tx", default: -> { "((pg_current_xact_id())::text)::bigint" }, null: false
+    t.datetime "deleted_at", default: -> { "timezone('UTC'::text, now())" }, null: false
+    t.index ["changed_tx", "id"], name: "index_finding_deletions_on_changed_tx_and_id"
+    t.index ["deleted_at"], name: "index_finding_deletions_on_deleted_at"
+    t.index ["host_id", "changed_tx", "id"], name: "index_finding_deletions_on_host_id_and_changed_tx_and_id"
   end
 
   create_table "host_applicability", primary_key: "host_id", id: :bigint, default: nil, force: :cascade do |t|
@@ -1062,7 +1072,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.index ["lineage_id"], name: "index_service_credentials_one_live_per_lineage", unique: true, where: "(revoked_at IS NULL)"
     t.index ["replaced_from_id"], name: "index_service_credentials_on_replaced_from_id", unique: true
     t.check_constraint "(replaced_from_id IS NULL) = (lineage_id = id)", name: "service_credentials_lineage_root"
-    t.check_constraint "cardinality(scopes) > 0 AND scopes <@ ARRAY['hosts:preregister'::character varying, 'hosts:read'::character varying, 'compliance:read'::character varying, 'hosts:reenroll'::character varying, 'hosts:retire'::character varying]", name: "service_credentials_scopes_valid"
+    t.check_constraint "cardinality(scopes) > 0 AND scopes <@ ARRAY['hosts:preregister'::character varying, 'hosts:read'::character varying, 'compliance:read'::character varying, 'findings:read'::character varying, 'packages:read'::character varying, 'hosts:reenroll'::character varying, 'hosts:retire'::character varying]", name: "service_credentials_scopes_valid"
     t.check_constraint "key_id::text ~~ 'svc\\_%'::text", name: "service_credentials_key_id_prefix"
     t.check_constraint "replaced_from_id IS NULL OR replaced_from_id < id", name: "service_credentials_replaced_from_earlier"
   end
@@ -1322,7 +1332,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
     t.boolean "kev"
     t.integer "listener", limit: 2
     t.boolean "pro_fix", default: false, null: false
+    t.bigint "changed_tx", default: -> { "((pg_current_xact_id())::text)::bigint" }, null: false
     t.index ["advisory_id"], name: "index_vulnerability_findings_on_advisory_id"
+    t.index ["changed_tx", "id"], name: "index_vulnerability_findings_on_changed_tx_and_id"
     t.index ["host_id", "advisory_id", "package", "architecture"], name: "index_vulnerability_findings_unique", unique: true
     t.index ["last_ecosystem", "last_source", "host_id"], name: "index_vulnerability_findings_fix_available", where: "(bucket = 1)", include: ["bucket_rule", "advisory_id"]
     t.index ["resolved_at", "id"], name: "index_vulnerability_findings_removed", where: "(((state)::text = 'resolved'::text) AND ((resolution)::text = 'removed'::text))"
@@ -2770,6 +2782,36 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
       $function$
   SQL
 
+  create_function :vulnerability_finding_changed, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.vulnerability_finding_changed()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- Stamps a finding with the transaction that changed it (API-FINDINGS #553, ADR 0041; FindingChanges). The id of the
+        -- top-level transaction, so savepoints do not matter, and 64 bits wide (xid8), so it never wraps.
+        NEW.changed_tx := pg_current_xact_id()::text::bigint;
+        RETURN NEW;
+      END;
+      $function$
+  SQL
+
+  create_function :vulnerability_findings_deleted, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.vulnerability_findings_deleted()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- Leaves a row for each deleted finding, stamped with this transaction by its default, so a client that follows
+        -- changes is told of it (API-FINDINGS #553, ADR 0041; FindingChanges). old_rows: the statement's deleted findings.
+        INSERT INTO finding_deletions (id, host_id, package)
+        SELECT id, host_id, package FROM old_rows
+        ON CONFLICT (id) DO NOTHING;
+        RETURN NULL;
+      END;
+      $function$
+  SQL
+
   create_trigger :audit_entries_no_update_or_delete, sql_definition: <<-SQL
       CREATE TRIGGER audit_entries_no_update_or_delete BEFORE DELETE OR UPDATE ON public.audit_entries FOR EACH ROW EXECUTE FUNCTION audit_entries_append_only()
   SQL
@@ -2896,6 +2938,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_27_552001) do
 
   create_trigger :host_compliance_summaries_hosts_update, sql_definition: <<-SQL
       CREATE TRIGGER host_compliance_summaries_hosts_update AFTER UPDATE ON public.hosts REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION host_compliance_summaries_changed()
+  SQL
+
+  create_trigger :vulnerability_findings_changed, sql_definition: <<-SQL
+      CREATE TRIGGER vulnerability_findings_changed BEFORE UPDATE ON public.vulnerability_findings FOR EACH ROW WHEN ((((((((((((((((old.state)::text IS DISTINCT FROM (new.state)::text) OR ((old.resolution)::text IS DISTINCT FROM (new.resolution)::text)) OR (old.first_seen_at IS DISTINCT FROM new.first_seen_at)) OR (old.resolved_at IS DISTINCT FROM new.resolved_at)) OR (old.reopened_at IS DISTINCT FROM new.reopened_at)) OR ((old.last_source)::text IS DISTINCT FROM (new.last_source)::text)) OR ((old.last_installed_version)::text IS DISTINCT FROM (new.last_installed_version)::text)) OR ((old.last_fixed_version)::text IS DISTINCT FROM (new.last_fixed_version)::text)) OR ((old.last_ecosystem)::text IS DISTINCT FROM (new.last_ecosystem)::text)) OR (old.bucket IS DISTINCT FROM new.bucket)) OR (old.bucket_rule IS DISTINCT FROM new.bucket_rule)) OR (old.kev IS DISTINCT FROM new.kev)) OR (old.listener IS DISTINCT FROM new.listener)) OR (old.pro_fix IS DISTINCT FROM new.pro_fix))) EXECUTE FUNCTION vulnerability_finding_changed()
+  SQL
+
+  create_trigger :vulnerability_findings_deleted, sql_definition: <<-SQL
+      CREATE TRIGGER vulnerability_findings_deleted AFTER DELETE ON public.vulnerability_findings REFERENCING OLD TABLE AS old_rows FOR EACH STATEMENT EXECUTE FUNCTION vulnerability_findings_deleted()
   SQL
 
   create_trigger :host_compliance_summaries_findings_insert, sql_definition: <<-SQL

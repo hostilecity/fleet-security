@@ -264,6 +264,18 @@ On the VM, as root:
 
 If the agent was restarted while the upgrade ran, the upgrade went on in its own unit and the task reports how it ended once it has; there is nothing to repair unless that result says so ([agent-task-privileges.md](agent-task-privileges.md#agent-restarts-while-a-task-runs)).
 
+## The operator API reports no changes
+
+A tool that follows findings (`updated_since`) gets no changes although hosts are being evaluated, and its answers say `changes_waiting: true`. A transaction that has written something and is still open holds them back, in any database of the same PostgreSQL server ([ADR 0041](../decisions/0041-operator-api-reads.md)). They come, all of them, once it ends. An advisory import is such a transaction: wait for it first (Debian's takes minutes, Ubuntu's up to 30). If they still do not come, as the PostgreSQL superuser:
+
+```sql
+SELECT pid, datname, state, now() - xact_start AS open_for, left(query, 60) AS query
+  FROM pg_stat_activity WHERE backend_xid IS NOT NULL ORDER BY xact_start LIMIT 5;
+SELECT gid, database, prepared FROM pg_prepared_xacts;
+```
+
+One that is `idle in transaction` for long is usually a forgotten session: end it where it was started, or with `SELECT pg_terminate_backend(<pid>)`, which rolls its work back.
+
 ## `/health` is unhealthy
 
 `docker exec fleet-cmdb curl -s http://localhost:3000/health` on the server (or `curl --cacert <(cat agent/trust/*.pem) https://fleet-vm.example.com/health` from a VM on your network) names the failing check; [health-and-jobs.md](health-and-jobs.md) explains each. `backup` fails until a backup has run (the first deploy takes one), and `job_liveness` until a minute or two after a start; both are expected. `audit_guard` is `warning` until the PostgreSQL superuser has run `ops/postgres/audit-guard.sql` ([install-server.md](install-server.md)); it does not make `/health` 503. If `backup` stays `failing`, see "Backups fail" below.
