@@ -18,6 +18,9 @@ class CisExceptionHost < ApplicationRecord
     connection.select_rows(sanitize_sql_array([ sql, ids ])).to_h { |id, hosts| [ id.to_i, hosts&.to_i ] }
   end
 
-  # { rule id => hosts whose failure of it is excepted }, each host once however many exceptions cover it.
+  # Hosts whose failure of the rule is excepted, each once however many exceptions cover it.
+  def self.count_for_rule(rule_id) = where(cis_rule_id: rule_id).distinct.count(:host_id)
+
+  # { rule id => the same } for every rule. It groups every row, so one rule's page uses count_for_rule.
   def self.counts_by_rule = group(:cis_rule_id).distinct.count(:host_id)
 end

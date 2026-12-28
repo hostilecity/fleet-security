@@ -35,7 +35,7 @@
         <% end %>
         <% exceptions.each do |exception| %>
           <tr id="<%= dom_id(exception) %>">
-            <th scope="row"><%= link_to exception.cis_rule.current_version.title, rule_path(exception.cis_rule), class: "name" %><span class="state-note"><%= exception.suspended? ? suspended_words(exception, list.failing_again.fetch(exception.id, 0)) : exception.reason %></span></th>
+            <th scope="row"><%= link_to exception.cis_rule.current_version.title, rule_path(exception.cis_rule), class: "name" %><span class="state-note"><%= check_releases(exception.cis_rule) %></span><span class="state-note"><%= exception.suspended? ? suspended_words(exception, list.failing_again[exception.id]) : exception.reason %></span></th>
             <td><%= exception_target(exception) %></td>
             <% if list.view == "current" %>
               <td class="num"><%= exception_hosts(exception, list.hosts) %></td>

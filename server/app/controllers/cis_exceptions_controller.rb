@@ -23,9 +23,9 @@ class CisExceptionsController < ApplicationController
   def create
     @form = CisExceptionForm.new(form_params)
     @errors = { rule: ("Choose a check." unless @form.rule), target: @form.host_problem }.compact
-    return refuse(:new) if @errors.any? || !(stepped_up = second_factor(new_one: true))
+    return refuse(:new) if @errors.any? || !second_factor(new_one: true)
 
-    finish(CisExceptions.record!(rule: @form.rule, actor: current_operator, params: @form.record_params, stepped_up:), :new) do |exception|
+    finish(CisExceptions.record!(rule: @form.rule, actor: current_operator, params: @form.record_params, stepped_up: stepped_up?), :new) do |exception|
       "Exception added for #{exception.target_words}."
     end
   end
@@ -37,9 +37,9 @@ class CisExceptionsController < ApplicationController
   def update
     @form = params.permit(:reason, :expires_on).to_h.symbolize_keys
     renews = CisExceptions.renews?(@exception, @form[:expires_on])
-    return refuse(:edit) unless (stepped_up = second_factor(new_one: renews))
+    return refuse(:edit) unless second_factor(new_one: renews)
 
-    finish(CisExceptions.save!(@exception, actor: current_operator, params: @form, stepped_up:), :edit) do |exception|
+    finish(CisExceptions.save!(@exception, actor: current_operator, params: @form, stepped_up: stepped_up?), :edit) do |exception|
       "Exception #{renews ? 'renewed' : 'changed'} for #{exception.target_words}, until #{helpers.long_date(exception.expires_on)}."
     end
   end
@@ -57,7 +57,8 @@ class CisExceptionsController < ApplicationController
 
   def form_params = params.permit(:rule, :to, :tag, :host, :host_id, :reason, :expires_on)
 
-  # The result of the code asked for past the limit: true when none is needed or it passed, and nil, with the problem, if not.
+  # Whether to go on: no code is needed as far as this request can see, or it passed. If not, the problem is in @errors.
+  # CisExceptions counts again under the operator's lock, for requests at the same time, so it is told stepped_up? and not this.
   def second_factor(new_one:)
     return true unless new_one && CisExceptions.step_up_needed?(current_operator)
 
@@ -68,6 +69,9 @@ class CisExceptionsController < ApplicationController
     nil
   end
 
+  # Whether a code was accepted, now or in this session's open window. Not the same as needing none (review of #621).
+  def stepped_up? = second_factor_result.passed?
+
   def finish(outcome, view)
     return redirect_to(cis_exceptions_path, notice: yield(outcome.exception)) if outcome.saved?
 
@@ -77,9 +81,9 @@ class CisExceptionsController < ApplicationController
 
   def refuse(view)
     view == :new ? load_form : @exception.reload
-    status = if @second_factor_result&.status == :locked then :too_many_requests
-    elsif @errors.key?(:second_factor_code) then :forbidden
-    else :unprocessable_content
+    status = if !@errors.key?(:second_factor_code) then :unprocessable_content
+    elsif second_factor_result.status == :locked then :too_many_requests
+    else :forbidden
     end
     render view, status:
   end

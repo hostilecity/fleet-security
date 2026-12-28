@@ -7,7 +7,8 @@
 <% turbo_exempts_page_from_cache %>
 <%= crumbs([ "Exceptions", cis_exceptions_path ]) %>
 <div class="page-head"><div><h1><%= heading %></h1></div></div>
-<%= render "problems", errors: %>
+<% focus = problem_focus(errors) %>
+<%= render "problems", errors:, focus: focus == :notice %>
 <% if exception.suspended? && !lapsed %>
   <div class="notice" id="suspended"><strong><%= suspended_words(exception, CisExceptions.failing_hosts(rule, host_id: exception.host_id, tag: exception.tag).count) %>.</strong>
     <p>It was added when the check was <%= exception.severity %>. Renew it to except the check as <%= rule.current_version.severity %>, or end it.</p></div>
@@ -15,7 +16,7 @@
 <div class="form-split">
 <div>
   <dl class="facts tight" id="exception">
-    <dt>Check</dt><dd><%= link_to rule.current_version.title, rule_path(rule) %> <%= severity_tag(rule.current_version.severity) %></dd>
+    <dt>Check</dt><dd><%= link_to rule.current_version.title, rule_path(rule) %> <%= severity_tag(rule.current_version.severity) %><span class="state-note"><%= check_releases(rule) %></span></dd>
     <dt>Applies to</dt><dd><%= exception_target(exception) %></dd>
     <dt>Added</dt><dd><%= long_date(exception.created_at.to_date) %>, <%= exception_author(exception.created_by) %></dd>
     <% if !exception.current? || lapsed %>
@@ -26,8 +27,8 @@
   </dl>
   <% if exception.current? && !lapsed %>
     <%= form_with url: cis_exception_path(exception), method: :post, class: "form", id: "exception_form" do %>
-      <%= render "terms", reason: @form[:reason], expires_on: @form[:expires_on], errors: %>
-      <% if errors[:second_factor_code] || (exception.due? && CisExceptions.step_up_needed?(current_operator)) %><%= render "second_factors/prompt", result: second_factor_result, heading: :h2, intro: errors[:second_factor_code] || "Many exceptions in a short time need a code from your authenticator app." %><% end %>
+      <%= render "terms", reason: @form[:reason], expires_on: @form[:expires_on], errors:, focus:, kept: (exception.expires_on unless exception.suspended?) %>
+      <% if errors[:second_factor_code] || (exception.due? && CisExceptions.step_up_needed?(current_operator)) %><%= render "second_factors/prompt", result: second_factor_result, heading: :h2, autofocus: focus == :second_factor_code, intro: errors[:second_factor_code] || "Many exceptions in a short time need a code from your authenticator app." %><% end %>
       <div class="actions"><button class="btn" type="submit"><%= exception.suspended? ? "Renew exception" : "Save" %></button><%= link_to "Cancel", cis_exceptions_path, class: "btn quiet" %></div>
     <% end %>
     <%= form_with url: end_cis_exception_path(exception), method: :post, class: "form", id: "end_form", "aria-labelledby": "end_heading" do %>

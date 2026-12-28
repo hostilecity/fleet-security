@@ -1,8 +1,10 @@
 # The Exceptions page (CIS-EXCEPTIONS #550; approved mockup exceptions.html): the current exceptions, those that need a decision
 # first and then the newest, or the ended ones, last ended first; of one rule with ?rule=. In keyset pages. A fixed number of
-# statements: the two counts, the page, what its rows name, their hosts, and the failures of its suspended ones.
+# statements: the two counts, the page, what its rows name, their hosts, and the failures of its suspended ones, which are
+# counted only where the exception is on COUNTED hosts or fewer: a tag can be on the whole fleet.
 class CisExceptionList
   PER_PAGE = 50
+  COUNTED = 500
   VIEWS = %w[current ended].freeze
   Key = KeysetPage::Key
 
@@ -36,11 +38,12 @@ class CisExceptionList
   # { exception id => hosts it covers }, nil while they are being counted.
   def hosts = @hosts ||= CisExceptionHost.counts_by_exception(rows.select(&:current?).map(&:id))
 
-  # { exception id => hosts whose failure counts in full again }, of the page's suspended ones.
+  # { exception id => hosts whose failure counts in full again }, of the page's suspended ones; nil for one on more than COUNTED
+  # hosts, whose number is on its own page.
   def failing_again
     @failing_again ||= begin
       ids = rows.select(&:suspended?).map(&:id)
-      ids.empty? ? {} : scope.where(id: ids).joins(FAILING).group(:id).count
+      ids.empty? ? {} : CisException.connection.select_rows(CisException.sanitize_sql_array([ FAILING, { limit: COUNTED + 1, ids: } ])).to_h { |id, hosts, failing| [ id, (failing if hosts <= COUNTED) ] }
     end
   end
 
@@ -48,9 +51,17 @@ class CisExceptionList
 
   private
 
+  # The result is a subquery and not a join, so it is one index lookup for each host: a join read every failure of the fleet.
   FAILING = <<~SQL.squish.freeze
-    JOIN cis_results r ON r.cis_rule_id = cis_exceptions.cis_rule_id AND r.result = 'fail'
-    JOIN hosts h ON h.id = r.host_id AND h.enrollment_state <> 'retired' AND (h.id = cis_exceptions.host_id OR h.tags @> ARRAY[cis_exceptions.tag])
+    SELECT e.id, count(t.id),
+           count(*) FILTER (WHERE (SELECT r.result FROM cis_results r WHERE r.host_id = t.id AND r.cis_rule_id = e.cis_rule_id) = 'fail')
+      FROM cis_exceptions e
+      LEFT JOIN LATERAL (
+        (SELECT h.id FROM hosts h WHERE h.id = e.host_id AND h.enrollment_state <> 'retired')
+        UNION ALL
+        (SELECT h.id FROM hosts h WHERE h.tags @> ARRAY[e.tag] AND h.enrollment_state <> 'retired' LIMIT :limit)
+      ) t ON true
+     WHERE e.id IN (:ids) GROUP BY e.id
   SQL
 
   def scope = rule ? CisException.where(cis_rule_id: rule.id) : CisException.all

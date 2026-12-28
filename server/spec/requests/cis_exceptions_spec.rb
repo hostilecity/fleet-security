@@ -55,17 +55,17 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
       day = Time.current.strftime("%-d %B")
       expect(rows).to eq([
         [ "2 need a decision" ],
-        [ "#{title} Severity rose to medium on #{day}, so 1 host counts as failing again", "lab", "0", "#{long(suspended.expires_on)} #{operator.display_name}", "Suspended Review" ],
-        [ "#{other.current_version.title} #{reason}", "Web 01", "0", "#{long(ending.expires_on)} Command line", "Ends in 5 days Extend" ],
+        [ "#{title} Debian 13 Severity rose to medium on #{day}, so 1 host counts as failing again", "lab", "0", "#{long(suspended.expires_on)} #{operator.display_name}", "Suspended Review" ],
+        [ "#{other.current_version.title} Debian 13 #{reason}", "Web 01", "0", "#{long(ending.expires_on)} Command line", "Ends in 5 days Extend" ],
         [ "1 in force" ],
-        [ "#{title} #{reason}", "web", "1", "#{long(newest.expires_on)} #{operator.display_name}", "Change" ]
+        [ "#{title} Debian 13 #{reason}", "web", "1", "#{long(newest.expires_on)} #{operator.display_name}", "Change" ]
       ])
       expect(page.at_css("#cis_exception_#{ending.id} td a")["href"]).to eq("/hosts/#{web.id}/config#check_#{other.key}")
-      expect(page.at_css("#cis_exception_#{suspended.id} td:last-child a").then { |a| [ a["href"], a["aria-label"] ] }).to eq([ "/compliance/exceptions/#{suspended.id}", "Review: #{title}, hosts tagged lab" ])
+      expect(page.at_css("#cis_exception_#{suspended.id} td:last-child a").then { |a| [ a["href"], a["aria-label"] ] }).to eq([ "/compliance/exceptions/#{suspended.id}", "Review: #{title}, Debian 13, hosts tagged lab" ])
       expect(words(page.at_css("nav[aria-label=Main] a[aria-current=page]"))).to eq("Exceptions2 due")
 
       get "/compliance/exceptions", params: { view: "ended" }
-      expect(rows).to eq([ [ "#{title} #{reason}", "web", "#{long(today)} #{operator.display_name}", "#{long(today)} Ended by an operator: #{operator.display_name}" ] ])
+      expect(rows).to eq([ [ "#{title} Debian 13 #{reason}", "web", "#{long(today)} #{operator.display_name}", "#{long(today)} Ended by an operator: #{operator.display_name}" ] ])
       get "/compliance/exceptions", params: { rule: other.id }
       expect(rows.size).to eq(2)
       expect(words(page.at_css("#rule_filter"))).to eq("Showing exceptions for “#{other.current_version.title}”. Show every exception")
@@ -76,6 +76,36 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
       CisExceptions.record!(rule:, actor: operator, params: { tag: "web", reason:, expires_on: next_month })
       get "/compliance/exceptions"
       expect(rows.last[2]).to eq("Counting")
+    end
+
+    it "counts a suspended one's hosts only while they are few, and leaves the number of a large tag to its own page" do
+      stub_const("CisExceptionList::COUNTED", 2)
+      few, many, one = exception!(tag: "few"), exception!(tag: "many"), exception!(host_id: failing_host!("One", tags: %w[few many]).id)
+      failing_host!("Two", tags: %w[few many])
+      failing_host!("Three", tags: %w[many], result: "pass")
+      failing_host!("Gone", tags: %w[few]).retire!(actor: operator)
+      raise_severity("medium")
+      get "/compliance/exceptions"
+      note = ->(exception) { words(page.css("#cis_exception_#{exception.id} th .state-note").last)[/so .*/] }
+      expect([ few, many, one ].map(&note)).to eq([ "so 2 hosts count as failing again", "so its hosts count as failing again", "so 1 host counts as failing again" ])
+      get "/compliance/exceptions/#{many.id}"
+      expect(words(page.at_css("#suspended"))).to include("so 2 hosts count as failing again")
+    end
+
+    it "says which distribution each check is for, since two can have one title" do
+      failing_host!("Web 01", tags: %w[web])
+      twins = define_cis_rules(*{ "debian" => "13", "ubuntu" => "26.04" }.map { |id, version| cis_rule_hash(key: "twin-#{id}", title: "The audit daemon is enabled", applies_to: [ { "distribution" => id, "versions" => [ version ] } ]) },
+                               cis_rule_hash(key: "twin-any", title: "The audit daemon is enabled", applies_to: [ { "distribution" => "debian" }, { "distribution" => "ubuntu", "versions" => %w[28.04] } ]))
+      names = [ "Debian 13", "Ubuntu 26.04 LTS", "Debian, every release, Ubuntu 28.04" ]
+      exceptions = twins.map { |twin| exception!(rule: twin, tag: "web") }
+      get "/compliance/exceptions"
+      expect(exceptions.map { |exception| page.at_css("#cis_exception_#{exception.id} th .state-note").text }).to eq(names)
+      twins.zip(exceptions, names).each do |twin, exception, name|
+        get "/compliance/exceptions/new", params: { rule: twin.id }
+        expect(words(page.at_css("#check_hint"))).to start_with("#{name}. High. Fails on")
+        get "/compliance/exceptions/#{exception.id}"
+        expect(page.at_css("#exception dd .state-note").text).to eq(name)
+      end
     end
 
     it "pages by keyset, in a fixed number of statements" do
@@ -105,7 +135,7 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
       get "/compliance/exceptions/new", params: { rule: rule.id, tag: "web" }
       expect(page.at_css("select[name=rule] option[selected]").text).to eq(title)
       expect(page.at_css("select[name=tag] option[selected]").text).to eq("web")
-      expect(words(page.at_css("#check_hint"))).to eq("Low. Fails on 12 hosts.")
+      expect(words(page.at_css("#check_hint"))).to eq("Debian 13. Low. Fails on 12 hosts.")
       expect(cell_words(page.at_css("#effect"))).to eq("Applies to 12 hosts now #{hosts.first(10).map(&:name).join(' ')} and 2 more They still show as failing, marked excepted. The pass rate without exceptions does not change.")
       expect(page.at_css("input[name=expires_on]").to_h).to include("min" => today.iso8601, "max" => (today + 365).iso8601)
       expect(page.at_css("#second_factor_code")).to be_nil
@@ -150,16 +180,20 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
         expect(response).to have_http_status(:unprocessable_content)
         expect(words(page.at_css("#exception_errors"))).to eq("Nothing was saved. There are 2 problems below.")
         expect(words(page.at_css("#reason_error"))).to include("at least 10 characters")
-        expect(words(page.at_css("#expires_on_error"))).to eq("Pick a date no later than #{(today + 365).iso8601} (365 days from today).")
+        expect(words(page.at_css("#expires_on_error"))).to eq("Pick a date up to #{long(today + 365)}, one year from today.")
         expect(page.at_css("textarea[name=reason]").text.strip).to eq("short")
         expect(page.at_css("select[name=tag] option[selected]").text).to eq("web") # kept, though no host has it
+        expect(page.css("[autofocus]").map { |field| field["id"] }).to eq([ "reason" ]) # the first with a problem
         send.(rule: "")
+        expect(page.css("[autofocus]").map { |field| field["id"] }).to eq([ "rule" ])
         expect(words(page.at_css("#rule_error"))).to eq("Choose a check.")
         { "" => "Type a host's name or hostname.", "nowhere" => "No host in the fleet has this name or hostname.", "Web 01" => "2 hosts are called Web 01. Use the hostname, or start from the host's own page." }.each do |typed, problem|
           send.(to: "host", host: typed)
           expect(words(page.at_css("#target_error"))).to eq(problem)
+          expect(page.css("[aria-invalid], [autofocus]").map { |field| field["id"] }).to eq([ "host" ])
         end
         send.(tag: "")
+        expect(page.css("[aria-invalid], [autofocus]").map { |field| field["id"] }).to eq([ "tag" ])
         expect(words(page.at_css("#target_error"))).to eq("Choose one host or one tag.")
       end.not_to change(CisException, :count)
       host = Host.find_by!(hostname: "web-02.example.lan")
@@ -188,7 +222,77 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
     end
   end
 
+  # Requests at the same time (review of #621): the page sees 9 and asks for no code, and others are saved before the service
+  # counts under the operator's lock. The first call for the check stands for the page's, so the timing is the same each run.
+  describe "when others are saved between the page's count and the lock" do
+    before { 9.times { |i| exception!(tag: "t#{i}") } }
+
+    def meanwhile(method)
+      original = CisExceptions.method(method)
+      allow(CisExceptions).to receive(method) do |*args, **options|
+        allow(CisExceptions).to receive(method, &original)
+        3.times { |i| exception!(tag: "other#{i}") }
+        original.call(*args, **options)
+      end
+    end
+
+    it "refuses the new one without a code, and takes it with one" do
+      secret, = enrol_second_factor(operator)
+      fields = { rule: rule.id, to: "tag", tag: "over", reason:, expires_on: next_month }
+      meanwhile(:record!)
+      post "/compliance/exceptions", params: fields
+      expect(response).to have_http_status(:forbidden)
+      expect(CisExceptions.recent_count(operator)).to eq(12)
+      expect(CisException.where(tag: "over")).not_to exist
+      expect(page.at_css("#second_factor_code")["autofocus"]).to be_present
+      expect(page.at_css("textarea[name=reason]").text.strip).to eq(reason)
+      post "/compliance/exceptions", params: { **fields, second_factor_code: totp_code(secret) }
+      expect(CisException.where(tag: "over")).to exist
+    end
+
+    it "refuses a renewal without a code, and leaves the exception as it was" do
+      enrol_second_factor(operator)
+      old = exception!(tag: "old", now: 100.days.ago)
+      old.update_columns(expires_on: today + 5)
+      meanwhile(:save!)
+      post "/compliance/exceptions/#{old.id}", params: { reason:, expires_on: (today + 365).iso8601 }
+      expect(response).to have_http_status(:forbidden)
+      expect(page.at_css("#second_factor_code")).to be_present
+      expect(old.reload).to have_attributes(ended_at: nil, expires_on: today + 5)
+      expect(CisExceptions.recent_count(operator)).to eq(12)
+    end
+
+    it "takes it without another code while this session's window is open" do
+      enrol_second_factor(operator)
+      OperatorSession.where(operator:).update_all(second_factor_passed_at: 1.minute.ago)
+      meanwhile(:record!)
+      post "/compliance/exceptions", params: { rule: rule.id, to: "tag", tag: "over", reason:, expires_on: next_month }
+      expect(response).to redirect_to("/compliance/exceptions")
+    end
+  end
+
   describe "changing, renewing and ending one" do
+    it "corrects the reason after the limit was lowered, without renewing it or asking for another day" do
+      long_one = exception!(tag: "long", days: 365)
+      ending = exception!(tag: "ending", days: 45, now: 20.days.ago)
+      allow(CisExceptions).to receive(:max_days).and_return(30)
+      get "/compliance/exceptions/#{long_one.id}"
+      expect(page.at_css("input[name=expires_on]")["max"]).to eq(long_one.expires_on.iso8601) # or the browser refuses the form
+      expect(words(page.at_css("#expires_on_hint"))).to eq("Up to #{long(today + 30)}, or as it is.")
+      [ long_one, ending ].each do |exception|
+        post "/compliance/exceptions/#{exception.id}", params: { reason: "A corrected reason.", expires_on: exception.expires_on.iso8601 }
+        expect(flash[:notice]).to start_with("Exception changed for")
+        expect(exception.reload).to have_attributes(reason: "A corrected reason.", ended_at: nil)
+      end
+      expect(CisException.count).to eq(2)
+      # Another day is held to the limit, and a suspended one is renewed whatever its day.
+      post "/compliance/exceptions/#{long_one.id}", params: { reason:, expires_on: (long_one.expires_on - 1).iso8601 }
+      expect(words(page.at_css("#expires_on_error"))).to eq("Pick a date up to #{long(today + 30)}, 30 days from today.")
+      raise_severity("high")
+      post "/compliance/exceptions/#{ending.id}", params: { reason:, expires_on: ending.expires_on.iso8601 }
+      expect(ending.reload.ended_why).to eq("replaced")
+    end
+
     it "changes one within its limit, renews it past that, and ends it" do
       exception = exception!(tag: "web", now: 100.days.ago, days: 120)
       get "/compliance/exceptions/#{exception.id}"
@@ -212,6 +316,7 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
       post "/compliance/exceptions/#{renewed.id}/end"
       expect(response).to have_http_status(:unprocessable_content)
       expect(words(page.at_css("#exception_errors"))).to eq("Nothing was saved. This exception has already ended (ended by an operator).")
+      expect(page.at_css("#exception_errors").to_h).to include("tabindex" => "-1", "autofocus" => anything)
     end
 
     it "shows a suspended one with what changed, and renewing accepts the severity" do
@@ -250,10 +355,16 @@ RSpec.describe "Exceptions", :signed_in, type: :request do
       expect(words(check.at_css(".excepted"))).to eq("Excepted until #{long(exception.expires_on)} for hosts tagged web: #{reason}")
       expect(check.at_css(".excepted a")["href"]).to eq("/compliance/exceptions/#{exception.id}")
       expect(words(page.at_css("#results_section"))).to include("This host passes 2 of 4 checks (50%; 75% with 1 excepted failure).")
+      # One row in the opened Remediation, not a link under every failure.
       expect(page.css("#results_section a").map { |a| a["href"] }.grep(/exceptions\/new/)).to eq([ "/compliance/exceptions/new?host_id=#{host.id}&rule=#{other.id}" ])
+      expect(page.css("#check_#{other.key} details.fix:not([open]) a").map(&:text)).to eq([ "Add exception" ])
 
       get "/rules/#{rule.id}"
-      expect(words(page.at_css("#excepted"))).to eq("1 host excepted. They count as failing too.").or eq("1 host excepted. It counts as failing too.")
+      expect(words(page.at_css("#excepted"))).to eq("1 host excepted. It counts as failing too.")
+      second = enrolled_host(name: "Web 02", tags: %w[web]).first
+      cis_results!(second, rule => "fail")
+      get "/rules/#{rule.id}"
+      expect(words(page.at_css("#excepted"))).to eq("2 hosts excepted. They count as failing too.")
     end
   end
 end

@@ -231,7 +231,7 @@ The Level 2 and our own rules are kept because `debian-13.yml` has the same rule
 
 An exception says that a rule does not fit one host, or every host with a tag, until a day, and why ([ADR 0044](../decisions/0044-cis-exceptions.md)). The check still shows as failing there and still lowers the pass rate. It is counted as excepted beside.
 
-In the dashboard, open **Exceptions**, or **Add exception** beside a failing check on **Results** or on a host's Configuration tab. The form names the hosts an exception would cover before you save it. Those that need a decision (suspended, or in their last 7 days) come first in the list, and the menu shows how many there are. More than 10 in 15 minutes ask for a code from your authenticator app.
+In the dashboard, open **Exceptions**, or **Add exception** beside a failing check on **Results**, or under **Remediation** of a failed check on a host's Configuration tab. The form names the hosts an exception would cover before you save it. Those that need a decision (suspended, or in their last 7 days) come first in the list, and the menu shows how many there are. More than 10 in 15 minutes ask for a code from your authenticator app.
 
 The same from a shell on the server:
 

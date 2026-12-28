@@ -18,9 +18,28 @@ module CisExceptionsHelper
     count.nil? ? tag.span("Counting", class: "muted") : number_with_delimiter(count)
   end
 
-  # "Severity rose to medium on 20 December, so 9 hosts count as failing again".
+  # The releases a check is for, by name. Two distributions can each have a check with the same title.
+  def check_releases(rule)
+    rule.current_version.applies_to.flat_map do |platform|
+      id, versions = platform.values_at("distribution", "versions")
+      next "#{id.capitalize}, every release" unless versions
+
+      versions.map { |version| (profile = Ecosystems::TABLE[[ id, version ]]) ? Ecosystems.distribution_name(profile) : "#{id.capitalize} #{version}" }
+    end.join(", ")
+  end
+
+  # Where the keyboard goes when a form was refused: the first field with a problem, or the notice when none has one.
+  def problem_focus(errors)
+    return if errors.empty?
+
+    errors[:second_factor_code] && second_factor_result.status.in?(%i[not_enrolled locked passed]) ? :notice : %i[rule target reason expires_on second_factor_code].find { |field| errors[field] } || :notice
+  end
+
+  # "Severity rose to medium on 20 December, so 9 hosts count as failing again". failing: nil when it is not counted here.
   def suspended_words(exception, failing)
     head = "Severity rose to #{exception.suspended_severity} on #{day_words(exception.suspended_at.to_date)}"
+    return "#{head}, so its hosts count as failing again" if failing.nil?
+
     failing.positive? ? "#{head}, so #{pluralize(number_with_delimiter(failing), 'host')} #{failing == 1 ? 'counts' : 'count'} as failing again" : head
   end
 
@@ -34,7 +53,7 @@ module CisExceptionsHelper
   # What opens the exception's page, by what it needs.
   def exception_action(exception)
     label = if exception.suspended? then "Review" elsif exception.due? then "Extend" else "Change" end
-    link_to label, cis_exception_path(exception), "aria-label": "#{label}: #{exception.cis_rule.current_version.title}, #{exception.target_words}"
+    link_to label, cis_exception_path(exception), "aria-label": "#{label}: #{exception.cis_rule.current_version.title}, #{check_releases(exception.cis_rule)}, #{exception.target_words}"
   end
 
   # The marks of a failing check on a host's page: "Excepted until 30 June 2027" and the reason, for each exception that covers it.
@@ -47,7 +66,7 @@ module CisExceptionsHelper
   # The checks to choose from: [label, id], under their distributions when there is more than one, since both have a check of
   # the same name.
   def check_options(rules, selected)
-    groups = rules.group_by { |rule| platforms_text(rule.current_version.applies_to) }.transform_values { |list| list.map { |rule| [ rule.current_version.title, rule.id ] } }
+    groups = rules.group_by { |rule| check_releases(rule) }.transform_values { |list| list.map { |rule| [ rule.current_version.title, rule.id ] } }
     groups.size > 1 ? grouped_options_for_select(groups.sort.to_h, selected) : options_for_select(groups.values.first || [], selected)
   end
 

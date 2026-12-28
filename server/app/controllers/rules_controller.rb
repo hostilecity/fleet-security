@@ -23,7 +23,7 @@ class RulesController < ApplicationController
   def show
     @version = @rule.current_version
     @results = RuleResults.new(@rule)
-    @excepted = @rule.enabled ? CisExceptionHost.counts_by_rule.fetch(@rule.id, 0) : 0 # #550
+    @excepted = @rule.enabled ? CisExceptionHost.count_for_rule(@rule.id) : 0 # #550
     @entries = AuditEntry.for_target(@rule).order(occurred_at: :desc, id: :desc).limit(CHANGE_LOG_LIMIT + 1).to_a
     authored = AuditEntry.for_target(@rule).where(action: [ Audit::Actions::RULE_CREATED, Audit::Actions::RULE_EDITED ]).order(:occurred_at, :id).to_a
     @authors = version_authors(authored)

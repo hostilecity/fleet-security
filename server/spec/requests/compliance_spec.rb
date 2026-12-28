@@ -103,6 +103,24 @@ RSpec.describe "Compliance", :signed_in, type: :request do
       expect(page.css("table tbody tr").size).to eq(4)
     end
 
+    # The rules list, where the link leads, counts every host in the fleet.
+    it "counts active hosts by check, so the checks add up to the totals" do
+      revoked = enrolled_host(name: "Revoked", tags: %w[lab]).first
+      results(revoked, fail: %w[critical-0 critical-1 medium-0], not_readable: %w[high-0])
+      CisExceptions.record!(rule: rules.find { |r| r.key == "medium-0" }, actor: Audit::SYSTEM, params: { tag: "lab", reason: "This is what the host is for.", expires_on: (Date.current + 30).iso8601 })
+      revoked.revoke!(actor: create(:operator))
+      CisExceptions::Recount.drain!
+      stub_const("ComplianceController::CHECKS", 4)
+      get "/compliance"
+      rows = page.css("#checks_table tbody tr").to_h { |tr| [ words(tr.at_css("th a")), tr.css("td").first(3).map { |cell| cell_words(cell) } ] }
+      expect(rows.values).to eq([ [ "Critical", "1 of 3", "" ], [ "High", "1 of 3", "" ], [ "Medium", "2 of 3", "1 excepted" ], [ "Low", "2 of 3", "" ] ])
+      expect(rows.values.sum { |row| row[1].to_i }).to eq(severities.values.sum)
+      all = page.at_css("#failing_checks .group-head a")
+      expect(all.text).to eq("All 5 failing checks")
+      get all["href"]
+      expect(page.css("table tbody tr").size).to eq(5)
+    end
+
     it "lists the hosts with the lowest pass rates, and leads to every host" do
       stub_const("ComplianceController::LOWEST_HOSTS", 2)
       get "/compliance"
@@ -378,11 +396,11 @@ RSpec.describe "Compliance", :signed_in, type: :request do
     build.(47, 3)
     many = paths.map { |path| count_queries { get path } }
     expect(many).to eq(few)
-    # The summary's 15: signing in (3), the totals, whether there are rules, whether exceptions are
-    # recounted, the failing checks (4: rules, versions, their fleet counts, the excepted hosts), the lowest hosts (3: them,
+    # The summary's 16: signing in (3), the totals, whether there are rules, whether exceptions are
+    # recounted, the failing checks (5: rules, versions, their fleet counts, the excepted hosts, those of hosts not active), the lowest hosts (3: them,
     # their liveness, their reports), and the navigation's exceptions due and failed jobs (2).
     # The list: also the tags, and not the checks.
-    expect(many).to match([ be <= 15, be <= 11 ])
+    expect(many).to match([ be <= 16, be <= 11 ])
     timings = Array.new(3) { Benchmark.realtime { get "/compliance/hosts" } }
     expect(row_names.size).to eq(50)
     expect(timings.min).to be < 2.0

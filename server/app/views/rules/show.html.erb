@@ -110,7 +110,7 @@
     <% else %>
       <p class="intro">Fails on <strong><%= @results.count("fail") %></strong> of <%= hosts_count(@results.evaluated) %> evaluated.<% if @results.without_report.positive? %> <%= @results.without_report == 1 ? "1 host has" : "#{@results.without_report} hosts have" %> no config report yet.<% end %></p>
     <% end %>
-    <% if @excepted.positive? %><p id="excepted"><%= link_to "#{hosts_count(@excepted)} excepted", cis_exceptions_path(rule: @rule.id) %>. They count as failing too.</p><% end %>
+    <% if @excepted.positive? %><p id="excepted"><%= link_to "#{hosts_count(@excepted)} excepted", cis_exceptions_path(rule: @rule.id) %>. <%= @excepted == 1 ? "It counts" : "They count" %> as failing too.</p><% end %>
     <p class="muted tail">Editing the expected value or <%= @rule.enabled ? "disabling" : "enabling" %> the rule re-evaluates every host's latest snapshot at once. No agent is contacted.</p>
   </section>
 </div>

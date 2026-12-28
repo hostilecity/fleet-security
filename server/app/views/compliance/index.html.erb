@@ -35,7 +35,7 @@
     <section aria-labelledby="by_check" id="failing_checks">
       <div class="group-head"><h2 id="by_check">By check</h2><%= link_to "All #{pluralize(@checks.count, 'failing check')}", rules_path(result: "fail", sort: "severity"), class: "small" if @checks.count > @checks.rows.size %></div>
       <% if @checks.rows.empty? %>
-        <p>No check fails on a host.</p>
+        <p>No check fails on an active host.</p>
       <% else %>
         <div class="table-wrap" role="region" aria-label="Failing checks table" tabindex="0"><table class="middle" id="checks_table">
           <caption class="visually-hidden">Failing checks, worst first</caption>

@@ -56,10 +56,16 @@ From the mockups `compliance.html`, `exceptions.html` and `exception-new.html` i
 - **Old links.** `/compliance` with the list's filters redirects to `/compliance/hosts` with the same ones.
 - **One form for "Change", "Extend" and "Review".** `CisExceptions.save!` changes the exception while the last day is within its limit and it is not suspended. Otherwise it makes a new one in its place, which needs the second factor like any other past 10 in 15 minutes.
 - **A host is typed**, by its name or hostname. When several hosts have the name, the form says so and saves nothing, unless it was opened from the host's page.
-- **"of N"** beside a failing check is the hosts it can fail on: those where it passed, failed or was not readable. By check counts hosts in the fleet, as the rules list does. The totals count active hosts.
+- **The second factor.** The form asks for a code when the page counts more than 10. Requests at the same time can all see fewer, so `CisExceptions` is told whether a code was accepted, never that none was needed, and counts again under the operator's lock. The form then comes back asking for one.
+- **An unchanged last day never renews**, though `FLEET_CIS_EXCEPTION_MAX_DAYS` was lowered since: a corrected reason stays a change. A suspended exception is always renewed.
+- **The distribution** is beside the check in the form, the list and the exception's page: two distributions can each have a check with the same title.
+- **"of N"** beside a failing check is the hosts it can fail on: those where it passed, failed or was not readable. By check counts active hosts, as the totals do, so the checks add up to them. The link to all failing checks, the rule's page and the form count every host in the fleet, as the rules list does and as an exception covers.
+- **On a host's Configuration tab** "Add exception" is in a failed check's opened Remediation, not in every row.
+- **A suspended exception's hosts** are counted in the list when it is on at most 500 hosts. For a larger tag the list says "its hosts count as failing again", and the exception's page has the number.
+- **A refused form** puts the keyboard on the first field with a problem, or on the notice when none has one.
 - **Silent hosts** are active hosts not seen for 24 hours. They stay in the counts as last known, and the page says how many.
 - **While exceptions are counted again**, the Compliance page says so and a list's number reads "Counting", never 0.
-- **Cost.** The Compliance page runs 15 statements and the hosts list 11, whatever the size of the fleet. The menu's number is one more on every page, an index count of the exceptions that have not ended.
+- **Cost.** The Compliance page runs 16 statements and the hosts list 11, whatever the size of the fleet. The menu's number is one more on every page, an index count of the exceptions that have not ended.
 - **Left to others:** "N excepted" on the host's overview and the fleet list (UX-HOST, UX-FLEET), and exporting (EXPORT-CSV).
 
 ## Measured
@@ -78,6 +84,15 @@ At 100,000 hosts with 7,100,000 results, on PostgreSQL 16 with two CPUs shared w
 | The same, nine exceptions on each host | 0.58 s |
 
 The first version took 7 s for each 1,000 hosts, because the planner chose a nested loop. The function now plans at each call and joins nothing whose size it cannot know.
+
+The pages, on made-up tables of 100,000 hosts with 7,000,000 results and the same indexes (PostgreSQL 16, two CPUs shared):
+
+| What | Time |
+|---|---|
+| Hosts of 4 suspended exceptions on a tag that every host has, in the list | 29 ms |
+| The same for 50, a full page | 370 to 500 ms |
+| What 100 revoked hosts add to the failing checks, taken off | 9 to 14 ms |
+| The same for 5,000 revoked hosts | 0.7 to 1.2 s |
 
 ## Tests
 
