@@ -59,7 +59,7 @@
       "id": 1,
       "type": "stat",
       "title": "Known exploited",
-      "description": "Hosts with a known exploited vulnerability (exposure tier 4).",
+      "description": "Active hosts with an open known exploited vulnerability, those not evaluated now included.",
       "datasource": {
         "type": "prometheus",
         "uid": "${datasource}"
@@ -77,7 +77,7 @@
             "type": "prometheus",
             "uid": "${datasource}"
           },
-          "expr": "max(fleet_security_exposure_tier_hosts{job=\"$job\",tier=\"4\"})",
+          "expr": "max(fleet_security_known_exploited_hosts{job=\"$job\"})",
           "legendFormat": ""
         }
       ],

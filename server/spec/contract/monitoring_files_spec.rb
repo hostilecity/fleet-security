@@ -55,12 +55,20 @@ RSpec.describe "ops/monitoring", type: :request do
 
   it "alerts only on series the server has, and on each way it can be blind: no metrics, old data, hosts not evaluated" do
     alerts.each { |alert| expect_known(alert.fetch("expr")) }
-    expect(alerts.map { |alert| alert["alert"] }).to include("FleetSecurityNoMetrics", "FleetSecurityDataStale", "FleetSecurityHostsNotEvaluated")
-    tested = YAML.safe_load(root.join("alerts_test.yml").read).fetch("tests").last.fetch("alert_rule_test")
+    expect(alerts.map { |alert| alert["alert"] }).to include("FleetSecurityNoMetrics", "FleetSecurityDataStale", "FleetSecurityHostsNotEvaluated", "FleetSecurityCisNotEvaluated")
+    tested = YAML.safe_load(root.join("alerts_test.yml").read).fetch("tests").find { |test| test["name"].start_with?("each problem") }.fetch("alert_rule_test")
     expect(tested.pluck("alertname")).to match_array(alerts.pluck("alert"))
     expect(tested.pluck("exp_alerts")).to all(be_present)
     job = YAML.safe_load(root.join("prometheus.yml").read).fetch("scrape_configs").sole
     expect(job).to include("job_name" => "fleet-security", "scheme" => "https", "authorization" => { "type" => "Bearer", "credentials_file" => a_kind_of(String) })
+  end
+
+  # A job that is renamed or gone has no up series at all, so "== 0" alone never fires (review of #615, S2).
+  it "alerts when the scrape job is gone, and on known exploited hosts by the count that outlives their evaluation" do
+    rules = alerts.to_h { |alert| [ alert["alert"], alert["expr"] ] }
+    job = YAML.safe_load(root.join("prometheus.yml").read).fetch("scrape_configs").sole.fetch("job_name")
+    expect(rules["FleetSecurityNoMetrics"]).to include(%(absent(up{job="#{job}"})))
+    expect(rules["FleetSecurityKnownExploited"]).to include("fleet_security_known_exploited_hosts")
   end
 
   it "draws only series the server has, each panel once, and says Not known where there is none" do
