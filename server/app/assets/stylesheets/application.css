@@ -703,9 +703,9 @@ dialog.dialog::backdrop { background: color-mix(in srgb, var(--panel) 45%, trans
 .confirm-form .stepup:not(.passed, .locked) { display: flex; flex-direction: column; }
 .confirm-form .stepup > .field { order: -1; margin: 0; }
 .confirm-form :is(.totp.wide, .type-count) { width: 9rem; font-size: var(--text-md); letter-spacing: 0; text-align: left; }
-.aside { border-top: 1px solid var(--line-strong); padding-top: var(--s3); }
-.aside h2 { font-size: var(--text-md); margin: 0; padding: 0; border: 0; }
-.aside ul + :is(h2, p) { margin-top: var(--s5); }
+aside.aside { border-top: 1px solid var(--line-strong); padding-top: var(--s3); }
+aside.aside h2 { font-size: var(--text-md); margin: 0; padding: 0; border: 0; }
+aside.aside ul + :is(h2, p) { margin-top: var(--s5); }
 .who { margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); }
 .who li { padding: 0.625rem 0; border-bottom: 1px solid var(--line); }
 
