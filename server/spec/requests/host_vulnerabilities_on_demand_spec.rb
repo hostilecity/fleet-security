@@ -235,8 +235,11 @@ RSpec.describe "Host vulnerabilities on demand", type: :request do
           get "#{tab}/#{action}", params:, headers: headers.merge("Accept" => "application/json")
           expect([ action, response.status ]).to eq([ action, 406 ])
         end
-        get "#{tab}/#{action}", params:, headers: { "Turbo-Frame" => "x", "Accept" => "text/html, application/xhtml+xml" } # Turbo's own
-        expect([ action, response.status, response.media_type ]).to eq([ action, 200, "text/html" ])
+        [ "text/html, application/xhtml+xml", "*/*" ].each do |accept| # Turbo's own; and any format, as curl or a plain fetch asks
+          get "#{tab}/#{action}", params:, headers: { "Turbo-Frame" => "x", "Accept" => accept }
+          expect([ action, accept, response.status, response.media_type ]).to eq([ action, accept, 200, "text/html" ])
+          expect(page.at_css("turbo-frame table")).not_to be_nil
+        end
       end
     end
 

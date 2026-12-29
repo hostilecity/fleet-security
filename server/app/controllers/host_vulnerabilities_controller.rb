@@ -182,7 +182,7 @@ class HostVulnerabilitiesController < ApplicationController
   # new tab, or the address kept over a sign-in), it leads to the tab with the same filters. In another format than HTML there
   # is nothing: 406.
   def load_frame
-    raise ActionController::UnknownFormat unless request.format&.html?
+    raise ActionController::UnknownFormat unless request.format&.html? || request.format == Mime::ALL
 
     @host = Host.includes(:inventory).find(params[:id])
     load_filters
