@@ -7,11 +7,15 @@ module Alerts
   # - The delivery, the entries' end and the next time commit together, so a run that dies sends nothing twice.
   # - A rule that was changed to send at once sends what it had collected at the next run. Pausing a rule drops it (Setup).
   module Digests
+    # The next digest is never further away: a day, and an hour where the clocks go back. A time beyond it was set before the
+    # clock was set back.
+    FURTHEST = 26.hours
+
     module_function
 
     # Rules whose digest is due, and those that collected before they were changed to send at once.
     def due(now)
-      AlertRule.where(paused_at: nil).where("alert_rules.next_digest_at <= :now OR (alert_rules.digest_hour IS NULL AND EXISTS (SELECT 1 FROM alert_digest_entries e WHERE e.alert_rule_id = alert_rules.id))", now:)
+      AlertRule.where(paused_at: nil).where("alert_rules.next_digest_at <= :now OR alert_rules.next_digest_at > :furthest OR (alert_rules.digest_hour IS NULL AND EXISTS (SELECT 1 FROM alert_digest_entries e WHERE e.alert_rule_id = alert_rules.id))", now:, furthest: now + FURTHEST)
     end
 
     # The batch waits for the rule's next digest, without what happened while its destination was paused, as a message sent at

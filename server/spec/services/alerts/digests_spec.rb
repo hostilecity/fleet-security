@@ -145,6 +145,24 @@ RSpec.describe Alerts::Digests do
     expect([ AlertDelivery.count, AlertDigestEntry.count ]).to eq([ 0, 1 ])
   end
 
+  # Third review of #662.
+  it "is not silent until a time that was set while the clock was ahead" do
+    rule = digest_rule(next_digest_at: Time.utc(2027, 1, 28, 7))
+    record(Alerts::HOST_OFFLINE, { host_id: create(:host).id })
+    expect(run_at(Time.utc(2026, 12, 28, 10, 6))).to eq(1)
+    expect(rule.reload.next_digest_at).to eq(Time.utc(2026, 12, 29, 7))
+    expect(Alerts::Dispatch.due?).to be(false)
+  end
+
+  it "takes no time that its own hour gives for one of these, in any zone and at any change of the clocks" do
+    zones = %w[UTC Europe/Berlin America/New_York Australia/Lord_Howe Pacific/Chatham]
+    days = [ Time.utc(2026, 3, 8), Time.utc(2026, 3, 29), Time.utc(2026, 4, 5), Time.utc(2026, 10, 4), Time.utc(2026, 10, 25), Time.utc(2026, 11, 1) ]
+    waits = zones.product(days, (0..23).to_a, (-24..24).step(6).to_a).map do |zone, day, hour, shift|
+      AlertRule.new(digest_hour: hour, digest_time_zone: zone).digest_after(day + shift.hours) - (day + shift.hours)
+    end
+    expect(waits.max).to be_between(24.hours, described_class::FURTHEST - 30.minutes)
+  end
+
   it "goes with its rule, and keeps its batches from the cleanup" do
     rule = digest_rule
     record(Alerts::HOST_OFFLINE, { host_id: create(:host).id })

@@ -104,6 +104,8 @@ On the server:
 
 The commands cannot change a rule or a URL: use the dashboard. Every change is in the audit log, as the operator, or as **System** for a command, with a destination's host and port, or its email address, but never its URL or secret.
 
+**If the server's clock was wrong** and is set back: messages, retries and daily digests do not wait for the wrong time to come again. A daily digest may come at once instead of at its hour. A message or test that was being sent at that moment can be repeated early, and **Send again** can stay at its limit for as long as the clock was set back.
+
 **Paused.** What happens while a rule or its destination is paused is not sent later either. What a destination was already waiting for when it was paused is kept, and sent when it is resumed within 2 days. Pausing a rule drops what it was still collecting.
 
 Deliveries and events that are over are kept for the retention window (`retention.days`).

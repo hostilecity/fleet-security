@@ -30,7 +30,11 @@ module Alerts
 
     def events(batch_ids, tags:, min_severity:, before: nil, digest_of: nil)
       events = AlertEvent.where(alert_batch_id: batch_ids, severity: min_severity..)
-      events = events.where(occurred_at: ...before) if before
+      if before
+        told = AlertEvent.where(occurred_at: ...before)
+        told = told.or(AlertEvent.where(occurred_at: AHEAD.from_now..)) if before < AHEAD.from_now # the clock was set back after them, and then came the pause
+        events = events.merge(told)
+      end
       events = events.where("NOT EXISTS (SELECT 1 FROM alert_digest_entries e WHERE e.alert_rule_id = ? AND e.alert_batch_id = alert_events.alert_batch_id AND e.events_before <= alert_events.occurred_at)", digest_of) if digest_of
       events = events.where(host_id: Host.where("hosts.tags && ARRAY[?]::varchar[]", tags).select(:id)) if tags.any?
       events

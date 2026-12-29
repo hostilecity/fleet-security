@@ -102,6 +102,19 @@ RSpec.describe Alerts::Dispatch do
     expect(described_class.run!).to eq(1)
   end
 
+  it "tells what happened before a pause although the clock was set back between the two, and not what came after it" do
+    rule = alert_rule
+    raise_offline([ create(:host) ])
+    AlertEvent.update_all(occurred_at: 5.hours.from_now)
+    rule.alert_destination.update!(paused_at: 1.minute.ago)
+    AlertEvent.create!(kind: Alerts::HOST_OFFLINE, host_id: create(:host).id, severity: 3, occurred_at: Time.current)
+    described_class.run!
+    expect(AlertDelivery.sole.message).to include("event_count" => 1)
+    AlertEvent.create!(kind: Alerts::JOB_FAILED, subject: "KevRefreshJob", severity: 3, occurred_at: 5.hours.from_now)
+    rule.alert_destination.update!(paused_at: 4.hours.from_now) # both before the clock was set back
+    expect(described_class.run!).to eq(0)
+  end
+
   it "stops at once when it lost its lock" do
     alert_rule
     raise_offline([ create(:host) ])
