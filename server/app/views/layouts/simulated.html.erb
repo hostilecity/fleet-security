@@ -1,0 +1,32 @@
+<%# The simulated fleet (FR-S.8, mockup docs/mockups/load-test/simulated-fleet.html). All of it is this server's own but the main
+    part of a page of the test's copy (LoadTest::Markup). No script but the one that refreshes. %>
+<% fleet = { script_name: LoadTest::SimulatedPage::ROOT } %>
+<% place = request.path.delete_prefix(LoadTest::SimulatedPage::ROOT) %>
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+  <head>
+    <title><%= [ @heading.presence, "Simulated fleet" ].compact.join(" · ") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+    <%= stylesheet_link_tag :app %>
+    <% unless content_for?(:still) %><%= javascript_include_tag "load_test_refresh", defer: true %><% end %>
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <aside class="sim-banner" aria-label="Simulated fleet"><span><strong>Simulated fleet.</strong> None of these hosts are real, and nothing here can be changed.</span><%= link_to "Back to the load test", load_test_path %></aside>
+    <header class="bar simulated">
+      <%= link_to root_path(fleet), class: "brand" do %><span class="brand-lamp" aria-hidden="true"></span>Simulated fleet<% end %>
+      <nav aria-label="Main">
+        <%# The dashboard's own menu, in its words and order, without what changes things (LoadTest::ReadOnly::PAGES). %>
+        <% [ [ "Hosts", root_path(fleet), %r{\A/?\z|\A/hosts\b} ], [ "Findings", risk_path(fleet), %r{\A/risk/?\z} ], [ "Decisions", risk_decisions_path(fleet), %r{\A/risk/decisions\b} ],
+             [ "Results", compliance_path(fleet), %r{\A/compliance\b} ], [ "Rules", rules_path(fleet), %r{\A/rules\b} ], [ "Tasks", tasks_path(fleet), %r{\A/tasks\b} ], [ "Agents", agents_path(fleet), %r{\A/agents\b} ],
+             [ "Data sources", data_sources_path(fleet), %r{\A/data-sources\b} ], [ "Audit log", audit_path(fleet), %r{\A/audit\b} ] ].each do |name, path, places| %>
+          <%= link_to name, path, "aria-current": ("page" if place.match?(places)) %>
+        <% end %>
+      </nav>
+      <% unless content_for?(:still) %><div class="who"><span class="live" role="status" data-refresh="<%= content_for?(:waiting) ? "waiting" : "page" %>">Refreshes every 10 seconds</span></div><% end %>
+    </header>
+    <main class="main" id="main" tabindex="-1"><%= yield %></main>
+  </body>
+</html>

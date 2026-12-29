@@ -1,0 +1,11 @@
+<%# One opened row's advisories (#651), in the frame the row asked from. %>
+<% list_id = "#{@list}_list" %>
+<%= turbo_frame_tag "#{row_id(list_id, HostVulnerabilitiesHelper::RowKey.new(@row))}_advisories" do %>
+  <% if @group.nil? %>
+    <p class="muted">This row's findings changed since the page was loaded, and none are left in it. Reload the page to see where they are.</p>
+  <% elsif %w[resolved untriaged].include?(@list) %>
+    <%= render "host_vulnerabilities/list_advisories", host: @host, group: @group, resolved: @list == "resolved", triage: @triage, triage_status: @triage_status, triage_os: @triage_os, link_params: %>
+  <% else %>
+    <%= render "host_vulnerabilities/bucket_advisories", host: @host, group: @group, list: @list, details: @details, signals: @signals, triage: @triage, triage_status: @triage_status, triage_os: @triage_os, link_params: %>
+  <% end %>
+<% end %>

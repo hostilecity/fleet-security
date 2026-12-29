@@ -1,0 +1,8 @@
+<%# Low risk's or Ignorable's rows (#651), in the frame that loads when the section is opened. %>
+<%= turbo_frame_tag "#{HostVulnerabilitiesHelper::BUCKET_IDS.fetch(@bucket)}_section" do %>
+  <% if @rows.empty? %>
+    <p class="muted">This section's findings changed since the page was loaded, and none are left in it. Reload the page to see where they are.</p>
+  <% else %>
+    <%= render "host_vulnerabilities/rule_rows", host: @host, name: @bucket, rows: @rows, chosen: nil, signals: @signals, ecosystem: @words_profile, link_params: link_params.except(:bucket), listeners: @listeners %>
+  <% end %>
+<% end %>

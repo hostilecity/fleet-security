@@ -45,6 +45,17 @@ RSpec.describe HostKernelGroups do
     expect([ all.package_count, all.finding_count, all.severity_counts ]).to eq([ 3, scope.count, { "high" => 3, "unknown" => 9 } ])
   end
 
+  it "draws a release's known exploited advisory before a worse one, and the release before the others (#651)" do
+    import
+    of(modules(28), 3).update_columns(kev: true) # on one of its packages is enough; not the first of its fix, so no witness
+    expect(groups(drawn_max: 1).groups.map(&:release).first).to eq("7.0.0-28-generic")
+    row = groups(drawn_max: 1, row: [ "7.0.0-28-generic", "amd64" ]).groups.sole
+    expect(row.shown).to eq([ of(image(28), 3), of(modules(28), 3) ])
+    closed = groups(drawn_max: 0).groups.first
+    expect([ closed.shown, closed.loaded.count(&:kev), closed.packages ]).to eq([ [], 1, [ image(28), modules(28) ] ]) # drawn or not, the row knows of it
+    expect([ row.row_key, row.total, row.finding_total ]).to eq([ [ "7.0.0-28-generic", "amd64" ], 4, 8 ])
+  end
+
   it "still names a package none of whose findings are drawn" do
     import
     scope.where(package: modules(22)).where.not(id: of(modules(22), 3).id).destroy_all
@@ -64,7 +75,7 @@ RSpec.describe HostKernelGroups do
     expect([ first, second, third ].map(&:finding_count).uniq).to eq([ scope.count ])
     expect([ first.previous, third.next ]).to eq([ nil, nil ])
     expect(groups(per_page: 1, before: cursor.call(third.previous)).groups.sole.release).to eq("7.0.0-28-generic")
-    moved = groups(per_page: 1, after: cursor.call("0,0,0,0,0,0,zzz,amd64"))
+    moved = groups(per_page: 1, after: cursor.call("e3,0,0,0,0,0,0,zzz,amd64"))
     expect([ moved.notice, moved.groups.sole.release, moved.finding_count ]).to eq([ :moved, "7.0.0-22-generic", scope.count ])
   end
 

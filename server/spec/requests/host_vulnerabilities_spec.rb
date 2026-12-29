@@ -48,7 +48,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
     end
 
     it "groups findings by package, one row each with its count, severity, fixes, and states, its advisories collapsed (Q16)" do
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(response).to have_http_status(:ok)
       expect(words(page.at_css("#untriaged_counts"))).to eq("5 findings: 2 high, 1 medium, 2 low")
       expect(groups("untriaged_list")).to eq([
@@ -97,7 +97,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
       match(host, at: start + 2.hours)
       travel_to(start + 3.hours) { report_packages(host, [ [ "acme-daemon", "1.0-1", "acme" ], [ "libacme1", "1.0-1", "acme" ], [ "bash", "5.2.37-1", "bash" ] ]) }
       match(host, at: start + 3.hours)
-      get "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
       expect(groups("resolved_list")).to eq([ # by worst severity, then first seen (S3), with how they resolved, never a fix count; each keeps the version installed when it resolved
         [ "acme-docs:all installed 1.0-1 1 advisory Medium 1 medium 1 removed 1 resolved 2026-11-06 09:00 UTC", [
           [ "DSA-9102-1 No link recorded Example: a flaw in acme-docs.", "Medium", "Fixed in 2.0-1", "Resolved Removed: package no longer installed", "2026-11-06 09:00 UTC → 2026-11-06 10:00 UTC" ] ] ],
@@ -178,7 +178,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
     def rows = page.css("#untriaged_list > tbody > tr.pkg-group").map { |row| words(row) }
 
     it "ranks by the severity counts, critical first, then by how many have a fix, then by name, and says how many have a fix" do
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       at = "2026-11-06 09:00 UTC"
       expect(rows).to eq([
         "ssl:amd64 installed 1.0-1 1 advisory Critical 1 critical No fix available 1 open #{at}", # one critical outranks five high
@@ -189,10 +189,22 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
       ])
       expect(page.at_css("#untriaged_list tbody td .unavailable").text).to eq("No fix available")
       expect(words(page.at_css("#untriaged_counts"))).to eq("12 findings: 1 critical, 5 high, 6 medium")
-      expect(words(page.at_css("#untriaged_list_pager"))).to eq("5 packages. Worst first: the most critical findings, then high, medium, low, and unknown, then the most with a fix.")
+      expect(words(page.at_css("#untriaged_list_pager"))).to eq("5 packages. Known exploited first, then a high EPSS score, then worst severity: the most critical findings, then high, medium, low, and unknown, then the most with a fix.")
       expect(page.css("#untriaged_list > thead th").map(&:text)).to eq([ "Package", "Advisories", "Severity", "Fixes", "State", "First seen" ])
-      get "/hosts/#{host.id}/vulnerabilities", params: { severity: "medium" } # ranks the findings the filters keep
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { severity: "medium" } # ranks the findings the filters keep
       expect(rows.map { |row| row.split.first }).to eq(%w[curl:amd64 zlib:amd64 xml:amd64])
+    end
+
+    it "searches the source each finding is stored with, which the next matching run brings up to date" do
+      get "/hosts/#{host.id}/vulnerabilities", params: { q: "zeta" }
+      expect(words(page.at_css("#no_match"))).to eq("No open findings match. Clear the filters")
+      VulnerabilityFinding.where(host_id: host.id, package: "curl").update_all(last_source: "zeta-suite")
+      get "/hosts/#{host.id}/vulnerabilities", params: { q: "zeta" }
+      expect(rows.map { |row| row.split.first }).to eq(%w[curl:amd64])
+      get "/hosts/#{host.id}/vulnerabilities/package", params: { package: "curl", q: "zeta" }
+      expect(package_rows).not_to be_empty
+      get "/hosts/#{host.id}/vulnerabilities/package", params: { package: "curl", q: "acme" }
+      expect(package_rows).to be_empty
     end
 
     it "reads the stored fixed version and flag, which the next matching run brings up to date (#256)" do
@@ -213,7 +225,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
     end
 
     it "collapses each package's advisories in a labelled native disclosure, opened by a text search" do
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       details = page.css("#untriaged_list details.advisories")
       expect(details.size).to eq(5)
       expect(details.map { |d| d.key?("open") }.uniq).to eq([ false ])
@@ -226,7 +238,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
       expect(kernel.at_css("details")["id"]).to eq("untriaged_list_#{Digest::SHA256.hexdigest('kernel:amd64').first(16)}") # stable, so a morph pairs it
       expect(page.at_css("#untriaged_list")["data-action"]).to eq("turbo:before-morph-attribute->keep-open#protect")
       expect(details.map { |d| d["id"] }.uniq.size).to eq(5)
-      get "/hosts/#{host.id}/vulnerabilities", params: { q: "DSA-9201" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { q: "DSA-9201" }
       expect(page.css("#untriaged_list details.advisories").map { |d| d.key?("open") }).to eq([ true ])
     end
 
@@ -236,13 +248,13 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
 
     it "pages packages by keyset on the whole sort key, with a cursor of its own for each section" do
       stub_const("HostFindingGroups::PER_PAGE", 2)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(names).to eq(%w[ssl:amd64 kernel:amd64])
       pager = page.at_css("nav#untriaged_list_pager")
       expect([ pager["aria-label"], words(pager.at_css(".muted")), pager.at_css(".off").text ])
-        .to eq([ "Findings not triaged yet pages", "2 packages shown of 5. Worst first: the most critical findings, then high, medium, low, and unknown, then the most with a fix.", "Previous" ])
-      # The cursor is the row's whole key: critical, high, medium, low, unknown, fixable, package, architecture.
-      expect(Rack::Utils.parse_query(URI(next_link).query)).to eq("untriaged_after" => "0,5,0,0,0,2,kernel,amd64")
+        .to eq([ "Findings not triaged yet pages", "2 packages shown of 5. Known exploited first, then a high EPSS score, then worst severity: the most critical findings, then high, medium, low, and unknown, then the most with a fix.", "Previous" ])
+      # The cursor is the row's whole key: the exploit rank, critical, high, medium, low, unknown, fixable, package, architecture.
+      expect(Rack::Utils.parse_query(URI(next_link).query)).to eq("untriaged_after" => "e3,0,5,0,0,0,2,kernel,amd64")
       get next_link
       expect(names).to eq(%w[curl:amd64 zlib:amd64])
       get next_link
@@ -257,7 +269,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
 
       report_packages(host, [ [ "bash", "5.2.37-1", "bash" ] ])
       match(host)
-      get "/hosts/#{host.id}/vulnerabilities", params: { state: "all", untriaged_after: "0,5,0,0,0,2,kernel,amd64" } # the open section's cursor leaves the resolved one
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all", untriaged_after: "e3,0,5,0,0,0,2,kernel,amd64" } # the open section's cursor leaves the resolved one
       expect(page.css("#resolved_list > tbody > tr.pkg-group").map { |row| words(row).split.first }).to eq(%w[ssl:amd64 kernel:amd64]) # worst severity, then first seen
       expect(Rack::Utils.parse_query(URI(next_link("resolved_list")).query)).to eq("state" => "all", "resolved_after" => "2,2026-11-06T09:00:00.000000Z,kernel,amd64")
       get next_link("resolved_list")
@@ -284,18 +296,19 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
 
     it "says why it shows the first page when nothing is left past the link, or the link is not one it wrote" do
       stub_const("HostFindingGroups::PER_PAGE", 2)
-      get "/hosts/#{host.id}/vulnerabilities", params: { untriaged_after: "0,0,2,0,0,0,xml,amd64", severity: "medium" } # nothing sorts after xml
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { untriaged_after: "e3,0,0,2,0,0,0,xml,amd64", severity: "medium" } # nothing sorts after xml
       expect(names).to eq(%w[curl:amd64 zlib:amd64])
       notice = page.at_css("#untriaged_page_notice")
       expect(words(notice)).to eq("The findings changed since this page was opened, and no packages are left past it, so the first page is shown. Go to the first page")
       expect(notice.at_css("a")["href"]).to eq("/hosts/#{host.id}/vulnerabilities?severity=medium")
-      [ "kernel:amd64", "0,5,0,0,0,2,kernel", "a,5,0,0,0,2,kernel,amd64", "0,5,0,0,0,2,ker nel,amd64", "x" * 400 ].each do |cursor|
-        get "/hosts/#{host.id}/vulnerabilities", params: { untriaged_after: cursor }
+      [ "kernel:amd64", "e3,0,5,0,0,0,2,kernel", "e3,a,5,0,0,0,2,kernel,amd64", "e3,0,5,0,0,0,2,ker nel,amd64", "e4,0,5,0,0,0,2,kernel,amd64", "x" * 400,
+        "0,5,0,0,0,2,kernel,amd64" ].each do |cursor|
+        get_opened "/hosts/#{host.id}/vulnerabilities", params: { untriaged_after: cursor }
         expect(names).to eq(%w[ssl:amd64 kernel:amd64]), cursor
         expect(words(page.at_css("#untriaged_page_notice"))).to start_with("The page link is not one this list wrote"), cursor
       end
       [ "9,2026-11-06T09:00:00Z,kernel,amd64", "2,yesterday,kernel,amd64", "2,2026-11-06T09:00:00Z" ].each do |cursor|
-        get "/hosts/#{host.id}/vulnerabilities", params: { state: "resolved", resolved_before: cursor }
+        get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "resolved", resolved_before: cursor }
         expect(words(page.at_css("#resolved_page_notice"))).to start_with("The page link is not one this list wrote"), cursor
       end
     end
@@ -464,7 +477,7 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
     import_advisories(advisory("DSA-9100-1", "acme"), full: true)
     match(host)
     Advisory.update_all(summary: HOSTILE, reference_url: "javascript:alert(1)")
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(page.css("#untriaged_list a").map { |a| a["href"] }).to eq([ "/hosts/#{host.id}/vulnerabilities/package?package=acme" ])
     expect(page.at_css("#untriaged_list tr.nested").text).to include("No link recorded", HOSTILE)
     expect(page.css("img[onerror]")).to be_empty

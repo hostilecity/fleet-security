@@ -3,14 +3,16 @@
 <% if !@on %>
   <div class="sheet progress-card"><h2>Load testing is turned off</h2>
     <ol class="steps"><li><h3>Turn it on</h3>In GitHub, set the variable <code>FLEET_LOAD_TEST</code> to <code>true</code>.</li><li><h3>Deploy</h3>Run the <strong>Deploy</strong> workflow.</li></ol></div>
-<% elsif !@check_in&.answering? %>
-  <div class="notice error" role="alert"><strong>Load testing is not answering.</strong>
-    <p><%= @check_in ? "It was last heard from #{seen_ago(@check_in.received_at)}." : "It has not been heard from yet." %> If it does not come back, run the Deploy workflow again.</p></div>
-<% elsif @check_in.report["state"] == "network" %>
-  <div class="notice error" role="alert"><strong>Load testing has stopped itself.</strong>
-    <p>Its container has a network, which it must not have. Run the Deploy workflow again.</p></div>
 <% else %>
-  <div class="sheet progress-card"><h2>Load testing is ready</h2>
-    <p>This server has <%= pluralize(@check_in.report["cores"], "processor core") %>, <%= number_to_human_size(@check_in.report["memory_bytes"]) %> of memory and <%= number_to_human_size(@check_in.report["disk_free_bytes"]) %> of free disk.</p>
-    <p>This version cannot start a test yet.</p></div>
+  <% if !@check_in&.answering? %>
+    <%= render "load_tests/not_answering", check_in: @check_in %>
+  <% elsif @check_in.report["state"] == "network" %>
+    <div class="notice error" role="alert"><strong>Load testing has stopped itself.</strong>
+      <p>Its container has a network, which it must not have. Run the Deploy workflow again.</p></div>
+  <% elsif @check_in.report["state"] == "leftover" %>
+    <%= render "load_tests/leftover", bytes: @check_in.report["left_bytes"] %>
+  <% else %>
+    <%= render "load_tests/form", start: @start, check_in: @check_in %>
+  <% end %>
+  <%= render "load_tests/previous", runs: @previous if @previous.any? %>
 <% end %>

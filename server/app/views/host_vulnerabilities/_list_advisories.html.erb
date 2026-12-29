@@ -1,0 +1,14 @@
+<%# The advisories of one open row of the resolved or not-triaged list, as bucket_advisories is for a bucket's (#651). locals:
+    host, group, resolved, triage (FindingTriage, or nil), triage_status, triage_os, link_params. %>
+<table class="nested-findings"><caption class="visually-hidden">Advisories for <%= group.key %></caption>
+  <thead><tr><th scope="col">Advisory</th><th scope="col">Severity</th><th scope="col">Fixed in</th><th scope="col">State</th><th scope="col">First seen &rarr; resolved</th></tr></thead><tbody>
+  <% group.shown.each do |finding| %>
+    <tr class="nested finding <%= finding.state %>"><td><%= advisory_cell(finding.advisory) %><% if triage && finding.state != "resolved" %><%= triage_lines(finding, triage[finding], page: :tab, status: triage_status, os: triage_os) %><% end %></td><td><%= severity_tag(finding.advisory.severity) %></td>
+      <td><%= fixed_in(finding) %></td>
+      <td><%= finding_state_lamp(finding) %><% if finding.resolution %><span class="state-note"><%= HostVulnerabilitiesHelper::RESOLUTIONS.fetch(finding.resolution) %></span><% end %></td>
+      <td><%= finding_dates(finding) %></td></tr>
+  <% end %>
+  <% if group.more.positive? %>
+    <tr class="nested more"><td colspan="5"><%= link_to "Open the package page", resolved ? package_more_path(host, group, link_params: link_params, section: nil, state: "resolved") : package_more_path(host, group, link_params: link_params, section: "untriaged") %>: <%= number_with_delimiter(group.more) %> more findings here match. The first <%= group.drawn_max %> are shown, <%= resolved ? "worst severity first" : HostVulnerabilitiesHelper::ROW_ORDER %>; the package page lists the rest with the same filters, in pages.</td></tr>
+  <% end %>
+</tbody></table>

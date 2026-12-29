@@ -21,7 +21,7 @@ module NavigationHelper
     Group.new(label: "Operations", entries: [
       Entry.new(label: "Tasks", icon: :tasks, path: :tasks_path, covers: %w[tasks task_creations task_batches task_cancellations]),
       Entry.new(label: "Agents", icon: :agents, path: :agents_path, covers: %w[agent_releases agent_installs rollouts]),
-      Entry.new(label: "Load test", icon: :load, path: :load_test_path, covers: %w[load_tests])
+      Entry.new(label: "Load test", icon: :load, path: :load_test_path, covers: %w[load_tests load_test_runs])
     ]),
     Group.new(label: "Administration", entries: [
       Entry.new(label: "Data sources", icon: :data, path: :data_sources_path, covers: %w[data_sources evaluation_runs]),

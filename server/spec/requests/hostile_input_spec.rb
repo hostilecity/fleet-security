@@ -254,6 +254,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
           [ "/hosts/#{host.id}/vulnerabilities?state=all", true ],
           [ "/hosts/#{triage_host.id}/vulnerabilities", true ], [ "/hosts/#{triage_host.id}/vulnerabilities?debian=no_dsa", true ],
           [ "/hosts/#{triage_host.id}/vulnerabilities/package?package=libc6", true ],
+          [ "/hosts/#{triage_host.id}/vulnerabilities/advisories?list=#{CGI.escape(text.first(30))}&package=libc6&arch=#{CGI.escape(text.first(30))}", false ],
           [ "/hosts/#{triage_host.id}/vulnerabilities?debian=#{CGI.escape(text.first(30))}", true ], [ "/hosts/#{host.id}/vulnerabilities/package?package=#{CGI.escape(text.first(128))}", true ],
           [ "/hosts/#{host.id}/vulnerabilities?q=#{CGI.escape(text.first(100))}&severity=#{CGI.escape(text.first(30))}&state=#{CGI.escape(text.first(30))}", false ],
           [ "/hosts/#{host.id}/vulnerabilities/decisions/#{decision.id}", true ],
@@ -337,7 +338,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
 
       it "renders every view with the value escaped" do
         pages.each do |path, shown|
-          get path
+          path.match?(%r{/vulnerabilities(\?|\z)}) ? get_opened(path) : get(path) # with what its rows load when they are opened (#651)
           expect(response.status).to be_between(200, 499), "GET #{path} -> #{response.status}"
           if response.status == 404
             # Rails' static error page: it has its own markup and must not echo the request.
@@ -535,7 +536,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
 
   it "names the same views the dashboard has, so a new one cannot be forgotten here" do
     shown = %w[hosts#index hosts#show hosts#edit hosts#new compliance#index risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
-               host_vulnerabilities#show host_vulnerabilities#package finding_decisions#new finding_decisions#edit
+               host_vulnerabilities#show host_vulnerabilities#package host_vulnerabilities#advisories host_vulnerabilities#rules finding_decisions#new finding_decisions#edit
                host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new
                second_factors#show second_factors#setup second_factors#new_recovery_codes task_settings#show task_settings#confirm_remove
@@ -552,9 +553,11 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       "#{controller}##{action}"
     end
     # Pages that do not render stored text: sign-in and OAuth plumbing, the live-update socket, the token page (a POST result),
-    # the privacy page (fixed text), the evaluation progress line (counts and fixed text, #197), and the Load test tab (numbers
-    # and fixed text: a check-in can carry no other, spec/requests/load_test).
-    plumbing = %w[sessions#create sessions#failure action_cable#serve pages#privacy evaluation_runs#progress load_tests#show]
+    # the privacy page (fixed text), the evaluation progress line (counts and fixed text, #197), and the Load test tab (numbers,
+    # fixed text and operators' names, which other pages cover: a check-in can carry no other, spec/requests/load_test), and the simulated
+    # fleet (fixed text of its own; what a test's copy sends is hostile as a whole, spec/requests/load_test/fleet_spec.rb).
+    plumbing = %w[sessions#create sessions#failure action_cable#serve pages#privacy evaluation_runs#progress load_tests#show load_tests#need
+                  load_test_runs#show load_test_runs#progress load_test/fleet#show]
     expect(views - shown - plumbing).to eq([]), "views not covered by the hostile-input spec: #{views - shown - plumbing}"
   end
 end

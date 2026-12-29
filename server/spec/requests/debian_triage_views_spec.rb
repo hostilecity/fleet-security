@@ -98,10 +98,12 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
   end
 
   describe "the Vulnerabilities tab (host-vulns.html, T1, T3, T5, T7)" do
+    before { stub_const("HostFindingGroups::PER_PAGE", 50) } # every package of these hosts on one page
+
     it "shows the owner's example under the advisory, as Debian's note, with the severity, state, and counts unchanged" do
       host = glibc_example
       import_triage(sample)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(response).to have_http_status(:ok)
       expect(tab_lines).to eq("libc6 DEBIAN-CVE-2026-19499" => [ [ "Debian: no security update planned (Minor issue); fix planned for the next point release", nil ] ])
       row = page.at_css("#untriaged_list tr.nested")
@@ -123,7 +125,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     it "shows every state of a tracker entry in our words, with Debian's note quoted (T7)" do
       host, document = state_catalogue
       import_triage(document)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines).to eq(
         "bin-nodsa-npu DEBIAN-CVE-2026-99100" => [ [ "Debian: no security update planned (Minor issue); fix planned for the next point release", nil ] ],
         "bin-nodsa DEBIAN-CVE-2026-99101" => [ [ "Debian: no security update planned (Minor issue)", nil ] ],
@@ -155,11 +157,11 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       long = "#{'Example note. ' * 20}end"
       document["src-nodsa"]["CVE-2026-99101"]["releases"]["trixie"]["nodsa"] = long
       import_triage(document)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(page.at_css("#untriaged_list tbody:has(a[href$='package=bin-nodsa']) q").text).to eq("#{long[0, 200]}…")
       document["src-nodsa"]["CVE-2026-99101"]["releases"]["trixie"]["nodsa"] = "Exactly as Debian says it: \"quoted\", <b>tags</b> & all"
       import_triage(document)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       note = page.at_css("#untriaged_list tbody:has(a[href$='package=bin-nodsa']) q")
       expect([ note.text, note.children.map(&:name) ]).to eq([ "Exactly as Debian says it: \"quoted\", <b>tags</b> & all", [ "text" ] ])
     end
@@ -170,7 +172,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       release.("undetermined", 8).merge!("nodsa" => "Example: needs triage", "nodsa_reason" => "ignored")
       release.("resolved", 9).merge!("nodsa" => "Minor issue")
       import_triage(document)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines.values_at("bin-undetermined DEBIAN-CVE-2026-99108", "bin-resolved DEBIAN-CVE-2026-99109")).to eq([
         [ [ "Debian: not yet determined for trixie; ignored, no fix planned for this release (Example: needs triage)", nil ] ],
         [ [ "Debian: fixed for trixie in 2.0-1; no security update planned (Minor issue)", "This host has 1.0-1, so the finding stays open." ] ]
@@ -185,14 +187,14 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       host, document = state_catalogue
       document["src-nodsa"]["CVE-2026-99101"]["releases"]["trixie"]["nodsa"] = "See  section A\nthen B"
       import_triage(document)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(page.at_css("#untriaged_list tbody:has(a[href$='package=bin-nodsa']) q").text).to eq("See  section A\nthen B")
     end
 
     it "filters by 'Debian: no security update planned' on every no-DSA reason, keeping the other filters, counted within the state (T3)" do
       host, document = state_catalogue
       import_triage(document)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       chip = page.at_css("#triage_filter a")
       expect([ chip.text.squish, chip["aria-current"], chip["href"] ]).to eq([ "Debian: no security update planned 5", nil, "/hosts/#{host.id}/vulnerabilities?debian=no_dsa" ])
       expect(page.at_css("#triage_filter")["aria-label"]).to eq("Filter findings by Debian's triage: no-DSA, postponed, or ignored")
@@ -206,7 +208,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       expect(FindingTriage.no_dsa(active, release: "trixie", status: status.with(stale: true)).count).to eq(0)
       expect(FindingTriage.no_dsa(active, release: nil, status: nil).count).to eq(0)
 
-      get "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa" }
       expect(tab_lines.keys).to contain_exactly("bin-nodsa-npu DEBIAN-CVE-2026-99100", "bin-nodsa DEBIAN-CVE-2026-99101", "bin-postponed DEBIAN-CVE-2026-99102",
                                                 "bin-ignored DEBIAN-CVE-2026-99103", "bin-nodsa-low DEBIAN-CVE-2026-99106")
       chip = page.at_css("#triage_filter a")
@@ -216,14 +218,14 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       expect(page.css("#state_filters a").map { |a| a.text.squish }).to eq([ "Open and reopened 14", "Resolved 0", "All 14" ])
 
       # With a severity and a search: the list narrows, the chip's count stays within the state filter.
-      get "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa", severity: "medium", q: "postponed" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa", severity: "medium", q: "postponed" }
       expect(tab_lines.keys).to eq([ "bin-postponed DEBIAN-CVE-2026-99102" ])
       expect(page.at_css("#triage_filter a").text.squish).to eq("Debian: no security update planned 5")
-      get "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa", severity: "high" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa", severity: "high" }
       expect(page.at_css("#no_match").text.squish).to eq("No open findings match. Clear the filters")
 
       # Only on the open and reopened list, the rows that show the triage (T5).
-      get "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa", state: "all" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa", state: "all" }
       expect(page.at_css("#triage_filter")).to be_nil
       expect(page.css("#untriaged_list > tbody").size).to eq(14)
     end
@@ -233,7 +235,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       import_triage(document)
       report_packages(host, (tracker_states.keys + %w[no-entry no-cve named]).reject { |n| n == "resolved" }.map { |name| [ "bin-#{name}", "1.0-1", "src-#{name}" ] })
       match(host)
-      get "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
       expect(page.css("#resolved_list tr.nested").size).to eq(1)
       expect(page.css("#resolved_list .triage")).to be_empty
       expect(page.css("#untriaged_list .triage").size).to eq(14)
@@ -247,7 +249,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     it "says Debian's triage is not available, and why, for a release outside the release table", triage_releases: { [ "debian", "12" ] => "bookworm" } do
       host = glibc_example
       import_triage(sample)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines.values.flatten(1)).to eq([ [ "Debian triage not available", "This host's release (Debian 13) is not mapped to a tracker release yet." ] ])
       expect(page.at_css("#triage_freshness")).to be_nil
       expect(page.at_css("#triage_legend")).to be_nil
@@ -258,18 +260,18 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
 
     it "says the source is turned off, or not imported yet, in the freshness line and on each finding" do
       host = glibc_example
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines.values.flatten(1)).to eq([ [ "Debian triage not available", "The tracker data has not been imported yet." ] ])
       expect(page.at_css("#triage_freshness").text.squish).to start_with("Debian's triage for trixie: not imported yet.")
 
       DebianTriage.config.tracker_url = nil
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines.values.flatten(1)).to eq([ [ "Debian triage not available", "The Debian Security Tracker import is turned off on this server." ] ])
       expect(page.at_css("#triage_freshness").text.squish).to start_with("Debian's triage: turned off on this server.")
       expect(page.at_css("#triage_stale")).to be_nil
 
       import_triage(sample) # a file imported by hand while the refresh is off still counts
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines.values.flatten(1).first.first).to start_with("Debian: no security update planned")
     end
   end
@@ -283,7 +285,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       high = [ { "type" => "CVSS_V3", "score" => "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H" } ]
       import_advisories(osv_record(id: "DEBIAN-CVE-2026-19499", package: "glibc", fixed: nil, upstream: [ "CVE-2026-19499" ], severity: high, modified: "2026-11-01T00:00:00Z"),
                         full: true, origin: "feed")
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines.values.flatten(1)).to eq([ [ "Debian triage not available", "The tracker data is older than 48 hours (last imported 2026-11-07 09:00 UTC)." ] ])
       notice = page.at_css("#triage_stale")
       expect([ notice["class"], notice["role"] ]).to eq([ "notice info", "status" ])
@@ -404,7 +406,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       ])
       expect(page.css("#tracker form, #tracker button")).to be_empty
 
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(page.at_css("#tracker_held, #triage_stale")).to be_nil
       expect(tab_lines.values.flatten(1).first.first).to start_with("Debian: no security update planned") # the kept data is still shown
 
@@ -505,10 +507,10 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
         compliance = page.at_css("main").text.squish
         get "/"
         fleet = page.at_css("main").text.squish
-        get "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
+        get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
         tab = [ page.css("#state_filters a").map { |a| a.text.squish }, page.at_css("#untriaged_counts").text.squish, page.at_css("#glance_exposure").text.squish,
                 page.css("nav.tabs a").map { |a| a.text.squish }, page.css("#untriaged_list tr").map { |tr| tr.css("td").drop(2).map { |td| td.text.squish } } ]
-        get "/hosts/#{host.id}/vulnerabilities", params: { severity: "medium" }
+        get_opened "/hosts/#{host.id}/vulnerabilities", params: { severity: "medium" }
         filtered = page.css("#untriaged_list tr.nested").size
         [ compliance, fleet, tab, filtered ]
       end
@@ -542,7 +544,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
 
     tab = ->(host, **params) { count_queries { get "/hosts/#{host.id}/vulnerabilities", params: } }
     tab.call(large) # warm up
-    expect(page.css("#untriaged_list .triage").size).to eq(250) # the first page: 50 of the 100 packages, 5 advisories each
+    expect([ page.css("#untriaged_list tr.pkg-group").size, page.css("#untriaged_list .triage").size ]).to eq([ 10, 0 ]) # 10 of the 100 packages, closed (#651)
     expect(page.at_css("#triage_filter a").text.squish).to eq("Debian: no security update planned 200")
     queries = tab.call(large)
     expect(queries).to eq(tab.call(small))
@@ -558,11 +560,16 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # page's triage inputs). +3 (VT-SCORES #262): the host's summary row, its work events of the last 30 days, and the
     # badge settings for the exposure and work tiles (the Packages tile's last change is no longer read), and the
     # agent's reboot flag for work remaining (these findings are not triaged yet, so the score breakdown, the sources'
-    # freshness for the tier, and the tracker's for the run, are not read). None grows with the findings.
-    expect(queries).to be <= 24 + 10 + 16 + 2 + 1 + 2 + 3
+    # freshness for the tier, and the tracker's for the run, are not read). +1: the advisories in the high EPSS band, which
+    # the order reads (#651: HostExploitRank). None grows with the findings. Since then the counts, the work, the exposure,
+    # the chip and that band are one statement (HostOpenFindings).
+    expect(queries).to be <= 24 + 10 + 16 + 2 + 1 + 2 + 3 + 1
     filtered = tab.call(large, severity: "unknown", debian: "no_dsa")
     expect(filtered).to eq(tab.call(small, severity: "unknown", debian: "no_dsa"))
-    expect(filtered).to eq(queries) # the chip's filter is a condition in the same statements
+    expect(filtered).to eq(queries) # the chip's filter is the ids its count's statement gives
+    conditions = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { conditions << payload[:name] if payload[:sql].match?(/\.no_dsa\b/) }, "sql.active_record") { tab.call(large, debian: "no_dsa") }
+    expect(conditions).to eq([ "HostOpenFindings" ]) # Debian's condition is looked up once for the page, not in each statement the filter narrows
     timings = Array.new(3) { Process.clock_gettime(Process::CLOCK_MONOTONIC).then { |t0| get("/hosts/#{large.id}/vulnerabilities") && Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0 } }
     expect(timings.min).to be < 2
 
@@ -575,8 +582,8 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # reason; a filter adds the filtered count. +2: the host's finding decisions (VT-OVERRIDES #261: HostDecisions, for
     # the tab's decision tags, and the controls in force read with the page's triage inputs, as on the tab). +2: the
     # tiles' summary row, work events, and badge settings, less the Packages tile's last change (VT-SCORES #262). None
-    # grows with the findings.
-    expect(package.call(large)).to be <= 24 + 9 + 16 + 2 + 2
+    # grows with the findings. +1: the high EPSS band, for the order (#651).
+    expect(package.call(large)).to be <= 24 + 9 + 16 + 2 + 2 + 1
     puts format("\n  500 findings: tab %d queries, %.0f ms (best of 3); package page %d queries", queries, timings.min * 1000, package.call(large)) if ENV["SHOW_TIMINGS"]
   end
 end

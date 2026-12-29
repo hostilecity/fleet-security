@@ -96,15 +96,15 @@ RSpec.describe "Ubuntu's statuses in the triage rules", :signed_in, type: :reque
     postcss = finding("node-postcss")
     expect([ VulnerabilityTriage.rule_for(postcss.bucket_rule), postcss.pro_fix ]).to eq([ "F2", false ])
     expect(HostComplianceSummary.find_by(host_id: host.id).pro_fix_count).to eq(0)
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(page.at_css("#pro_fix_count")).to be_nil
     expect(page.text).to include("Ubuntu's triage says it is fixed for 26.04 in 8.5.8+~cs9.3.30-1ubuntu0.2")
     expect(page.text).not_to include("Debian") # Fix available, its section note and the score note
     # A flagged finding a host rule moved out of Needs attention is not counted, so the filter does not list it either.
     VulnerabilityFinding.where(id: postcss.id).update_all(pro_fix: true)
-    get "/hosts/#{host.id}/vulnerabilities", params: { state: "open" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "open" }
     expect(page.text).to include("USN-9386-1")
-    get "/hosts/#{host.id}/vulnerabilities", params: { state: "open", pro_fix: "only" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "open", pro_fix: "only" }
     expect(page.at_css("#pro_fix_filter")).to be_present
     expect(page.text).not_to include("USN-9386-1")
   end
@@ -405,7 +405,7 @@ RSpec.describe "Ubuntu's statuses in the triage rules", :signed_in, type: :reque
             VulnerabilityMatcher.match_again!
             move(matched)
             [ {}, { state: "all" } ].each do |params|
-              get "/hosts/#{host.id}/vulnerabilities", params: params
+              get_opened "/hosts/#{host.id}/vulnerabilities", params: params
               expect(sections).to include(words)
               expect(sections).not_to include("Debian")
             end

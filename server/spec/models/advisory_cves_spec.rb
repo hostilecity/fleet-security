@@ -67,6 +67,7 @@ RSpec.describe AdvisoryCves do
   it "refuses a prefix that could not be written into SQL as a literal" do
     stub_const("Ecosystems::ADVISORY_PREFIXES", [ "DEBIAN-", "X'-" ])
     expect { described_class.forms_sql("k.cve_id") }.to raise_error(ArgumentError, /unsafe advisory prefix/)
+    expect { described_class.stripped_sql("u.id") }.to raise_error(ArgumentError, /unsafe advisory prefix/)
   end
 
   # The spec's check (UB-CVE-IDS, UB-S31): no code outside the prefix table names a distribution prefix.

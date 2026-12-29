@@ -52,11 +52,11 @@ The supervisor checks in with the real server every few seconds, over the app's 
 
 ### A test, from start to clean-up
 
-1. **Check.** Start is refused when the disk would be left with less than the reserve (10 GB, or a tenth of the disk if that is more), or when the server has less memory free than the test may use, plus 1 GB.
-2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches of about a second, each followed by a pause at least as long. The copying is the scale benchmark's (`script/benchmark/seed.rb`). Half of the hosts are Ubuntu. All start offline.
+1. **Check.** Start is refused when the disk would be left with less than the reserve (10 GB, or a tenth of the disk if that is more), or when the server has less memory free than the test needs, plus 1 GB.
+2. **Set up.** The supervisor starts PostgreSQL in an empty folder and fills it by copying template hosts, built through the real API and jobs, in batches of about a second, each followed by a pause: a quarter as long while the real server answers fast, as long when it does not, and four times as long while it is slow (the owner, 2026-12-29; before, at least as long as the batch). The copying is the scale benchmark's (`lib/load_test/host_copies.rb`). Half of the hosts are Ubuntu. All start offline.
 3. **Run.** The copy uses the real server's process, thread and liveness settings. Simulated agents send real requests over HTTPS, a new connection each, at the real fleet's current intervals.
 4. **Find the limit** ([below](#finding-the-limit)).
-5. **Stop,** by the operator, automatically, or by the time limit: 1 hour, or 4, counted from the end of the set-up. The set-up has a limit of its own.
+5. **Stop,** by the operator, automatically, or by the time limit: 1 hour, or 4, counted from the end of the set-up. A set-up may take as long as it needs, and ends the test when it gets no further for 10 minutes ([#655](https://github.com/hostilecity/fleet-security/issues/655); before, after twice its estimate, which stopped a server that was only slow).
 6. **Clean up.** The supervisor exits, which ends every process in the container. Docker starts it again, and it deletes the folder before anything else, in a few seconds. That is the only way anything is removed. It needs no database to be running, and a crash, a reboot, a power cut and a full disk end the same way.
 
 **A deploy** removes the container before it builds anything, so a test's disk is free for the build.
@@ -70,7 +70,9 @@ A test stops by itself, and the tab says why, when:
 - at least 2 real hosts, and at least 5% of those online at the start, are no longer online;
 - the free disk falls under the reserve, or the test uses 1.5 times its estimate;
 - the server has under 512 MB of memory available;
-- one of the test's own processes ends.
+- one of the test's own processes ends, or the disk does not answer.
+
+A supervisor that hangs is ended by a watchdog within 30 seconds, and the test with it.
 
 It is there from the first test an operator can start.
 
@@ -88,8 +90,8 @@ It is there from the first test an operator can start.
 At `/load-test/fleet` on the dashboard's own hostname, behind the usual sign-in. The real server passes each request on. So it needs no new hostname, certificate or sign-in set-up.
 
 - **Read-only, without Settings.** Only GET is passed on. Pages that only change something are not there, and no page shows a button for one. Every page has a banner.
-- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. If that fails, the page says since when it is old. Nothing the copy sends can run as the operator. No cookie passes either way.
-- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit.
+- **The real server writes the page.** It takes from the copy only a status and the content of the main part, filtered by a list of what may pass, and writes the document, the banner, the menu and the security headers itself. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. If that fails, the page says since when it is old. Nothing the copy sends can run as the operator or make the browser ask for anything. No cookie passes either way.
+- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit. One more may wait for 2 seconds.
 
 ### Is the server large enough?
 
@@ -135,7 +137,7 @@ On 2026-12-27, with a prototype since deleted: 2 CPUs, 8 GB of memory, PostgreSQ
 | 1,000,000 | Light | *about 25 minutes (estimate)* | *about 33 GB (estimate)* |
 | 1,000,000 | Realistic | *not practical* | *over 1.5 TB (estimate)* |
 
-These are without pauses. With them, set-up takes about twice as long.
+These are without pauses. With them, set-up took about twice as long, and takes about a quarter longer since 2026-12-29.
 
 **Hosts kept active for 4 minutes,** in one container held to 1.5 CPUs, with the copy, its jobs, its database and the agents in it, 100,000 hosts of light data, half of them Ubuntu:
 
@@ -155,6 +157,16 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 - **A full disk:** with its write-ahead log out of space, PostgreSQL stopped with a PANIC and did not start again. Deleting the folder freed the disk, and a new server started in it. The same after the container was killed, and after the supervisor exited during an insert of 40 million rows: 2 seconds later no process, no folder and no shared memory was left.
 - **The dashboard without its JavaScript:** 13 pages, the menu, sorting and the search form worked in a browser under a policy that allows only the reload script. Focus, scroll position, selected text, open sections and typed text survived the refreshes. A page made to attack ran nothing and could send no form elsewhere.
 - **Pauses during the set-up** help a little: of 1,500 small requests of a second app, 0 to 10 took over 50 ms, against 7 to 13 without them. The longest were 48 to 181 ms against 72 to 263. This was a plain insert into a table with four indexes, in 75-second runs.
+- **Shorter pauses** (2026-12-29): the same number of requests of a second app during a realistic set-up at the container's low priority, each a new connection, a read and a write to another PostgreSQL. None took over 50 ms, in any run.
+
+  | | 95% within | The longest |
+  |---|---|---|
+  | 2 cores, no set-up | 7 ms | 12 ms |
+  | 2 cores, pauses of a quarter (two runs) | 7 and 8 ms | 19 and 20 ms |
+  | 2 cores, pauses as long as the batch | 7 ms | 18 ms |
+  | 1 core, no set-up | 6 ms | 11 ms |
+  | 1 core, pauses of a quarter (two runs) | 8 ms | 9 and 13 ms |
+  | 1 core, pauses as long as the batch (two runs) | 6 and 7 ms | 10 and 22 ms |
 
 **Not tested:** more than 2 cores, PostgreSQL 17, Debian 13's own Docker (26.1), a deploy from start to end, and the kernel's choice when memory runs out.
 

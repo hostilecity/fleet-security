@@ -9,8 +9,11 @@ module HostTab
     @host = Host.includes(:inventory).find(params[:id])
     @credential = @host.agent_credentials.order(created_at: :desc, id: :desc).first
     @token = @host.enrollment_tokens.redeemable.order(created_at: :desc, id: :desc).first if @host.enrollment_state == "pending"
-    @summary = HostSummary.new(@host)
+    @summary = HostSummary.new(@host, open: open_findings)
   end
+
+  # The host's HostOpenFindings, for a tab that reads them; nil, and the header counts by itself.
+  def open_findings = nil
 
   # Whether the report that answered the latest request of this type recorded a snapshot (model: ConfigSnapshot or
   # PackageSnapshot), for the request box's "answered" hint. Not only the newest: a later report may have come since.
