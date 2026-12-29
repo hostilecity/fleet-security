@@ -1,60 +1,58 @@
 module LoadTest
   # What came of the simulated agents' requests in the last minute (FR-S.8, docs/backlog/specs/lt-agents.md). Times are
   # seconds of one clock.
+  #
+  # The server is judged from when the agents came to a request, so the wait for a free slot, which slow answers take, counts
+  # against it. The agents are judged by how late they came to it, which a slow server never delays.
   class AgentNumbers
     WINDOW = 60
-    IN_TIME = 2.0  # an answer within these seconds of when its request was due
+    IN_TIME = 2.0  # an answer within these seconds
     SHARE = 0.99   # of the requests must have one
-    LATE = 0.5     # a request sent this long after it was due was sent late
-    BUSY = 0.8     # of a processor for a whole minute: about what one Ruby process can use
+    LATE = 0.5     # the agents came late to a request that was due for longer
 
-    Request = Data.define(:due, :queued, :began, :ended, :answered) do
+    Request = Struct.new(:due, :queued, :ended, :answered) do
       def response = ended - due
+
+      # Answered in time, or still in time for it.
+      def in_time?(now) = ended ? answered && ended - queued <= IN_TIME : now - queued <= IN_TIME
     end
 
     def initialize
       @requests = []
-      @used = []
       @lock = Mutex.new
     end
 
-    # due: when it should have been sent. queued: when the agents came to it. began and ended: when it was sent and over.
-    def record(**request)
-      @lock.synchronize { @requests << Request.new(**request) }
+    # The agents came to a request that was due then. over: it ended, with success or not.
+    def queued(due, now) = Request.new(due:, queued: now).tap { |request| @lock.synchronize { @requests << request } }
+
+    def over(request, now, answered)
+      @lock.synchronize do
+        request.answered = answered
+        request.ended = now
+      end
     end
 
     # Requests due and answered a second, the time within which 95% of the answers came from when they were due, whether
-    # the server fell behind, and whether the agents did. Nothing when there was no request, and no time when there was no
-    # answer. cpu: the processor time that the agents have used until now, in seconds.
-    def figures(now, cpu)
-      busy = busy(now, cpu)
-      requests = @lock.synchronize { @requests.reject! { |request| request.ended <= now - WINDOW }; @requests.dup }
+    # the server fell behind, and whether the agents did. A request that still waits counts once it is too late for it.
+    # Nothing when there was no request, and no time when there was no answer.
+    def figures(now)
+      requests = @lock.synchronize do
+        @requests.reject! { |request| request.ended && request.ended <= now - WINDOW }
+        @requests.reject { |request| request.ended.nil? && request.in_time?(now) }.map(&:dup)
+      end
       return {} if requests.empty?
 
       @from ||= requests.map(&:due).min
       seconds = (now - @from).clamp(1, WINDOW).to_f
       answered = requests.select(&:answered)
-      own = busy >= BUSY && late?(requests)
+      allowed = requests.size * (1 - SHARE)
       {
         requests_due: (requests.size / seconds).round(1), requests_answered: (answered.size / seconds).round(1), **response(answered),
-        own_limit: own, behind: !own && answered.count { |request| request.response <= IN_TIME } < requests.size * SHARE
+        own_limit: requests.count { |request| request.queued - request.due > LATE } > allowed, behind: requests.count { |request| !request.in_time?(now) } > allowed
       }
     end
 
     private
-
-    # The share of one processor that the agents used in the last minute. A server that stalls costs them little: they wait.
-    # So late requests are the agents' own doing only when they were busy all the time.
-    def busy(now, cpu)
-      @used << [ now, cpu ]
-      @used.shift while @used.size > 1 && @used[1].first <= now - WINDOW
-      since, before = @used.first
-      now - since < WINDOW ? 0 : (cpu - before).fdiv(now - since)
-    end
-
-    # Whether the agents came late to too many requests. The time that a request then waits for a free slot does not count:
-    # slow answers take the slots.
-    def late?(requests) = requests.count { |request| request.queued - request.due > LATE } > requests.size * (1 - SHARE)
 
     def response(answered) = answered.empty? ? {} : { response_ms: (percentile(answered.map(&:response), 0.95) * 1000).round }
 

@@ -29,6 +29,7 @@ class LoadTestRun < ApplicationRecord
   # A test must have measured this long with every host online before it says that they stayed online (ADR 0039: the design
   # holds its result as long).
   HOLD = 4.minutes
+  BREAK = LoadTest::Limits::UNANSWERED_SECONDS.seconds # after so long without numbers those minutes start again
 
   # It runs now. A host comes online with its first heartbeat, so all are due within one interval, and a minute more.
   def begin!(heartbeat_seconds)
@@ -47,7 +48,10 @@ class LoadTestRun < ApplicationRecord
       self.all_online_at ||= Time.current if hosts_online >= hosts
       self.lowest_online = [ lowest_online || hosts, hosts_online ].min if all_online_at
     end
-    judge(report) if report.key?(:behind) && Time.current > (all_online_at ? all_online_at + 1.minute : online_due_at)
+    return unless report.key?(:behind)
+
+    measured_now if all_online_at && report[:hosts_online]
+    judge(report) if Time.current > (all_online_at ? all_online_at + 1.minute : online_due_at)
   end
 
   # Every host stayed online and its requests were answered in time, for long enough, until the test ended as asked.
@@ -61,9 +65,10 @@ class LoadTestRun < ApplicationRecord
   def late? = all_online_at.nil? && online_due_at.present? && (ended_at || Time.current) > online_due_at
 
   # Whether a whole minute since every host was online has been measured.
-  def judged? = all_online_at.present? && judged_at.present?
+  def judged? = measured_at.present? && measured_at > all_online_at + 1.minute
 
-  def held? = judged? && judged_at >= all_online_at + HOLD
+  # Measured for long enough without a break, until the end.
+  def held? = judged? && measured_at >= measured_since + HOLD && measured_at >= (ended_at || Time.current) - BREAK
 
   # Until the operator or the time limit ended it.
   def as_asked? = %w[operator time].include?(end_reason)
@@ -75,10 +80,15 @@ class LoadTestRun < ApplicationRecord
 
   private
 
+  # There were numbers now, with every host online at least once before.
+  def measured_now
+    self.measured_since = Time.current if measured_at.nil? || measured_at < BREAK.ago
+    self.measured_at = Time.current
+  end
+
   # How the server copes counts once a whole minute was measured after every host was online, since hosts that just came
   # online cost more, or after all should have been.
   def judge(report)
-    self.judged_at = Time.current if all_online_at && report[:hosts_online]
     self.own_limit ||= report[:own_limit]
     self.fell_behind ||= report[:behind]
   end

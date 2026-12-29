@@ -31,11 +31,20 @@ RSpec.describe LoadTest::Exchange do
       expect(measured(300)).to have_attributes(fell_behind: true, own_limit: true, not_kept_up?: true)
     end
 
+    # So many seconds of check-ins, each with every host online and nothing late.
+    def good_for(seconds)
+      (seconds / 20).times do
+        travel 20.seconds
+        measured(300)
+      end
+    end
+
     it "says that all stayed online only after 4 measured minutes of it, and an end as asked" do
       freeze_time
       measured(300)
-      travel 239.seconds
-      expect(measured(300).tap { |run| run.end_reason = "operator" }).to have_attributes(kept_all?: false)
+      good_for(220)
+      travel 19.seconds
+      expect(measured(300).tap { |run| run.end_reason = "operator" }).to have_attributes(judged?: true, held?: false, kept_all?: false)
       travel 1.second
       # Without the agents' figures or the hosts online, nothing was measured.
       exchange(run, state: "running", hosts_online: 300)
@@ -48,6 +57,36 @@ RSpec.describe LoadTest::Exchange do
       end
       run.assign_attributes(end_reason: "time", own_limit: true)
       expect(run).to have_attributes(kept_all?: false, not_kept_up?: false)
+    end
+
+    it "measures those minutes without a break, and until the end" do
+      freeze_time
+      measured(300)
+      good_for(300)
+      travel 30.seconds # as long as a check-in may be missing
+      expect(measured(300).held?).to be(true)
+      travel 31.seconds
+      expect(run.held?).to be(false)
+      expect(measured(300)).to have_attributes(judged?: true, held?: false)
+      good_for(220)
+      expect(run.held?).to be(false)
+      good_for(20)
+      expect(run.held?).to be(true)
+      run.stop!("operator")
+      travel 1.day
+      expect(run.kept_all?).to be(true)
+      run.ended_at += 31.seconds
+      expect(run.kept_all?).to be(false)
+    end
+
+    it "does not say so when the server stalled just before the end" do
+      freeze_time
+      measured(300)
+      good_for(260)
+      travel 5.seconds
+      measured(300, behind: true)
+      run.stop!("operator")
+      expect(run).to have_attributes(kept_all?: false, not_kept_up?: true)
     end
 
     it "says that the server did not keep up when hosts are missing a minute after each should have sent a heartbeat" do

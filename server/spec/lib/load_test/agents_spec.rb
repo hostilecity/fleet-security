@@ -4,7 +4,7 @@ require Rails.root.join("lib/load_test/agents").to_s
 # The simulated agents (LT-AGENTS): when each request is due and what is sent. The whole of it runs in Deploy CI.
 RSpec.describe LoadTest::Agents do
   let(:dir) { Dir.mktmpdir }
-  let(:numbers) { instance_double(LoadTest::AgentNumbers, record: nil, figures: { requests_due: 6.0 }) }
+  let(:numbers) { instance_double(LoadTest::AgentNumbers, over: nil, figures: { requests_due: 6.0 }).tap { |numbers| allow(numbers).to receive(:queued) { |due, now| request(due, now) } } }
   let(:now) { [ 1000.0 ] }
   let(:bodies) { %w[heartbeat inventory poll config packages no_packages].index_with { |kind| { "debian" => { "kind" => kind }, "ubuntu" => { "kind" => kind, "ubuntu" => true } } } }
   let(:input) { { "bodies" => bodies, "distributions" => %w[debian ubuntu], "package_hosts" => 100, "hostname" => "sim-%07d.example.lan", "machine" => "m %d", "credential" => "fb_%010d.s-%010d" } }
@@ -15,6 +15,8 @@ RSpec.describe LoadTest::Agents do
   end
 
   after { FileUtils.rm_rf(dir) }
+
+  def request(due, queued = due) = LoadTest::AgentNumbers::Request.new(due:, queued:)
 
   def agents(hosts: 300, intervals: {})
     described_class.new(hosts:, intervals:, input:, host: "vm.example.com", numbers:).tap do |agents|
@@ -50,8 +52,8 @@ RSpec.describe LoadTest::Agents do
     2.times { agents.send(:queue_next) }
     queue = agents.instance_variable_get(:@queue)
     given = Array.new(8) { queue.pop }
-    expect(given.map { |_, _, due, _| due }).to eq(expected)
-    expect(given.map(&:last)).to eq(expected.first(6) + [ 1005.0, 1005.0 ])
+    expect(given.map { |_, _, request| request.due }).to eq(expected)
+    expect(given.map { |_, _, request| request.queued }).to eq(expected.first(6) + [ 1005.0, 1005.0 ])
   end
 
   it "uses the intervals the server asks for" do
@@ -81,39 +83,39 @@ RSpec.describe LoadTest::Agents do
     end
 
     it "goes over HTTPS to this container's own loopback, on a connection of its own, as its host" do
-      agents.send_one("heartbeat", 7, 1000.0, 1000.0)
+      agents.send_one("heartbeat", 7, request(1000.0))
       expect(Net::HTTP).to have_received(:new).with("vm.example.com", 3443, nil)
       expect(connection).to have_received(:ipaddr=).with("127.0.0.1")
       expect(connection).to have_received(:use_ssl=).with(true)
       expect(connection).to have_received(:ca_file=).with("#{dir}/certificate.pem")
       expect([ sent.sole.path, sent.sole["Authorization"], sent.sole["Connection"], JSON.parse(sent.sole.body) ]).to eq([ "/api/v1/heartbeat", "Bearer fb_0000000007.s-0000000007", "close", { "kind" => "heartbeat" } ])
-      expect(numbers).to have_received(:record).with(due: 1000.0, queued: 1000.0, began: 1000.0, ended: 1000.2, answered: true)
+      expect(numbers).to have_received(:over).with(request(1000.0), 1000.2, true)
     end
 
     it "is compressed when it lists packages" do
-      agents.send_one("packages", 2, 1000.0, 1000.0)
+      agents.send_one("packages", 2, request(1000.0))
       expect(sent.sole["Content-Encoding"]).to eq("gzip")
       expect(JSON.parse(Zlib.gunzip(sent.sole.body))).to eq("kind" => "packages", "ubuntu" => true)
-      agents.send_one("packages", 101, 1000.2, 1000.2) # light data: past the first 100, hosts have none
+      agents.send_one("packages", 101, request(1000.2)) # light data: past the first 100, hosts have none
       expect([ sent.last.path, JSON.parse(Zlib.gunzip(sent.last.body)) ]).to eq([ "/api/v1/reports/packages", { "kind" => "no_packages" } ])
     end
 
     it "is dropped when it could not be sent within 10 seconds of when it was due" do
-      agents.send_one("poll", 1, 990.0, 990.0)
+      agents.send_one("poll", 1, request(990.0))
       expect(sent.size).to eq(1)
-      agents.send_one("poll", 1, 990.0, 990.0)
+      agents.send_one("poll", 1, request(990.0))
       expect(sent.size).to eq(1)
-      expect(numbers).to have_received(:record).with(hash_including(answered: false))
+      expect(numbers).to have_received(:over).with(anything, anything, false)
     end
 
     it "counts as not answered when it fails or is refused" do
       [ Errno::ECONNREFUSED, Net::ReadTimeout, OpenSSL::SSL::SSLError, EOFError ].each do |error|
         allow(connection).to receive(:start).and_raise(error)
-        agents.send_one("poll", 1, now.first, now.first)
+        agents.send_one("poll", 1, request(now.first))
       end
       allow(connection).to receive(:start).and_return(false)
-      agents.send_one("poll", 1, now.first, now.first)
-      expect(numbers).to have_received(:record).with(hash_including(answered: false)).exactly(5).times
+      agents.send_one("poll", 1, request(now.first))
+      expect(numbers).to have_received(:over).with(anything, anything, false).exactly(5).times
     end
   end
 
@@ -144,7 +146,7 @@ RSpec.describe LoadTest::Agents do
     runner.join
     Thread.abort_on_exception = abort_before
     expect(tries).to eq(2)
-    expect(numbers).to have_received(:record).at_least(20).times
+    expect(numbers).to have_received(:over).at_least(20).times
     expect(JSON.parse(File.read("#{dir}/numbers.json"))).to eq("requests_due" => 6.0)
   end
 

@@ -825,7 +825,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_607001) do
     t.datetime "online_due_at"
     t.datetime "all_online_at"
     t.integer "lowest_online"
-    t.datetime "judged_at"
+    t.datetime "measured_since"
+    t.datetime "measured_at"
     t.boolean "fell_behind", default: false, null: false
     t.boolean "own_limit", default: false, null: false
     t.string "arrival", default: "gradual", null: false

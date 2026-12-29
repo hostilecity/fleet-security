@@ -26,7 +26,7 @@ module LoadTest
     IN_FLIGHT = 24 # at least; more when more are due in a second
     TOO_LATE = 10  # one that could not be sent within these seconds is dropped
     TIMEOUT = 10
-    WRITE_EVERY = 2
+    WRITE_EVERY = 1
 
     # intervals: those of INTERVALS that the server sets. input: what the fill wrote.
     def initialize(hosts:, intervals:, input:, host: ENV.fetch("FLEET_AGENT_HOST"), numbers: AgentNumbers.new)
@@ -60,10 +60,9 @@ module LoadTest
     end
 
     # One request, unless it is too late for it.
-    def send_one(kind, number, due, queued)
-      began = clock
-      answered = began - due <= TOO_LATE && post(kind, number)
-      @numbers.record(due:, queued:, began:, ended: clock, answered:)
+    def send_one(kind, number, request)
+      answered = clock - request.due <= TOO_LATE && post(kind, number)
+      @numbers.over(request, clock, answered)
     end
 
     # The body a host's agent sends: the example of its distribution, with what is its own.
@@ -86,7 +85,7 @@ module LoadTest
       kind, number, due = next_due
       wait = due - clock
       sleep(wait) if wait.positive?
-      @queue << [ kind, number, due, clock ]
+      @queue << [ kind, number, @numbers.queued(due, clock) ]
     end
 
     # Whether it was answered with success.
@@ -121,7 +120,7 @@ module LoadTest
     end
 
     def write
-      File.write("#{Paths::NUMBERS}.new", JSON.generate(@numbers.figures(clock, Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID))))
+      File.write("#{Paths::NUMBERS}.new", JSON.generate(@numbers.figures(clock)))
       File.rename("#{Paths::NUMBERS}.new", Paths::NUMBERS)
     rescue SystemCallError # a full disk ends the test by its own rule
       nil

@@ -33,12 +33,12 @@ A choice on the start form (the owner, 2026-12-28), kept with the run (`arrival`
 | Disk used | The test's folder, beside the free space |
 | Your real server | How long a check-in takes ("Slow" over half a second), and real hosts online |
 
-- **The server fell behind** when under 99% of a minute's requests were answered within 2 seconds of when they were due.
-- **The test's own limit:** when the agents came to over 1% of a minute's requests more than half a second late, and used at least 0.8 of a processor for that whole minute. A server that stalls also delays requests, by keeping every slot taken, but it leaves the agents idle: that is the server falling behind. When both were seen in a test, in different minutes, the page says that the server did not keep up.
+- **The server fell behind** when under 99% of a minute's requests were answered within 2 seconds of when the agents came to them. The wait for a free slot is part of that time, since slow answers take the slots. A request that still waits counts as soon as it is over the 2 seconds, so a stall is seen within a few seconds, also just before Stop.
+- **The test's own limit:** when the agents came to over 1% of a minute's requests more than half a second after they were due. A server that stalls never delays that. When both were seen in a test, the page says that the server did not keep up.
 - **Both count from a minute after every host was online,** and then for good. Before that the page says "Still measuring." If not every host is online a minute after each should have sent a heartbeat, both count from then, and the server is not keeping up.
 - **The agents' figures come together** or the check-in is refused. One that the last minute does not have is not shown: no response time when nothing was answered.
 - A Turbo frame reads the run's row every 2 seconds. No history is kept.
-- **The summary:** "All 300 hosts stayed online" only if none was lost, no minute fell behind, the agents were on time, 4 minutes were measured with every host online (the hold of [LT-LIMIT](lt-limit.md)), and the operator or the time limit ended the test. The live page says "Its limit is higher" after the same 4 minutes. After any other end, or a shorter test, it says "Limit not found" and why. It has hosts, whether all stayed online, requests, response time, disk, duration, who, why it ended. Light data is named in its headline. **Previous tests** lists the newest 20.
+- **The summary:** "All 300 hosts stayed online" only if none was lost, no minute fell behind, the agents were on time, the last 4 minutes were measured with every host online and without a break of over 30 seconds (the hold of [LT-LIMIT](lt-limit.md)), and the operator or the time limit ended the test. The live page says "Its limit is higher" after the same 4 minutes. After any other end, or a shorter test, it says "Limit not found" and why. It has hosts, whether all stayed online, requests, response time, disk, duration, who, why it ended. Light data is named in its headline. **Previous tests** lists the newest 20.
 
 ## Test notes
 

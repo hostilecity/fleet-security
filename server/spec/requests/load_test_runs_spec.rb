@@ -81,13 +81,13 @@ RSpec.describe "Load test page", type: :request do
   it "shows how the server copes, over the last minute" do
     checked_in(disk_free_bytes: 63.gigabytes)
     run = load_test_run(state: "running", hosts_done: 300, disk_used_bytes: 0.6.gigabytes.to_i, running_at: 4.minutes.ago)
-    all = { hosts_online: 300, online_due_at: 2.minutes.ago, all_online_at: 5.minutes.ago, judged_at: Time.current, lowest_online: 300, requests_due: 6.1, requests_answered: 6.1, response_ms: 1045 }
-    coming = { all_online_at: nil, judged_at: nil, lowest_online: nil }
+    all = { hosts_online: 300, online_due_at: 2.minutes.ago, all_online_at: 5.minutes.ago, measured_since: 5.minutes.ago, measured_at: Time.current, lowest_online: 300, requests_due: 6.1, requests_answered: 6.1, response_ms: 1045 }
+    coming = { all_online_at: nil, measured_since: nil, measured_at: nil, lowest_online: nil }
     behind = "The server is not keeping up."
     {
       all => [ "All 300 hosts are online", "The server is keeping up. Its limit is higher.", "6.1 a second", "all that are due" ],
-      all.merge(all_online_at: 3.minutes.ago) => [ "All 300 hosts are online", "The server is keeping up." ],
-      all.merge(all_online_at: 1.minute.ago, judged_at: nil) => [ "All 300 hosts are online", "Still measuring." ],
+      all.merge(all_online_at: 3.minutes.ago, measured_since: 3.minutes.ago) => [ "All 300 hosts are online", "The server is keeping up." ],
+      all.merge(all_online_at: 59.seconds.ago, measured_since: 59.seconds.ago) => [ "All 300 hosts are online", "Still measuring." ],
       all.merge(requests_due: 9.0, requests_answered: 8.0, fell_behind: true) => [ "All 300 hosts are online", behind, "8 a second", "of 9 that are due" ],
       all.merge(hosts_online: 299, lowest_online: 299) => [ "299 hosts online", behind ],
       all.merge(hosts_online: 1, **coming) => [ "1 host online", behind ],
@@ -172,7 +172,7 @@ RSpec.describe "Load test page", type: :request do
 
     it "says what was measured, and no limit that was not seen" do
       removed = " The simulated fleet has been removed."
-      all = { hosts_online: 300, online_due_at: Time.utc(2027, 1, 1, 10, 43), all_online_at: Time.utc(2027, 1, 1, 10, 42), judged_at: Time.utc(2027, 1, 1, 10, 48, 58), lowest_online: 300, requests_due: 6.0, requests_answered: 6.0, response_ms: 45 }
+      all = { hosts_online: 300, online_due_at: Time.utc(2027, 1, 1, 10, 43), all_online_at: Time.utc(2027, 1, 1, 10, 42), measured_since: Time.utc(2027, 1, 1, 10, 42), measured_at: Time.utc(2027, 1, 1, 10, 48, 58), lowest_online: 300, requests_due: 6.0, requests_answered: 6.0, response_ms: 45 }
       {
         all => [ "All 300 hosts stayed online", "Its limit is higher.", "300 (all)" ],
         all.merge(data: "light") => [ "All 300 hosts stayed online, with light data", "Its limit is higher.", "300 (all)" ],
@@ -180,11 +180,11 @@ RSpec.describe "Load test page", type: :request do
         all.merge(fell_behind: true) => [ "This server did not keep up with 300 hosts", "They stayed online, but not every request was answered in time.", "Fewer than 300" ],
         all.merge(own_limit: true) => [ "Limit not found", LoadTestsHelper::OWN_LIMIT, "Not found" ],
         all.merge(own_limit: true, fell_behind: true) => [ "This server did not keep up with 300 hosts", "They stayed online, but not every request was answered in time.", "Fewer than 300" ],
-        all.merge(judged_at: Time.utc(2027, 1, 1, 10, 45, 59)) => [ "Limit not found", "The test ended before it had measured for 4 minutes with every host online.", "Not found" ],
-        all.merge(judged_at: nil) => [ "Limit not found", "The test ended before it had measured for 4 minutes with every host online.", "Not found" ],
-        all.merge(hosts_online: 250, all_online_at: nil, judged_at: nil, lowest_online: nil, fell_behind: true) =>
+        all.merge(measured_since: Time.utc(2027, 1, 1, 10, 45)) => [ "Limit not found", "The test ended before it had measured for 4 minutes with every host online.", "Not found" ],
+        all.merge(measured_since: nil, measured_at: nil) => [ "Limit not found", "The test ended before it had measured for 4 minutes with every host online.", "Not found" ],
+        all.merge(hosts_online: 250, all_online_at: nil, measured_since: nil, measured_at: nil, lowest_online: nil, fell_behind: true) =>
           [ "This server did not keep up with 300 hosts", "The test ended before every host was online. 250 hosts were online.", "Fewer than 300" ],
-        all.merge(hosts_online: 250, all_online_at: nil, judged_at: nil, lowest_online: nil) =>
+        all.merge(hosts_online: 250, all_online_at: nil, measured_since: nil, measured_at: nil, lowest_online: nil) =>
           [ "This server did not keep up with 300 hosts", "The test ended before every host was online. 250 hosts were online.", "Fewer than 300" ],
         all.merge(hosts_online: 120, online_due_at: Time.utc(2027, 1, 1, 10, 50), all_online_at: nil, lowest_online: nil) => [ "Limit not found", "The test ended before every host was online. 120 hosts were online.", "Not found" ],
         all.merge(hosts_online: 1, online_due_at: Time.utc(2027, 1, 1, 10, 50), all_online_at: nil, lowest_online: nil) => [ "Limit not found", "The test ended before every host was online. 1 host was online.", "Not found" ]
@@ -200,7 +200,7 @@ RSpec.describe "Load test page", type: :request do
     end
 
     it "says no limit when it did not end as asked, whatever was measured until then" do
-      all = { hosts_online: 300, all_online_at: Time.utc(2027, 1, 1, 10, 42), judged_at: Time.utc(2027, 1, 1, 10, 48, 58), lowest_online: 300 }
+      all = { hosts_online: 300, all_online_at: Time.utc(2027, 1, 1, 10, 42), measured_since: Time.utc(2027, 1, 1, 10, 42), measured_at: Time.utc(2027, 1, 1, 10, 48, 58), lowest_online: 300 }
       %w[slow process interrupted deploy].product([ all, all.merge(fell_behind: true), all.merge(own_limit: true) ]).each do |reason, measured|
         get "/load-test/runs/#{finished(reason, **measured).id}"
         expect([ text(".answer .big"), text(".answer .detail") ]).to eq([ "Limit not found", "300 hosts were online when it stopped. The simulated fleet has been removed." ])
