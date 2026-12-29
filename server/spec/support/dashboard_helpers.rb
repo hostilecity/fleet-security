@@ -56,8 +56,25 @@ module DashboardHelpers
 end
 
 module PageHelpers
-  # The response as an HTML document, for CSS queries.
-  def page = Nokogiri::HTML(response.body)
+  # The response as an HTML document, for CSS queries. After get_opened, the page with what its frames loaded in it.
+  def page = @opened_for && @opened_for.equal?(response) ? @opened_page : Nokogiri::HTML(response.body)
+
+  # Gets a page and opens every row and section that loads on demand (#651), as an operator does who opens each: every lazy
+  # frame's address is requested as Turbo requests it, and its content put into the page.
+  def get_opened(path, **)
+    get(path, **)
+    opened = Nokogiri::HTML(response.body)
+    opened.css("turbo-frame[loading=lazy][src]").each do |frame|
+      get frame["src"], headers: { "Turbo-Frame" => frame["id"] }
+      loaded = Nokogiri::HTML(response.body).at_css("turbo-frame[id='#{frame['id']}']")
+      raise "#{frame['src']} answered #{response.status} without the frame #{frame['id']}" unless response.status == 200 && loaded
+
+      frame.inner_html = loaded.inner_html
+      frame.parent.at_css(".on-demand-note").remove
+    end
+    @opened_page = opened
+    @opened_for = response
+  end
 end
 
 # Dashboard pages as the signed-in operator@example.com: tag a group :signed_in.

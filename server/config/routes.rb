@@ -107,6 +107,9 @@ Rails.application.routes.draw do
         get :vulnerabilities, to: "host_vulnerabilities#show"
         # The package name is a query parameter (?package=), as in the mockup, so no stored name can break a path.
         get "vulnerabilities/package", to: "host_vulnerabilities#package", as: :package_vulnerabilities
+        # What the tab loads when a row, or Low risk or Ignorable, is opened (#651): frames, not pages of their own.
+        get "vulnerabilities/advisories", to: "host_vulnerabilities#advisories", as: :advisories_vulnerabilities
+        get "vulnerabilities/rules", to: "host_vulnerabilities#rules", as: :rules_vulnerabilities
         # Finding decisions (VT-OVERRIDES #261, VT-D05): a page per decision, as the host actions, each change a
         # CSRF-protected POST. The advisory is a query parameter on the new page and a form field on the POST.
         get "vulnerabilities/decisions/new", to: "finding_decisions#new", as: :new_vulnerability_decision

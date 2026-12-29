@@ -43,7 +43,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     # The sixth resolves (as a withdrawal would): the package page still lists it unfiltered, never with the tab's filters.
     VulnerabilityFinding.joins(:advisory).where(host:, advisories: { advisory_id: "DEBIAN-CVE-2026-93005" })
                         .update_all(state: "resolved", resolution: "withdrawn", resolved_at: Time.current, bucket: nil, bucket_rule: nil, kev: nil)
-    get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2", severity: "high" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2", severity: "high" }
     row = page.at_css("#rule_list > tbody:has(a[href$='package=bash'])")
     expect(tab_ids("rule_list").size).to eq(2)
     # The row counts the open bash findings in rule L2 that are high: the 0th and 3rd (severities cycle high, medium, low).
@@ -52,7 +52,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     expect(counted).to eq(2)
     expect(row.at_css("tr.more")).to be_nil # two high ones, both drawn
 
-    get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
     row = page.at_css("#rule_list > tbody:has(a[href$='package=bash'])")
     shown = tab_ids("rule_list")
     expect(words(row.at_css("tr.more"))).to start_with("Open the package page : 3 more findings here match. The first 2 are shown")
@@ -67,7 +67,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     l2 = VulnerabilityFinding.joins(:advisory).where(host:, package: "bash", state: %w[open reopened], bucket_rule: VulnerabilityTriage::RULE_IDS.fetch("L2"))
     expect(shown + rest).to match_array(l2.pluck("advisories.advisory_id"))
     expect(words(page.at_css("#package_filters"))).to eq("5 findings of the package's 6 match: open and reopened, rule L2 (Low risk), architecture amd64. Show every finding of this package")
-    expect(words(page.at_css("#package_findings_pager"))).to start_with("Previous").and include("3 findings shown of 5. Worst severity first, then the earliest first seen.")
+    expect(words(page.at_css("#package_findings_pager"))).to start_with("Previous").and include("3 findings shown of 5. Known exploited first, then a high EPSS score, then worst severity, then the earliest first seen.")
     expect(words(page.at_css("#package_from_tab"))).to eq("Starting after the first 2 findings, which the Vulnerabilities tab shows under this package's row.") # N1
     expect(page.css("#package_findings tbody tr td:last-child").map { |td| words(td) }).to all(start_with("Low risk").and(end_with("L2")))
 
@@ -77,11 +77,11 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     expect(page.at_css("#package_findings_pager a[rel=prev]")).to be_nil
 
     # With the tab's other filters too: the link keeps them, and the page applies them.
-    get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2", severity: "medium", q: "bash" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2", severity: "medium", q: "bash" }
     link = page.at_css("#rule_list tr.more a")
     expect(link).to be_nil # two medium ones: drawn whole
     stub_const("HostTriageSections::NESTED_MAX", 1)
-    get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2", severity: "medium", q: "bash" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2", severity: "medium", q: "bash" }
     link = page.at_css("#rule_list tr.more a")["href"]
     expect(Rack::Utils.parse_query(URI(link).query)).to include("severity" => "medium", "q" => "bash")
     get link
@@ -99,7 +99,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
   it "keeps the kernel's rows and the not-triaged rows apart in their links" do
     stub_const("HostTriageSections::NESTED_MAX", 1)
     import(bash: 2, kernel: 3)
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     link = page.at_css("#kernel_list tr.more a")["href"]
     expect(Rack::Utils.parse_query(URI(link).query)).to include("section" => "kernel", "package" => running.first, "state" => "open")
     get link
@@ -110,7 +110,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     expect(page.at_css("#package_no_match")).not_to be_nil # no package-upgrade finding (F1, F2) for the kernel image
 
     VulnerabilityFinding.where(host:, package: "bash").update_all(bucket: nil, bucket_rule: nil, kev: nil)
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     link = page.at_css("#untriaged_list tr.more a")["href"]
     expect(Rack::Utils.parse_query(URI(link).query)).to include("section" => "untriaged", "package" => "bash")
     get link
@@ -124,7 +124,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     get package_page, params: { package: "bash" }
     first = page_ids
     expect(first.size).to eq(2)
-    expect(words(page.at_css("#package_findings_pager"))).to eq("Previous 2 findings shown of 5. Worst severity first, then the earliest first seen. Next")
+    expect(words(page.at_css("#package_findings_pager"))).to eq("Previous 2 findings shown of 5. Known exploited first, then a high EPSS score, then worst severity, then the earliest first seen. Next")
     get page.at_css("#package_findings_pager a[rel=next]")["href"]
     second = page_ids
     get page.at_css("#package_findings_pager a[rel=next]")["href"]
@@ -139,12 +139,13 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
     get page.at_css("#package_findings_pager a[rel=prev]")["href"]
     expect(page_ids).to eq(first)
 
-    [ "x,y", "9,2026-11-01T00:00:00Z,DEBIAN-CVE-1,1", "1,not-a-time,DEBIAN-CVE-1,1", "1,2026-11-01T00:00:00Z,a b,1", "x" * 201 ].each do |cursor|
+    [ "x,y", "e3,9,2026-11-01T00:00:00Z,DEBIAN-CVE-1,1", "e3,1,not-a-time,DEBIAN-CVE-1,1", "e3,1,2026-11-01T00:00:00Z,a b,1", "x" * 201,
+      "1,2026-11-01T00:00:00Z,DEBIAN-CVE-1,1" ].each do |cursor|
       get package_page, params: { package: "bash", after: cursor }
       expect(words(page.at_css("#package_page_notice"))).to eq("The page link is not one this page wrote, so the first page is shown. Go to the first page")
       expect(page_ids).to eq(first)
     end
-    get package_page, params: { package: "bash", state: "open", after: "5,2099-01-01T00:00:00.000000Z,DEBIAN-CVE-ZZZ,1" }
+    get package_page, params: { package: "bash", state: "open", after: "e3,5,2099-01-01T00:00:00.000000Z,DEBIAN-CVE-ZZZ,1" }
     expect(words(page.at_css("#package_page_notice"))).to start_with("The findings changed since this page was opened, and none are left past it")
     expect(page.at_css("#package_page_notice a")["href"]).to eq("#{package_page}?package=bash&state=open")
     expect(page_ids).to eq(first)
@@ -189,7 +190,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       sql.size
     end
     import(bash: 3)
-    get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
     more = page.at_css("#rule_list tr.more a")["href"]
     cases = [ [ package_page, { package: "bash" } ], [ package_page, { package: "bash", state: "open", severity: "high", signal: "network", q: "bash" } ], [ more, {} ] ]
     before = cases.map { |path, params| statements.call(path, **params) }
@@ -256,7 +257,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       # One matching run: the same advisory on both architectures has the same first seen, so they tie on all but the id.
       expect(VulnerabilityFinding.where(host:, package: "libc6").group(:advisory_id).distinct.count(:first_seen_at).values).to all(eq(1))
       stub_const("HostTriageSections::NESTED_MAX", 1)
-      get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
       row = page.css("#rule_list > tbody").find { |body| body.at_css("tr.pkg-group th a").text == "libc6:amd64" }
       expect(words(row.at_css("tr.more"))).to start_with("Open the package page : 2 more findings here match.")
       get row.at_css("tr.more a")["href"]
@@ -283,7 +284,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       stub_const("HostTriageSections::NESTED_MAX", 1)
       import_advisories(*%w[DEBIAN-CVE-2026-B1 DEBIAN-CVE-2026-a1].map { |id| osv_record(id:, package: "bash", fixed: nil, severity: local) }, full: true)
       VulnerabilityMatcher.match!([ host.id ])
-      get "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { rule: "L2" }
       expect(tab_ids("rule_list")).to eq([ "DEBIAN-CVE-2026-B1" ])
       get page.at_css("#rule_list tr.more a")["href"]
       expect(page.at_css("#package_page_notice")).to be_nil
@@ -306,7 +307,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       import(bash: 5) # high, medium, low, high, medium
       VulnerabilityFinding.joins(:advisory).where(host:, advisories: { advisory_id: %w[DEBIAN-CVE-2026-93000 DEBIAN-CVE-2026-93001 DEBIAN-CVE-2026-93002] })
                           .update_all(bucket: nil, bucket_rule: nil, kev: nil)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(words(page.at_css("#untriaged_list > tbody:has(a[href$='package=bash']) tr.more"))).to start_with("Open the package page : 2 more findings here match.")
       get page.at_css("#untriaged_list > tbody:has(a[href$='package=bash']) tr.more a")["href"]
       expect(page_ids).to eq(%w[DEBIAN-CVE-2026-93001 DEBIAN-CVE-2026-93002])
@@ -325,7 +326,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       end))
       VulnerabilityMatcher.match!([ host.id ])
       VulnerabilityFinding.where(host:).update_all(bucket: nil, bucket_rule: nil, kev: nil) # one section holds them all
-      get "/hosts/#{host.id}/vulnerabilities", params: { signal: "network", debian: "no_dsa", fix: "available" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { signal: "network", debian: "no_dsa", fix: "available" }
       row = page.at_css("#untriaged_list > tbody:has(a[href$='package=bash'])")
       expect(words(row.at_css("tr.more"))).to start_with("Open the package page : 3 more findings here match.")
       expect(link_query(row.at_css("tr.more a")["href"])).to include("signal" => "network", "debian" => "no_dsa", "section" => "untriaged").and(not_include("fix"))
@@ -349,7 +350,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
                         osv_record(id: "DEBIAN-CVE-2026-93006", package: "curl", fixed: nil, severity: local), full: true)
       VulnerabilityMatcher.match!([ host.id ])
       resolve(0, 1, 2, 4, 6)
-      get "/hosts/#{host.id}/vulnerabilities", params: { state: "resolved" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "resolved" }
       curl = page.at_css("#resolved_list > tbody:has(a[href$='package=curl'])")
       expect(curl.css(".nested-findings tr.finding").size).to eq(1)
       expect(curl.at_css("tr.more")).to be_nil # drawn whole: no "0 more"
@@ -369,7 +370,7 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
 
       # Under "All" the tab's signal narrows the resolved list too: the link carries it, and the page applies it, so the
       # local 93004 is in neither.
-      get "/hosts/#{host.id}/vulnerabilities", params: { state: "all", signal: "network", severity: "critical", q: "bash" }
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all", signal: "network", severity: "critical", q: "bash" }
       row = page.at_css("#resolved_list > tbody:has(a[href$='package=bash'])")
       shown = tab_ids("resolved_list")
       expect(words(row.at_css("tr.more"))).to start_with("Open the package page : 2 more findings here match.")
@@ -393,13 +394,13 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       import(bash: 3)
       VulnerabilityFinding.where(host:, package: "bash").update_all(state: "resolved", resolution: "removed", resolved_at: Time.current, bucket: nil, bucket_rule: nil, kev: nil)
       tab = "/hosts/#{host.id}/vulnerabilities"
-      more = -> { get(tab, params: { state: "resolved" }) && page.at_css("#resolved_list tr.more a")["href"] }
+      more = -> { get_opened(tab, params: { state: "resolved" }) && page.at_css("#resolved_list tr.more a")["href"] }
       cases = [ [ tab, { state: "resolved" } ], [ tab, { state: "all", q: "bash" } ], [ more.call, {} ] ]
       before = cases.map { |path, params| statements.call(path, **params) }
       import(bash: 60)
       VulnerabilityFinding.where(host:, package: "bash").update_all(state: "resolved", resolution: "removed", resolved_at: Time.current, bucket: nil, bucket_rule: nil, kev: nil)
       expect(cases.map { |path, params| statements.call(path, **params) }).to eq(before)
-      get tab, params: { state: "resolved" }
+      get_opened tab, params: { state: "resolved" }
       expect(words(page.at_css("#resolved_list > tbody:has(a[href$='package=bash']) tr.more"))).to start_with("Open the package page : 59 more findings here match.")
 
       roles = []
@@ -410,15 +411,16 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
 
     # #319 (the owner's decision of 2026-12-02, amending epic decision 36 for the resolved list): a resolved row draws
     # RESOLVED_NESTED_MAX findings and loads one more; an open row still draws NESTED_MAX and loads one more.
-    it "draws 20 findings under a resolved row and loads 21, while an open row still draws 200 and loads 201 (#319)" do
-      expect([ HostTriageSections::RESOLVED_NESTED_MAX, HostTriageSections::NESTED_MAX ]).to eq([ 20, 200 ])
-      import(bash: 230)
+    # Since #651 each when it is opened; closed, it loads the one its own cells read.
+    it "draws 20 findings under a resolved row and loads 21, and 25 and 26 under an open row, each when it is opened (#319, #651)" do
+      expect([ HostTriageSections::RESOLVED_NESTED_MAX, HostTriageSections::NESTED_MAX ]).to eq([ 20, 25 ])
+      import(bash: 55)
       resolve(*0...25)
       VulnerabilityFinding.where(host:, state: "open").update_all(bucket: nil, bucket_rule: nil, kev: nil) # one open section, with package rows
       loaded = Hash.new(0)
       callback = ->(*, payload) { loaded[payload[:class_name]] += payload[:record_count] }
-      ActiveSupport::Notifications.subscribed(callback, "instantiation.active_record") { get "/hosts/#{host.id}/vulnerabilities", params: { state: "resolved" } }
-      expect(loaded["VulnerabilityFinding"]).to eq(21) # the resolved bash row's 20 and one more; no open section is loaded
+      ActiveSupport::Notifications.subscribed(callback, "instantiation.active_record") { get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "resolved" } }
+      expect(loaded["VulnerabilityFinding"]).to eq(1 + 21) # the row closed, then the resolved bash row's 20 and one more; no open section is loaded
       resolved = page.at_css("#resolved_list > tbody:has(a[href$='package=bash'])")
       expect(tab_ids("resolved_list").size).to eq(20)
       expect(words(resolved.at_css("tr.more"))).to eq("Open the package page : 5 more findings here match. The first 20 are shown, worst severity first; " \
@@ -431,24 +433,22 @@ RSpec.describe "Host package findings", :signed_in, type: :request do
       shown = tab_ids("resolved_list")
       get link["href"]
       expect(words(page.at_css("#package_from_tab"))).to eq("Starting after the first 20 findings, which the Vulnerabilities tab shows under this package's row.")
-      expect(words(page.at_css("#package_filters"))).to start_with("25 findings of the package's 230 match: resolved, architecture amd64.")
+      expect(words(page.at_css("#package_filters"))).to start_with("25 findings of the package's 55 match: resolved, architecture amd64.")
       expect(shown + page_ids).to match_array(Array.new(25) { |i| "DEBIAN-CVE-2026-93#{format('%03d', i)}" })
 
-      # Under "All", the open row beside it keeps 200 drawn and 201 loaded, and its link and words are unchanged.
+      # Under "All", the open row beside it has 25 drawn and 26 loaded.
       loaded.clear
-      ActiveSupport::Notifications.subscribed(callback, "instantiation.active_record") { get "/hosts/#{host.id}/vulnerabilities", params: { state: "all" } }
-      expect(controller.instance_variable_get(:@resolved_groups).groups.map { |group| group.findings.size }).to eq([ 21 ])
-      expect(controller.instance_variable_get(:@sections).untriaged.groups.map { |group| [ group.package, group.findings.size ] }).to eq([ [ "bash", 201 ], [ "curl", 1 ] ])
-      expect(loaded["VulnerabilityFinding"]).to eq(21 + 201 + 1)
+      ActiveSupport::Notifications.subscribed(callback, "instantiation.active_record") { get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all" } }
+      expect(loaded["VulnerabilityFinding"]).to eq(3 + 21 + 26 + 1) # the three rows closed, then each opened
       expect(tab_ids("resolved_list").size).to eq(20)
-      expect(tab_ids("untriaged_list").size).to eq(200)
+      expect(tab_ids("untriaged_list").size).to eq(25)
       open = page.at_css("#untriaged_list > tbody:has(a[href$='package=bash'])")
-      expect(words(open.at_css("tr.more"))).to eq("Open the package page : 5 more findings here match. The first 200 are shown, worst severity first; " \
+      expect(words(open.at_css("tr.more"))).to eq("Open the package page : 5 more findings here match. The first 25 are shown, known exploited first, then a high EPSS score, then worst severity; " \
                                                   "the package page lists the rest with the same filters, in pages.")
-      expect(open.at_css("summary").text.squish).to eq("Show the 205 advisoriesHide the 205 advisories for bash:amd64")
+      expect(open.at_css("summary").text.squish).to eq("Show the 30 advisoriesHide the 30 advisories for bash:amd64")
       expect(Rack::Utils.parse_query(URI(open.at_css("tr.more a")["href"]).query)).to include("state" => "open", "section" => "untriaged")
       get open.at_css("tr.more a")["href"]
-      expect(words(page.at_css("#package_from_tab"))).to eq("Starting after the first 200 findings, which the Vulnerabilities tab shows under this package's row.")
+      expect(words(page.at_css("#package_from_tab"))).to eq("Starting after the first 25 findings, which the Vulnerabilities tab shows under this package's row.")
       expect(page_ids.size).to eq(5)
     end
 
