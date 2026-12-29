@@ -101,4 +101,13 @@ RSpec.describe LoadTest::Start do
     load_test_run(hosts: 300, data: "light", created_at: now, running_at: now + 1.hour, state: "finished", end_reason: "time", ended_at: now)
     expect(start({}, hosts: 1_000).setup_seconds).to be_within(0.1).of(slow * 2)
   end
+
+  it "does not go by a last set-up whose time cannot be right" do
+    usual = LoadTest::Limits.setup_seconds(300, "realistic")
+    now = Time.current
+    { -5 => 1, 0 => 1, 0.09 => 1, 0.11 => 0.11, 9.9 => 9.9, 10.1 => 1, 1_300 => 1 }.each do |took, expected|
+      load_test_run(created_at: now, running_at: now + (usual * took), state: "finished", end_reason: "time", ended_at: now)
+      expect(start({}).setup_seconds).to be_within(0.1).of(usual * expected), took.to_s
+    end
+  end
 end

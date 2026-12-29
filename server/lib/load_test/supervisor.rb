@@ -80,6 +80,7 @@ module LoadTest
       # Too slow for the time limit, or still busy with the check-in before: slow. A socket nobody listens on is not.
       @slow = @slow.to_i + 1 if e.is_a?(Timeout::Error) || e.message == "HTTP 503"
       forget_ended if ended && e.message == "HTTP 422" # the app cannot read it, and never will
+      note(TIMEOUT_IN_TEST * 1000) unless e.is_a?(DiskTooSlow) || e.message == "HTTP 422" # none is worse than a slow one: the fill pauses for longest
       say "no answer from the app: #{e.class} #{e.message}"
       nil
     end
@@ -210,7 +211,12 @@ module LoadTest
       @answered_at = clock
       @answer_ms = (seconds * 1000).round
       @slow = seconds > Limits::SLOW_SECONDS ? @slow.to_i + 1 : 0
-      @copy&.answered(@answer_ms)
+      note(@answer_ms)
+    end
+
+    # For the fill's pauses, and its line in the log.
+    def note(milliseconds)
+      @copy&.answered(milliseconds)
     rescue SystemCallError # no room for the note: the disk's own rule ends the test
       nil
     end

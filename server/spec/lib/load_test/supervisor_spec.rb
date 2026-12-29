@@ -307,6 +307,34 @@ RSpec.describe LoadTest::Supervisor do
       expect(output.string.scan(/set-up: 300 of 300 hosts/).size).to eq(1)
     end
 
+    # The fill reads what is noted here before and during each pause.
+    it "notes a check-in without an answer as the slowest, at once, for the pauses and the log" do
+      stub_const("LoadTest::Supervisor::TIMEOUT_IN_TEST", 0.05)
+      in_test
+      noted = []
+      allow(copy).to receive(:answered) { |milliseconds| noted << milliseconds }
+      app_answering(told) { exits? }
+      expect(noted.last).to be < 50
+      allow(supervisor).to receive(:post) { sleep }
+      exits?
+      expect(noted.last).to eq(50)
+      { "HTTP 503" => 50, "HTTP 422" => nil }.each do |answer, note|
+        noted.clear
+        allow(supervisor).to receive(:post).and_raise(LoadTest::Supervisor::Refused, answer)
+        exits?
+        expect(noted.last).to eq(note)
+      end
+      allow(supervisor).to receive(:post).and_raise(Errno::ECONNREFUSED)
+      exits?
+      expect(noted).to eq([ 50 ])
+      allow(copy).to receive(:answered).and_raise(Errno::ENOSPC) # the disk's own rule ends the test
+      expect { exits? }.not_to raise_error
+    end
+
+    it "takes the time limit for longer than what lengthens the pauses most" do
+      expect(LoadTest::Supervisor::TIMEOUT_IN_TEST * 1000).to be > Rails.root.join("lib/load_test/fill.rb").read[/SLOW_ANSWER_MS = (\d+)/, 1].to_i
+    end
+
     it "says so at its next start when it was killed" do
       in_test
       set_up(hosts: 7, of: 300, batches: 1, writing: 1, pausing: 1, pausing_slow: 0)
