@@ -776,6 +776,34 @@ fn a_hint_and_an_unreported_result_do_not_wait_for_the_first_poll() {
 }
 
 #[test]
+fn a_hint_whose_poll_fails_is_retried_after_the_backoff_not_at_the_next_scheduled_poll() {
+    // #659 (review of #661): in the first poll's wait after a restart, and in the middle of an interval.
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let server = Server::default();
+    let t0 = Instant::now();
+    let at = |s: u64| t0 + Duration::from_secs(s);
+    let mut poller = rig.poller(&executor, None).first_poll_at(at(60));
+    for (hinted, id) in [(1, A), (12, B)] {
+        let polls = server.polls.get();
+        server.queue.borrow_mut().push_back(restart(id));
+        server.fail_polls.set(1);
+        rig.hint.raise();
+        poller.tick(&server, at(hinted), wall());
+        assert_eq!(server.polls.get(), polls + 1);
+        assert_eq!(executor.runs(id), 0);
+        // The rig's backoff is at most 2 ms. No second hint comes.
+        poller.tick(&server, at(hinted + 1), wall());
+        assert_eq!(server.polls.get(), polls + 2);
+        assert_eq!(executor.runs(id), 1);
+        // The poll that follows a task finds nothing, so the next one is an interval away.
+        poller.tick(&server, at(hinted + 2), wall());
+        assert_eq!(server.polls.get(), polls + 3);
+        assert!(poller.next_poll.unwrap() > at(hinted + 28));
+    }
+}
+
+#[test]
 fn every_interval_is_the_one_in_force_less_at_most_a_tenth_from_the_poll_that_sets_it() {
     // #659. `poll_seconds` comes with the poll it first applies after.
     let rig = Rig::new(all_enabled());

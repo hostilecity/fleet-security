@@ -136,6 +136,17 @@ impl StartupSplay {
         }
     }
 
+    /// The splay for this start of the agent that `config` describes.
+    fn for_start(config: &Config, rng: &mut impl Rng) -> Self {
+        Self::new(
+            Self::is_restart(&config.state_dir),
+            config.inventory.start,
+            config.config_report.start,
+            config.task_poll.start,
+            rng,
+        )
+    }
+
     /// Whether this start is a restart: an inventory report was accepted before (its record is in
     /// the state directory).
     pub fn is_restart(state_dir: &Path) -> bool {
@@ -214,6 +225,26 @@ fn run_with(
     host: &dyn Host,
     updater: &Updater,
 ) -> bool {
+    // #200, #659: on a restart the startup reports and the first task poll wait a random splay; the
+    // heartbeat does not.
+    let splay = StartupSplay::for_start(config, &mut seeded(10));
+    run_splayed(
+        config, transport, shutdown, started, collector, host, updater, splay,
+    )
+}
+
+/// [`run_with`] with the startup splay given.
+#[allow(clippy::too_many_arguments)]
+fn run_splayed(
+    config: &Config,
+    transport: &(dyn Transport + Sync),
+    shutdown: &Shutdown,
+    started: Instant,
+    collector: &Collector,
+    host: &dyn Host,
+    updater: &Updater,
+    splay: StartupSplay,
+) -> bool {
     let intervals = Intervals::new(config.heartbeat, config.inventory);
     let intervals = &intervals;
     let requests = ReportRequests::new();
@@ -223,15 +254,6 @@ fn run_with(
     // P3-A04: the refresh_reports task asks the report loops through this.
     let refresh = Arc::new(Refresh::new());
     let refresh = &refresh;
-    // #200, #659: on a restart the startup reports and the first task poll wait a random splay; the
-    // heartbeat does not.
-    let splay = StartupSplay::new(
-        StartupSplay::is_restart(&config.state_dir),
-        config.inventory.start,
-        config.config_report.start,
-        config.task_poll.start,
-        &mut seeded(10),
-    );
     if splay != StartupSplay::NONE {
         tracing::info!(
             inventory_seconds = splay.inventory.as_secs(),
@@ -911,18 +933,30 @@ pub(crate) mod tests {
         // Drawn separately, so a host's config and package reports do not arrive together.
         assert!(splays.iter().filter(|s| s.config == s.packages).count() < 10);
         assert!(splays.iter().filter(|s| s.inventory == s.poll).count() < 10);
-        // Never longer than the interval itself.
-        let short = StartupSplay::new(
-            true,
-            Duration::from_secs(30),
-            Duration::from_secs(120),
-            Duration::from_secs(10),
-            &mut SplitMix64::new(3),
-        );
-        assert!(short.inventory <= Duration::from_secs(30));
-        assert!(short.config <= Duration::from_secs(120));
-        assert!(short.packages <= Duration::from_secs(120));
-        assert!(short.poll <= Duration::from_secs(10));
+        // Never longer than the interval itself, and over all of it.
+        let short: Vec<StartupSplay> = (0..500u64)
+            .map(|seed| {
+                StartupSplay::new(
+                    true,
+                    Duration::from_secs(30),
+                    Duration::from_secs(120),
+                    Duration::from_secs(10),
+                    &mut SplitMix64::new(seed),
+                )
+            })
+            .collect();
+        let longest = |of: fn(&StartupSplay) -> Duration, bound: u64| {
+            let longest = short.iter().map(of).max().unwrap();
+            let bound = Duration::from_secs(bound);
+            assert!(
+                longest <= bound && longest > bound * 9 / 10,
+                "{longest:?} of {bound:?}"
+            );
+        };
+        longest(|s| s.inventory, 30);
+        longest(|s| s.config, 120);
+        longest(|s| s.packages, 120);
+        longest(|s| s.poll, 10);
         // A first start has none, so a newly enrolled host shows its facts, and polls, at once.
         assert_eq!(
             StartupSplay::new(false, inventory, reports, poll, &mut SplitMix64::new(4)),
@@ -938,6 +972,93 @@ pub(crate) mod tests {
         assert!(!StartupSplay::is_restart(&state));
         std::fs::write(state.join(inventory::RECORD_NAME), b"{}").unwrap();
         assert!(StartupSplay::is_restart(&state));
+    }
+
+    #[test]
+    fn the_splay_of_a_start_goes_by_its_state_directory_and_its_own_intervals() {
+        let dir = TempDir::new();
+        let state_dir = dir.path("state");
+        crate::state::ensure_dir(&state_dir).unwrap();
+        let config = Config {
+            state_dir: state_dir.clone(),
+            ..Config::from_toml(&format!(
+                "{}[task_poll]\ninterval_seconds = 10\n",
+                cfg::minimal()
+            ))
+            .unwrap()
+        };
+        let splays = || -> Vec<StartupSplay> {
+            (0..500u64)
+                .map(|seed| StartupSplay::for_start(&config, &mut SplitMix64::new(seed)))
+                .collect()
+        };
+        assert!(splays().iter().all(|s| *s == StartupSplay::NONE));
+        std::fs::write(state_dir.join(inventory::RECORD_NAME), b"{}").unwrap();
+        let longest =
+            |of: fn(&StartupSplay) -> Duration| splays().iter().map(of).max().unwrap().as_secs();
+        assert!((9..=10).contains(&longest(|s| s.poll)));
+        assert!((54..=60).contains(&longest(|s| s.inventory)));
+        assert!((540..=600).contains(&longest(|s| s.config)));
+        assert!((540..=600).contains(&longest(|s| s.packages)));
+    }
+
+    #[test]
+    fn the_first_poll_waits_for_its_splay_when_the_agent_runs() {
+        // Review of #661: the splay reaches the poller. No other loop waits here, so a poll that came
+        // with one of theirs, or at once, is too early.
+        #[derive(Default)]
+        struct FirstPoll(std::sync::Mutex<Option<Instant>>);
+        impl Transport for FirstPoll {
+            fn post(&self, path: &str, _: &serde_json::Value) -> Result<ApiResponse, ApiError> {
+                if path == crate::tasks::wire::POLL_PATH {
+                    self.0.lock().unwrap().get_or_insert_with(Instant::now);
+                }
+                Err(ApiError::Transport("down".into()))
+            }
+            fn post_gzip(&self, _: &str, _: &[u8]) -> Result<ApiResponse, ApiError> {
+                Err(ApiError::Transport("down".into()))
+            }
+            fn get_conditional(&self, _: &str, _: Option<&str>) -> Result<Conditional, ApiError> {
+                Err(ApiError::Transport("down".into()))
+            }
+        }
+        let dir = TempDir::new();
+        let state_dir = dir.path("state");
+        crate::state::ensure_dir(&state_dir).unwrap();
+        let config = Config {
+            state_dir: state_dir.clone(),
+            ..Config::from_toml(&cfg::minimal()).unwrap()
+        };
+        let splay = StartupSplay {
+            poll: Duration::from_secs(2),
+            ..StartupSplay::NONE
+        };
+        let transport = FirstPoll::default();
+        let first = || *transport.0.lock().unwrap();
+        let shutdown = Shutdown::default();
+        let started = Instant::now();
+        thread::scope(|scope| {
+            let runner = scope.spawn(|| {
+                run_splayed(
+                    &config,
+                    &transport,
+                    &shutdown,
+                    started,
+                    &Collector::new(),
+                    &crate::facts::fake::FakeHost::debian13(),
+                    &Updater::inert(&state_dir),
+                    splay,
+                )
+            });
+            let deadline = started + Duration::from_secs(30);
+            while first().is_none() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+            shutdown.request();
+            runner.join().unwrap()
+        });
+        let waited = first().expect("the agent polled") - started;
+        assert!(waited >= splay.poll, "polled after {waited:?}");
     }
 
     #[test]

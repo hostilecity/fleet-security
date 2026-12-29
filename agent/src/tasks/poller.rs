@@ -587,6 +587,9 @@ impl<'a, R: Rng> Poller<'a, R> {
                         "cannot poll for tasks; trying again later"
                     );
                 }
+                // Due again once the backoff has passed: a hint is taken by the poll it asks for, so
+                // one whose poll failed would otherwise wait for the next scheduled poll (#659).
+                self.next_poll = Some(now);
                 self.failed(now, &error);
                 return;
             }
