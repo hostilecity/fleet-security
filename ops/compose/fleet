@@ -4,7 +4,7 @@
 #   ./fleet init          asks for the settings, makes the secrets, and checks the certificate. Starts nothing. Run it
 #                         again whenever you like: it asks only for what is missing and never replaces a secret
 #   ./fleet up            checks everything, then starts the server, or applies a change of settings
-#                         (--new-encryption-key: only when the old one is lost for good. Asks, then removes every second factor)
+#                         (--new-encryption-key: only when the old one is lost for good. Says what is lost with it, asks, then goes on)
 #   ./fleet admin EMAIL   lets this person sign in
 #
 # Run it as root: the files in secrets/ belong to the containers' users, and whoever may use Docker is root here anyway.
@@ -379,7 +379,7 @@ make_keys() {
     for name in database_password postgres_superuser_password; do there "$name" || missing+=("$name"); done
   fi
   [ "${#missing[@]}" -gt 0 ] || return 0
-  # New keys over existing data would silently make every second factor useless.
+  # New keys over existing data would silently make every second factor and alert destination useless.
   if external; then
     export_settings
     ask_database
@@ -396,8 +396,8 @@ make_keys() {
   done
 }
 
-# Another encryption key than the one the data was made with would start, and silently make every second factor useless.
-key_report='' new_key='' # new_key: yes with up --new-encryption-key
+# Another encryption key than the one the data was made with would start, and silently make every second factor and alert destination useless.
+key_report='' key_losses='' new_key='' # new_key: yes with up --new-encryption-key
 made_key=''               # the key file this run made, until the database may know it
 stopped=''                # how to start the server again, while this run has stopped it
 
@@ -413,30 +413,31 @@ trap leave EXIT
 check_key() {
   key_report="$(compose run --rm -T --no-deps key-check "$@" < /dev/null)" || {
     if [ "$*" = NEW_KEY=1 ]; then die "the new key could not be taken (above), so nothing was removed"; fi
-    die "the check of secrets/encryption_key against the database failed (above), so the server was not started or changed. If it is another key, put the right copy of secrets/ back. If the key is lost for good: ./fleet up --new-encryption-key, which removes every second factor"
+    die "the check of secrets/encryption_key against the database failed (above), so the server was not started or changed. If it is another key, put the right copy of secrets/ back. If the key is lost for good: ./fleet up --new-encryption-key, which first says what is lost with it"
   }
+  key_losses="$(sed -n 's/^lost with the key: /  - /p' <<< "$key_report")"
   key_report="$(grep '^encryption key: ' <<< "$key_report" | tail -n 1)"
   say "${key_report:-encryption key: checked}"
 }
 
 # up --new-encryption-key: gives up a key that is lost for good. Never one that is right, and only when a person agrees.
 replace_key() { # the profile's options, if any
-  local answer seen reads fails count
+  local answer seen reads fails
   seen="$(key_file)"
   check_key NEW_KEY=ask
   case "$key_report" in
-    *"belongs to this database") die "secrets/encryption_key is the right key, so nothing was removed. Start the server with ./fleet up" ;;
+    *"belongs to this database"*) die "secrets/encryption_key is the right key, so nothing was removed. Start the server with ./fleet up" ;;
     *"the database is new") made_key=''; return 0 ;; # nothing was made with another key
   esac
-  if [[ "$key_report" =~ "Second factors: "([0-9]+)", secrets it reads: "([0-9]+)", secrets it cannot read: "([0-9]+)$ ]]; then
-    count="${BASH_REMATCH[1]}" reads="${BASH_REMATCH[2]}" fails="${BASH_REMATCH[3]}"
+  if [[ "$key_report" =~ "Secrets it reads: "([0-9]+)", secrets it cannot read: "([0-9]+)$ ]]; then
+    reads="${BASH_REMATCH[1]}" fails="${BASH_REMATCH[2]}"
   else
     die "the check of the encryption key gave no answer, so nothing was removed"
   fi
   echo
-  if [ "$reads" -gt 0 ]; then echo "The secrets in the database were made with two keys: this one reads $reads of them and cannot read $fails. All of them go."; fi
-  echo "This cannot be undone. It gives up the old encryption key and removes the second factor of $count operator(s), and every"
-  echo "set-up that is half done. Until they set up a new one, their Google account alone is enough to do so in their name."
+  if [ "$reads" -gt 0 ]; then echo "The secrets in the database were made with two keys: this one reads $reads of them and cannot read $fails."; fi
+  echo "This cannot be undone. It gives up the old encryption key, and what was encrypted with it is lost:"
+  echo "${key_losses:-  - nothing that is stored now}"
   echo "If a copy of secrets/encryption_key exists anywhere, stop here and put it back."
   ask "Type \"remove\" to go on"
   [ "$(key_file)" = "$seen" ] || die "secrets/encryption_key was changed meanwhile, so nothing was removed, and the file stays as it is. Run ./fleet up"

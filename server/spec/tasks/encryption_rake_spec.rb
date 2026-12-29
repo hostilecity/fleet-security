@@ -90,7 +90,7 @@ RSpec.describe "encryption:check" do
     run
     2.times { enrol_second_factor(create(:operator)) }
     before = stored
-    with_another_key { expect(run(new_key: "ask")).to include("Second factors: 2, secrets it reads: 0, secrets it cannot read: 2") }
+    with_another_key { expect(run(new_key: "ask")).to include("lost with the key: the second factor of 2 operators. Removed", "Secrets it reads: 0, secrets it cannot read: 2") }
     expect([ SecondFactor.count, stored ]).to eq([ 2, before ])
   end
 
@@ -99,7 +99,7 @@ RSpec.describe "encryption:check" do
     with_another_key do
       2.times { enrol_second_factor(create(:operator)) }
       connection.execute("DELETE FROM ar_internal_metadata WHERE key = 'fleet_encryption_key_check'")
-      expect(run).to start_with("exit 1: encryption key: it reads 2 of the stored second-factor secrets and cannot read 1")
+      expect(run).to start_with("exit 1: encryption key: it reads 2 of the stored secrets and cannot read 1")
       expect(stored).to be_nil
       EncryptionKeyCheck.send(:record!) # as if this key's value had been stored
       expect(run).to start_with("exit 1: encryption key: it reads 2")
@@ -107,8 +107,8 @@ RSpec.describe "encryption:check" do
     before = stored
     expect(before).to be_present
     allow(Rails.configuration.active_record.encryption).to receive(:primary_key).and_call_original
-    expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored second-factor secrets and cannot read 2")
-    expect(run(new_key: "ask")).to include("Second factors: 3, secrets it reads: 1, secrets it cannot read: 2")
+    expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored secrets and cannot read 2")
+    expect(run(new_key: "ask")).to include("the second factor of 3 operators. Removed", "Secrets it reads: 1, secrets it cannot read: 2")
     expect(stored).to eq(before)
     expect(run(new_key: "1")).to include("Second factors removed: 3")
     expect(run).to include("it belongs to this database")
@@ -118,7 +118,61 @@ RSpec.describe "encryption:check" do
     run
     SecondFactors.begin_enrolment!(OperatorSession.start!(create(:operator)).first)
     with_another_key { enrol_second_factor(create(:operator)) }
-    expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored second-factor secrets and cannot read 1")
+    expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored secrets and cannot read 1")
+  end
+
+  describe "with alert destinations" do
+    before { resolve_alert_hosts_to("10.0.0.5") }
+
+    def destination(name) = Alerts::Setup.create_destination!(name:, url: "https://hooks.example.com/#{name}", actor: Audit::SYSTEM).record
+
+    it "refuses another key when they are all there is, without a check value too" do
+      destination("chat")
+      with_another_key { expect(run).to start_with("exit 1: encryption key: it is not the one that this database's encrypted values") }
+      expect(stored).to be_nil
+      expect(run).to include("it belongs to this database")
+    end
+
+    it "names them before the key is given up, keeps them, and says until they are made again that it cannot read them" do
+      run
+      enrol_second_factor(create(:operator))
+      SecondFactors.begin_enrolment!(OperatorSession.start!(create(:operator)).first)
+      lost = [ destination("chat"), destination("pager") ]
+      Alerts::Setup.create_rule!(name: "All", destination: lost.first, kinds: %w[all], actor: Audit::SYSTEM)
+      with_another_key do
+        expect(run(new_key: "ask").lines.map(&:chomp)).to match([
+          start_with("lost with the key: the second factor of 1 operator. Removed."), "lost with the key: 1 set-up of a second factor, half done. Removed",
+          start_with("lost with the key: the address and the signing secret of 2 alert destinations. No alert reaches them until"), "encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 6"
+        ])
+        expect(run(new_key: "1")).to include("Second factors removed: 1. Alert destinations it cannot read: 2.")
+        expect(second_factor_audits.last.changeset).to include("second_factors_removed" => 1, "alert_destinations_unreadable" => 2)
+        2.times { expect(run).to include("it belongs to this database. Alert destinations it cannot read: 2.") }
+        expect(run(new_key: "1")).to include("it belongs to this database") # not lost again
+        expect(AlertRule.sole.alert_destination).to eq(lost.first)
+
+        destination("new") # as the guide says: made again, and the old ones deleted
+        AlertRule.all.each { |rule| Alerts::Setup.delete_rule!(rule, actor: Audit::SYSTEM) }
+        lost.each { |old| Alerts::Setup.delete_destination!(AlertDestination.find(old.id), actor: Audit::SYSTEM) }
+        expect(run).to end_with("it belongs to this database\n")
+
+        enrol_second_factor(create(:operator))
+      end
+      allow(Rails.configuration.active_record.encryption).to receive(:primary_key).and_call_original
+      expect(run).to start_with("exit 1:") # the key given up is not taken back
+    end
+
+    it "judges a database from before alerts by what it has" do
+      run
+      allow(AlertDestination).to receive(:table_exists?).and_return(false)
+      with_another_key { expect(run).to start_with("exit 1: encryption key: it is not the one") }
+    end
+  end
+
+  # A new encrypted column belongs in EncryptionKeyCheck::ENCRYPTED: else a lost key is taken as right, or given up without a word about it.
+  it "knows every encrypted column there is" do
+    Rails.application.eager_load!
+    encrypted = ActiveRecord::Base.descendants.reject(&:abstract_class?).to_h { |model| [ model.name, model.encrypted_attributes.to_a.sort ] }.reject { |_, columns| columns.empty? }
+    expect(EncryptionKeyCheck::ENCRYPTED.to_h { |kind| [ kind.model, kind.columns.sort ] }).to eq(encrypted)
   end
 
   it "shows the real error when giving up a key fails half-way, and undoes it all" do

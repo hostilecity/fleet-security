@@ -224,7 +224,7 @@ cp -p "$dir/secrets/encryption_key" "$work/kept"
 openssl rand -hex 32 > "$dir/secrets/encryption_key"
 run up < /dev/null
 expect "another encryption key stops up, and the running server stays as it is" "1 $running" "$rc $(app_id)"
-contains "  and says why" "it is not the one that this database's second factors were made with" "$out"
+contains "  and says why" "it is not the one that this database's encrypted values were made with" "$out"
 cp -p "$work/kept" "$dir/secrets/encryption_key"
 out="$("$work/second/fleet" up 2>&1 < /dev/null)" && rc=0 || rc=$?
 expect "the second directory does not take over" "1 $running" "$rc $(app_id)"
@@ -232,7 +232,7 @@ contains "  and says why" "Is secrets/database_password the one this database wa
 cp -p "$dir"/secrets/{database_password,postgres_superuser_password} "$work/second/secrets/"
 out="$("$work/second/fleet" up 2>&1 < /dev/null)" && rc=0 || rc=$?
 expect "nor with the first one's database passwords" "1 $running" "$rc $(app_id)"
-contains "  and says why" "it is not the one that this database's second factors were made with" "$out"
+contains "  and says why" "it is not the one that this database's encrypted values were made with" "$out"
 psql -d postgres -qc "ALTER ROLE cmdb SUPERUSER"
 run up < /dev/null
 expect "a superuser's role stops up" 1 "$rc"
@@ -242,6 +242,7 @@ run up < /dev/null
 expect "with both put right it starts" 0 "$rc"
 rails() { docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails "$@"; }
 rails runner 'SecondFactor.create!(operator: Operator.create!(google_uid: "ci", email: "second@example.com"), secret: SecondFactors::Totp.generate_secret, enrolled_at: Time.current)' > /dev/null
+rails runner 'AlertDestination.create!(name: "CI", address: "hooks.example.com:443", url: "https://hooks.example.com/", secret: "fleet_whs_ci")' > /dev/null
 factors() { rails runner 'print "factors: ", SecondFactor.count' | sed -n 's/.*factors: //p'; }
 in_terminal() { out="$(script -qec "'$dir/fleet' up --new-encryption-key" /dev/null <<< "$1")" && rc=0 || rc=$?; }
 running="$(app_id)"
@@ -253,19 +254,21 @@ run up --new-encryption-key <<< remove
 expect "nor a lost one without a terminal" "1 1" "$rc $(factors)"
 in_terminal no
 expect "nor when the person does not agree: the server runs on, with no new key" "1 1 $running no" "$rc $(factors) $(app_id) $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
-contains "  it says for how many" "removes the second factor of 1 operator(s)" "$out"
+contains "  it says for how many" "the second factor of 1 operator. Removed" "$out"
+contains "  and for alerts" "the address and the signing secret of 1 alert destination." "$out"
 mv "$work/kept" "$dir/secrets/encryption_key" # another person's second factor, made with another key: two keys in one database
 docker exec -e FLEET_ENCRYPTION_KEY_FILE= -e FLEET_ENCRYPTION_KEY="$(openssl rand -hex 32)" fleet-security-app-1 bin/docker-entrypoint bin/rails runner \
   'SecondFactor.create!(operator: Operator.create!(google_uid: "ci-2", email: "third@example.com"), secret: SecondFactors::Totp.generate_secret, enrolled_at: Time.current)' > /dev/null
 run up < /dev/null
 expect "a key that reads only some of the second factors stops up, though its check value is stored" "1 2 $running" "$rc $(factors) $(app_id)"
-contains "  it says how many" "it reads 1 of the stored second-factor secrets and cannot read 1" "$out"
+contains "  it says how many" "it reads 3 of the stored secrets and cannot read 1" "$out"
 rm "$dir/secrets/encryption_key"
 in_terminal remove
 expect "when they do: a new key, and no second factor that nothing can read" "0 0" "$rc $(factors)"
 expect "  with both in the audit log" "second_factor.reset,second_factor.reset,second_factor.encryption_key_replaced" "$(psql -d cmdb_production -c "SELECT string_agg(action, ',' ORDER BY id) FROM audit_entries WHERE action LIKE 'second_factor.%'")"
 run up < /dev/null
 expect "which is then the right one" 0 "$rc"
+contains "  and says that the alert destination is to be made again" "Alert destinations it cannot read: 1" "$out"
 echo "memory in use, idle:"; docker stats --no-stream --format '{{.Name}} {{.MemUsage}}'
 
 echo "== an external PostgreSQL"

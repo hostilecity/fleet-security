@@ -200,10 +200,14 @@ echo "== an encryption key that is lost for good"
 in_terminal() { : > "$STUB/calls"; out="$(script -qec "'$dir/fleet' up --new-encryption-key" /dev/null <<< "$1")" && rc=0 || rc=$?; }
 removed() { grep -c 'key-check NEW_KEY=1' "$STUB/calls" || true; }
 key_there() { [ -e "$dir/secrets/encryption_key" ] && echo yes || echo no; }
-lost="encryption key: not the right one. Second factors: 3, secrets it reads: 0, secrets it cannot read: 4"
+lost="lost with the key: the second factor of 3 operators. Removed
+lost with the key: the address and the signing secret of 2 alert destinations. No alert reaches them
+encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 7"
 ready; echo "encryption key: it belongs to this database" > "$STUB/cost"; in_terminal remove
 expect "the key is the right one: nothing is removed, whatever is typed" "1 0 0" "$rc $(removed) $(grep -c ' stop ' "$STUB/calls" || true)"
 contains "  and says so" "is the right key, so nothing was removed" "$out"
+ready; echo "encryption key: it belongs to this database. Alert destinations it cannot read: 2. Delete each" > "$STUB/cost"; in_terminal remove
+expect "nor when alert destinations of a key given up before are left" "1 0" "$rc $(removed)"
 ready; touch "$STUB/other-key"; echo "$lost" > "$STUB/cost"; : > "$STUB/calls"; run up --new-encryption-key <<< remove
 expect "without a terminal nothing is asked and nothing removed" "1 0" "$rc $(removed)"
 contains "  and says why" "run it in a terminal" "$out"
@@ -212,7 +216,8 @@ for typed in "" yes Remove; do
   in_terminal "$typed"
   expect "the answer '$typed' removes nothing, and the key made for it is taken back" "1 0 no" "$rc $(removed) $(key_there)"
 done
-contains "  it says what would go, and for how many" "removes the second factor of 3 operator(s)" "$out"
+contains "  it says what would go, and for how many" "  - the second factor of 3 operators. Removed" "$out"
+contains "  alert destinations too" "  - the address and the signing secret of 2 alert destinations." "$out"
 in_terminal remove
 expect "the answer 'remove': a new key is made and taken" "0 1 64" "$rc $(removed) $(wc -c < "$dir/secrets/encryption_key")"
 expect "  after the server with the old key was stopped" "stop NEW_KEY=1 up" "$(sed -n -e 's/.* stop app jobs$/stop/p' -e 's/.*key-check NEW_KEY=1$/NEW_KEY=1/p' -e 's/.* up .* app$/up/p' "$STUB/calls" | xargs)"
@@ -224,8 +229,8 @@ rm "$STUB/key-error"; touch "$STUB/no-stop"; in_terminal remove
 expect "if stopping the server fails nothing is removed" "1 0" "$rc $(removed)"
 contains "  it says how to start it" "To start it: " "$out"
 rm "$STUB/no-stop"
-echo "encryption key: not the right one. Second factors: 3, secrets it reads: 1, secrets it cannot read: 2" > "$STUB/cost"; in_terminal no
-contains "secrets of two keys: it says how many it reads and how many it does not" "this one reads 1 of them and cannot read 2. All of them go." "$out"
+echo "encryption key: not the right one. Secrets it reads: 1, secrets it cannot read: 2" > "$STUB/cost"; in_terminal no
+contains "secrets of two keys: it says how many it reads and how many it does not" "this one reads 1 of them and cannot read 2." "$out"
 echo "$lost" > "$STUB/cost"
 printf 'the-old-key-from-its-only-copy-0123456789' > "$STUB/put-back"
 for typed in no remove; do

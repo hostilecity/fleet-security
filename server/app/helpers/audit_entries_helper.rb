@@ -195,6 +195,7 @@ module AuditEntriesHelper
     "next_allowed_at" => [ "Next refresh allowed", true ],
     "purpose" => [ "For", false ],
     "method" => [ "Method", false ],
+    "second_factors_removed" => [ "Second factors removed", true ], "alert_destinations_unreadable" => [ "Alert destinations to make again", true ],
     "codes_issued" => [ "Recovery codes issued", true ],
     "codes_left" => [ "Recovery codes left", true ],
     "valid_until" => [ "Valid until", true ],

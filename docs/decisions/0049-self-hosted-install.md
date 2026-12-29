@@ -84,7 +84,7 @@ One certificate covers both names, because the server has one HTTPS listener. Be
 
 - `init` generates the session key, the encryption key and both database passwords with the system's random source. There is no default for any of them.
 - Each is a file for the service that needs it, not an environment variable, so `docker inspect` does not show it. The app learns to read `NAME_FILE`; the variables of today's deployment keep working.
-- **`init` never replaces a secret, and `up` stops if a secret is missing while the database holds data.** A new encryption key would silently make every second factor useless.
+- **`init` never replaces a secret, and `up` stops if a secret is missing while the database holds data.** A new encryption key would silently make every second factor and every alert destination useless.
 - Backups do not contain them. `init` ends by saying which directory to copy somewhere safe.
 
 ### 7. Images: published, signed, traceable

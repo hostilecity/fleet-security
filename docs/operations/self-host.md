@@ -43,10 +43,10 @@ sudo ./fleet init
 
 It asks for the names, the address, the sign-in client, the database, the certificate and the first administrator, and checks each answer. It starts nothing. Interrupted, it goes on where it was. Run again, it asks only for what is missing. A certificate that does not pass is asked for again: give another, or stop and come back later.
 
-- **Settings** are in `fleet.env`. Any other setting of [configuration.md](configuration.md) may be added there, unless it is a secret.
+- **Settings** are in `fleet.env`. Any other setting of [configuration.md](configuration.md) may be added there, unless it is a secret. Two do not work here yet: `FLEET_ALERTS_CA_FILE`, since `compose.yaml` gives the container no such file, and `FLEET_LOAD_TEST`, since it needs a container that this installation does not have.
 - **Secrets** are files in `secrets/`. `init` makes the session key, the encryption key and the database passwords. It never replaces one.
 
-**Copy `secrets/` to a safe place away from the server now.** No backup will hold it. Without the encryption key a restored database makes everyone set up their second factor again.
+**Copy `secrets/` to a safe place away from the server now.** No backup will hold it. Without the encryption key a restored database makes everyone set up their second factor again, and every alert destination has to be made again.
 
 ## 3. Start it
 
@@ -127,7 +127,7 @@ A bad one is refused, and the running server keeps the old one until it restarts
 
 `fleet` stops at the first problem and says what to do. The ones that need care:
 
-- **A secret is missing,** or the encryption key is not the one the database's data was made with. Put your copy of `secrets/` back. Only if the key is lost for good: `sudo ./fleet up --new-encryption-key`, in a terminal. It says how many people lose their second factor, and does nothing until you type `remove`. It refuses when the key is the right one. It is also the way out when the second factors were made with two keys, which `./fleet up` tells you with both numbers. It makes a new key if there is none, and records what it did in the audit log. **Until a person has set up a new second factor, their Google account alone is enough to set one up in their name,** so ask everyone to do it at once.
+- **A secret is missing,** or the encryption key is not the one the database's data was made with. Put your copy of `secrets/` back. Only if the key is lost for good: `sudo ./fleet up --new-encryption-key`, in a terminal. It names everything that is lost with the key, the second factors and the alert destinations, with how many, and does nothing until you type `remove`. It refuses when the key is the right one. It is also the way out when the stored secrets were made with two keys, which `./fleet up` tells you with both numbers. It makes a new key if there is none, and records what it did in the audit log. **Until a person has set up a new second factor, their Google account alone is enough to set one up in their name,** so ask everyone to do it at once. **Alert destinations stay in the list, but no alert reaches them:** delete each with its rules, and make them again. Until then `./fleet up` says how many are left.
 - **An account has the number 72310 or 72311.** Give that account another number, or use another machine.
 - **"There is a database from before".** An earlier installation left its data in the Docker volume `fleet-security_postgres`. Use that installation's `secrets/`, or remove the volume if you mean to start over.
 - **"This machine has a container fleet-cmdb".** GitHub Actions deploys a server to this machine. Use another one.
