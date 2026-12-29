@@ -307,6 +307,16 @@
             }
           },
           {
+            "name": "cisa_due_before",
+            "in": "query",
+            "required": false,
+            "description": "Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
             "name": "package",
             "in": "query",
             "required": false,
@@ -1067,6 +1077,16 @@
                 "true",
                 "false"
               ]
+            }
+          },
+          {
+            "name": "cisa_due_before",
+            "in": "query",
+            "required": false,
+            "description": "Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -3023,10 +3043,19 @@
                       "string",
                       "null"
                     ],
-                    "format": "date"
+                    "format": "date",
+                    "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
                   },
                   "known_ransomware": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "enum": [
+                      true,
+                      null
+                    ],
+                    "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
                   }
                 }
               }
@@ -3849,6 +3878,7 @@
                 "bucket",
                 "rule",
                 "known_exploited",
+                "kev",
                 "listening",
                 "needs_ubuntu_pro"
               ],
@@ -3984,6 +4014,49 @@
                     "null"
                   ],
                   "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
+                },
+                "kev": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cve_id",
+                      "date_added",
+                      "due_date",
+                      "known_ransomware"
+                    ],
+                    "properties": {
+                      "cve_id": {
+                        "type": "string",
+                        "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+                      },
+                      "date_added": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "due_date": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date",
+                        "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
+                      },
+                      "known_ransomware": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "enum": [
+                          true,
+                          null
+                        ],
+                        "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
+                      }
+                    }
+                  },
+                  "description": "What CISA's catalog says of those of cve_ids it lists, read now: a change of it alone is not a change of the finding. Empty is not proof that none is exploited: see known_exploited and the caveats."
                 },
                 "listening": {
                   "enum": [
@@ -4318,6 +4391,7 @@
                 "bucket",
                 "rule",
                 "known_exploited",
+                "kev",
                 "listening",
                 "needs_ubuntu_pro"
               ],
@@ -4453,6 +4527,49 @@
                     "null"
                   ],
                   "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
+                },
+                "kev": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cve_id",
+                      "date_added",
+                      "due_date",
+                      "known_ransomware"
+                    ],
+                    "properties": {
+                      "cve_id": {
+                        "type": "string",
+                        "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+                      },
+                      "date_added": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "due_date": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date",
+                        "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
+                      },
+                      "known_ransomware": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "enum": [
+                          true,
+                          null
+                        ],
+                        "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
+                      }
+                    }
+                  },
+                  "description": "What CISA's catalog says of those of cve_ids it lists, read now: a change of it alone is not a change of the finding. Empty is not proof that none is exploited: see known_exploited and the caveats."
                 },
                 "listening": {
                   "enum": [

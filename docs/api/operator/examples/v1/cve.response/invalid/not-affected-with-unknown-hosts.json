@@ -21,7 +21,7 @@
   "kev": {
     "date_added": "2026-12-21",
     "due_date": "2027-01-11",
-    "known_ransomware": false
+    "known_ransomware": null
   },
   "epss": {
     "score": 0.42,

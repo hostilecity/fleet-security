@@ -715,7 +715,7 @@ h2 .muted, h3 .muted { font-weight: 400; }
 .request-box { border-bottom: 1px solid var(--line); padding: 0 0 var(--s4); margin-bottom: var(--s5); display: flex; gap: var(--s3) var(--s5); flex-wrap: wrap; align-items: center; justify-content: space-between; }
 .request-box :is(p, form) { margin: 0; }
 
-dl.facts.ends { grid-template-columns: minmax(0, 1fr) auto; }
+dl.facts.ends { grid-template-columns: minmax(0, 1fr) fit-content(60%); }
 dl.facts.ends dt { color: var(--text); }
 dl.facts.ends dd { text-align: right; }
 .section { margin-top: var(--s6); }

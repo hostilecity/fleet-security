@@ -207,6 +207,7 @@ One finding is one advisory on one binary package of one host.
 | `bucket` | `fix`, `attention`, `low_risk`, `ignorable`, or `not_triaged`. Active findings only |
 | `severity` | `critical`, `high`, `medium`, `low`, `unknown` |
 | `known_exploited` | `true` or `false`. A finding not triaged yet is in neither |
+| `cisa_due_before` | A day, `2026-12-01`: findings of a CVE whose due date in CISA's catalog is before it. A CVE with no date there is left out, so this never lists every known exploited finding |
 | `package` | A binary package's exact name |
 | `cve` | A CVE id |
 
@@ -229,9 +230,16 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 - **It is not a time,** and it is never one you make up. It can be followed for 30 days. After that, or after the database was restored, the answer is `409 resync_required`.
 - **Only `package` can be used with it.** With any other filter a finding that leaves the filter would silently stop appearing, so a listing with one gives `updated_since: null`, and sending both is `422 invalid_request`. Follow everything and filter what you receive.
 - **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
-- **Not a change of the finding:** a new installed version that is still affected, or a new severity or CVE id of its advisory. Those three fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
+- **Not a change of the finding:** a new installed version that is still affected, a new severity or CVE id of its advisory, or what CISA's catalog says (`kev`). Those four fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
 - **So list everything again on a schedule,** for example once a day, and replace what you kept. Otherwise a copy that only follows changes can keep `unknown` for an advisory that has since become `critical`.
 - **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's). `null` in the fleet's list means that the server cannot tell, until its operator has built an index after an upgrade.
+
+**`kev`** says what CISA's catalog gives for each of `cve_ids` it lists, now: `date_added`, `due_date` and `known_ransomware`.
+
+- `due_date` is the day CISA sets for US federal agencies. It is not a deadline of yours, and the server calls nothing overdue by it.
+- `null` means not known, never no. `known_ransomware` is `true` or `null`: the catalog says "Known" or "Unknown".
+- An empty `kev` is no proof that nothing is exploited: the catalog may never have been imported, which `known_exploited: null` or the caveat `kev_data_stale` says.
+- It can differ from `known_exploited`, which is from the last triage, until the re-triage run has reached the host.
 
 **The fields** are described in the [schema](schemas/v1/findings.response.schema.json). `rule` is the triage rule that chose the bucket ([ADR 0032](../../decisions/0032-vulnerability-triage-buckets.md)). A `null` `bucket` on an open finding means it is not triaged yet, never that it is low risk.
 
@@ -262,7 +270,7 @@ Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of
 
 - `answer=affected|not_affected|not_known` chooses the hosts listed (affected by default). For what is installed on one of them, use `/hosts/:id/findings?cve=`.
 - `data` says how old each distribution's advisory data is, and how many records could not be read. `caveats` lists the fleet-wide codes.
-- `known_exploited` is `null` when the server never imported CISA's catalog.
+- `known_exploited` is `null` when the server never imported CISA's catalog. `kev` is as in [Findings](#findings-get-findings-and-get-hostsidfindings): `null` in it means not known.
 - **Not covered:** software that is not a package of the distribution. A vendor's `nginx` can have the flaw while the answer is `not_affected`. `not_affected_besides` counts the `not_affected` hosts with snaps, with packages from other apt sources or a vendor's repository, and those of which the server does not know (`baseline_unknown`: no config report from this machine, one over 3 days old, one that does not say its package sources, vendor packages or, on Ubuntu, snaps, or one from before the server's upgrade to this answer, until the next); `answer=not_affected` lists them with their caveats. A host's own `baseline_unknown` covers more than its software, such as a kernel that was not checked, so more hosts can have it than are counted here. Software installed without apt is never seen.
 
 ### Packages (`GET /hosts/:id/packages`)
