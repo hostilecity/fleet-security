@@ -41,6 +41,19 @@ RSpec.describe LoadTest::Agents do
     expect(list.group_by { |kind, number, _| [ kind, number ] }.transform_values(&:size).select { |(kind, _), _| kind == "inventory" }.values.uniq).to eq([ 24 ])
   end
 
+  it "hands each request over with the time it was due, however late it comes to it" do
+    expected = due_within(agents, 5).first(8).map(&:last)
+    agents = agents()
+    allow(agents).to receive(:sleep) { |seconds| now[0] += seconds }
+    6.times { agents.send(:queue_next) }
+    now[0] = 1005.0
+    2.times { agents.send(:queue_next) }
+    queue = agents.instance_variable_get(:@queue)
+    given = Array.new(8) { queue.pop }
+    expect(given.map { |_, _, due, _| due }).to eq(expected)
+    expect(given.map(&:last)).to eq(expected.first(6) + [ 1005.0, 1005.0 ])
+  end
+
   it "uses the intervals the server asks for" do
     expect(due_within(agents(hosts: 10, intervals: { "heartbeat" => 120, "poll" => 60, "inventory" => nil }), 900).map(&:first).tally).to include("heartbeat" => 75, "poll" => 150, "inventory" => 10)
   end

@@ -33,9 +33,10 @@ RSpec.describe LoadTest::Start do
   it "refuses when less memory is free than a test was measured to need, a margin, and a gigabyte for the server" do
     expect(start({ memory_free_bytes: 3.5.gigabytes.to_i }).refused).to be_nil
     expect(start({ memory_free_bytes: 3.5.gigabytes.to_i - 1 })).to have_attributes(refused: :memory, memory_needed: 3.5.gigabytes)
-    # The copy runs as many web processes as the real server; two are in the 2.5 GB.
-    { 2 => 0, 4 => 400.megabytes }.each do |processes, more|
-      allow(LoadTest::RealServer).to receive(:web_processes).and_return(processes)
+    # The copy runs as many web and job processes as the real server; two and one are in the 2.5 GB.
+    { [ 2, 1 ] => 0, [ 4, 1 ] => 400.megabytes, [ 1, 3 ] => 400.megabytes, [ 3, 2 ] => 400.megabytes }.each do |(web, jobs), more|
+      allow(LoadTest::RealServer).to receive(:web_processes).and_return(web)
+      allow(ProcessSizing).to receive(:job_processes).and_return(jobs)
       expect(start({}).memory_needed).to eq(3.5.gigabytes + more)
     end
     # Even then the automatic stop at 512 MB is far away: the test may take all it needs.

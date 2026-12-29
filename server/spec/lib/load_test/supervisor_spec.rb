@@ -12,7 +12,7 @@ RSpec.describe LoadTest::Supervisor do
   let(:supervisor) { described_class.new(socket:, output:, leave: -> { left << :exit; throw :exit }) }
   let(:data) { LoadTest::Paths::DATA }
   let(:ended_file) { LoadTest::Paths::ENDED }
-  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, answered: nil, numbers: { hosts_online: 290, requests_due: 6.0 }, last_lines: [ "PANIC: no space" ]) }
+  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, answered: nil, numbers: { hosts_online: 290, requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false }, last_lines: [ "PANIC: no space" ]) }
   let(:run) { { "id" => 7, "hosts" => 300, "data" => "realistic", "minutes" => 60 } }
   let(:now) { [ 1_000.0 ] }
   let(:in_time) { instance_double(Process::Status, signaled?: false, exitstatus: 1) } # du says 1 when files went meanwhile

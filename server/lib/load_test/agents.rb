@@ -121,7 +121,7 @@ module LoadTest
     end
 
     def write
-      File.write("#{Paths::NUMBERS}.new", JSON.generate(@numbers.figures(clock)))
+      File.write("#{Paths::NUMBERS}.new", JSON.generate(@numbers.figures(clock, Process.clock_gettime(Process::CLOCK_PROCESS_CPUTIME_ID))))
       File.rename("#{Paths::NUMBERS}.new", Paths::NUMBERS)
     rescue SystemCallError # a full disk ends the test by its own rule
       nil

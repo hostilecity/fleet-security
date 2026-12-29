@@ -822,8 +822,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_607001) do
     t.float "requests_due"
     t.float "requests_answered"
     t.integer "response_ms"
+    t.datetime "online_due_at"
     t.datetime "all_online_at"
     t.integer "lowest_online"
+    t.datetime "judged_at"
     t.boolean "fell_behind", default: false, null: false
     t.boolean "own_limit", default: false, null: false
     t.index "(((state)::text <> 'finished'::text))", name: "index_load_test_runs_one_unfinished", unique: true, where: "((state)::text <> 'finished'::text)"

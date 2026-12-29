@@ -9,6 +9,7 @@ module LoadTest
     SMALL = { "type" => "integer", "minimum" => 0, "maximum" => 2**31 - 1 }.freeze
     CORES = { "type" => "integer", "minimum" => 1, "maximum" => 4096 }.freeze
     A_SECOND = { "type" => "number", "minimum" => 0, "maximum" => 1_000_000 }.freeze
+    AGENTS = %w[requests_due requests_answered own_limit behind].freeze
     BYTES = %w[memory_bytes memory_free_bytes disk_bytes disk_free_bytes deploy_memory_bytes limit_bytes].freeze
     SCHEMA = JSONSchemer.schema({
       "type" => "object",
@@ -34,7 +35,9 @@ module LoadTest
           "then" => { "required" => [ "figure" ] }
         }
       },
-      # A test's own figures come together.
+      # The agents' figures come together. The response time is left out when nothing was answered.
+      "dependentRequired" => AGENTS.index_with { |name| AGENTS - [ name ] }.merge("response_ms" => AGENTS),
+      # So do a test's own.
       "if" => { "required" => [ "run" ] },
       "then" => { "required" => %w[hosts_done disk_used_bytes], "properties" => { "state" => { "enum" => %w[setting_up running] } } },
       "else" => { "properties" => { "state" => { "enum" => %w[ready network leftover] } } }

@@ -15,26 +15,69 @@ RSpec.describe LoadTest::Exchange do
     it "is kept, with the fewest hosts online since the first time that all were" do
       freeze_time
       expect(measured(120)).to have_attributes(hosts_online: 120, requests_due: 6.0, requests_answered: 5.9, response_ms: 48, all_online_at: nil, lowest_online: nil)
-      expect(measured(300)).to have_attributes(all_online_at: Time.current, lowest_online: 300, kept_all?: true)
-      expect(measured(290)).to have_attributes(lowest_online: 290, kept_all?: false)
-      expect(measured(300)).to have_attributes(hosts_online: 300, lowest_online: 290)
+      expect(measured(300)).to have_attributes(all_online_at: Time.current, lowest_online: 300, not_kept_up?: false)
+      expect(measured(290)).to have_attributes(lowest_online: 290, not_kept_up?: true)
+      expect(measured(300)).to have_attributes(hosts_online: 300, lowest_online: 290, not_kept_up?: true)
     end
 
     it "says how the server copes only from a minute after all were online, and then for good" do
       freeze_time
       measured(300, behind: true, own_limit: true)
       travel 60.seconds
-      expect(measured(300, behind: true, own_limit: true)).to have_attributes(fell_behind: false, own_limit: false, kept_all?: true)
+      expect(measured(300, behind: true, own_limit: true)).to have_attributes(fell_behind: false, own_limit: false, judged?: false)
       travel 1.second
-      expect(measured(300, behind: true)).to have_attributes(fell_behind: true, own_limit: false, kept_all?: false)
+      expect(measured(300, behind: true)).to have_attributes(fell_behind: true, own_limit: false, judged?: true)
       expect(measured(300, own_limit: true)).to have_attributes(fell_behind: true, own_limit: true)
-      expect(measured(300)).to have_attributes(fell_behind: true, own_limit: true)
+      expect(measured(300)).to have_attributes(fell_behind: true, own_limit: true, not_kept_up?: true)
     end
 
-    it "is not touched any more once the test ends, or by a check-in without numbers" do
+    it "says that all stayed online only after 4 measured minutes of it, and an end as asked" do
+      freeze_time
+      measured(300)
+      travel 239.seconds
+      expect(measured(300).tap { |run| run.end_reason = "operator" }).to have_attributes(kept_all?: false)
+      travel 1.second
+      # Without the agents' figures or the hosts online, nothing was measured.
+      exchange(run, state: "running", hosts_online: 300)
+      exchange(run, state: "running", requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false)
+      expect(run.reload.held?).to be(false)
+      expect(measured(300).held?).to be(true)
+      { "operator" => true, "time" => true, "slow" => false, "process" => false, "interrupted" => false, "deploy" => false }.each do |reason, kept|
+        run.end_reason = reason
+        expect(run.kept_all?).to be(kept), reason
+      end
+      run.assign_attributes(end_reason: "time", own_limit: true)
+      expect(run).to have_attributes(kept_all?: false, not_kept_up?: false)
+    end
+
+    it "says that the server did not keep up when hosts are missing a minute after each should have sent a heartbeat" do
+      freeze_time
+      Setting.create!(key: "agent.heartbeat_seconds", value: 300)
+      expect(measured(140, behind: true)).to have_attributes(online_due_at: 6.minutes.from_now, fell_behind: false)
+      Setting.find_by!(key: "agent.heartbeat_seconds").update!(value: 60) # the agents keep to the one they began with
+      travel 6.minutes
+      expect(measured(250, behind: true)).to have_attributes(late?: false, fell_behind: false, not_kept_up?: false)
+      travel 1.second
+      expect(measured(250)).to have_attributes(late?: true, fell_behind: false, not_kept_up?: true)
+      expect(measured(250, own_limit: true)).to have_attributes(own_limit: true, not_kept_up?: false)
+      expect(measured(250, behind: true)).to have_attributes(fell_behind: true, not_kept_up?: true, judged?: false)
+    end
+
+    it "keeps no figure that the last minute did not have" do
+      exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 6.0, response_ms: 48, own_limit: false, behind: false)
+      exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 0.0, own_limit: false, behind: true)
+      expect(run.reload).to have_attributes(requests_due: 6.0, requests_answered: 0.0, response_ms: nil)
+      exchange(run, state: "running", hosts_online: 300)
+      expect(run.reload).to have_attributes(hosts_online: 300, requests_due: nil, requests_answered: nil)
+    end
+
+    it "is not touched any more once the test ends, by a check-in without numbers, or during the set-up" do
+      other = load_test_run(state: "finished", end_reason: "operator", ended_at: Time.current)
+      other.measured(hosts_online: 300)
+      expect(other.hosts_online).to be_nil
       measured(300)
       exchange(run, state: "running")
-      expect(run.reload.lowest_online).to eq(300)
+      expect(run.reload).to have_attributes(lowest_online: 300, requests_due: 6.0)
       run.stop!("operator")
       expect(measured(10)).to have_attributes(hosts_online: 300, lowest_online: 300)
     end

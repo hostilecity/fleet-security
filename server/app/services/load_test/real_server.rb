@@ -20,6 +20,9 @@ module LoadTest
       }
     end
 
+    # How often each host reports that it is there. Agents have their own default.
+    def heartbeat_seconds = Setting.agent_intervals.symbolize_keys.fetch(:heartbeat_seconds, 60)
+
     # The number Puma runs, never "auto". 0 is Puma's single mode, which is one process.
     def web_processes = [ Puma.cli_config&.options&.fetch(:workers, 0).to_i, 1 ].max
 

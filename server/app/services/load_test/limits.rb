@@ -13,8 +13,9 @@ module LoadTest
     MEMORY_LEFT = 512 * MB     # under this, a test ends
     # What a test may need: 300 and 1,000 realistic hosts kept online both took about 1.7 GB at the most, with two web
     # processes (2 cores, PostgreSQL 16). It is almost half as much again. Each further web process is 150 MB, and gets 200.
+    # So does each further job process.
     MEMORY_NEEDED = 5 * GB / 2
-    MEMORY_WEB_PROCESS = 200 * MB
+    MEMORY_PROCESS = 200 * MB
     MEMORY_MARGIN = 1 * GB     # kept for the real server when one starts
     SMALLEST_SERVER = 6 * GB
     SLOW_SECONDS = 1
@@ -30,8 +31,8 @@ module LoadTest
 
     def disk_per_host(data) = data == "light" ? 32 * 1024 : 2 * MB
 
-    # What a test may use. Its copy runs as many web processes as the real server.
-    def memory_needed(web_processes) = MEMORY_NEEDED + ([ web_processes - 2, 0 ].max * MEMORY_WEB_PROCESS)
+    # What a test may use. Its copy runs as many web and job processes as the real server.
+    def memory_needed(web_processes, job_processes) = MEMORY_NEEDED + (([ web_processes - 2, 0 ].max + job_processes - 1) * MEMORY_PROCESS)
 
     def disk_needed(hosts, data) = GB + (hosts * disk_per_host(data))
 

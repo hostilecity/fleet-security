@@ -55,7 +55,7 @@ module LoadTest
     def memory = report["memory_bytes"]
 
     # What a test needs, and a margin for the real server.
-    def memory_needed = Limits.memory_needed(RealServer.web_processes) + Limits::MEMORY_MARGIN
+    def memory_needed = Limits.memory_needed(RealServer.web_processes, ProcessSizing.job_processes) + Limits::MEMORY_MARGIN
 
     def setup_seconds = Limits.setup_seconds(hosts, data)
 

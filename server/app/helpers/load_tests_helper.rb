@@ -44,13 +44,15 @@ module LoadTestsHelper
 
   OWN_LIMIT = "The simulated hosts could not send any faster. That is the test's own limit, not your server's.".freeze
 
-  # [headline, detail] of a running test. How the server copes is said once every host had the time to come online.
+  # [headline, detail] of a running test. What was seen of the server comes first, and nothing is said before it was.
   def load_test_now(run)
     online = run.hosts_online.to_i
     headline = online >= run.hosts ? "All #{pluralize(number_with_delimiter(run.hosts), 'host')} are online" : "#{pluralize(number_with_delimiter(online), 'host')} online"
-    detail = if run.own_limit then OWN_LIMIT
-    elsif run.fell_behind || online < run.hosts && (run.all_online_at || run.running_at.before?(2.minutes.ago)) then "The server is not keeping up."
-    elsif online >= run.hosts then "The server is keeping up. Its limit is higher."
+    detail = if run.not_kept_up? then "The server is not keeping up."
+    elsif run.own_limit then OWN_LIMIT
+    elsif run.held? then "The server is keeping up. Its limit is higher."
+    elsif run.judged? then "The server is keeping up."
+    elsif run.all_online_at then "Still measuring."
     else "They are coming online."
     end
     [ headline, detail ]
@@ -61,27 +63,39 @@ module LoadTestsHelper
     hosts = pluralize(number_with_delimiter(run.hosts), "host")
     data = ", with light data" if run.data == "light"
     removed = "The simulated fleet has been removed."
-    if run.hosts_online.nil? then [ "#{number_with_delimiter(run.hosts_done)} of #{hosts} made", removed ]
-    elsif run.kept_all? then [ "All #{hosts} stayed online#{data}", "Its limit is higher. #{removed}" ]
-    elsif run.own_limit then [ "Limit not found", "#{OWN_LIMIT} #{removed}" ]
-    elsif run.all_online_at.nil? then [ "Limit not found", "The test ended before every host was online. #{pluralize(number_with_delimiter(run.hosts_online), 'host')} #{run.hosts_online == 1 ? 'was' : 'were'} online. #{removed}" ]
-    else [ "This server did not keep up with #{hosts}#{data}", "#{load_test_shortfall(run)} #{removed}" ]
+    return [ "#{number_with_delimiter(run.hosts_done)} of #{hosts} made", removed ] if run.hosts_online.nil?
+
+    headline = { all: "All #{hosts} stayed online#{data}", fewer: "This server did not keep up with #{hosts}#{data}", unknown: "Limit not found" }.fetch(load_test_outcome(run))
+    [ headline, "#{load_test_why(run)} #{removed}" ]
+  end
+
+  # What a finished test says of the server.
+  def load_test_outcome(run)
+    if run.kept_all? then :all
+    elsif run.as_asked? && run.not_kept_up? then :fewer
+    else :unknown
     end
   end
 
-  def load_test_shortfall(run)
-    return "At the least, #{number_with_delimiter(run.lowest_online)} were online." if run.lowest_online < run.hosts
-
-    "They stayed online, but not every request was answered in time."
+  # The sentence under the headline.
+  def load_test_why(run)
+    online = "#{pluralize(number_with_delimiter(run.hosts_online), 'host')} #{run.hosts_online == 1 ? 'was' : 'were'} online"
+    if !run.as_asked? then "#{online} when it stopped."
+    elsif run.kept_all? then "Its limit is higher."
+    elsif run.own_limit && !run.not_kept_up? then OWN_LIMIT
+    elsif run.all_online_at.nil? then "The test ended before every host was online. #{online}."
+    elsif run.lowest_online < run.hosts then "At the least, #{number_with_delimiter(run.lowest_online)} were online."
+    elsif run.fell_behind then "They stayed online, but not every request was answered in time."
+    else "The test ended before it had measured for #{LoadTestRun::HOLD.in_minutes.to_i} minutes with every host online."
+    end
   end
 
   # In the list of tests.
   def load_test_kept(run)
-    if run.hosts_online.nil? then "None"
-    elsif run.kept_all? then "#{number_with_delimiter(run.hosts)} (all)"
-    elsif run.own_limit || run.all_online_at.nil? then "Not found"
-    else "Fewer than #{number_with_delimiter(run.hosts)}"
-    end
+    return "None" if run.hosts_online.nil?
+
+    hosts = number_with_delimiter(run.hosts)
+    { all: "#{hosts} (all)", fewer: "Fewer than #{hosts}", unknown: "Not found" }.fetch(load_test_outcome(run))
   end
 
   def load_test_number(value) = number_with_delimiter(value < 10 && value % 1 != 0 ? value.round(1) : value.round)

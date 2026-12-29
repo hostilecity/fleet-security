@@ -23,25 +23,60 @@ class LoadTestRun < ApplicationRecord
     end
   end
 
-  # The last minute's numbers, and what they mean for the summary. How the server copes counts from a minute after every host
-  # was online, since hosts that just came online cost more.
-  def measured(report)
-    assign_attributes(report.slice(:hosts_online, :requests_due, :requests_answered, :response_ms))
-    return unless hosts_online
+  # A test must have measured this long with every host online before it says that they stayed online (ADR 0039: the design
+  # holds its result as long).
+  HOLD = 4.minutes
 
-    self.all_online_at ||= Time.current if hosts_online >= hosts
-    self.lowest_online = [ lowest_online || hosts, hosts_online ].min if all_online_at
-    return unless all_online_at&.before?(1.minute.ago)
-
-    self.own_limit ||= report[:own_limit]
-    self.fell_behind ||= report[:behind]
+  # It runs now. A host comes online with its first heartbeat, so all are due within one interval, and a minute more.
+  def begin!(heartbeat_seconds)
+    self.running_at ||= Time.current
+    self.online_due_at ||= running_at + heartbeat_seconds + 1.minute
   end
 
-  # Every host stayed online, and its requests were answered in time.
-  def kept_all? = lowest_online == hosts && !fell_behind && !own_limit
+  # The last minute's numbers, and what they mean for the summary.
+  def measured(report)
+    figures = report.slice(:hosts_online, :requests_due, :requests_answered, :response_ms)
+    return if figures.empty? || online_due_at.nil?
+
+    # One that is missing was not measured in this minute, so the last one no longer counts.
+    assign_attributes(requests_due: nil, requests_answered: nil, response_ms: nil, **figures)
+    if report[:hosts_online]
+      self.all_online_at ||= Time.current if hosts_online >= hosts
+      self.lowest_online = [ lowest_online || hosts, hosts_online ].min if all_online_at
+    end
+    judge(report) if report.key?(:behind) && Time.current > (all_online_at ? all_online_at + 1.minute : online_due_at)
+  end
+
+  # Every host stayed online and its requests were answered in time, for long enough, until the test ended as asked.
+  def kept_all? = as_asked? && lowest_online == hosts && !fell_behind && !own_limit && held?
+
+  # What was seen of the server, for good: requests not answered in time, or hosts that did not come or stay online when
+  # that was not the agents' doing.
+  def not_kept_up? = fell_behind || (!own_limit && (lowest_online ? lowest_online < hosts : late?))
+
+  # Not every host came online by the time that all should have been.
+  def late? = all_online_at.nil? && online_due_at.present? && (ended_at || Time.current) > online_due_at
+
+  # Whether a whole minute since every host was online has been measured.
+  def judged? = all_online_at.present? && judged_at.present?
+
+  def held? = judged? && judged_at >= all_online_at + HOLD
+
+  # Until the operator or the time limit ended it.
+  def as_asked? = %w[operator time].include?(end_reason)
 
   def by_operator? = end_reason == "operator"
 
   # From the request to the end: what the operator waited.
   def lasted = (ended_at || Time.current) - created_at
+
+  private
+
+  # How the server copes counts once a whole minute was measured after every host was online, since hosts that just came
+  # online cost more, or after all should have been.
+  def judge(report)
+    self.judged_at = Time.current if all_online_at && report[:hosts_online]
+    self.own_limit ||= report[:own_limit]
+    self.fell_behind ||= report[:behind]
+  end
 end

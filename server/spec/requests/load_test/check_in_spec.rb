@@ -59,6 +59,14 @@ RSpec.describe "Load test check-in", type: :request do
     expect(LoadTestCheckIn.count).to eq(0)
   end
 
+  it "takes the agents' figures only together, so a page never lacks one" do
+    test = report.merge(state: "running", run: 1, hosts_done: 1, disk_used_bytes: 1)
+    figures = { requests_due: 6.4, requests_answered: 6.4, own_limit: false, behind: false }
+    figures.each_key { |name| expect(LoadTest::CheckInReport.parse(test.merge(figures.except(name)).to_json)).to be_nil, name.to_s }
+    expect(LoadTest::CheckInReport.parse(test.merge(response_ms: 40).to_json)).to be_nil
+    [ {}, { hosts_online: 5 }, figures, figures.merge(response_ms: 40, hosts_online: 5) ].each { |more| expect(LoadTest::CheckInReport.parse(test.merge(more).to_json)).to be_present, more.to_s }
+  end
+
   it "takes one at a time: a second is refused at once" do
     LoadTest::CheckInsController::GATE.synchronize { check_in }
     expect(response).to have_http_status(:service_unavailable)
