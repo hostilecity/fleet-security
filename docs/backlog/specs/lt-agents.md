@@ -11,17 +11,17 @@ Implementation details for the GitHub issue with this key. The issue states only
 A choice on the start form (the owner, 2026-12-28), kept with the run (`arrival`):
 
 - **Gradually,** the default: the agents below run.
+- **All at once:** [LT-HERD](lt-herd.md).
 - **Stay offline:** the filled fleet and its dashboard alone, as before this issue, with no agents, no jobs and no agent API. Nothing is measured, so the page and the summary say nothing of the server. A test from before the choice counts as this.
 
 ## The agents
 
 - `lib/load_test/agents.rb`, plain Ruby without Rails: one process, enough for 10,000 active hosts. LT-LIMIT adds more.
-- **At the real fleet's intervals,** spread evenly, without a list of hosts in memory: for each kind of request the next host in turn is due every interval / hosts seconds.
+- **At the real fleet's intervals,** as sporadic as real agents: [LT-HERD](lt-herd.md) says when each sends, and replaced the even spread that this issue began with.
 - **As a real agent sends them:** HTTPS with a new connection each, gzip for packages, the host's own credential, and the bodies that the fill wrote for its distribution ([LT-FILL](lt-fill.md#what-the-simulated-hosts-are-like)). The target is fixed to `127.0.0.1`, where the copy listens with an RSA certificate made for each test.
 - **The copy's jobs run too,** with the real server's processes and threads, and its liveness thresholds and intervals.
-- **In flight at once:** the requests due in a second, at least 24.
-- One not sent within 10 seconds of when it was due is dropped and counts as not answered.
-- **Not simulated:** changing reports, so no evaluation or matching runs; tasks, updates and enrolment; the look at the fact manifest before a configuration report, every 6 hours.
+- **None waits for another:** as many requests are open at once as are due.
+- **Not simulated:** tasks, updates and enrolment.
 
 ## The numbers
 
@@ -33,8 +33,8 @@ A choice on the start form (the owner, 2026-12-28), kept with the run (`arrival`
 | Disk used | The test's folder, beside the free space |
 | Your real server | How long a check-in takes ("Slow" over half a second), and real hosts online |
 
-- **The server fell behind** when under 99% of a minute's requests were answered within 2 seconds of when the agents came to them. The wait for a free slot is part of that time, since slow answers take the slots. A request that still waits counts as soon as it is over the 2 seconds, so a stall is seen within a few seconds, also just before Stop.
-- **The test's own limit:** when the agents came to over 1% of a minute's requests more than half a second after they were due. A server that stalls never delays that. When both were seen in a test, the page says that the server did not keep up.
+- **The server fell behind** when it took over 2 seconds for over 1% of a minute's requests, or did not answer them. A request that still waits counts as soon as it is over the 2 seconds, so a stall is seen within a few seconds, also just before Stop.
+- **The test's own limit:** when the agents lost over half a second for over 1% of a minute's requests. A server that stalls never causes that. How the two are told apart is in [LT-HERD](lt-herd.md#the-numbers). When both were seen in a test, the page says that the server did not keep up.
 - **Both count from a minute after every host was online,** and then for good. Before that the page says "Still measuring." If not every host is online a minute after each should have sent a heartbeat, both count from then, and the server is not keeping up.
 - **The agents' figures come together** or the check-in is refused. One that the last minute does not have is not shown: no response time when nothing was answered.
 - A Turbo frame reads the run's row every 2 seconds. No history is kept.
@@ -42,7 +42,7 @@ A choice on the start form (the owner, 2026-12-28), kept with the run (`arrival`
 
 ## Test notes
 
-- Specs over a fake clock for what is due, dropped, and late by whose fault. Bodies validate against the schemas.
+- Specs over a fake clock for what is due, and late by whose fault. Bodies validate against the schemas.
 - **Deploy CI:** 300 hosts online within 2 minutes, none lost for 2 more, then LT-FILL's checks. 50 that stay offline: no agent and no job process, and every host offline.
 
 ## Open questions

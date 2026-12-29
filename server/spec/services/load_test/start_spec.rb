@@ -9,6 +9,7 @@ RSpec.describe LoadTest::Start do
   it "takes 300 realistic hosts for an hour by default" do
     run = start.call(operator: load_test_operator)
     expect(run).to have_attributes(hosts: 300, data: "realistic", minutes: 60, state: "requested", started_by: load_test_operator, online_at_start: 0)
+    expect(run.seed).to be_between(1, 2**53)
     expect(run.sizing).to include("cores" => 4, "memory_bytes" => 16.gigabytes, "limit_bytes" => 8.gigabytes, "web_processes" => 1)
     expect(AuditEntry.where(action: "load_test.started").sole).to have_attributes(actor_id: load_test_operator.id, target_type: "LoadTestRun", target_id: run.id,
                                                                                   changeset: { "simulated_hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual" })

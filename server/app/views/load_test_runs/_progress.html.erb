@@ -18,7 +18,11 @@
           <% headline, detail = load_test_now(run) %>
           <div class="answer"><span class="big"><%= headline %></span><span class="detail"><%= detail %></span></div>
           <div class="figures">
-            <div class="figure"><span class="label">Asked for</span><span class="big"><%= number_with_delimiter(run.hosts) %></span><span class="detail">of <%= pluralize(number_with_delimiter(run.hosts), "host") %></span></div>
+            <% if run.together? %>
+              <div class="figure"><span class="label">Time to catch up</span><% if run.caught_up_seconds %><span class="big"><%= load_test_catch_up(run) %></span><span class="detail">until every request was in time</span><% else %><span class="detail">Not yet</span><% end %></div>
+            <% else %>
+              <div class="figure"><span class="label">Asked for</span><span class="big"><%= number_with_delimiter(run.hosts) %></span><span class="detail">of <%= pluralize(number_with_delimiter(run.hosts), "host") %></span></div>
+            <% end %>
             <div class="figure"><span class="label">Requests answered</span>
               <% if run.requests_answered %><span class="big"><%= load_test_a_second(run.requests_answered) %></span><span class="detail"><%= run.requests_answered < run.requests_due ? "of #{load_test_number(run.requests_due)} that are due" : "all that are due" %></span>
               <% else %><span class="detail">Not measured yet</span><% end %></div>

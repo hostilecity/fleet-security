@@ -48,7 +48,7 @@ RSpec.describe "Load test tab", type: :request do
       it "offers 300 realistic hosts for an hour, sizes up to 1,000, and says what the test needs" do
         checked_in
         get "/load-test"
-        expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "Other", "Realistic", "Light", "Gradually", "Stay offline", "1 hour", "4 hours" ])
+        expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "Other", "Realistic", "Light", "Gradually", "All at once", "Stay offline", "1 hour", "4 hours" ])
         expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[300 realistic gradual 60])
         expect(page.at_css("input[type=number]").to_h).to include("min" => "1", "max" => "1000")
         expect(page.at_css(".need").text.squish).to eq("Disk 1.59 GB of 64 GB freeSet-up about 3 minutes")
@@ -108,6 +108,10 @@ RSpec.describe "Load test tab", type: :request do
         expect(page.at_css(".need").text.squish).to eq("This server has too little memory for a test. It has 2 GB. Give it at least 6 GB, then run the Deploy workflow.")
         get "/load-test", params: { arrival: "offline" }
         expect(page.at_css(".need").text.squish).to include("Give it at least 4 GB")
+        %w[/load-test /load-test/need].each do |path|
+          get path, params: { arrival: "zzz" }
+          expect(page.at_css(".need").text.squish).to include("Give it at least 6 GB")
+        end
         checked_in(cores: 8)
         get "/load-test"
         expect(page.at_css(".need").text.squish).to eq("This server's size has changed. Run the Deploy workflow, so that load testing knows its new size.")
