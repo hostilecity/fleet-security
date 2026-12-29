@@ -103,6 +103,16 @@ RSpec.describe LoadTest::ReadOnly do
     expect(seen.size).to be > 15
   end
 
+  it "keeps a list that a form is around, without its boxes and buttons, and no empty disclosure" do
+    fleet_with_everything
+    main = parsed(ask("#{root}/hosts")).at_css("main")
+    row = main.at_css("table.fleet tbody tr[id^=row_host_]")
+    expect([ row.at_css("a.name").text, row.at_css("a.name")["href"][/\A#{root}\/hosts\/\d+\z/] ]).to match([ "sim-0000001", be_present ])
+    expect(main.css("table.fleet input, table.fleet button, .pick, .bulk, #columns, #density, #save_view")).to be_empty
+    expect(main.css("table.fleet thead th").size).to eq(row.element_children.size)
+    expect(main.css("#filters select").map { |field| field["name"] }).to eq(%w[exposure status findings work distribution baseline tag health sort])
+  end
+
   it "takes out what asks an operator to set this server up, with its heading" do
     fleet_with_everything
     ids = described_class::SETTING_UP

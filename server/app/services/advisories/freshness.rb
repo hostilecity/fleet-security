@@ -83,9 +83,6 @@ module Advisories
     # refresh), so a profile key is never read literally and a missing status never passes for fresh.
     def stale_for?(statuses, profile) = for_profile(statuses, profile)&.stale != false
 
-    # { profile => stale } for a page's rows, with stale_for? as the answer for any key: { "Ubuntu:26.04:LTS+pro" => ... }.
-    def stale_by_profile(statuses) = Hash.new { |all, profile| all[profile] = stale_for?(statuses, profile) }
-
     def stale?(**) = statuses(**).any?(&:stale)
 
     # The newest refresh of a feed the withdrawal guard refused, when no refresh of that feed has succeeded since and no

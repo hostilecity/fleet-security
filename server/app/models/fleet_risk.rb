@@ -61,7 +61,7 @@ class FleetRisk
     [ :suspended_due, "COALESCE(sum(summaries.vuln_decisions_suspended), 0)" ],
     [ :suspended_uncounted, "count(*) FILTER (WHERE summaries.vuln_decisions_suspended IS NULL)" ],
     [ :work_items, "COALESCE(sum(summaries.work_items), 0)" ], [ :work_hosts, "count(*) FILTER (WHERE summaries.work_items > 0)" ],
-    [ :reboot_unknown_hosts, "count(unknown.host_id) FILTER (WHERE #{SCORED} AND NOT summaries.work_reboot)" ], # as FleetCompliance::Totals
+    [ :reboot_unknown_hosts, "count(unknown.host_id) FILTER (WHERE #{SCORED} AND NOT summaries.work_reboot)" ],
     *VulnerabilityExposure::TIERS.keys.sort.map { |tier| [ :"tier#{tier}", "count(*) FILTER (WHERE summaries.exposure_tier = #{tier})" ] },
     [ :kernel_not_running, "COALESCE(sum(summaries.vuln_kernel_not_running), 0)" ],
     [ :kernel_hosts, "count(*) FILTER (WHERE summaries.vuln_kernel_not_running > 0)" ],

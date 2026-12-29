@@ -29,7 +29,7 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
   # The data caveats this issue moves: the advisory data's and the triage data's.
   def caveats(host) = HostComplianceRead.new(host).as_json.dig("vulnerabilities", "caveats").map { |caveat| caveat["code"] } & %w[advisory_data_stale tracker_data_stale]
 
-  def fleet_cells(host) = (get("/hosts") && page.css("tr#row_host_#{host.id} td").map { |td| words(td) }[5..6])
+  def fleet_cells(host) = (get("/hosts") && [ fleet_cell(host, "exposure"), fleet_cell(host, "work") ])
 
   def ubuntu_triage!(at: 1.hour.ago)
     TriageImport.create!(tracker: "ubuntu", origin: "file", source: "vex-all.tar.xz", state: "succeeded", releases: UbuntuTriage.pockets("resolute"), started_at: at, finished_at: at)
@@ -99,10 +99,10 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
 
   it "keeps a stale Debian tracker off a Ubuntu host, and a stale Ubuntu one off a Debian host, on every page and the operator API" do
     # No Ubuntu triage: the Ubuntu host is qualified, withheld and flagged; the Debian host is not.
-    expect(fleet_cells(ubuntu)).to eq([ "Low 8 points · 1 finding needs attention not checked against Ubuntu's triage",
-                                        "Nothing to install 1 finding needs attention, no fix yet not checked against Ubuntu's triage" ])
-    expect(fleet_cells(debian)).to eq([ "Low 8 points · 1 finding needs attention",
-                                        "Nothing to install 1 finding needs attention, no fix yet No fixable critical for 20 days" ])
+    expect(fleet_cells(ubuntu)).to eq([ "Low 8 points, 1 needs attention Not checked against Ubuntu's triage",
+                                        "Nothing to install Not checked against Ubuntu's triage" ])
+    expect(fleet_cells(debian)).to eq([ "Low 8 points, 1 needs attention",
+                                        "Nothing to install" ])
     expect([ caveats(debian), caveats(ubuntu) ]).to eq([ [], [ "tracker_data_stale" ] ])
     get "/risk"
     expect(words(page.at_css("#tier_qualifiers"))).to eq("Tiers and points: not checked against Ubuntu's triage (resolute). A tier is never shown lower for that.")
@@ -111,10 +111,10 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
     # Ubuntu's triage imported, Debian's stale: only the Debian host is marked.
     ubuntu_triage!
     TriageImport.where(tracker: "debian").update_all(finished_at: Time.utc(2026, 11, 1, 9))
-    expect(fleet_cells(ubuntu)).to eq([ "Low 8 points · 1 finding needs attention",
-                                        "Nothing to install 1 finding needs attention, no fix yet No fixable critical for 20 days" ])
-    expect(fleet_cells(debian)).to eq([ "Low 8 points · 1 finding needs attention not re-checked against Debian's tracker since 2026-11-01",
-                                        "Nothing to install 1 finding needs attention, no fix yet not re-checked against Debian's tracker since 2026-11-01" ])
+    expect(fleet_cells(ubuntu)).to eq([ "Low 8 points, 1 needs attention",
+                                        "Nothing to install" ])
+    expect(fleet_cells(debian)).to eq([ "Low 8 points, 1 needs attention Not re-checked against Debian's tracker since 2026-11-01",
+                                        "Nothing to install Not re-checked against Debian's tracker since 2026-11-01" ])
     expect([ caveats(debian), caveats(ubuntu) ]).to eq([ [ "tracker_data_stale" ], [] ])
     get "/risk"
     expect(words(page.at_css("#tier_qualifiers"))).to eq("Tiers and points: not re-checked against Debian's tracker since 2026-11-01 (trixie). A tier is never shown lower for that.")
@@ -130,10 +130,10 @@ RSpec.describe "Triage per tracker", :signed_in, type: :request do
     # The reverse: Debian's current, Ubuntu's stale.
     import_triage(tracker_document("nothing-installed" => { "CVE-2026-99001" => { "trixie" => tracker_release } }))
     TriageImport.where(tracker: "ubuntu").update_all(finished_at: Time.utc(2026, 11, 2, 9))
-    expect(fleet_cells(debian)).to eq([ "Low 8 points · 1 finding needs attention",
-                                        "Nothing to install 1 finding needs attention, no fix yet No fixable critical for 20 days" ])
-    expect(fleet_cells(ubuntu)).to eq([ "Low 8 points · 1 finding needs attention Ubuntu's triage data is out of date",
-                                        "Nothing to install 1 finding needs attention, no fix yet Ubuntu's triage data is out of date" ])
+    expect(fleet_cells(debian)).to eq([ "Low 8 points, 1 needs attention",
+                                        "Nothing to install" ])
+    expect(fleet_cells(ubuntu)).to eq([ "Low 8 points, 1 needs attention Ubuntu's triage data is out of date",
+                                        "Nothing to install Ubuntu's triage data is out of date" ])
     expect([ caveats(debian), caveats(ubuntu) ]).to eq([ [], [ "tracker_data_stale" ] ])
     get "/risk"
     expect(words(page.at_css("#tier_qualifiers"))).to eq("Tiers and points: Ubuntu's triage data is out of date (resolute); Ubuntu 26.04 LTS hosts are scored with the last imported data. A tier is never shown lower for that.")

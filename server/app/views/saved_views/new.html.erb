@@ -1,0 +1,4 @@
+<% content_for :title, "Save view" %>
+<%= crumbs([ "Hosts", hosts_path ]) %>
+<div class="page-head"><div><h1>Save view</h1></div></div>
+<%= render "form", view: @view, url: saved_views_path, method: :post, button: "Save view" %>

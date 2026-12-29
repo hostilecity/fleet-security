@@ -11,6 +11,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 - **Clients that validate answers** against their own copy of the v1 schemas need the new one: a host now also has `owner`, `environment`, `criticality` and `internet_exposed`, and the schemas allow no other fields than they name.
 - **Rolling back.** The older code ignores all of it: leave it. It cannot replace a credential that has the scope. If you do roll back the migrations, roll back `20261229005582` and `20261229005581` together: `5582` alone empties the hosts' columns and leaves the lists' copies as they were, so filters find the wrong hosts until `bin/rails compliance_summaries:rebuild`.
 
+## The fleet list's views, filters and columns (#542)
+
+**No step.** Migrations `20261228542001` and `2` add the small table `saved_views` and a column on `operators`. **What changes:** the list opens with the highest exposure first rather than by name, and shows 25 hosts a page. Old links and bookmarks keep their filters, `vulns=` included. The counts by status and the compliance sentence are on the overview. **Rolling back:** the older code ignores both.
+
 ## The CVEs page (#554)
 
 **No step.** Migrations `20261227554002` and `20261227554003` add the small table `exposed_cves`. "In this fleet" on the CVEs page is empty until the job has counted, within 10 minutes; the search works at once. **Rolling back:** the older code ignores the table.

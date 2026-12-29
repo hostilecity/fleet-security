@@ -1,19 +1,19 @@
-<%# One fleet list row. locals: compliance ({ host id => FleetCompliance::Row } for active hosts), rules_defined, and scores: what the
-    Exposure and Work cells read once a page (sources: the KEV and EPSS statuses and every tracker release's (DebianTriage::Freshness.statuses), badges: Setting.vulnerability_badges,
-    package_interval: the package report interval, advisories_stale: { profile => stale } from Advisories::Freshness.stale_by_profile), terminated_cutoff (LikelyTerminated.cutoff, #343),
-    and pick: a box to select the host for the bulk retire (the "Likely terminated" filter, #343). %>
-<% row = compliance[host.id] %>
-<tr id="<%= dom_id(host, :row) %>">
-  <% if local_assigns[:pick] %>
-    <td class="pick"><%= check_box_tag "host_ids[]", host.id, false, id: dom_id(host, :pick), "aria-label": "Select #{host.name}", data: { select_all_target: "item", action: "select-all#sync" } %></td>
+<%# One host of the fleet list. The whole row leads to the host: its name's link covers it. locals: host, row (its FleetCompliance::Row, or
+    nil for a host that is not active), shown (the columns, FleetLayout::COLUMNS), retiring (the box is for the bulk retire). %>
+<tr id="<%= dom_id(host, :row) %>" role="row">
+  <td class="pick" role="cell"><%= check_box_tag retiring ? "host_ids[]" : "target[host_ids][]", host.id, false, id: dom_id(host, :pick), "aria-label": "Select #{host.name}",
+        data: { select_all_target: "item", action: "select-all#sync", updates: takes_updates_now?(host, @fleet) } %></td>
+  <th scope="row" class="c-name" role="rowheader"><span class="who"><%= link_to host.name, host_path(host), class: "name" %> <span class="sub mono" title="<%= host.hostname %>"><%= host.hostname %></span></span><%= fleet_caveats(host, row, @fleet, @scores, shown: shown.keys, cutoff: @terminated_cutoff) %></th>
+  <% shown.each_key do |key| %>
+    <td class="c-<%= key %>" role="cell"><%= case key
+      when "exposure" then fleet_list_exposure(host, row, @fleet, @scores)
+      when "work" then fleet_list_work(row, @scores)
+      when "cis" then fleet_list_checks(row, @rules_defined)
+      when "distribution" then fleet_list_distribution(host)
+      when "agent" then fleet_list_agent(host, @fleet, cutoff: @terminated_cutoff)
+      when "tags" then safe_join(host.tags.map { |name| link_to(name, hosts_path(tag: name), class: "tag") })
+      when "version" then host.agent_version.presence ? tag.span(host.agent_version, class: "mono") : tag.span("Not reported", class: "muted")
+      when "reports" then row ? last_reports(row) : tag.span("Not tracked", class: "muted")
+      end %></td>
   <% end %>
-  <td><%= link_to host.name, host_path(host) %><span class="host-line"><%= host.hostname %></span><% if host.tags.any? %><span class="state-note"><% host.tags.each do |t| %><%= link_to t, hosts_path(tag: t), class: "tag" %><% end %></span><% end %></td>
-  <td><%= status_lamp(host) %><%= recovery_badge(host) %><%= likely_terminated_badge(host, cutoff: local_assigns[:terminated_cutoff]) %></td>
-  <td class="muted"><%= seen_ago(host.last_seen_at) %></td>
-  <td><%= distribution_label(host) %><%= baseline_line(host) %></td>
-  <td class="wraps"><%= fleet_cis_cell(host, row, rules_defined) %></td>
-  <%# These and the CIS cell wrap their lines (class wraps), so the table fits at 1,280 px whatever qualifiers they carry (review of #437). %>
-  <td class="wraps"><%= fleet_exposure_cell(host, row, sources: scores[:sources], badges: scores[:badges], package_interval: scores[:package_interval]) %></td>
-  <td class="wraps"><%= fleet_work_cell(host, row, badges: scores[:badges], package_interval: scores[:package_interval], advisories_stale: row && scores[:advisories_stale][row.vuln_ecosystem], sources: scores[:sources]) %></td>
-  <td class="mono"><%= host.agent_version.presence || tag.span("—", class: "unavailable") %></td>
 </tr>

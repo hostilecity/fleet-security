@@ -1,0 +1,39 @@
+<%# The list's views as tabs: those every operator has, with their counts, then the operator's own, by name (UX-FLEET #542). A name being
+    typed, and the box it is in, stay through live refreshes. %>
+<% floating = { controller: "keep-open floating", action: "turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave" } %>
+<% edits = { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } %>
+<div class="views">
+  <nav aria-label="Views">
+    <% FleetList::VIEWS.each do |key, (name, params)| %>
+      <%= link_to safe_join([ name, tag.span(number_with_delimiter(@counts.public_send(key)), class: "n") ]), hosts_path(params), "aria-current": ("page" if @current_view.nil? && @fleet.built_in_view == key) %>
+    <% end %>
+    <% @saved_views.each do |view| %><%= link_to view.name, hosts_path(view.list_params), "aria-current": ("page" if view == @current_view), id: dom_id(view, :tab) %><% end %>
+  </nav>
+  <% if @current_view %>
+    <%= tag.details class: "pop right", id: dom_id(@current_view, :edit), data: floating do %>
+      <summary>Edit view</summary>
+      <div class="pop-body small">
+        <%= form_with url: saved_view_path(@current_view), method: :patch, data: edits do %>
+          <div class="field"><label for="view_name">Name</label><%= text_field_tag :name, @current_view.name, id: "view_name", maxlength: 60, required: true, autocomplete: "off" %></div>
+          <button class="btn" type="submit">Rename</button>
+        <% end %>
+        <%= button_to "Delete view", saved_view_path(@current_view), method: :delete, class: "link-btn", form_class: "apart" %>
+      </div>
+    <% end %>
+  <% else %>
+    <%= tag.details class: "pop right", id: "save_view", data: floating do %>
+      <summary><%= icon(:plus) %>Save view</summary>
+      <div class="pop-body small">
+        <% if @fleet.view_query.blank? %>
+          <p>Filter, search or sort the list first.</p>
+        <% else %>
+          <%= form_with url: saved_views_path, method: :post, data: edits do %>
+            <%= hidden_field_tag :query, @fleet.view_query, id: nil %>
+            <div class="field"><label for="view_name">Name</label><%= text_field_tag :name, nil, id: "view_name", maxlength: 60, required: true, autocomplete: "off" %><p class="hint">Only you see it.</p></div>
+            <button class="btn" type="submit">Save view</button>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  <% end %>
+</div>

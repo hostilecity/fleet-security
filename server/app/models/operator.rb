@@ -3,6 +3,7 @@
 class Operator < ApplicationRecord
   has_many :operator_sessions, dependent: :delete_all
   has_one :second_factor, dependent: :destroy
+  has_many :saved_views, dependent: :delete_all # UX-FLEET (#542)
 
   # Uniqueness is the database's unique index, so OperatorSignIn's create_or_find_by can resolve races.
   validates :google_uid, presence: true

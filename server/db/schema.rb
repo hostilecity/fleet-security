@@ -1073,9 +1073,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_005585) do
     t.datetime "last_signed_in_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "list_layouts", default: {}, null: false
     t.index ["email"], name: "index_operators_on_email"
     t.index ["email"], name: "index_operators_on_email_trigram", opclass: :gin_trgm_ops, using: :gin
     t.index ["google_uid"], name: "index_operators_on_google_uid", unique: true
+    t.check_constraint "jsonb_typeof(list_layouts) = 'object'::text", name: "operators_list_layouts_object"
   end
 
   create_table "package_chunk_entries", primary_key: ["package_chunk_id", "name", "architecture"], force: :cascade do |t|
@@ -1240,6 +1242,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_005585) do
     t.index ["operator_id"], name: "index_rule_import_previews_on_operator_id", unique: true
     t.index ["token"], name: "index_rule_import_previews_on_token", unique: true
     t.check_constraint "octet_length(body) <= 1048576", name: "rule_import_previews_body_size"
+  end
+
+  create_table "saved_views", force: :cascade do |t|
+    t.bigint "operator_id", null: false
+    t.string "page", limit: 32, null: false
+    t.string "name", limit: 60, null: false
+    t.string "query", limit: 2000, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index "operator_id, page, lower((name)::text)", name: "index_saved_views_on_name", unique: true
+    t.index ["operator_id", "page", "query"], name: "index_saved_views_on_operator_id_and_page_and_query", unique: true
   end
 
   create_table "second_factor_recovery_codes", force: :cascade do |t|
@@ -1657,6 +1670,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_005585) do
   add_foreign_key "rollouts", "operators", column: "halted_by_id"
   add_foreign_key "rollouts", "operators", column: "resumed_by_id"
   add_foreign_key "rollouts", "operators", column: "started_by_id"
+  add_foreign_key "saved_views", "operators"
   add_foreign_key "second_factor_recovery_codes", "second_factors", on_delete: :cascade
   add_foreign_key "second_factors", "operators"
   add_foreign_key "service_credentials", "operators", column: "created_by_operator_id"

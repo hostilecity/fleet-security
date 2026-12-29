@@ -23,17 +23,23 @@ The old credential stops working the moment the new one is issued. Until the age
 
 **Recovering a lost credential** is the same thing: the server stores only a hash, so a lost credential cannot be shown again; re-enroll instead. If a VM was cloned from another enrolled VM, agent config included, both use one credential and the host page warns of a machine ID mismatch; on the clone run `fleet-agent install --reenroll` and approve it as a **new host**. Then re-enroll the original as the same host: its credential stays the original's, but only a re-enrollment clears the warning. For VMs cloned from one template before the agent was installed, see [troubleshooting.md](troubleshooting.md#vms-cloned-from-one-template).
 
+## Work with the fleet list
+
+- **Views.** The tabs above the list. To keep your own, set filters, a search or a sort, then **Save view**. Only you see it. With it open, **Edit view** renames or deletes it. A bookmark or a link works as well: everything the list shows is in its address.
+- **Several hosts at once.** Tick them, then choose in the bar below: **Update all packages**, **Run another task** or **Edit tags**. The bar says how many of them cannot take updates now: the task is off on the VM (the default), the agent is silent for over a day or in recovery mode, or the release is outside the fleet profile. The task's own pages check again and leave out a host that cannot take it, with the reason. Hosts that are only silent get the task, and run it if they return before it expires.
+- **Tags** decide where exceptions and allowed restarts apply, so changing them on many hosts changes those too. Each host gets its own `host.edited` audit entry.
+
 ## Retire a host
 
 Use it when the VM is gone for good. Uninstall the agent first if the VM still exists ([install-agent.md](install-agent.md#uninstall)), then on the host's page, **More > Retire host**, typing the hostname to confirm. Its credential is revoked, it leaves the fleet list and counts, and its history stays in the audit log. Hosts are never deleted.
 
 ### Retire likely terminated hosts (#343)
 
-A terminated VM's agent just stops reporting, so its host stays **Offline**. An active host offline for longer than the **Likely terminated** setting (7 days by default) is flagged **Likely terminated** on the fleet list and its page, and the fleet list notes how many there are under the counts. It is a guess from silence: a VM that is powered off, paused, or cut off from the network looks the same. Nothing is retired automatically, and the flag clears with the host's next heartbeat.
+A terminated VM's agent just stops reporting, so its host stays **Offline**. An active host offline for longer than the **Likely terminated** setting (7 days by default) is flagged **Likely terminated** on the fleet list and its page, and the view **Silent or not evaluated** says how many there are. It is a guess from silence: a VM that is powered off, paused, or cut off from the network looks the same. Nothing is retired automatically, and the flag clears with the host's next heartbeat.
 
-1. On the fleet list, choose **Likely terminated** in the filters (or follow **Review them** under the counts).
+1. On the fleet list, press **Filter** and choose **Likely terminated** under Agent (or follow the count in **Silent or not evaluated**).
 2. Check each host: is its VM really gone? For a VM that still exists, start it or fix its network, or uninstall the agent first.
-3. Tick the hosts that are gone (or **Select every host on this page**), then **Retire selected hosts**. At most 100 at a time, one page.
+3. Tick the hosts that are gone (or **Select every host on this page**), then **Retire selected hosts**. At most 25 at a time, one page.
 4. The confirmation page lists the count and every name. Type the count and press **Retire**. **Cancel** changes nothing.
 
 If half or more of the active hosts are flagged at once, the fleet list, the filter, and the confirmation page say so in a warning: that many silent hosts usually means the server or the network could not be reached (an outage longer than the setting, or a fleet-wide partition), not that the VMs were deleted. Check the server, its network, the tunnel, and DNS before you retire any. The warning holds nothing back (owner decision 2026-12-04).

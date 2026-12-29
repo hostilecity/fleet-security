@@ -1,12 +1,13 @@
-# The fleet list and its counts (FR-1.5, P1-D02). Built from query parameters so every view is linkable:
-# q (name or hostname), tag, status, distribution (UB-DASH #392), baseline (UB-DEVIATIONS #388), recovery (#232), vulns (VT-SCORES #262; buckets and severities
-# since #335; tiers and kernel steps #541), restarts (#251), terminated (#343), fix and silent (#541), sort, dir, and a keyset cursor, after or
-# before (#193). Retired hosts are never
-# listed or counted. A page is 100 rows read in index order after the cursor host (KeysetPage), from each host's
+# The fleet list and its counts (FR-1.5, FR-6.2, P1-D02, UX-FLEET #542). Built from query parameters so every view is linkable:
+# q (name or hostname), tag, status, distribution (UB-DASH #392), baseline (UB-DEVIATIONS #388), recovery (#232), exposure, findings and
+# work (VT-SCORES #262, #335, #541), restarts (#251), terminated (#343), fix and silent (#541), sort, dir, and a keyset cursor, after or
+# before (#193). vulns, one parameter for what exposure, findings and work are now, is still read, for the links that have it. Retired
+# hosts are never listed or counted. A page is PER_PAGE rows read in index order after the cursor host (KeysetPage), from each host's
 # HostComplianceSummary, which carries the sort keys, the distribution, and FleetCompliance's counts, so the
 # list costs the same whatever the fleet size; the counts are one more query over the summaries.
 class FleetList
-  PER_PAGE = 100
+  # As many as one task takes (TaskBatches::MAX_HOSTS), so a whole page can be ticked for one.
+  PER_PAGE = 25
 
   # Display statuses: liveness for active hosts, enrollment state otherwise (FR-1.1, FR-1.4). Their order is the status
   # sort's, the summary's status_rank (db/functions/host_compliance_summaries_sync_v01.sql).
@@ -58,41 +59,44 @@ class FleetList
     "work" => [ format(ACTIVE_KEY, "summaries.work_items") ]
   }.freeze
 
-  # The vulnerabilities filter (VT-D06), from each host's summary, never from the findings (ADR 0026). Known exploited and
-  # nothing to install: scored hosts (evaluated, every open finding triaged). A bucket or a severity (#335, moved here
-  # from the Compliance page): active hosts whose summary counts an open finding in it, as the Risk page's bucket strip
+  # Highest exposure first, unless asked otherwise (the approved mockup): the hosts to act on lead the list.
+  DEFAULT_SORT = "exposure".freeze
+
+  # The exposure, findings and work filters (VT-D06), from each host's summary, never from the findings (ADR 0026). A tier, a kernel
+  # step and nothing to install: scored hosts (evaluated, every open finding triaged). A bucket or a severity (#335, moved here
+  # from the Compliance page): active hosts whose summary counts an open finding in it, as the Findings page's bucket strip
   # and severity line count them, so a host not evaluated now is listed for the findings kept from its last evaluation
   # and a host never evaluated is in none of them. Not evaluated: active hosts matching could not evaluate now.
   SCORED = "summaries.enrollment_state = 'active' AND summaries.exposure_tier IS NOT NULL".freeze
   ACTIVE = "summaries.enrollment_state = 'active'".freeze
-  BUCKET_FILTERS = FleetCompliance::BUCKETS.to_h do |bucket, column|
-    [ bucket, [ "Has findings in #{VulnerabilityTriage::BUCKET_NAMES.fetch(bucket)}", "#{ACTIVE} AND summaries.#{column} > 0" ] ]
-  end.freeze
-  SEVERITY_FILTERS = FleetCompliance::VULN_SEVERITIES.to_h do |s|
-    [ s, [ s == "unknown" ? "Has open findings of unknown severity" : "Has open #{s} findings", "#{ACTIVE} AND summaries.vuln_#{s} > 0" ] ]
-  end.freeze
-  # The other tiers, the hosts with none, and those with a kernel step, which the overview's groups and actions link to
-  # (UX-OVERVIEW #541).
+  UNSCORED = "#{ACTIVE} AND summaries.exposure_tier IS NULL".freeze
+  NOT_EVALUATED = "#{ACTIVE} AND NOT summaries.vuln_evaluated".freeze
+  ACT_FIRST = "#{SCORED} AND summaries.exposure_tier >= 3".freeze
+  REBOOT_WAITING = "#{SCORED} AND summaries.work_reboot".freeze
   TIER_FILTERS = { "exposed_no_fix" => 3, "fixes_waiting" => 2, "low_exposure" => 1, "minimal_exposure" => 0 }.to_h do |key, tier|
     [ key, [ VulnerabilityExposure::TIERS.fetch(tier), "#{SCORED} AND summaries.exposure_tier = #{tier}" ] ]
   end.freeze
-  VULN_FILTERS = {
-    "known_exploited" => [ "Known exploited (not ignorable)", "#{SCORED} AND summaries.exposure_tier = 4" ],
+  EXPOSURE_FILTERS = {
+    "act_first" => [ "Known exploited, or exposed with no fix", ACT_FIRST ],
+    "known_exploited" => [ "Known exploited", "#{SCORED} AND summaries.exposure_tier = 4" ],
     **TIER_FILTERS,
-    "no_exposure" => [ "Not evaluated or not triaged yet", "#{ACTIVE} AND summaries.exposure_tier IS NULL" ],
-    "reboot" => [ "Waiting for a reboot", "#{SCORED} AND summaries.work_reboot" ],
-    "new_kernel" => [ "Waiting for a new kernel", "#{SCORED} AND summaries.work_kernel_install" ],
-    **BUCKET_FILTERS,
-    **SEVERITY_FILTERS,
+    "no_exposure" => [ "Not evaluated or not triaged yet", UNSCORED ],
+    "not_evaluated" => [ "Not evaluated", NOT_EVALUATED ]
+  }.freeze
+  BUCKET_FILTERS = FleetCompliance::BUCKETS.to_h do |bucket, column|
+    [ bucket, [ VulnerabilityTriage::BUCKET_NAMES.fetch(bucket), "#{ACTIVE} AND summaries.#{column} > 0" ] ]
+  end.freeze
+  SEVERITY_FILTERS = FleetCompliance::VULN_SEVERITIES.to_h do |s|
+    [ s, [ s == "unknown" ? "Unknown severity" : "#{s.capitalize} severity", "#{ACTIVE} AND summaries.vuln_#{s} > 0" ] ]
+  end.freeze
+  FINDINGS_FILTERS = { **BUCKET_FILTERS, **SEVERITY_FILTERS }.freeze
+  WORK_FILTERS = {
     "nothing_to_install" => [ "Nothing to install", "#{SCORED} AND summaries.work_items = 0" ],
-    "not_evaluated" => [ "Not evaluated", "#{ACTIVE} AND NOT summaries.vuln_evaluated" ]
+    "reboot" => [ "Reboot waiting", REBOOT_WAITING ],
+    "new_kernel" => [ "New kernel waiting", "#{SCORED} AND summaries.work_kernel_install" ]
   }.freeze
-  # The select's groups, in VULN_FILTERS' order.
-  VULN_FILTER_GROUPS = {
-    "Exposure and work" => [ "known_exploited", *TIER_FILTERS.keys, "no_exposure", "reboot", "new_kernel", "nothing_to_install", "not_evaluated" ],
-    "By triage bucket" => BUCKET_FILTERS.keys,
-    "By severity" => SEVERITY_FILTERS.keys
-  }.freeze
+  # Every value of the vulns parameter, and the filter each belongs to now.
+  VULN_FILTERS = { **EXPOSURE_FILTERS, **FINDINGS_FILTERS, **WORK_FILTERS }.freeze
   # "Nothing to install" is claimed only where the cell says it: not on a host whose package report is older than the
   # badge setting, which reads "Not known" (review of #305, S6).
   FRESH_REPORT = "EXISTS (SELECT 1 FROM host_package_sets p WHERE p.host_id = summaries.host_id AND p.received_at >= ?)".freeze
@@ -107,7 +111,8 @@ class FleetList
   BASELINE_FILTERS = { "deviates" => "Deviates or not known" }.freeze
   OFF_BASELINE = "#{ACTIVE} AND summaries.baseline_state > 0".freeze
 
-  COLUMNS = [ "summaries.baseline_state", "hosts.*", *FleetCompliance::DISTRIBUTION_COLUMNS, *FleetCompliance::COLUMNS ].freeze
+  COLUMNS = [ "summaries.baseline_state", "hosts.*", *FleetCompliance::DISTRIBUTION_COLUMNS, *FleetCompliance::COLUMNS,
+              *FleetCompliance::EXCEPTED.map { |column| "summaries.#{column}" } ].freeze
 
   # The recovery-mode filter (#232): active hosts that have sent a heartbeat and do not report recovery mode as set up
   # (Host#recovery_mode_coverage :not_set_up, :unchecked, or :not_reported). Matches the partial index
@@ -128,6 +133,9 @@ class FleetList
   # come from the partial index host_compliance_summaries_likely_terminated first (LikelyTerminated::FILTER_SQL), so a
   # page reads only the flagged hosts, whatever the sort. Ignored while the flag is off (the setting is 0).
   TERMINATED_FILTERS = %w[likely].freeze
+  # The Agent and Agent health fields each stand for more than one parameter; these are their values for the others.
+  STATUS_TERMINATED = "likely_terminated".freeze
+  HEALTH = { "restarts" => { restarts: "loop" }, "recovery" => { recovery: "missing" } }.freeze
 
   # UX-OVERVIEW (#541), from the overview's actions. fix: the hosts with a fix waiting in one source package, for the findings the quick
   # wins count (rules F1 and F2), or, with EXPLOITED for its name, which no source package can have, the known exploited hosts with such a
@@ -138,33 +146,78 @@ class FleetList
   EXPLOITED = "known_exploited".freeze
   EXPLOITED_FIX = "#{SCORED} AND summaries.exposure_tier = 4 AND EXISTS (SELECT 1 FROM vulnerability_findings f WHERE f.host_id = summaries.host_id " \
                   "AND f.state IN ('open', 'reopened') AND f.kev AND f.bucket_rule IN (:rules))".freeze
-  SILENT_FILTERS = %w[day].freeze
+  # or_not_evaluated (UX-FLEET #542): those and the hosts with no tier, in two groups, the silent first.
+  SILENT_OR_NOT_EVALUATED = "or_not_evaluated".freeze
+  SILENT_FILTERS = { "day" => "Silent for over a day", SILENT_OR_NOT_EVALUATED => "Silent for over a day, or not evaluated" }.freeze
   SILENT_AFTER = 1.day
   SILENT = "#{ACTIVE} AND summaries.status_rank IN (1, 2) " \
            "AND EXISTS (SELECT 1 FROM host_liveness heard WHERE heard.host_id = summaries.host_id AND heard.last_seen_at < :silent_since)".freeze
+  # The ids first (an InitPlan, run once), then their rows by primary key, as LikelyTerminated::FILTER_SQL and for the same reason: the
+  # two groups lead the order, which no index has, so a page after the first walked a whole index once for each part of its boundary
+  # (346 ms at 10,000 hosts, against 52). A union rather than SILENT, whose subquery made the planner expect so much that it compiled
+  # the statement first (4 s).
+  UNHEARD = "summaries.host_id = ANY (ARRAY(" \
+            "SELECT quiet.host_id FROM host_compliance_summaries quiet JOIN host_liveness heard ON heard.host_id = quiet.host_id " \
+            "WHERE quiet.enrollment_state = 'active' AND quiet.status_rank IN (1, 2) AND heard.last_seen_at < :silent_since " \
+            "UNION SELECT summaries.host_id FROM host_compliance_summaries summaries WHERE #{UNSCORED}))".freeze
 
+  FILTERS = %i[q exposure status terminated findings work distribution baseline tag restarts recovery fix silent].freeze
   # The query parameters of a list: an old link to the front page with any of them is one to the list.
-  PARAMS = %i[q tag status distribution baseline recovery vulns restarts terminated fix silent sort dir after before].freeze
+  PARAMS = [ *FILTERS, :vulns, :health, :sort, :dir, :after, :before ].freeze
+  # A saved view's: what the list shows, never a page of it.
+  VIEW_PARAMS = (PARAMS - %i[after before]).freeze
 
-  attr_reader :q, :tag, :status, :distribution, :baseline, :recovery, :vulns, :restarts, :terminated, :fix, :silent, :sort, :direction
+  # The views every operator has, as the tabs show them: name and parameters. Their counts are Counts.
+  VIEWS = {
+    all: [ "All hosts", {} ],
+    act_first: [ "Act first", { exposure: "act_first" } ],
+    reboot: [ "Reboot waiting", { work: "reboot" } ],
+    unheard: [ "Silent or not evaluated", { silent: SILENT_OR_NOT_EVALUATED } ]
+  }.freeze
+
+  attr_reader(*FILTERS, :sort, :direction, :now)
 
   def initialize(params = {})
+    @now = Time.current
     @q = params[:q].to_s.strip.first(100).presence
     @tag = params[:tag].present? ? Host.normalize_tag(params[:tag]) : nil
-    @status = STATUSES.key?(params[:status]) ? params[:status] : nil
+    @status = params[:status].presence_in(STATUSES.keys)
     @distribution = FleetDistributions.parse(params[:distribution])
-    @baseline = BASELINE_FILTERS.key?(params[:baseline]) ? params[:baseline] : nil
-    @recovery = RECOVERY_FILTERS.key?(params[:recovery]) ? params[:recovery] : nil
-    @vulns = VULN_FILTERS.key?(params[:vulns]) ? params[:vulns] : nil
-    @sort = SORTS.key?(params[:sort]) || RANKED.key?(params[:sort]) ? params[:sort] : "name"
-    @direction = RANKED.key?(@sort) || params[:dir] == "desc" ? "desc" : "asc"
-    @restarts = RESTART_FILTERS.include?(params[:restarts]) ? params[:restarts] : nil
-    @terminated_cutoff = TERMINATED_FILTERS.include?(params[:terminated]) ? LikelyTerminated.cutoff : nil
-    @terminated = @terminated_cutoff ? params[:terminated] : nil
+    @baseline = params[:baseline].presence_in(BASELINE_FILTERS.keys)
+    { exposure: EXPOSURE_FILTERS, findings: FINDINGS_FILTERS, work: WORK_FILTERS }.each do |name, values|
+      instance_variable_set(:"@#{name}", params[name].presence_in(values.keys) || params[:vulns].presence_in(values.keys))
+    end
+    health = HEALTH.fetch(params[:health].to_s, {})
+    @recovery = (health[:recovery] || params[:recovery]).presence_in(RECOVERY_FILTERS.keys)
+    @restarts = (health[:restarts] || params[:restarts]).presence_in(RESTART_FILTERS)
+    @terminated_asked = params[:terminated].presence_in(TERMINATED_FILTERS) || (TERMINATED_FILTERS.first if params[:status] == STATUS_TERMINATED)
+    @terminated_cutoff = @terminated_asked && LikelyTerminated.cutoff(now:)
+    @terminated = @terminated_cutoff && @terminated_asked
     @fix = params[:fix].to_s.match?(FIX_FORMAT) ? params[:fix] : nil
-    @silent = SILENT_FILTERS.include?(params[:silent]) ? params[:silent] : nil
+    @silent = params[:silent].presence_in(SILENT_FILTERS.keys)
+    read_sort(params)
     @cursor = KeysetPage.cursor(params)
   end
+
+  # "vulns-desc" is a sort and its direction in one value, for the Sort by field.
+  def read_sort(params)
+    name, descending = params[:sort].to_s.then { |sort| [ sort.delete_suffix("-desc"), sort.end_with?("-desc") ] }
+    # A link with a direction and no sort is from when the list was by name.
+    @sort = SORTS.key?(name) || RANKED.key?(name) ? name : (params[:dir].present? && name.empty? ? "name" : DEFAULT_SORT)
+    @direction = RANKED.key?(@sort) || descending || params[:dir] == "desc" ? "desc" : "asc"
+  end
+  private :read_sort
+
+  # The parameters in a list's query string that a form sent back. What is not one string is left out, and so is a string that is not a
+  # query at all.
+  def self.parse(query)
+    Rack::Utils.parse_query(query.to_s).select { |_, value| value.is_a?(String) && value.valid_encoding? }.with_indifferent_access
+  rescue ArgumentError, RangeError
+    {}.with_indifferent_access
+  end
+
+  # Whether the list was asked for likely terminated hosts while that flag is off, so it shows every host instead.
+  def terminated_off? = @terminated_asked.present? && terminated.nil?
 
   def exploited_fix? = fix == EXPLOITED
 
@@ -176,21 +229,21 @@ class FleetList
     scope = scope.where("hosts.name ILIKE :p OR hosts.hostname ILIKE :p", p: "%#{Host.sanitize_sql_like(q)}%") if q
     scope = scope.tagged(tag) if tag
     scope = scope.where(WITHOUT_RECOVERY_MODE) if recovery
-    scope = scope.where(RESTART_LOOP, since: Time.current - Rollouts.restart_loop.window, position: Rollouts.restart_loop.limit + 1) if restarts
+    scope = scope.where(RESTART_LOOP, since: now - Rollouts.restart_loop.window, position: Rollouts.restart_loop.limit + 1) if restarts
     summary_filters(scope)
   end
 
-  # The filters that read the summaries alone: status, distribution, baseline, vulnerabilities, likely terminated.
+  # The filters that read the summaries alone.
   def summary_filters(scope)
     scope = scope.where(summaries: { status_rank: STATUS_RANKS.fetch(status) }) if status
     scope = scope.where(FleetDistributions.condition(distribution)) if distribution
     scope = scope.where(OFF_BASELINE) if baseline
-    scope = scope.where(VULN_FILTERS.fetch(vulns).last) if vulns
-    scope = scope.where(FRESH_REPORT, Time.current - Setting.vulnerability_badges[:report_max_age]).where(REBOOT_KNOWN) if vulns == "nothing_to_install"
+    [ exposure, findings, work ].compact.each { |value| scope = scope.where(VULN_FILTERS.fetch(value).last) }
+    scope = scope.where(FRESH_REPORT, now - Setting.vulnerability_badges[:report_max_age]).where(REBOOT_KNOWN) if work == "nothing_to_install"
     scope = scope.where(LikelyTerminated::FILTER_SQL, cutoff: @terminated_cutoff) if terminated
     scope = scope.where(EXPLOITED_FIX, rules: [ VulnerabilityQuickWins::F1, VulnerabilityQuickWins::F2 ]) if exploited_fix?
     scope = scope.where(VulnerabilityQuickWins::HOSTS_WAITING, source: fix, profiles: VulnerabilityQuickWins::PROFILES) if fix && !exploited_fix?
-    scope = scope.where(SILENT, silent_since: SILENT_AFTER.ago) if silent
+    scope = scope.where(silent == SILENT_OR_NOT_EVALUATED ? UNHEARD : SILENT, silent_since:) if silent
     scope
   end
 
@@ -200,7 +253,23 @@ class FleetList
     "More than #{ActionController::Base.helpers.pluralize(settings.limit, 'time')} in #{ActionController::Base.helpers.pluralize(settings.window.in_hours.to_i, 'hour')}"
   end
 
+  def silent_since = now - SILENT_AFTER
+
+  # Whether a host of this page is silent: its row then shows what was last known.
+  def silent?(host) = host.enrollment_state == "active" && host.liveness_status.in?(%w[stale offline]) && host.last_seen_at < silent_since
+
+  # The two groups of silent hosts and hosts not evaluated: the silent first, whatever the sort.
+  def grouped? = silent == SILENT_OR_NOT_EVALUATED
+
   def keys
+    return sort_keys unless grouped?
+
+    # SILENT, from the heartbeats the list has joined already: a subquery here is planned once for each part of a page's boundary.
+    silent_first = "(CASE WHEN #{ACTIVE} AND summaries.status_rank IN (1, 2) AND liveness.last_seen_at < :silent_since THEN 0 ELSE 1 END)"
+    [ KeysetPage::Key.new(sql: ApplicationRecord.sanitize_sql_array([ silent_first, { silent_since: } ])), *sort_keys ]
+  end
+
+  def sort_keys
     if RANKED.key?(sort)
       return [ *RANKED.fetch(sort).map { |sql| KeysetPage::Key.new(sql:, descending: true, nullable: true) }, FleetCompliance::NAME, FleetCompliance::ID ]
     end
@@ -217,14 +286,11 @@ class FleetList
   # This page's hosts, with their distribution, the compliance counts, and their liveness (one more query for the page).
   def hosts = @hosts ||= page.rows.tap { |rows| ActiveRecord::Associations::Preloader.new(records: rows, associations: :liveness).call }
 
-  # Hosts matching the filters: the page's "of N" when the list is filtered (the status strip counts the whole fleet).
-  # tallies: the page's FleetList.tallies, already read. With the distribution the only filter, its grouped count has the
-  # answer (no statement); with no filter on hosts' own columns (search, tag, recovery mode, restarts), a count over the
-  # summaries alone, without the join to hosts (review of #437: two thirds of the count at 1,000,000 hosts); otherwise
-  # the page's scope.
-  def total(tallies = nil)
-    @total ||= if tallies&.distributions && distribution_only?
-                 tallies.distributions.fetch(FleetDistributions.values.fetch(distribution), 0)
+  # Hosts matching the filters: the page's "of N". counts: the page's FleetList.view_counts, already read, which have the answer for
+  # the views every operator has. With no filter on hosts' own columns (search, tag, recovery mode, restarts), a count over the
+  # summaries alone, without the join to hosts (review of #437: two thirds of the count at 1,000,000 hosts); otherwise the page's scope.
+  def total(counts = nil)
+    @total ||= if counts && (view = built_in_view) then counts.public_send(view)
     elsif [ q, tag, recovery, restarts ].all?(&:nil?)
                  summary_filters(HostComplianceSummary.from("host_compliance_summaries summaries").where(IN_FLEET)).count(:all)
     else
@@ -232,25 +298,37 @@ class FleetList
     end
   end
 
-  # Counts for the status strip: active hosts by liveness, pending and revoked apart. Ignores the filters. One
-  # query over the summaries, which are much narrower than hosts.
-  def self.counts = tallies.statuses
+  # The view of VIEWS these filters are, whatever the sort, or nil.
+  def built_in_view = VIEWS.find { |_, (_, params)| params == filters }&.first
 
-  # The status strip's counts ({ status => hosts }) and, with by_distribution, the hosts per distribution ({ summary
-  # distribution => hosts }), for a list filtered by distribution alone (UB-DASH): one grouped count over the summaries
-  # of the hosts in the fleet either way. Grouped by status only otherwise, which an index-only scan answers: grouping
-  # by distribution too reads the table (about 380 ms against 160 ms at 1,000,000 hosts, review of #437), and then
-  # saves the filtered count (about 560 ms) only when the distribution is the one filter.
-  Tallies = Data.define(:statuses, :distributions)
-  def self.tallies(by_distribution: false)
-    rows = HostComplianceSummary.where.not(enrollment_state: "retired").group(:status_rank, *(:distribution if by_distribution)).count
-    rows = rows.transform_keys { |key| Array(key) }
-    distributions = rows.each_with_object(Hash.new(0)) { |((_, distribution), count), all| all[distribution] += count } if by_distribution
-    Tallies.new(statuses: STATUS_RANKS.transform_values { |rank| rows.sum { |(r, _), count| r == rank ? count : 0 } }, distributions:)
+  # Hosts by display status, for the metrics and the bulk retire's warning: one query over the summaries, which an index-only scan
+  # answers.
+  def self.counts
+    rows = HostComplianceSummary.where.not(enrollment_state: "retired").group(:status_rank).count
+    STATUS_RANKS.transform_values { |rank| rows.fetch(rank, 0) }
   end
 
-  # Whether the distribution is the list's one filter, so the page reads the tallies by distribution.
-  def distribution_only? = distribution.present? && only_filter?(:distribution)
+  # The whole fleet's counts beside the list, whatever its filters: the views' tabs, the groups, and what the notes say. One scan of the
+  # summaries, reading host_liveness only for the hosts that are stale or offline.
+  COUNTS = {
+    all: "count(*)",
+    act_first: "count(*) FILTER (WHERE #{ACT_FIRST})",
+    reboot: "count(*) FILTER (WHERE #{REBOOT_WAITING})",
+    silent: "count(*) FILTER (WHERE #{SILENT})",
+    unheard: "count(*) FILTER (WHERE (#{SILENT}) OR (#{UNSCORED}))",
+    active: "count(*) FILTER (WHERE #{ACTIVE})",
+    unscored: "count(*) FILTER (WHERE #{UNSCORED})",
+    not_evaluated: "count(*) FILTER (WHERE #{NOT_EVALUATED})",
+    likely_terminated: "count(*) FILTER (WHERE #{ACTIVE} AND summaries.offline_last_seen_at < :terminated_before)"
+  }.freeze
+  Counts = Data.define(*COUNTS.keys)
+
+  # terminated_before: LikelyTerminated.cutoff, nil while the flag is off (none is then counted).
+  def self.view_counts(terminated_before:, now: Time.current)
+    sql = ApplicationRecord.sanitize_sql_array([ "SELECT #{COUNTS.values.join(', ')} FROM host_compliance_summaries summaries WHERE #{IN_FLEET}",
+                                                 { silent_since: now - SILENT_AFTER, terminated_before: } ])
+    Counts.new(**COUNTS.keys.zip(ApplicationRecord.connection.select_rows(sql).first.map(&:to_i)).to_h)
+  end
 
   # The tags in use, from the summaries' tag lists, which are much narrower than hosts (a tag never holds a comma:
   # Host::TAG_FORMAT).
@@ -268,23 +346,13 @@ class FleetList
   end
 
   # A bucket or severity filter: it lists a host not evaluated now for its kept findings only (#335).
-  def kept_findings_filter? = BUCKET_FILTERS.key?(vulns) || SEVERITY_FILTERS.key?(vulns)
+  def kept_findings_filter? = findings.present?
 
-  def filtered? = q.present? || tag.present? || status.present? || distribution.present? || baseline.present? || recovery.present? || vulns.present? || restarts.present? || terminated.present? || fix.present? || silent.present?
-
-  # Only the recovery-mode filter is set: an empty list then means every active host is covered (#232).
-  def only_recovery_filter? = recovery.present? && only_filter?(:recovery)
-
-  # Only the Baseline filter is set: an empty list then means every host's baseline is known and met (#388).
-  def only_baseline_filter? = baseline.present? && only_filter?(:baseline)
-
-  # Only the restart filter is set: an empty list then means no agent is in a restart loop (#251).
-  def only_restart_filter? = restarts.present? && only_filter?(:restarts)
-
-  # Only the "Likely terminated" filter is set: an empty list then means no host is flagged (#343).
-  def only_terminated_filter? = terminated.present? && only_filter?(:terminated)
-
-  def only_filter?(name) = (%i[q tag status distribution baseline recovery vulns restarts terminated fix silent] - [ name ]).all? { |other| public_send(other).blank? }
+  # The filters set, { parameter => value }.
+  def filters = FILTERS.index_with { |name| public_send(name) }.compact
+  def filtered? = filters.any?
+  # Whether name is the one filter set: an empty list then says what that means.
+  def only_filter?(name) = filters.keys == [ name ]
 
   # Whether the page was asked for by a cursor (Previous or Next), so an empty page may only mean its hosts moved on.
   def cursor? = @cursor.any?
@@ -292,14 +360,18 @@ class FleetList
   # Query parameters for a link that sorts by column, toggling direction when it is already the sort (Exposure and
   # Work sort highest first only). A new sort starts at the first page.
   def sort_params(column)
-    dir = RANKED.key?(column) || (sort == column && direction == "asc") ? "desc" : "asc"
-    { q:, tag:, status:, distribution:, baseline:, recovery:, vulns:, restarts:, terminated:, fix:, silent:, sort: column, dir: (dir unless RANKED.key?(column)) }.compact
+    dir = sort == column && direction == "asc" ? "desc" : "asc"
+    { **filters, sort: column, dir: (dir unless RANKED.key?(column)) }.compact
   end
 
   # The filters and sort, defaults left out, for the pager's links (which add a cursor) and the first page.
   def list_params
-    { q:, tag:, status:, distribution:, baseline:, recovery:, vulns:, restarts:, terminated:, fix:, silent:, sort: (sort unless sort == "name"), dir: (direction unless direction == "asc" || RANKED.key?(sort)) }.compact
+    { **filters, sort: (sort unless sort == DEFAULT_SORT), dir: (direction unless direction == "asc" || RANKED.key?(sort)) }.compact
   end
+
+  # What a saved view keeps, as a query string in one order, so the same list is always the same string. A filter for likely terminated
+  # hosts stays in it while that flag is off.
+  def view_query = { **list_params, terminated: @terminated_asked }.compact.sort.to_h.to_query
 
   def aria_sort(column)
     return "none" unless sort == column

@@ -78,7 +78,7 @@ RSpec.describe LoadTest::Markup do
 
   it "has every element that the app's pages write, but what only changes things or needs a script" do
     written = Rails.root.glob("app/views/**/*.erb").reject { |file| file.to_s.match?(%r{/(layouts|pwa)/}) }.flat_map { |file| file.read.scan(/<([a-z][a-z0-9]*)[ >]/) }.flatten.uniq
-    expect(written - described_class::ELEMENTS.keys - described_class::DRAWING.keys).to match_array(%w[datalist dialog]) # the suggestions are a form's that changes something
+    expect(written - described_class::ELEMENTS.keys - described_class::DRAWING.keys).to match_array(%w[datalist dialog noscript]) # all in forms that change something
     expect(content('<turbo-frame id="evaluation_progress"><p>3 of 9</p></turbo-frame>')).to eq("<p>3 of 9</p>")
   end
 

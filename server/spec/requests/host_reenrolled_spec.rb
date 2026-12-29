@@ -16,7 +16,7 @@ RSpec.describe "A re-enrolled host's pages", :signed_in, type: :request do
     VulnerabilityMatcher.match!([ host.id ])
     CisEvaluation.evaluate!([ host.id ])
     token = Enrollment::IssueToken.call(host:, actor: Audit::SYSTEM)
-    row = -> { get(hosts_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").text }
+    row = -> { get(hosts_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").tap { |tr| tr.css(".moved").remove }.text }
 
     get vulnerabilities_host_path(host)
     expect(response.body).to include("Not evaluated now. The open findings below are from an earlier evaluation.", HostEvidence::DETAIL)
@@ -29,10 +29,10 @@ RSpec.describe "A re-enrolled host's pages", :signed_in, type: :request do
     expect(response.body).to include(CisEvaluation::REENROLLED)
     expect(row.call.scan("Not tracked").size).to eq(3) # pending
     Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.1.0", schema_version: 1)
-    expect(row.call.scan(/not evaluated/i).size).to eq(2) # active, its new machine not reported
+    expect(row.call.scan(/not evaluated|not known/i).size).to eq(4) # active, its new machine not reported: exposure, work, checks and baseline
     # Said to everyone, not only to a screen reader, in the CIS and the Exposure cell.
     get hosts_path
-    expect(Nokogiri::HTML(response.body).css("#row_host_#{host.id} .reason-line").map(&:text)).to eq([ "Re-enrolled, and its new machine has not reported yet" ] * 2)
+    expect([ fleet_cell(host, "exposure"), fleet_cell(host, "cis") ]).to all(end_with("Re-enrolled, and its new machine has not reported yet"))
     # The re-enrollment itself is no entry in the history (spec/services/cis_evaluation_reenrollment_spec.rb).
     expect(CisResultChange.where(host:).pluck(:from_result, :to_result)).to eq([ [ nil, "fail" ] ])
   end
