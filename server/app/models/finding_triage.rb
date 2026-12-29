@@ -55,13 +55,17 @@ class FindingTriage
   # available (its release mapped, imported, and not stale: status from DebianTriage::Freshness), else none match.
   # A finding matches when its source package has a tracker entry for the release, for one of the advisory's CVE ids
   # (advisory_cve_ids: its id and aliases with a distribution prefix removed, the CVE-shaped ones), with a
-  # no-DSA note and a status other than resolved. A backport's finding never matches (#274): the release's triage is
+  # no-DSA note and a status other than resolved. Each of the advisory's ids is looked up through the whole of the entries'
+  # unique index (tracker, release, package, CVE): LIMIT 1, exact since the four are unique, keeps the planner from reading
+  # a source's every entry for each finding of it, which for the kernel is thousands for each of thousands (1.7 s of a
+  # host's page). STRIPPED_U_SQL is advisory_cve_ids' rule for a column that holds CVE ids only. A backport's finding never matches (#274): the release's triage is
   # about the release's own package (the "backport" reason).
   NO_DSA = <<~SQL.squish.freeze
-    EXISTS (SELECT 1 FROM triage_entries t
-            WHERE t.tracker = :tracker AND t.release = :release AND t.package = vulnerability_findings.source
-              AND t.no_dsa AND t.status <> 'resolved'
-              AND t.cve_id = ANY (#{AdvisoryCves::ADVISORIES_SQL}))
+    EXISTS (SELECT 1 FROM unnest(array_prepend(advisories.advisory_id, advisories.aliases)) AS u(id)
+            CROSS JOIN LATERAL (SELECT t.no_dsa, t.status FROM triage_entries t
+                                WHERE t.tracker = :tracker AND t.release = :release AND t.package = vulnerability_findings.source
+                                  AND t.cve_id = #{AdvisoryCves::STRIPPED_U_SQL} LIMIT 1) e
+            WHERE e.no_dsa AND e.status <> 'resolved')
   SQL
 
   # Not one of the release's backports (Ecosystems::BACKPORTS): the finding's ecosystem has no marker, or its installed
