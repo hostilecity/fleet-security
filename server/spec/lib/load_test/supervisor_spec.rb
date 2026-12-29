@@ -23,7 +23,7 @@ RSpec.describe LoadTest::Supervisor do
     stub_const("LoadTest::Paths::DATA", File.join(dir, "load-test"))
     stub_const("LoadTest::Paths::ENDED", File.join(dir, "ended.json"))
     stub_const("LoadTest::Paths::PAGES", File.join(dir, "copy.sock"))
-    stub_const("ENV", ENV.to_h.merge("LOAD_TEST_DEPLOY_CORES" => "4", "LOAD_TEST_DEPLOY_MEMORY_MB" => "16000", "LOAD_TEST_LIMIT_MB" => "8000"))
+    stub_const("ENV", ENV.to_h.merge("LOAD_TEST_DEPLOY_CORES" => "4", "LOAD_TEST_DEPLOY_MEMORY_MB" => "16000", "LOAD_TEST_LIMIT_CPUS" => "3.5", "LOAD_TEST_LIMIT_MB" => "8000"))
     limited = [ "timeout", "--signal=KILL", "5" ]
     allow(Open3).to receive(:capture2).with(*limited, "df", "-B1", "--output=size,avail", "/data", err: File::NULL) { [ "1B-blocks Avail\n #{100 * LoadTest::Limits::GB} #{disk[:free]}\n", in_time ] }
     allow(Open3).to receive(:capture2).with(*limited, "du", "-s", "--block-size=1", LoadTest::Paths::DATA, err: File::NULL) { [ "5000\t/x\n", disk[:du] || in_time ] }
@@ -115,7 +115,7 @@ RSpec.describe LoadTest::Supervisor do
         head, body = received.first
         expect(head).to start_with("POST /load-test/check-in HTTP/1.1\r\n").and include("Host: localhost")
         expect(LoadTest::CheckInReport.parse(body)).to include("state" => "ready", "instance" => "0123456789ab", "cores" => Etc.nprocessors, "disk_free_bytes" => disk[:free],
-                                                               "deploy_cores" => 4, "deploy_memory_bytes" => 16_000.megabytes, "limit_bytes" => 8_000.megabytes)
+                                                               "deploy_cores" => 4, "deploy_memory_bytes" => 16_000.megabytes, "limit_cores" => 3.5, "limit_bytes" => 8_000.megabytes)
         expect(JSON.parse(body)["memory_bytes"]).to be > JSON.parse(body)["memory_free_bytes"]
       end
     end

@@ -13,13 +13,13 @@ module LoadTest
     SCHEMA = JSONSchemer.schema({
       "type" => "object",
       "additionalProperties" => false,
-      "required" => %w[state instance boot cores deploy_cores] + BYTES,
+      "required" => %w[state instance boot cores deploy_cores limit_cores] + BYTES,
       "properties" => {
         # network: it found one, so it runs nothing. leftover: a test's folder could not be deleted yet.
         "state" => { "enum" => %w[ready network leftover setting_up running] },
         "instance" => { "type" => "string", "pattern" => "\\A[0-9A-Za-z_.-]{1,64}\\z" },
         "boot" => { "type" => "string", "pattern" => "\\A[0-9a-f]{16}\\z" }, # new whenever the supervisor starts
-        "cores" => CORES, "deploy_cores" => CORES,
+        "cores" => CORES, "deploy_cores" => CORES, "limit_cores" => { "type" => "number", "exclusiveMinimum" => 0, "maximum" => 4096 },
         **BYTES.index_with(WHOLE),
         "answer_ms" => SMALL, "left_bytes" => WHOLE,
         "run" => WHOLE, "hosts_done" => SMALL, "disk_used_bytes" => WHOLE,

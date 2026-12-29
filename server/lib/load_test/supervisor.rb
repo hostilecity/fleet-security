@@ -88,7 +88,7 @@ module LoadTest
       {
         state:, instance: Socket.gethostname, boot: @boot, cores: Etc.nprocessors, memory_bytes: memory.fetch("MemTotal"), memory_free_bytes: memory.fetch("MemAvailable"),
         disk_bytes: disk, disk_free_bytes: free, deploy_cores: ENV["LOAD_TEST_DEPLOY_CORES"].to_i, deploy_memory_bytes: ENV["LOAD_TEST_DEPLOY_MEMORY_MB"].to_i * Limits::MB,
-        limit_bytes: ENV["LOAD_TEST_LIMIT_MB"].to_i * Limits::MB, answer_ms: @answer_ms, left_bytes: (disk_used if @left),
+        limit_cores: ENV["LOAD_TEST_LIMIT_CPUS"].to_f, limit_bytes: ENV["LOAD_TEST_LIMIT_MB"].to_i * Limits::MB, answer_ms: @answer_ms, left_bytes: (disk_used if @left),
         **(@run ? { run: @run.fetch("id"), hosts_done: @copy.hosts_done, disk_used_bytes: disk_used, **(numbers ? @copy.numbers : {}) } : {}), ended:
       }.compact
     end

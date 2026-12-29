@@ -33,7 +33,7 @@ for target in "PostgreSQL|$(address postgres IPAddress)|5432" "the app|$(address
 done
 
 echo "== over the app's socket, the check-in and nothing else"
-report='{"state":"ready","instance":"x","boot":"00000000000000aa","cores":1,"memory_bytes":1,"memory_free_bytes":1,"disk_bytes":1,"disk_free_bytes":1,"deploy_cores":1,"deploy_memory_bytes":1,"limit_bytes":1}'
+report='{"state":"ready","instance":"x","boot":"00000000000000aa","cores":1,"memory_bytes":1,"memory_free_bytes":1,"disk_bytes":1,"disk_free_bytes":1,"deploy_cores":1,"deploy_memory_bytes":1,"limit_cores":0.5,"limit_bytes":1}'
 over_socket() { in_test curl -s -o /dev/null -w '%{http_code}' --unix-socket "$socket" "$@"; }
 expect "a check-in is answered" 200 "$(over_socket -d "$report" http://localhost/load-test/check-in)"
 for path in / /up /health /sign_in /load-test /cable /api/v1/heartbeat /api/operator/v1/hosts; do
@@ -65,7 +65,7 @@ expect "uid 1000, no capabilities, no privilege gain" "1000 0000000000000000 1" 
 echo "== what it knows"
 # Its own settings, beside the ones the image has (docker inspect of the image).
 settings() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$1" | grep . | cut -d= -f1 | sort; }
-expect "its settings are the ones listed in the spec" "APP_REVISION FLEET_AGENT_HOST FLEET_DASHBOARD_HOST LOAD_TEST_DEPLOY_CORES LOAD_TEST_DEPLOY_MEMORY_MB LOAD_TEST_LIMIT_MB LOAD_TEST_SOCKET" \
+expect "its settings are the ones listed in the spec" "APP_REVISION FLEET_AGENT_HOST FLEET_DASHBOARD_HOST LOAD_TEST_DEPLOY_CORES LOAD_TEST_DEPLOY_MEMORY_MB LOAD_TEST_LIMIT_CPUS LOAD_TEST_LIMIT_MB LOAD_TEST_SOCKET" \
   "$(comm -23 <(settings "$test") <(settings "fleet-cmdb-loadtest:$first") | xargs)"
 known="$(docker inspect "$test"; in_test sh -c 'cat /proc/1/environ | tr "\0" "\n"; env')"
 for name in DATABASE_PASSWORD SECRET_KEY_BASE FLEET_ENCRYPTION_KEY FLEET_TLS_KEY_BASE64 GOOGLE_CLIENT_SECRET; do
@@ -79,6 +79,10 @@ sleep 6 # the check-in above said 1 core: the container's own comes again within
 # shellcheck disable=SC2016 # Ruby
 expect "it reads the server's cores and memory, not its limits" "$(nproc) $(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo)" \
   "$(docker exec fleet-cmdb bin/rails runner 'report = LoadTestCheckIn.last_one.report; print report["cores"], " ", report["memory_bytes"]')"
+# So the page can tell a limit set by hand from the server's own size.
+# shellcheck disable=SC2016 # Ruby
+expect "and the limits of the deploy, neither set by hand" "false false" \
+  "$(docker exec fleet-cmdb bin/rails runner 'sizing = LoadTest::Start.new(LoadTestCheckIn.last_one).sizing; print sizing.cores_set_by_hand?, " ", sizing.memory_set_by_hand?')"
 # PostgreSQL has its libraries, its locale, its time zones and its user, and it really runs.
 # shellcheck disable=SC2016 # expanded in the container
 out="$(docker run --rm -i --network none --cap-drop ALL --security-opt no-new-privileges --entrypoint bash "fleet-cmdb-loadtest:$first" -euo pipefail 2>&1 << 'PG' || true

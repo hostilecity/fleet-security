@@ -166,6 +166,8 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 
 **What the server needs for a test:** 3.5 GB of memory available when it starts, of which the test takes about 1.7 GB. Each web process over two (`WEB_CONCURRENCY`) adds 0.2 GB, since the test runs as many. A server with 6 GB has that if the rest uses little, so 8 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
 
+**When the server is small for a test,** the tab says so before the start: what is short, what the server has, and about what the test needs. You can start all the same. Two figures are behind it: one web process on one core keeps about 3,500 hosts online, and a test of 10,000 needs about 3.4 GB. With up to 1,000 hosts only very low limits set by hand (`FLEET_LOAD_TEST_CPUS`) bring it up.
+
 **A test never starts by itself,** also not after a crash. If the test's own supervisor hangs, a watchdog ends it within 30 seconds, and the test with it.
 
 **Then everything of it is deleted,** within seconds: the container restarts, which ends every process of the test, and deletes the test's folder before anything else. A crash, a reboot and a full disk end the same way. If the folder cannot be deleted, the tab says so, and no test starts until it is gone.

@@ -977,7 +977,9 @@ td.wraps .honest { flex-wrap: wrap; }
   .past td { padding: 0.125rem 0; border: 0; }
   .past td::before { content: attr(data-label) ": "; color: var(--ink-soft); }
 }
-.need.short .actions { flex-basis: 100%; }
+.need.short .actions, .need.short p { flex-basis: 100%; margin: 0; }
+/* The warning before Start: one box, a line for each thing that is short */
+.notice.size p { margin: 0.25rem 0 0; }
 .real { margin-top: 1rem; }
 .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover { background: #dfe5e1; border-color: #aab5b0; color: #55625f; cursor: not-allowed; }
 

@@ -84,6 +84,33 @@ module LoadTestsHelper
     end
   end
 
+  # [title, lines] of the box that says when the server is small for a test, or nil.
+  def load_test_size(sizing)
+    hosts = pluralize(number_with_delimiter(sizing.hosts), "active host")
+    lines = load_test_short(sizing)
+    if sizing.beyond_any_server?
+      [ "No single server is expected to keep #{number_with_delimiter(sizing.hosts)} hosts active.",
+        [ "Perhaps #{number_with_delimiter(sizing.perhaps)} stay online on this one. That is an estimate until a test has run.", *lines ] ]
+    elsif lines.any? then [ "This server is small for #{hosts}.", [ *lines, "You can still start. The test shows how many stay online." ] ]
+    end
+  end
+
+  # A line for each thing that is short: what there is, and about what the test needs.
+  def load_test_short(sizing)
+    cores = ->(count) { pluralize(count == count.floor ? count.to_i : count, "CPU core") }
+    sizing.short.map do |what|
+      case what
+      when :cores
+        sizing.cores_set_by_hand? ? "Tests may use #{cores.(sizing.limit_cores)}; this one needs about #{sizing.cores_for_requests.ceil}." : "It has #{cores.(sizing.cores)}; this test needs about #{sizing.cores_needed}."
+      when :settings then "Its settings use about #{cores.(sizing.web_processes)} for requests; this test needs about #{sizing.cores_for_requests.ceil}."
+      when :memory
+        if sizing.memory_set_by_hand? then "Tests may use #{number_to_human_size(sizing.limit_memory)} of memory; this one needs about #{sizing.memory_of_test.fdiv(LoadTest::Limits::GB).ceil} GB."
+        else "It has #{sizing.memory.fdiv(LoadTest::Limits::GB).ceil} GB of memory; this test needs about #{sizing.memory_needed} GB."
+        end
+      end
+    end
+  end
+
   def load_test_number(value) = number_with_delimiter(value < 10 && value % 1 != 0 ? value.round(1) : value.round)
 
   def load_test_a_second(value) = "#{load_test_number(value)} a second"

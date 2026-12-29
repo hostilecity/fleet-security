@@ -109,6 +109,64 @@ RSpec.describe "Load test tab", type: :request do
         expect(LoadTestRun.count).to eq(0)
       end
 
+      describe "on a small server" do
+        let(:box) { page.at_css(".notice.size[role=status]")&.then { |box| [ box.at_css("strong").text, *box.css("p").map(&:text) ] } }
+
+        def server(cores, gigabytes, web: 1, **more)
+          allow(LoadTest::RealServer).to receive(:web_processes).and_return(web)
+          memory = (gigabytes * 0.96).gigabytes.to_i / 1.megabyte * 1.megabyte # a server says a little less than it was given
+          { cores:, deploy_cores: cores, limit_cores: cores - 0.5, memory_bytes: memory, deploy_memory_bytes: memory, limit_bytes: (memory / 2 / 1.megabyte * 1.megabyte).clamp(3.gigabytes, 8.gigabytes) }.merge(more)
+        end
+
+        def ask(hosts) = get("/load-test/need", params: { hosts: "other", other_hosts: hosts.to_s, data: "light", minutes: "60" })
+
+        before { stub_const("LoadTest::Limits::HOSTS", 1..1_000_000) }
+
+        it "says what is short, what it has, and about what the test needs, and still starts" do
+          checked_in(**server(2, 6))
+          ask(10_000)
+          expect(box).to eq([ "This server is small for 10,000 active hosts.", "It has 2 CPU cores; this test needs about 4.", "It has 6 GB of memory; this test needs about 8 GB.", "You can still start. The test shows how many stay online." ])
+          expect(page.at_css("button[type=submit]")["aria-disabled"]).to be_nil
+          post "/load-test", params: { hosts: "other", other_hosts: "10000", data: "light", minutes: "60" }
+          expect(LoadTestRun.sole).to have_attributes(hosts: 10_000, sizing: include("limit_cores" => 1.5))
+        end
+
+        it "names the settings when they use too few of the cores" do
+          checked_in(**server(8, 16))
+          ask(10_000)
+          expect(box).to eq([ "This server is small for 10,000 active hosts.", "Its settings use about 1 CPU core for requests; this test needs about 3.", "You can still start. The test shows how many stay online." ])
+        end
+
+        it "names a limit that was set by hand" do
+          checked_in(**server(8, 32, web: 8, limit_cores: 1.5, limit_bytes: 3.gigabytes))
+          ask(10_000)
+          expect(box).to eq([ "This server is small for 10,000 active hosts.", "Tests may use 1.5 CPU cores; this one needs about 3.", "Tests may use 3 GB of memory; this one needs about 4 GB.", "You can still start. The test shows how many stay online." ])
+        end
+
+        it "expects no single server to keep a million, and gives no core count" do
+          checked_in(**server(8, 16, web: 8))
+          ask(1_000_000)
+          expect(box).to eq([ "No single server is expected to keep 1,000,000 hosts active.", "Perhaps 25,000 stay online on this one. That is an estimate until a test has run." ])
+        end
+
+        it "says nothing when it is large enough" do
+          checked_in(**server(4, 16))
+          [ 300, 1_000 ].each { |hosts| ask(hosts); expect(box).to be_nil }
+        end
+
+        it "refuses first, in the same box" do
+          checked_in(**server(2, 6), memory_free_bytes: 3.gigabytes)
+          ask(10_000)
+          expect(page.at_css(".need[role=alert]").text.squish).to eq("Not enough free memory. A test needs 3.5 GB free. This server has 3 GB free now." \
+                                                                     "It has 2 CPU cores; this test needs about 4.It has 6 GB of memory; this test needs about 8 GB.")
+          expect(box).to be_nil
+          expect(page.at_css("button[type=submit]")["aria-disabled"]).to eq("true")
+          checked_in(**server(2, 6), disk_free_bytes: 11.gigabytes)
+          ask(10_000)
+          expect(page.at_css(".need[role=alert]").text.squish).to match(/\ANot enough disk\. .*It has 2 CPU cores; this test needs about 4\./)
+        end
+      end
+
       it "asks to load the page again when the container stopped answering meanwhile" do
         checked_in(at: 1.minute.ago)
         get "/load-test/need"

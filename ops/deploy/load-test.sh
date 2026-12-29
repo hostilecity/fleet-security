@@ -99,7 +99,7 @@ load_test_start() {
     -v "$load_test_app_volume:/run/load-test/app:ro" -v "$load_test_copy_volume:/run/load-test/copy" \
     -e LOAD_TEST_SOCKET=/run/load-test/app/app.sock -e "APP_REVISION=$sha" \
     -e "FLEET_DASHBOARD_HOST=$dashboard_host" -e "FLEET_AGENT_HOST=$agent_host" \
-    -e "LOAD_TEST_DEPLOY_CORES=$cores" -e "LOAD_TEST_DEPLOY_MEMORY_MB=$memory" -e "LOAD_TEST_LIMIT_MB=$limit" "fleet-cmdb-loadtest:$sha"; then
+    -e "LOAD_TEST_DEPLOY_CORES=$cores" -e "LOAD_TEST_DEPLOY_MEMORY_MB=$memory" -e "LOAD_TEST_LIMIT_CPUS=$cpus" -e "LOAD_TEST_LIMIT_MB=$limit" "fleet-cmdb-loadtest:$sha"; then
     load_test_warn "load testing will not answer, because its container could not be made"
     load_test_end
     return
