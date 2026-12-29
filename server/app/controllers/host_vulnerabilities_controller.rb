@@ -54,27 +54,21 @@ class HostVulnerabilitiesController < ApplicationController
   helper_method :details_version
 
   def show
-    load_evaluation
-    # Counted on the findings alone, in one query: the details' joins add no rows (#254). Grouped by the triage bucket
-    # too (VT-HOST-TAB #260), so the four buckets add up to the open count in the same snapshot; a NULL bucket on an
-    # open finding is one the upgrade's background re-triage has not reached yet (#277 item 15).
-    by_state = VulnerabilityFinding.where(host_id: @host.id).group(:state, :bucket).count
-    count = ->(states) { by_state.sum { |(state, _), n| states.include?(state) ? n : 0 } }
-    @state_counts = { "open" => count.(%w[open reopened]), "resolved" => count.(%w[resolved]) }
+    @summary.advisory_statuses = @advisory_statuses
+    # The open findings' counts are of one statement (HostOpenFindings, load_host_tab), so the four buckets add up to the
+    # open count (VT-HOST-TAB #260); a NULL bucket on an open finding is one the upgrade's background re-triage has not
+    # reached yet (#277 item 15).
+    by_bucket = @open.by_bucket
+    @state_counts = { "open" => by_bucket.values.sum, "resolved" => VulnerabilityFinding.where(host_id: @host.id, state: "resolved").count }
     @state_counts["all"] = @state_counts.values.sum
     @bucket_counts = (VulnerabilityTriage::BUCKETS.keys + [ "untriaged" ]).index_with(0)
-    by_state.each { |(state, bucket), n| @bucket_counts[VulnerabilityTriage.bucket_for(bucket) || "untriaged"] += n unless state == "resolved" }
-    load_filters
-    load_triage_context
+    by_bucket.each { |bucket, n| @bucket_counts[VulnerabilityTriage.bucket_for(bucket) || "untriaged"] += n }
     load_listening
     scope = filtered(host_findings)
     unless @state == "resolved"
-      # The chip counts every open and reopened finding Debian plans no security update for, whatever the severity and
-      # text filters (T3), in one SQL count (review of #253, S6), over the host's details (its source, #302).
-      if @state == "open"
-        @no_dsa_count = FindingTriage.no_dsa(VulnerabilityFinding.with_host_details(@host.id).active.joins(:advisory), release: @triage_release, status: @triage_status).count
-        @ubuntu_chip_count = ubuntu_chip(VulnerabilityFinding.with_host_details(@host.id).active.joins(:advisory)).count
-      end
+      # The chip counts every open and reopened finding whose fix the distribution defers or does not plan, whatever the
+      # severity and text filters (T3), with the other counts (FindingTriage.chip).
+      @chip_count = @open.chip_count if @state == "open"
       scope = narrowed(scope)
       cursors = HostTriageSections::CURSORS.to_h { |section| [ section, [ params[:"#{section}_after"], params[:"#{section}_before"] ] ] }
       # With no open finding triaged yet, only the not-triaged section is drawn: no bucket reads 0 for them (#277 item 15).
@@ -82,18 +76,20 @@ class HostVulnerabilitiesController < ApplicationController
       # The host's decisions (VT-OVERRIDES #261): the decision column, O1's reasons, and the decisions due. One query.
       @decisions = HostDecisions.new(@host.id)
       @sections = HostTriageSections.new(scope.where(state: %w[open reopened]), host_id: @host.id, exploits: exploit_rank, expanded: @query.present?, bucket: untriaged_only ? "untriaged" : @bucket, rule: @rule, cursors:,
-                                                                                untriaged: @bucket_counts["untriaged"], decisions: @decisions, ecosystem: @words_profile)
-      @work = HostVulnerabilityWork.new(@host.id, decisions: @decisions)
+                                                                                untriaged: @bucket_counts["untriaged"], decisions: @decisions, ecosystem: @words_profile, to_act_on: @open.to_act_on,
+                                                                                by_rule: (@open.by_rule unless filtered?))
+      @work = HostVulnerabilityWork.new(@host.id, decisions: @decisions, open: @open)
       @listeners = @listening ? @listening.coverage : VulnerabilityTriage::HostFacts.listener_coverage(@host.id)
       # Why the host has its points (VT-SCORES #262), for a scored host only: a host not evaluated, or not triaged
       # yet, has no points to explain.
-      @exposure = HostExposure.new(@host.id) if @summary.scores&.scored?
+      @exposure = HostExposure.new(@host.id, open: @open) if @summary.scores&.scored?
     end
     @resolved_groups = (groups(scope.where(state: "resolved"), :resolved) unless @state == "open")
     # Debian's triage for the open and reopened rows drawn on the page (T5); none on the resolved list, nor for a Fix
     # available row's witnesses, which are not drawn (review of #321, N3).
     @triage = @sections && FindingTriage.load(@sections.drawn)
-    @advisory_count = AdvisoryPackage.where(ecosystem: Ecosystems.primary(@evaluation.ecosystem)).distinct.count(:advisory_id) if @summary.vulnerabilities_evaluated?
+    # Said only on a host with no open finding: every advisory of its release, which reads as many rows.
+    @advisory_count = AdvisoryPackage.where(ecosystem: Ecosystems.primary(@evaluation.ecosystem)).distinct.count(:advisory_id) if @summary.vulnerabilities_evaluated? && @state_counts["open"].zero?
     load_pro_state
     # Backports are matched against the release they are built from too (#274): the tab says which, and where that
     # release's data names nothing for one.
@@ -178,6 +174,18 @@ class HostVulnerabilitiesController < ApplicationController
     super
   end
 
+  # The tab's counts over the open findings, read before its header, which shows some of them. The chip's needs the host's
+  # release and profile, so those come first; nothing on the resolved list shows it, nor the EPSS band.
+  def open_findings
+    return unless action_name == "show"
+
+    load_filters
+    load_evaluation
+    load_triage_context
+    chip = @state == "open" ? FindingTriage.chip(release: @triage_release, status: @triage_status, profile: @evaluation&.ecosystem || @context&.ecosystem) : HostOpenFindings::NONE
+    @open = HostOpenFindings.new(@host.id, chip:, chip_ids: chip_filter?, high: @signal != "kev" && @state != "resolved")
+  end
+
   # What an opened row or section needs of the host (#651), without the tab's header. Asked for as a page (a link opened in a
   # new tab, or the address kept over a sign-in), it leads to the tab with the same filters. In another format than HTML there
   # is nothing: 406.
@@ -226,12 +234,23 @@ class HostVulnerabilitiesController < ApplicationController
   end
   helper_method :link_params
 
+  # Whether a filter narrows the tab's open findings (a bucket or a rule only chooses among them).
+  def filtered? = [ @severity, @query.presence, @signal, @debian, @ubuntu_chip, @pro_fix ].any?
+
   # The chips and the signal over the tab's findings, open and resolved alike under "All".
   def narrowed(scope)
-    scope = FindingTriage.no_dsa(scope, release: @triage_release, status: @triage_status) if @debian
-    scope = ubuntu_chip(scope) if @ubuntu_chip
+    # The tab has read which findings its chip counts; a row's frame and the package page look at one package's.
+    scope = scope.where("vulnerability_findings.id = ANY (?::bigint[])", PG::TextEncoder::Array.new.encode(@open.chip_ids)) if chip_filter? && @open
+    scope = narrowed_by_chip(scope) unless @open
     scope = scope.where(PRO_FIX_WHERE) if @pro_fix
     @signal ? with_signal(scope) : scope
+  end
+
+  def chip_filter? = (@debian || @ubuntu_chip).present?
+
+  def narrowed_by_chip(scope)
+    scope = FindingTriage.no_dsa(scope, release: @triage_release, status: @triage_status) if @debian
+    @ubuntu_chip ? ubuntu_chip(scope) : scope
   end
 
   # The exploit rank of the host's findings, or of one package's of them (HostExploitRank): the order of every list, and the
@@ -240,8 +259,10 @@ class HostVulnerabilitiesController < ApplicationController
   def exploit_rank(package = nil)
     @exploit_rank ||= begin
       findings = VulnerabilityFinding.where({ host_id: @host.id, package: }.compact)
-      findings = findings.active unless @signal == "epss" && @state != "open"
-      HostExploitRank.new(@signal == "kev" ? nil : findings)
+      if @signal == "kev" then HostExploitRank.new(nil)
+      elsif @signal == "epss" && @state != "open" then HostExploitRank.new(findings)
+      else HostExploitRank.new(findings.active, high_ids: @open&.high_ids) # the tab has read its open findings' already
+      end
     end
   end
 
@@ -289,7 +310,7 @@ class HostVulnerabilitiesController < ApplicationController
   def load_evaluation
     @evaluation = HostVulnerabilityEvaluation.find_by(host_id: @host.id)
     @context = HostContext.load([ @host.id ]).first unless @evaluation
-    statuses = Advisories::Freshness.statuses
+    @advisory_statuses = statuses = Advisories::Freshness.statuses
     @summary&.advisory_statuses = statuses # the tier's "not fully checked" reads them (rule 9), not the counts again
     profile = @evaluation&.ecosystem || @context&.ecosystem
     # Honesty rule 8 (ADR 0036; UB-OSV, now that Ubuntu's feed is always listed): a host's tab shows its own release's
@@ -313,10 +334,10 @@ class HostVulnerabilitiesController < ApplicationController
 
   # The host's findings for the tab and the package page (#302): the plain table, so that counts, groups, and sorts
   # look up no detail and the loaders add the details to the rows they show; with the host's details
-  # (VulnerabilityFinding.with_host_details) only when a filter reads one: the text search (the source), Debian's
-  # no-DSA chip (the source, ecosystem, and installed version), or Ubuntu's chip (the source and installed version).
+  # (VulnerabilityFinding.with_host_details) only outside the tab, when a distribution's triage chip filters: it reads the
+  # source and the installed version. The text search reads the stored source (last_source, see HostOpenFindings).
   def host_findings
-    base = @query.present? || @debian || @ubuntu_chip ? VulnerabilityFinding.with_host_details(@host.id) : VulnerabilityFinding
+    base = chip_filter? && !@open ? VulnerabilityFinding.with_host_details(@host.id) : VulnerabilityFinding
     base.where(host_id: @host.id)
   end
 
@@ -354,7 +375,7 @@ class HostVulnerabilitiesController < ApplicationController
     scope = scope.where(advisories: { severity: @severity }) if @severity
     if @query.present?
       pattern = "%#{VulnerabilityFinding.sanitize_sql_like(@query)}%"
-      scope = scope.where("vulnerability_findings.package ILIKE :p OR vulnerability_findings.source ILIKE :p OR advisories.advisory_id ILIKE :p", p: pattern)
+      scope = scope.where("vulnerability_findings.package ILIKE :p OR vulnerability_findings.last_source ILIKE :p OR advisories.advisory_id ILIKE :p", p: pattern)
     end
     scope
   end

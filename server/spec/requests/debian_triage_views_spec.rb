@@ -561,11 +561,15 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # badge settings for the exposure and work tiles (the Packages tile's last change is no longer read), and the
     # agent's reboot flag for work remaining (these findings are not triaged yet, so the score breakdown, the sources'
     # freshness for the tier, and the tracker's for the run, are not read). +1: the advisories in the high EPSS band, which
-    # the order reads (#651: HostExploitRank). None grows with the findings.
+    # the order reads (#651: HostExploitRank). None grows with the findings. Since then the counts, the work, the exposure,
+    # the chip and that band are one statement (HostOpenFindings).
     expect(queries).to be <= 24 + 10 + 16 + 2 + 1 + 2 + 3 + 1
     filtered = tab.call(large, severity: "unknown", debian: "no_dsa")
     expect(filtered).to eq(tab.call(small, severity: "unknown", debian: "no_dsa"))
-    expect(filtered).to eq(queries) # the chip's filter is a condition in the same statements
+    expect(filtered).to eq(queries) # the chip's filter is the ids its count's statement gives
+    conditions = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { conditions << payload[:name] if payload[:sql].match?(/\.no_dsa\b/) }, "sql.active_record") { tab.call(large, debian: "no_dsa") }
+    expect(conditions).to eq([ "HostOpenFindings" ]) # Debian's condition is looked up once for the page, not in each statement the filter narrows
     timings = Array.new(3) { Process.clock_gettime(Process::CLOCK_MONOTONIC).then { |t0| get("/hosts/#{large.id}/vulnerabilities") && Process.clock_gettime(Process::CLOCK_MONOTONIC) - t0 } }
     expect(timings.min).to be < 2
 

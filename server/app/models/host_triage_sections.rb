@@ -40,7 +40,9 @@ class HostTriageSections
   def self.rule_param(value) = VulnerabilityTriage::RULES.key?(value) && RULE_BUCKETS.include?(VulnerabilityTriage::RULES[value]) ? value : nil
 
   # exploits: the host's HostExploitRank. expanded: whether the package rows are open, so their advisories come with the page.
-  def initialize(scope, host_id:, exploits:, expanded: false, bucket: nil, rule: nil, cursors: {}, untriaged: 0, decisions: nil, ecosystem: nil, now: Time.current)
+  # by_rule: HostOpenFindings#by_rule, when no filter narrows scope. to_act_on: its finding ids of Fix available and Needs
+  # attention, so that those sections look up their own findings instead of reading all of the host's in each statement.
+  def initialize(scope, host_id:, exploits:, expanded: false, by_rule: nil, to_act_on: nil, bucket: nil, rule: nil, cursors: {}, untriaged: 0, decisions: nil, ecosystem: nil, now: Time.current)
     @host_id = host_id
     @decisions = decisions
     @bucket = bucket
@@ -48,19 +50,20 @@ class HostTriageSections
     @cursors = cursors
     @exploits = exploits
     @expanded = expanded
+    acting = to_act_on ? scope.where("vulnerability_findings.id = ANY (?::bigint[])", PG::TextEncoder::Array.new.encode(to_act_on)) : scope
     if shown?("fix")
-      @kernel = groups(scope.where(bucket_rule: ids(KERNEL_RULES)), "kernel", companions: self.class.companions(ecosystem))
-      @packages = groups(scope.where(bucket_rule: ids(PACKAGE_RULES)), "fix")
+      @kernel = groups(acting.where(bucket_rule: ids(KERNEL_RULES)), "kernel", companions: self.class.companions(ecosystem))
+      @packages = groups(acting.where(bucket_rule: ids(PACKAGE_RULES)), "fix")
     end
-    @attention = advisory_groups(scope.where(bucket: VulnerabilityTriage::BUCKETS.fetch("attention"))) if shown?("attention")
-    @rules = self.class.rules(scope, packages: @rule || RULE_BUCKETS.include?(bucket)) if RULE_BUCKETS.any? { |name| shown?(name) }
+    @attention = advisory_groups(acting.where(bucket: VulnerabilityTriage::BUCKETS.fetch("attention"))) if shown?("attention")
+    @rules = self.class.rules(scope, packages: @rule || RULE_BUCKETS.include?(bucket), by_rule:) if RULE_BUCKETS.any? { |name| shown?(name) }
     @rule_groups = groups(scope.where(bucket_rule: VulnerabilityTriage::RULE_IDS.fetch(@rule)), "rule") if @rule
     @untriaged = groups(scope.where(bucket: nil), "untriaged") if untriaged.positive? && shown?("untriaged")
     load_details(now)
   end
 
   # The rows of Low risk and Ignorable, over the open findings the filters keep; packages: with each rule's largest package.
-  def self.rules(scope, packages: true) = HostTriageRules.new(scope.where(bucket: VulnerabilityTriage::BUCKETS.values_at(*RULE_BUCKETS)), packages:)
+  def self.rules(scope, packages: true, by_rule: nil) = HostTriageRules.new(scope.where(bucket: VulnerabilityTriage::BUCKETS.values_at(*RULE_BUCKETS)), packages:, by_rule:)
 
   # The applicability table whose kernel releases are the kernel's rows, for a family with companions, else nil.
   def self.companions(ecosystem) = (ecosystem && VulnerabilityTriage::Applicability.for(ecosystem))&.then { |table| table if table.companions.any? }

@@ -82,10 +82,10 @@ class FindingTriage
   # host's profile reads) for one of the advisory's CVE ids is deferred or ignored. The host's triage must be available,
   # as for Debian's.
   DEFERRED_OR_IGNORED = <<~SQL.squish.freeze
-    EXISTS (SELECT 1 FROM unnest(#{AdvisoryCves::ADVISORIES_SQL}) AS c(cve_id)
+    EXISTS (SELECT 1 FROM unnest(array_prepend(advisories.advisory_id, advisories.aliases)) AS u(id)
             CROSS JOIN LATERAL (SELECT t.status FROM triage_entries t
                                 WHERE t.tracker = :tracker AND t.release IN (:pockets) AND t.package = vulnerability_findings.source
-                                  AND t.cve_id = c.cve_id
+                                  AND t.cve_id = #{AdvisoryCves::STRIPPED_U_SQL}
                                 ORDER BY #{UbuntuTriage::Pockets::PICK_SQL} LIMIT 1) p
             WHERE p.status IN ('deferred', 'ignored'))
   SQL
@@ -102,6 +102,23 @@ class FindingTriage
     return scope.none if release.nil? || status.nil? || status.tracker != DebianTriage::TRACKER || status.never? || status.stale
 
     scope.where(NO_DSA, tracker: DebianTriage::TRACKER, release:).where(NOT_BACKPORT)
+  end
+
+  # What the host's chip counts, for HostOpenFindings, which counts it with everything else: the conditions above, over its
+  # advisories and sources in place of the findings. A backport is a finding marked there (NOT_BACKPORT), and an ESM build's
+  # mark decides between a host's pockets (PICK_SQL). NONE where no_dsa or deferred_or_ignored match nothing.
+  def self.chip(release:, status:, profile:)
+    return HostOpenFindings::NONE if release.nil? || status.nil? || status.never? || status.stale
+
+    case status.tracker
+    when DebianTriage::TRACKER
+      markers = Ecosystems::BACKPORTS.values.map { |backport| "%#{backport['marker']}%" }.uniq
+      HostOpenFindings::Chip.new(sql: "NOT vulnerability_findings.marked AND #{NO_DSA}", binds: { tracker: DebianTriage::TRACKER, release: }, marked: markers.presence)
+    when UbuntuTriage::TRACKER
+      pockets = UbuntuTriage::Pockets.for_profile(profile, release)
+      HostOpenFindings::Chip.new(sql: DEFERRED_OR_IGNORED, binds: { tracker: UbuntuTriage::TRACKER, pockets: }, marked: (%w[%~esm% %+esm%] if pockets.many?))
+    else HostOpenFindings::NONE
+    end
   end
 
   # findings: VulnerabilityFinding records (a relation or an array).
