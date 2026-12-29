@@ -11,6 +11,7 @@
   <section class="sheet progress-card" aria-label="Summary"><dl class="facts">
     <dt>Ended</dt><dd><%= load_test_end(@run) %></dd>
     <dt>Lasted</dt><dd><%= distance_of_time_in_words(@run.lasted) %></dd>
+    <% if @run.together? %><dt>Time to catch up</dt><dd><%= load_test_catch_up(@run) %></dd><% end %>
     <% if @run.requests_answered %><dt>Requests answered</dt><dd><%= load_test_a_second(@run.requests_answered) %><%= " of #{load_test_number(@run.requests_due)} that were due" if @run.requests_answered < @run.requests_due %></dd><% end %>
     <% if @run.response_ms %><dt>Response time</dt><dd>95% within <%= number_with_delimiter(@run.response_ms) %> ms</dd><% end %>
     <dt>Data</dt><dd><%= @run.data.capitalize %></dd>
@@ -21,7 +22,7 @@
 <% else %>
   <div class="page-head"><div><h1>Load test</h1>
       <p class="run-line"><span class="lamp <%= @run.state == "running" ? "online" : "pending" %>"><%= { "running" => "Running", "stopping" => "Stopping" }.fetch(@run.state, "Setting up") %></span>
-        <span><%= pluralize(number_with_delimiter(@run.hosts), "host") %></span><span><%= @run.data.capitalize %> data</span><span><%= @run.offline? ? "Hosts stay offline" : "Hosts come online gradually" %></span>
+        <span><%= pluralize(number_with_delimiter(@run.hosts), "host") %></span><span><%= @run.data.capitalize %> data</span><span><%= LoadTestsHelper::ARRIVING.fetch(@run.arrival) %></span>
         <% if @run.state == "running" %><span>Started <%= seen_ago(@run.running_at) %></span><span>Stops at <%= load_test_clock(@run.running_at + @run.minutes.minutes) %></span><% end %></p></div>
     <% unless @run.stopping? %><div class="actions"><%= link_to "Open the simulated fleet", load_test_fleet_path, class: "btn" if @run.state == "running" %><%= button_to "Stop test", stop_load_test_run_path(@run), class: "btn danger quiet" %></div><% end %></div>
   <%= render "load_test_runs/progress", run: @run, check_in: @check_in, was: @run.state %>

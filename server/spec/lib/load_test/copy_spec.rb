@@ -4,7 +4,7 @@ require Rails.root.join("lib/load_test/copy").to_s
 # A test's own processes (FR-S.8), with stand-ins for PostgreSQL and the fill. The real ones run in Deploy CI.
 RSpec.describe LoadTest::Copy do
   let(:dir) { Dir.mktmpdir }
-  let(:copy) { described_class.new(hosts: 300, data: "light", server:) }
+  let(:copy) { described_class.new(hosts: 300, data: "light", server:, arrival: "together", seed: 9) }
   let(:server) do
     { "web_processes" => 2, "web_threads" => 5, "job_processes" => 1, "job_threads" => 4, "realtime_threads" => 1, "evaluation_threads" => 2, "poll_seconds" => 60,
       "liveness_seconds" => { "online" => 180, "stale" => 900 }, "agent_intervals" => { "heartbeat_seconds" => 120 } }
@@ -71,7 +71,7 @@ RSpec.describe LoadTest::Copy do
       expect(copy).to have_received(:run).with(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{LoadTest::SimulatedPage::SOCKET}",
                                                "--bind", "ssl://127.0.0.1:3443?cert=#{dir}/certificate.pem&key=#{dir}/key.pem&no_tlsv1=true&no_tlsv1_1=true&verify_mode=none")
       expect(copy).to have_received(:run).with(:jobs, Rails.root.join("bin/jobs").to_s)
-      expect(copy).to have_received(:run).with(:agents, Rails.root.join("bin/load-test-agents").to_s, "300", '{"poll":60,"heartbeat":120}')
+      expect(copy).to have_received(:run).with(:agents, Rails.root.join("bin/load-test-agents").to_s, "300", '{"arrival":"together","seed":9,"intervals":{"poll":60,"heartbeat":120}}')
       certificate = OpenSSL::X509::Certificate.new(File.read("#{dir}/certificate.pem"))
       expect(OpenSSL::SSL.verify_certificate_identity(certificate, agent_host)).to be(true)
       expect(certificate.check_private_key(OpenSSL::PKey.read(File.read("#{dir}/key.pem")))).to be(true)

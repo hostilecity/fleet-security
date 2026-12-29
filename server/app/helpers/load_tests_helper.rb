@@ -2,7 +2,9 @@
 module LoadTestsHelper
   HOST_CHOICES = [ 300, 1_000 ].freeze
   SLOW_MS = 500
-  ARRIVALS = { "gradual" => "Gradually", "offline" => "Stay offline" }.freeze
+  ARRIVALS = { "gradual" => "Gradually", "together" => "All at once", "offline" => "Stay offline" }.freeze
+  # The same beside the data of a running test.
+  ARRIVING = { "gradual" => "Hosts come online gradually", "together" => "Hosts come online all at once", "offline" => "Hosts stay offline" }.freeze
   # How a test ended, in the list and the summary.
   ENDS = { "time" => "Time limit", "interrupted" => "Interrupted", "deploy" => "Ended by a deploy" }.freeze
   # Why one stopped by itself: the title, and the sentence with its time (%<at>s) and figures.
@@ -50,7 +52,8 @@ module LoadTestsHelper
   def load_test_now(run)
     online = run.hosts_online.to_i
     headline = online >= run.hosts ? "All #{pluralize(number_with_delimiter(run.hosts), 'host')} are online" : "#{pluralize(number_with_delimiter(online), 'host')} online"
-    detail = if run.not_kept_up? then "The server is not keeping up."
+    detail = if run.catching_up? && (run.fell_behind || !run.own_limit) then "The server has not caught up yet."
+    elsif run.not_kept_up? then "The server is not keeping up."
     elsif run.own_limit then OWN_LIMIT
     elsif run.held? then "The server is keeping up. Its limit is higher."
     elsif run.judged? then "The server is keeping up."
@@ -87,8 +90,18 @@ module LoadTestsHelper
     elsif run.own_limit && !run.not_kept_up? then OWN_LIMIT
     elsif run.all_online_at.nil? then "The test ended before every host was online. #{online}."
     elsif run.lowest_online < run.hosts then "At the least, #{number_with_delimiter(run.lowest_online)} were online."
-    elsif run.fell_behind then "They stayed online, but not every request was answered in time."
+    elsif run.not_kept_up? then "They stayed online, but not every request was answered in time."
     else "The test ended before it had measured for #{LoadTestRun::HOLD.in_minutes.to_i} minutes with every host online."
+    end
+  end
+
+  # How long the server took after all hosts came at once, or why that is not known.
+  def load_test_catch_up(run)
+    seconds = run.caught_up_seconds
+    if seconds.nil? && run.not_kept_up? then "Not before the test ended"
+    elsif seconds.nil? then run.overdue? ? "Not known" : "Not known: the test ended too early"
+    elsif seconds < 120 then pluralize(seconds, "second")
+    else "#{number_with_precision(seconds / 60.0, precision: 1, strip_insignificant_zeros: true)} minutes"
     end
   end
 

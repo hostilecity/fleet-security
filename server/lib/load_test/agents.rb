@@ -1,122 +1,151 @@
 require "digest"
 require "json"
-require "net/http"
-require "openssl"
 require "securerandom"
 require "time"
 require "zlib"
+require_relative "agent_client"
+require_relative "agent_loop"
 require_relative "agent_numbers"
 require_relative "paths"
 
 module LoadTest
-  # The simulated hosts' agents (FR-S.8, ADR 0039, docs/backlog/specs/lt-agents.md): plain Ruby without Rails, in the load
-  # test's container, started by bin/load-test-agents. They send what real agents send, as they send it: HTTPS, a new
-  # connection each time, the host's own credential. The bodies are in the file that the fill wrote (LoadTest::Fill).
+  # The simulated hosts' agents (FR-S.8, ADR 0039, docs/backlog/specs/lt-herd.md): plain Ruby without Rails, in the load
+  # test's container, started by bin/load-test-agents. Each host has the real agent's five loops (AgentLoop), and each loop
+  # sends its own requests, one at a time, on a new connection each (AgentClient). So requests bunch up by chance as in a
+  # real fleet, and a server that is slow or refuses is asked again when real agents would.
   #
-  # For each kind of request the next host in turn is due every interval / hosts seconds, so all of them are spread evenly
-  # and no list of hosts is kept. What is due does not wait for what was sent before: a server that slows down gets no
-  # fewer requests, and the time a request waits here counts as its response time (AgentNumbers).
+  # The bodies are in the file that the fill wrote (LoadTest::Fill). A request counts from when it was due (AgentNumbers), and
+  # none waits here for another.
   class Agents
-    ADDRESS = "127.0.0.1".freeze
-    PORT = 3443
     # A real agent's own intervals, in seconds. The server's settings replace the first three.
     INTERVALS = { "heartbeat" => 60, "inventory" => 900, "poll" => 300, "config" => 21_600, "packages" => 21_600 }.freeze
     PATHS = { "heartbeat" => "/api/v1/heartbeat", "inventory" => "/api/v1/reports/inventory", "poll" => "/api/v1/tasks/poll", "config" => "/api/v1/reports/config",
               "packages" => "/api/v1/reports/packages" }.freeze
-    IN_FLIGHT = 24 # at least; more when more are due in a second
-    TOO_LATE = 10  # one that could not be sent within these seconds is dropped
-    TIMEOUT = 10
+    MANIFEST = "/api/v1/manifest/config".freeze
+    # How often something in a host's reports is new, in days: its packages by a security update three times a week (ADR
+    # 0028's model), a configuration fact once a week and an inventory fact once a day (FleetSimulator::Options).
+    CHANGES_A_DAY = { "inventory" => 1.0, "config" => 1.0 / 7, "packages" => 3.0 / 7 }.freeze
+    DAY = 86_400
+    GIB = 1024**3
     WRITE_EVERY = 1
+    TICK_EVERY = 0.1
 
-    # intervals: those of INTERVALS that the server sets. input: what the fill wrote.
-    def initialize(hosts:, intervals:, input:, host: ENV.fetch("FLEET_AGENT_HOST"), numbers: AgentNumbers.new)
+    # arrival: gradual or together. intervals: those of INTERVALS that the server sets. input: what the fill wrote.
+    def initialize(hosts:, arrival:, seed:, intervals:, input:, client: AgentClient.new(host: ENV.fetch("FLEET_AGENT_HOST")), numbers: AgentNumbers.new)
       @hosts = hosts
-      @intervals = INTERVALS.merge(intervals.compact).transform_values { |seconds| seconds.fdiv(hosts) }
+      @together = arrival == "together"
+      @seed = seed
+      @intervals = INTERVALS.merge(intervals.compact)
       @input = input
-      @host = host
+      @client = client
       @numbers = numbers
-      @sent = @intervals.transform_values { 0 }
-      @queue = Thread::Queue.new
+      @loops = []
+      @lock = Mutex.new
+      @changed = ConditionVariable.new
     end
 
     def run
-      wait_for_the_server
-      @started = clock
+      @client.wait
       Thread.abort_on_exception = true
-      in_flight.times { Thread.new { loop { send_one(*@queue.pop) } } }
+      begin!(clock)
+      Thread.new { loop { @numbers.tick(clock); sleep TICK_EVERY } }
       Thread.new { loop { sleep WRITE_EVERY; write } }
-      loop { queue_next }
+      loop { next_due.then { |agent_loop| Thread.new { perform(agent_loop) } } }
     end
 
-    # The most requests at the same time.
-    def in_flight = [ @intervals.values.sum { |seconds| 1 / seconds }.ceil, IN_FLIGHT ].max
+    # Every host's loops, with when each sends first.
+    def begin!(now)
+      @numbers.begin!(now)
+      AgentLoop::KINDS.each do |kind|
+        interval = @intervals.fetch(kind)
+        changes = CHANGES_A_DAY.fetch(kind, 0) * interval / DAY
+        (1..@hosts).each { |number| add(AgentLoop.new(kind:, number:, seed: @seed, interval:, now:, together: @together, changes:)) }
+      end
+    end
 
-    # The next request due: its kind, its host's number, and when.
+    # The loop that sends next, once it is due.
     def next_due
-      kind, due = @sent.map { |name, count| [ name, @started + (count * @intervals.fetch(name)) ] }.min_by(&:last)
-      number = (@sent[kind] % @hosts) + 1
-      @sent[kind] += 1
-      [ kind, number, due ]
+      @lock.synchronize do
+        loop do
+          wait = @loops.empty? ? nil : @loops.first.due - clock
+          return @loops.shift if wait && wait <= 0
+
+          @changed.wait(@lock, wait)
+        end
+      end
     end
 
-    # One request, unless it is too late for it.
-    def send_one(kind, number, request)
-      answered = clock - request.due <= TOO_LATE && post(kind, number)
-      @numbers.over(request, clock, answered)
+    # One turn of a loop: a request, and before a new configuration report the look at what the server wants in it. Without an
+    # answer to that, the agent goes by what it was told last, if it ever was.
+    def perform(agent_loop)
+      began = clock
+      answer = manifest(agent_loop) if agent_loop.kind == "config" && !agent_loop.waiting?(began)
+      answer = counted(answer ? clock : agent_loop.due) { |request| post(agent_loop, request) } if answer.nil? || answer.success? || agent_loop.etag
+      agent_loop.over(answer, clock, began: agent_loop.due)
+      add(agent_loop)
     end
 
-    # The body a host's agent sends: the example of its distribution, with what is its own.
-    def body(kind, number)
-      kind = "no_packages" if kind == "packages" && number > @input.fetch("package_hosts")
+    # What a host's agent sends: the example of its distribution, with what is its own.
+    def body(kind, number, generation = 0)
       distributions = @input.fetch("distributions")
-      body = @input.fetch("bodies").fetch(kind).fetch(distributions[(number - 1) % distributions.size]).dup
+      distribution = distributions[(number - 1) % distributions.size]
+      kind = "no_packages" if kind == "packages" && number > @input.fetch("package_hosts")
+      body = @input.fetch("bodies").fetch(kind).fetch(distribution).dup
       now = Time.now.utc
       body["report_id"] = SecureRandom.uuid if body.key?("report_id")
       body["collected_at"] = now.iso8601 if body.key?("collected_at")
       body["agent_time"] = now.iso8601(3) if body.key?("agent_time")
       body["hostname"] = format(@input.fetch("hostname"), number) if body.key?("hostname")
       body["machine_id"] = Digest::SHA256.hexdigest(format(@input.fetch("machine"), number))[0, 32] if body.key?("machine_id")
+      change(kind, distribution, body, generation) if generation.positive?
       body
     end
 
     private
 
-    def queue_next
-      kind, number, due = next_due
-      wait = due - clock
-      sleep(wait) if wait.positive?
-      @queue << [ kind, number, @numbers.queued(due, clock) ]
-    end
-
-    # Whether it was answered with success.
-    def post(kind, number)
-      request = Net::HTTP::Post.new(PATHS.fetch(kind), "Content-Type" => "application/json", "Authorization" => "Bearer #{format(@input.fetch('credential'), number, number)}", "Connection" => "close")
-      request.body = JSON.generate(body(kind, number))
-      if kind == "packages"
-        request["Content-Encoding"] = "gzip"
-        request.body = Zlib.gzip(request.body)
-      end
-      connection.start { |http| http.request(request).is_a?(Net::HTTPSuccess) }
-    rescue SystemCallError, IOError, Timeout::Error, OpenSSL::SSL::SSLError, Net::HTTPBadResponse
-      false
-    end
-
-    # To this container's own loopback, whatever the hostname means elsewhere.
-    def connection
-      Net::HTTP.new(@host, PORT, nil).tap do |http|
-        http.ipaddr = ADDRESS
-        http.use_ssl = true
-        http.ca_file = Paths::CERTIFICATE
-        http.open_timeout = http.read_timeout = http.write_timeout = http.ssl_timeout = TIMEOUT
-        http.max_retries = 0
+    # In the order in which they are due.
+    def add(agent_loop)
+      @lock.synchronize do
+        @loops.insert(@loops.bsearch_index { |other| other.due > agent_loop.due } || @loops.size, agent_loop)
+        @changed.signal
       end
     end
 
-    def wait_for_the_server
-      TCPSocket.new(ADDRESS, PORT).close
-    rescue SystemCallError
-      sleep 0.5
-      retry
+    # What is new after so many changes: more memory, one setting to and fro, or the next security updates.
+    def change(kind, distribution, body, generation)
+      case kind
+      when "inventory" then body["memory_total_bytes"] += generation * GIB
+      when "config" then body["facts"] = body["facts"].merge(@input.fetch("changed_facts")) if generation.odd?
+      when "packages"
+        updates = @input.fetch("updates")
+        updated = updates.fetch("sources").first(generation * updates.fetch("step")).to_h { |source| [ source, true ] }
+        version = updates.fetch("versions").fetch(distribution)
+        body["packages"] = body["packages"].map { |package| updated[package["source"]] ? package.merge("version" => version) : package }
+      end
+    end
+
+    def manifest(agent_loop)
+      answer = counted(agent_loop.due) { |request| send_one(request, "GET", MANIFEST, { **credential(agent_loop.number), "If-None-Match" => agent_loop.etag }.compact) }
+      agent_loop.etag = answer.headers["etag"] if answer.status == 200
+      answer
+    end
+
+    def post(agent_loop, request)
+      kind, number = agent_loop.kind, agent_loop.number
+      sent = @numbers.turn(request) { agent_loop.report? ? agent_loop.report(clock) { packed(kind, body(kind, number, agent_loop.generation)) } : packed(kind, body(kind, number)) }
+      send_one(request, "POST", PATHS.fetch(kind), { "Content-Type" => "application/json", **credential(number), **("packages" == kind ? { "Content-Encoding" => "gzip" } : {}) }, sent)
+    end
+
+    def send_one(request, method, path, headers, body = nil) = @client.call(method, path, headers, body) { |work, ready| @numbers.turn(request, ready:, &work) }
+
+    def packed(kind, body) = JSON.generate(body).then { |json| kind == "packages" ? Zlib.gzip(json) : json }
+
+    def credential(number) = { "Authorization" => "Bearer #{format(@input.fetch('credential'), number, number)}" }
+
+    # Counts the request that the block sends.
+    def counted(due)
+      request = @numbers.begun(due, clock)
+      yield(request).tap { |answer| @numbers.over(request, clock, answer.success?) }
     end
 
     def write

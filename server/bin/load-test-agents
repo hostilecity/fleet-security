@@ -1,6 +1,9 @@
 #!/usr/bin/env ruby
-# The simulated agents of a load test (FR-S.8): bin/load-test-agents HOSTS INTERVALS, the intervals as JSON. The supervisor
-# runs it in the load test's container (lib/load_test/copy.rb). It can only send to the container's own loopback.
+# The simulated agents of a load test (FR-S.8): bin/load-test-agents HOSTS SETTINGS, the settings as JSON: arrival, seed and
+# intervals. The supervisor runs it in the load test's container (lib/load_test/copy.rb). It can only send to the
+# container's own loopback.
 require_relative "../lib/load_test/agents"
 $stdout.sync = true
-LoadTest::Agents.new(hosts: Integer(ARGV.fetch(0)), intervals: JSON.parse(ARGV.fetch(1)), input: JSON.parse(File.read(LoadTest::Paths::BODIES))).run
+settings = JSON.parse(ARGV.fetch(1), symbolize_names: true)
+LoadTest::Agents.new(hosts: Integer(ARGV.fetch(0)), arrival: settings.fetch(:arrival), seed: settings.fetch(:seed), intervals: settings.fetch(:intervals).transform_keys(&:to_s),
+                     input: JSON.parse(File.read(LoadTest::Paths::BODIES))).run

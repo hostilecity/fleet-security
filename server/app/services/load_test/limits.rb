@@ -7,20 +7,20 @@ module LoadTest
     HOSTS = 1..1_000 # the sizes built so far
     DATA = %w[realistic light].freeze
     MINUTES = [ 60, 240 ].freeze
-    ARRIVALS = %w[gradual offline].freeze # how the hosts come online; offline: no agents run, and no jobs
+    ARRIVALS = %w[gradual together offline].freeze # how the hosts come online; offline: no agents run, and no jobs
 
     DISK_RESERVE = 10 * GB
     DISK_OVERRUN = 1.5
     MEMORY_LEFT = 512 * MB     # under this, a test ends
-    # What a test may need: 300 and 1,000 realistic hosts kept online both took about 1.7 GB at the most, with two web
-    # processes (2 cores, PostgreSQL 16). It is almost half as much again. Each further web process is 150 MB, and gets 200.
+    # What a test may need: 1,000 realistic hosts that all came at once took 2.1 GB at the most, with two web processes (2
+    # cores, PostgreSQL 16). It is a sixth more. Each further web process is 150 MB, and gets 200.
     # So does each further job process.
     MEMORY_NEEDED = 5 * GB / 2
-    # Without agents and jobs the same took 0.9 GB.
+    # Without agents and jobs the same took 1.1 GB.
     MEMORY_NEEDED_OFFLINE = 3 * GB / 2
     MEMORY_PROCESS = 200 * MB
     MEMORY_MARGIN = 1 * GB     # kept for the real server when one starts
-    SMALLEST_SERVER = { "gradual" => 6 * GB, "offline" => 4 * GB }.freeze
+    SMALLEST_SERVER = { "gradual" => 6 * GB, "together" => 6 * GB, "offline" => 4 * GB }.freeze
     SLOW_SECONDS = 1
     SLOW_ANSWERS = 3
     UNANSWERED_SECONDS = 30
