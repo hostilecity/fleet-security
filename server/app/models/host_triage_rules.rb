@@ -10,8 +10,9 @@ class HostTriageRules
 
   # scope: the findings shown, a relation of findings joined to advisories (as HostFindingGroups'); counted on the
   # plain table unless a filter reads a detail (#302). packages: false leaves out each rule's largest package.
-  def initialize(scope, packages: true)
-    @rows = (packages ? with_packages(scope) : counts(scope)).sort_by { |row| [ -row.count, VulnerabilityTriage::RULE_IDS.fetch(row.rule) ] }
+  # by_rule: those counts, read already for every open finding (HostOpenFindings#by_rule), for a scope no filter narrows.
+  def initialize(scope, packages: true, by_rule: nil)
+    @rows = (packages ? with_packages(scope) : counts(scope, by_rule)).sort_by { |row| [ -row.count, VulnerabilityTriage::RULE_IDS.fetch(row.rule) ] }
   end
 
   # The rows of one bucket ("low_risk" or "ignorable"), most findings first.
@@ -19,8 +20,9 @@ class HostTriageRules
 
   private
 
-  def counts(scope)
-    rows = scope.except(:order, :preload, :includes).group("vulnerability_findings.bucket_rule")
+  def counts(scope, by_rule)
+    rows = by_rule&.filter_map { |id, counts| [ id, *counts ] if HostTriageSections::RULE_BUCKETS.include?(VulnerabilityTriage::RULES.fetch(VulnerabilityTriage.rule_for(id))) }
+    rows ||= scope.except(:order, :preload, :includes).group("vulnerability_findings.bucket_rule")
                 .pluck(Arel.sql("vulnerability_findings.bucket_rule"), Arel.sql("count(*)"), Arel.sql("count(*) FILTER (WHERE vulnerability_findings.kev)"))
     rows.map { |id, count, kev| row(id, count:, kev:, package: nil, package_count: nil) }
   end

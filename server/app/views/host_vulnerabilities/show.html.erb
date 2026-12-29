@@ -87,14 +87,14 @@
     <%# Findings whose tracker entry has a no-DSA note of any reason: none, postponed, or ignored (T3). Counted within the state filter.
         Debian hosts only (UB-TRACKERS). %>
     <ul class="chips triage-filter" aria-label="Filter findings by Debian's triage: no-DSA, postponed, or ignored" id="triage_filter">
-      <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(debian: ("no_dsa" unless @debian)).compact), "aria-current": (@debian ? "true" : nil) do %>Debian: no security update planned <span class="n"><%= @no_dsa_count %></span><% end %></li>
+      <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(debian: ("no_dsa" unless @debian)).compact), "aria-current": (@debian ? "true" : nil) do %>Debian: no security update planned <span class="n"><%= @chip_count %></span><% end %></li>
     </ul>
   <% elsif @state == "open" && @triage_tracker == UbuntuTriage::TRACKER && @triage_status && !@triage_status.stale %>
     <%# Its place on a Ubuntu host (UB-TRIAGE-SOURCE, once-over default 2; approved mockup ubuntu/app-vulns.html): Ubuntu's deferred or
         ignored, read from the host's own pockets, counted within the state filter as Debian's is. Drawn only while the host's
         triage is current, so its count is never a 0 read from data that is not there. %>
     <ul class="chips triage-filter" aria-label="Filter findings by Ubuntu's triage: deferred or ignored" id="triage_filter">
-      <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(triage: (HostVulnerabilitiesController::UBUNTU_CHIP unless @ubuntu_chip)).compact), "aria-current": (@ubuntu_chip ? "true" : nil) do %>Ubuntu: fix deferred or not planned <span class="n"><%= @ubuntu_chip_count %></span><% end %></li>
+      <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(triage: (HostVulnerabilitiesController::UBUNTU_CHIP unless @ubuntu_chip)).compact), "aria-current": (@ubuntu_chip ? "true" : nil) do %>Ubuntu: fix deferred or not planned <span class="n"><%= @chip_count %></span><% end %></li>
     </ul>
   <% end %>
   <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "filters", role: "search", id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>

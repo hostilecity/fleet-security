@@ -93,6 +93,11 @@ RSpec.describe "Ubuntu's triage in the dashboard", :signed_in, type: :request do
     VulnerabilityFinding.where(host:).update_all(last_ecosystem: "Ubuntu:26.04:LTS")
     HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS")
     TriageEntry.where(tracker: "ubuntu", package: "node-postcss").update_all(status: "ignored", priority: nil)
+    conditions = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { conditions << payload[:name] if payload[:sql].include?("IN ('deferred', 'ignored')") }, "sql.active_record") do
+      get "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
+    end
+    expect(conditions).to eq([ "HostOpenFindings" ]) # looked up once for the page
     get_opened "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
     expect(tab_lines.keys).to eq(%w[libphp-adodb matanza])
     expect(page.at_css("#triage_filter a")["aria-current"]).to eq("true")

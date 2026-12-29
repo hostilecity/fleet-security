@@ -195,6 +195,18 @@ RSpec.describe "Host vulnerabilities", :signed_in, type: :request do
       expect(rows.map { |row| row.split.first }).to eq(%w[curl:amd64 zlib:amd64 xml:amd64])
     end
 
+    it "searches the source each finding is stored with, which the next matching run brings up to date" do
+      get "/hosts/#{host.id}/vulnerabilities", params: { q: "zeta" }
+      expect(words(page.at_css("#no_match"))).to eq("No open findings match. Clear the filters")
+      VulnerabilityFinding.where(host_id: host.id, package: "curl").update_all(last_source: "zeta-suite")
+      get "/hosts/#{host.id}/vulnerabilities", params: { q: "zeta" }
+      expect(rows.map { |row| row.split.first }).to eq(%w[curl:amd64])
+      get "/hosts/#{host.id}/vulnerabilities/package", params: { package: "curl", q: "zeta" }
+      expect(package_rows).not_to be_empty
+      get "/hosts/#{host.id}/vulnerabilities/package", params: { package: "curl", q: "acme" }
+      expect(package_rows).to be_empty
+    end
+
     it "reads the stored fixed version and flag, which the next matching run brings up to date (#256)" do
       advisory = Advisory.find_by!(advisory_id: "DSA-9200-1")
       ChunkMatch.where(advisory_id: advisory.id).update_all(fixed_version: "2.0-1") # a verdict moved, its host not yet matched
