@@ -34,6 +34,9 @@ class HostDecisions
   def accepted_ids = ids { |d| d.accepted? && d.in_force?(today) }
   def controlled_ids = ids { |d| d.control? && d.in_force?(today) }
 
+  # What changes when any of them does, or the day (#651: whether what an opened row shows is still what the page would say).
+  def version = [ today, *@entries.values.map { |entry| [ entry.decision.id, entry.decision.updated_at, entry.open ] } ]
+
   # Whether a decision in force ends soon (listed as due, VT-D05).
   def ending_soon?(decision) = decision.in_force?(today) && decision.expires_on <= today + FindingDecisions::EXPIRING_WITHIN
 

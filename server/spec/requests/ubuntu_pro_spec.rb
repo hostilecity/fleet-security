@@ -22,7 +22,7 @@ RSpec.describe "A host with Ubuntu Pro", :signed_in, type: :request do
   def pro_fix = "8.5.8+~cs9.3.30-1ubuntu0.1~esm1"
   def words(node) = node&.xpath(".//text()")&.map(&:text)&.join(" ")&.squish
   def match = VulnerabilityMatcher.match!([ host.id ])
-  def tab(**params) = get("/hosts/#{host.id}/vulnerabilities", params:)
+  def tab(**params) = get_opened("/hosts/#{host.id}/vulnerabilities", params:)
   def package_page(name = "node-postcss") = get("/hosts/#{host.id}/vulnerabilities/package", params: { package: name })
 
   # The host moves as in production: a config report, then the match it queued.
@@ -226,9 +226,9 @@ RSpec.describe "A host with Ubuntu Pro", :signed_in, type: :request do
   it "sends one statement more for a Pro host's tab, whatever its findings" do
     match
     tab # warm
-    plain = count_queries { tab }
+    plain = count_queries { get "/hosts/#{host.id}/vulnerabilities" }
     pro!(%w[esm-apps esm-infra])
-    expect(count_queries { tab }).to be <= plain + 1
+    expect(count_queries { get "/hosts/#{host.id}/vulnerabilities" }).to be <= plain + 1
   end
 
   it "counts a Pro host under Ubuntu 26.04 LTS on the Risk page, and marks a Pro quick win" do

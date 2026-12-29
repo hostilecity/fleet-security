@@ -80,7 +80,7 @@ module FleetSimulator
     # when at least two seeded package reports give it something to compare, its package comparison.
     def phase2_pages(host, options)
       pages = [ FleetListProbe::Page.new(kind: :compliance, path: "/compliance", expect: ">#{NAME_PREFIX}"),
-                FleetListProbe::Page.new(kind: :vulnerabilities, path: "/hosts/#{host.host_id}/vulnerabilities", expect: host.ubuntu? ? "SIMU-" : "SIM-") ]
+                FleetListProbe::Page.new(kind: :vulnerabilities, path: "/hosts/#{host.host_id}/vulnerabilities", expect: "simpkg-") ]
       pages << FleetListProbe::Page.new(kind: :package_diff, path: "/hosts/#{host.host_id}/packages/compare", expect: "simpkg-") if options.seed_reports >= 2
       pages
     end
