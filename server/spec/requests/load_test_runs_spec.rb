@@ -120,6 +120,34 @@ RSpec.describe "Load test page", type: :request do
     expect(page.at_css(".actions a")["href"]).to eq("/load-test/fleet")
   end
 
+  it "shows how long the server took when all hosts came at once" do
+    checked_in
+    run = load_test_run(state: "running", hosts_done: 300, running_at: 3.minutes.ago, online_due_at: 1.minute.ago, arrival: "together", hosts_online: 300, all_online_at: 2.minutes.ago, lowest_online: 300)
+    { nil => [ "The server has not caught up yet.", "Time to catch up Not yet" ],
+      1 => [ "Still measuring.", "Time to catch up1 seconduntil every request was in time" ], 119 => [ "Still measuring.", "Time to catch up119 seconds" ],
+      120 => [ "Still measuring.", "Time to catch up2 minutes" ], 150 => [ "Still measuring.", "Time to catch up2.5 minutes" ] }.each do |seconds, (detail, figure)|
+      run.update!(caught_up_seconds: seconds)
+      get "/load-test/runs/#{run.id}"
+      expect(text(".run-line")).to include("Hosts come online all at once")
+      expect(text(".answer .detail")).to eq(detail)
+      expect(text(".figure").sub("catch up ", "catch up")).to start_with(figure.sub("catch up ", "catch up"))
+    end
+  end
+
+  it "says that the test's own limit held it up when only the agents were late" do
+    checked_in
+    run = load_test_run(state: "running", hosts_done: 300, running_at: 10.minutes.ago, online_due_at: 8.minutes.ago, arrival: "together", hosts_online: 300, all_online_at: 9.minutes.ago, lowest_online: 300, own_limit: true)
+    { false => LoadTestsHelper::OWN_LIMIT, true => "The server has not caught up yet." }.each do |behind, detail|
+      run.update!(fell_behind: behind)
+      get "/load-test/runs/#{run.id}"
+      expect(text(".answer .detail")).to eq(detail)
+    end
+    run.update!(state: "finished", end_reason: "time", ended_at: Time.current, fell_behind: false)
+    get "/load-test/runs/#{run.id}"
+    expect(text(".answer")).to start_with("Limit not found#{LoadTestsHelper::OWN_LIMIT}")
+    expect(text(".facts")).to include("Not known: the test ended too early")
+  end
+
   it "stops on request, once, and says so until the container has started afresh" do
     checked_in
     run = load_test_run(state: "running", running_at: Time.current)
@@ -212,6 +240,21 @@ RSpec.describe "Load test page", type: :request do
         checked_in
         get "/load-test"
         expect(text("table.past tbody tr:first-child td[data-label='Kept online']")).to eq("Not found")
+      end
+    end
+
+    it "says how long the server took when all hosts came at once" do
+      common = { arrival: "together", hosts_online: 300, all_online_at: Time.utc(2027, 1, 1, 10, 42), online_due_at: Time.utc(2027, 1, 1, 10, 43), lowest_online: 300, measured_since: Time.utc(2027, 1, 1, 10, 43), measured_at: Time.utc(2027, 1, 1, 10, 48, 58) }
+      {
+        { caught_up_seconds: 48 } => [ "All 300 hosts stayed online", "Its limit is higher.", "48 seconds", "300 (all)" ],
+        {} => [ "This server did not keep up with 300 hosts", "They stayed online, but not every request was answered in time.", "Not before the test ended", "Fewer than 300" ]
+      }.each do |caught_up, (headline, detail, time, kept)|
+        get "/load-test/runs/#{finished('time', **common, **caught_up).id}"
+        expect([ text(".answer .big"), text(".answer .detail") ]).to eq([ headline, "#{detail} The simulated fleet has been removed." ])
+        expect(text(".facts")).to include("Hosts come onlineAll at once", "Time to catch up#{time}")
+        checked_in
+        get "/load-test"
+        expect(text("table.past tbody tr:first-child td[data-label='Kept online']")).to eq(kept)
       end
     end
 

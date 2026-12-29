@@ -96,7 +96,7 @@ module LoadTest
       kinds.merge!(%i[inventory config packages].index_with { |kind| ->(distribution) { payloads.public_send(kind, 1, distribution:) } })
       kinds[:no_packages] = ->(distribution) { payloads.packages(1, distribution:, listed: false) }
       bodies = kinds.transform_values { |body| FleetSimulator::Phase2::DISTRIBUTIONS.index_with(&body) }
-      File.write(Paths::BODIES, JSON.generate(bodies:, package_hosts: @o[:package_hosts], distributions: (1..CYCLE).map { |number| payloads.distribution(number) }, hostname: "#{@o[:name]}-%07d.example.lan",
+      File.write(Paths::BODIES, JSON.generate(bodies:, **Reports.changes, package_hosts: @o[:package_hosts], distributions: (1..CYCLE).map { |number| payloads.distribution(number) }, hostname: "#{@o[:name]}-%07d.example.lan",
                                               machine: "fleet-benchmark %d", credential: "fb_%010d.benchmark-secret-%010d-0123456789abcdef"))
     end
 

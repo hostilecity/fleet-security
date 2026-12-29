@@ -1,126 +1,143 @@
 require "rails_helper"
 require Rails.root.join("lib/load_test/agents").to_s
+require Rails.root.join("lib/load_test/reports").to_s
 
-# The simulated agents (LT-AGENTS): when each request is due and what is sent. The whole of it runs in Deploy CI.
+# The simulated agents (LT-HERD): what each host sends, and that it goes on. When is AgentLoop's; the whole runs in Deploy CI.
 RSpec.describe LoadTest::Agents do
   let(:dir) { Dir.mktmpdir }
-  let(:numbers) { instance_double(LoadTest::AgentNumbers, over: nil, figures: { requests_due: 6.0 }).tap { |numbers| allow(numbers).to receive(:queued) { |due, now| request(due, now) } } }
+  let(:numbers) { LoadTest::AgentNumbers.new(clock: -> { now.first }) }
   let(:now) { [ 1000.0 ] }
+  let(:answers) { Hash.new(LoadTest::AgentClient::Answer.new(status: 200, headers: { "etag" => "\"1\"" }, body: "")) }
+  let(:sent) { [] }
+  let(:client) do
+    instance_double(LoadTest::AgentClient, wait: nil).tap do |client|
+      allow(client).to receive(:call) { |method, path, headers, body, &turn| turn.call(-> { }, -> { 0 }); sent << [ method, path, headers, body ]; now[0] += 0.2; answers[path] }
+    end
+  end
   let(:bodies) { %w[heartbeat inventory poll config packages no_packages].index_with { |kind| { "debian" => { "kind" => kind }, "ubuntu" => { "kind" => kind, "ubuntu" => true } } } }
   let(:input) { { "bodies" => bodies, "distributions" => %w[debian ubuntu], "package_hosts" => 100, "hostname" => "sim-%07d.example.lan", "machine" => "m %d", "credential" => "fb_%010d.s-%010d" } }
 
-  before do
+  before do |example|
     stub_const("LoadTest::Paths::NUMBERS", "#{dir}/numbers.json")
-    stub_const("LoadTest::Paths::CERTIFICATE", "#{dir}/certificate.pem")
+    stub_const("#{described_class}::CHANGES_A_DAY", {}) unless example.metadata[:changes] # these bodies have nothing to change
   end
 
   after { FileUtils.rm_rf(dir) }
 
-  def request(due, queued = due) = LoadTest::AgentNumbers::Request.new(due:, queued:)
-
-  def agents(hosts: 300, intervals: {})
-    described_class.new(hosts:, intervals:, input:, host: "vm.example.com", numbers:).tap do |agents|
+  def begun(hosts: 3, arrival: "gradual", intervals: {})
+    described_class.new(hosts:, arrival:, seed: 7, intervals:, input:, client:, numbers:).tap do |agents|
       allow(agents).to receive(:clock) { now.first }
-      agents.instance_variable_set(:@started, now.first)
+      agents.begin!(now.first)
     end
   end
 
-  # The requests due in these seconds.
-  def due_within(agents, seconds)
+  # Every request for so many seconds, one after the other: when each was due, and its loop.
+  def play(agents, seconds)
+    loops = agents.instance_variable_get(:@loops)
     list = []
-    loop { request = agents.next_due; break if request.last >= 1000 + seconds; list << request }
+    while loops.first.due < 1000 + seconds
+      one = loops.shift
+      list << [ one.due, one.kind, one.number ]
+      now[0] = [ now.first, one.due ].max
+      allow(client).to receive(:call) { |_, path, *| answers[path] } # at once
+      agents.perform(one)
+    end
     list
   end
 
-  it "has every host send a heartbeat in the first minute, and everything at the real fleet's intervals, spread evenly" do
-    list = due_within(agents, 21_600)
-    expect(list.map(&:first).tally).to eq("heartbeat" => 300 * 360, "inventory" => 300 * 24, "poll" => 300 * 72, "config" => 300, "packages" => 300)
-    heartbeats = list.select { |kind, _, _| kind == "heartbeat" }
-    expect(heartbeats.first(300).map { |_, number, _| number }).to eq((1..300).to_a)
-    expect(heartbeats.first(300).map(&:last)).to all(be < 1060)
-    expect(heartbeats.each_cons(2).map { |a, b| (b.last - a.last).round(3) }.uniq).to eq([ 0.2 ])
-    expect(list.map(&:last)).to eq(list.map(&:last).sort)
-    expect(list.group_by { |kind, number, _| [ kind, number ] }.transform_values(&:size).select { |(kind, _), _| kind == "inventory" }.values.uniq).to eq([ 24 ])
+  it "has every host online within an interval, and sends as much as real agents do, not evenly" do
+    list = play(begun(hosts: 300), 3600)
+    beats = list.select { |_, kind, _| kind == "heartbeat" }
+    expect(beats.take_while { |due, _, _| due < 1060 }.map(&:last).uniq.size).to eq(300)
+    counts = list.map { |_, kind, _| kind }.tally
+    # An interval is 5% shorter on average.
+    expect(counts["heartbeat"]).to be_within(300).of(300 * 60 / 0.95)
+    expect(counts["inventory"]).to be_within(60).of(300 * 4 / 0.95)
+    expect(counts["poll"]).to eq(300 * 12)
+    expect(counts["config"] + counts["packages"]).to be_within(35).of(100)
+    each_second = list.map { |due, _, _| due.floor }.tally.values_at(*1000...4600).map(&:to_i)
+    expect(each_second.max).to be > 12 # of about 6.7
+    expect(list.map(&:first)).to eq(list.map(&:first).sort)
   end
 
-  it "hands each request over with the time it was due, however late it comes to it" do
-    expected = due_within(agents, 5).first(8).map(&:last)
-    agents = agents()
-    allow(agents).to receive(:sleep) { |seconds| now[0] += seconds }
-    6.times { agents.send(:queue_next) }
-    now[0] = 1005.0
-    2.times { agents.send(:queue_next) }
-    queue = agents.instance_variable_get(:@queue)
-    given = Array.new(8) { queue.pop }
-    expect(given.map { |_, _, request| request.due }).to eq(expected)
-    expect(given.map { |_, _, request| request.queued }).to eq(expected.first(6) + [ 1005.0, 1005.0 ])
+  it "sends every host's heartbeat and poll at once after a power cut" do
+    list = play(begun(hosts: 300, arrival: "together"), 1)
+    expect(list.first(300).map { |_, kind, number| [ kind, number ] }).to eq((1..300).map { |number| [ "heartbeat", number ] })
+    expect(list.count { |due, kind, _| kind == "poll" && due == 1000 }).to eq(300)
   end
 
-  it "uses the intervals the server asks for" do
-    expect(due_within(agents(hosts: 10, intervals: { "heartbeat" => 120, "poll" => 60, "inventory" => nil }), 900).map(&:first).tally).to include("heartbeat" => 75, "poll" => 150, "inventory" => 10)
-  end
-
-  it "has as many requests in flight as are due in a second, and at least 24" do
-    expect(agents.in_flight).to eq(24)
-    expect(agents(hosts: 10_000).in_flight).to eq(213)
-  end
-
-  it "starts from the agent's own intervals" do
+  it "uses the intervals the server asks for, or the agent's own" do
+    list = play(begun(hosts: 10, intervals: { "heartbeat" => 120, "poll" => 60, "inventory" => nil }), 900)
+    expect(list.map { |_, kind, _| kind }.tally).to include("heartbeat" => be_between(75, 85), "poll" => 150, "inventory" => be_between(10, 12))
     config = Rails.root.join("../agent/src/config.rs").read
     defaults = config.scan(/name: "(\w+)",.*?default_interval: ([\d_]+),/m).to_h.transform_values { |seconds| seconds.delete("_").to_i }
     expect(described_class::INTERVALS).to include("heartbeat" => defaults.fetch("heartbeat"), "inventory" => defaults.fetch("inventory"), "config" => defaults.fetch("config_report"))
+    expect(Rails.root.join("../agent/src/report/config.rs").read).to include("MANIFEST_PATH: &str = \"#{described_class::MANIFEST}\"")
   end
 
-  describe "a request" do
-    let(:connection) { instance_double(Net::HTTP) }
-    let(:sent) { [] }
-
-    before do
-      allow(Net::HTTP).to receive(:new).and_return(connection)
-      %i[ipaddr= use_ssl= ca_file= open_timeout= read_timeout= write_timeout= ssl_timeout= max_retries=].each { |setting| allow(connection).to receive(setting) }
-      allow(connection).to receive(:start).and_yield(connection)
-      allow(connection).to receive(:request) { |request| sent << request; now[0] += 0.2; Net::HTTPOK.new("1.1", "200", "OK") }
+  describe "a turn" do
+    def turn(agents, kind, number = 1)
+      loops = agents.instance_variable_get(:@loops)
+      agents.perform(loops.delete(loops.find { |one| one.kind == kind && one.number == number }))
+      sent.last
     end
 
-    it "goes over HTTPS to this container's own loopback, on a connection of its own, as its host" do
-      agents.send_one("heartbeat", 7, request(1000.0))
-      expect(Net::HTTP).to have_received(:new).with("vm.example.com", 3443, nil)
-      expect(connection).to have_received(:ipaddr=).with("127.0.0.1")
-      expect(connection).to have_received(:use_ssl=).with(true)
-      expect(connection).to have_received(:ca_file=).with("#{dir}/certificate.pem")
-      expect([ sent.sole.path, sent.sole["Authorization"], sent.sole["Connection"], JSON.parse(sent.sole.body) ]).to eq([ "/api/v1/heartbeat", "Bearer fb_0000000007.s-0000000007", "close", { "kind" => "heartbeat" } ])
-      expect(numbers).to have_received(:over).with(request(1000.0), 1000.2, true)
+    it "is one request as its host, counted from when it was due" do
+      agents = begun
+      due = agents.instance_variable_get(:@loops).find { |one| one.kind == "heartbeat" && one.number == 2 }.due
+      now[0] = due + 1
+      expect(turn(agents, "heartbeat", 2)).to eq([ "POST", "/api/v1/heartbeat", { "Content-Type" => "application/json", "Authorization" => "Bearer fb_0000000002.s-0000000002" }, '{"kind":"heartbeat","ubuntu":true}' ])
+      expect(numbers.figures(now.first)).to include(response_ms: 1200)
+      expect(agents.instance_variable_get(:@loops).count { |one| one.kind == "heartbeat" }).to eq(3) # it goes on
     end
 
-    it "is compressed when it lists packages" do
-      agents.send_one("packages", 2, request(1000.0))
-      expect(sent.sole["Content-Encoding"]).to eq("gzip")
-      expect(JSON.parse(Zlib.gunzip(sent.sole.body))).to eq("kind" => "packages", "ubuntu" => true)
-      agents.send_one("packages", 101, request(1000.2)) # light data: past the first 100, hosts have none
-      expect([ sent.last.path, JSON.parse(Zlib.gunzip(sent.last.body)) ]).to eq([ "/api/v1/reports/packages", { "kind" => "no_packages" } ])
+    it "asks what a configuration report must have first, again only whether that changed, and sends none without it" do
+      agents = begun
+      turn(agents, "config")
+      expect(sent.map { |method, path, headers, _| [ method, path, headers["If-None-Match"] ] }).to eq([ [ "GET", "/api/v1/manifest/config", nil ], [ "POST", "/api/v1/reports/config", nil ] ])
+      answers["/api/v1/manifest/config"] = LoadTest::AgentClient::Answer.new(status: 304, headers: {}, body: "")
+      turn(agents, "config")
+      expect(sent[2][2]).to include("If-None-Match" => "\"1\"")
+      expect(sent.size).to eq(4)
+      answers["/api/v1/manifest/config"] = LoadTest::AgentClient::NONE
+      turn(agents, "config") # it goes by what it was told before
+      expect(sent.size).to eq(6)
+      turn(agents, "config", 2) # and without that it waits
+      expect(sent.size).to eq(7)
+      expect(agents.instance_variable_get(:@loops).find { |one| one.kind == "config" && one.number == 2 }.due).to be <= now.first + 5
     end
 
-    it "is dropped when it could not be sent within 10 seconds of when it was due" do
-      agents.send_one("poll", 1, request(990.0))
-      expect(sent.size).to eq(1)
-      agents.send_one("poll", 1, request(990.0))
-      expect(sent.size).to eq(1)
-      expect(numbers).to have_received(:over).with(anything, anything, false)
+    it "sends a configuration report that was not taken again without asking first" do
+      agents = begun
+      answers["/api/v1/reports/config"] = LoadTest::AgentClient::NONE
+      2.times { turn(agents, "config") }
+      expect(sent.map(&:first)).to eq(%w[GET POST POST])
     end
 
-    it "counts as not answered when it fails or is refused" do
-      [ Errno::ECONNREFUSED, Net::ReadTimeout, OpenSSL::SSL::SSLError, EOFError ].each do |error|
-        allow(connection).to receive(:start).and_raise(error)
-        agents.send_one("poll", 1, request(now.first))
-      end
-      allow(connection).to receive(:start).and_return(false)
-      agents.send_one("poll", 1, request(now.first))
-      expect(numbers).to have_received(:over).with(anything, anything, false).exactly(5).times
+    it "sends a report again with the same id when it was not taken" do
+      bodies["inventory"]["debian"] = { "report_id" => "x" }
+      answers["/api/v1/reports/inventory"] = LoadTest::AgentClient::NONE
+      agents = begun
+      first, second = Array.new(2) { turn(agents, "inventory").last }
+      expect(first).to eq(second)
+      answers.delete("/api/v1/reports/inventory")
+      turn(agents, "inventory")
+      expect(turn(agents, "inventory").last).not_to eq(first)
+      expect(numbers.figures(now.first)).to include(requests_answered: be < numbers.figures(now.first)[:requests_due])
+    end
+
+    it "compresses a list of packages, and has none for the hosts without" do
+      input["package_hosts"] = 2
+      agents = begun
+      _, path, headers, body = turn(agents, "packages", 2)
+      expect([ path, headers["Content-Encoding"], JSON.parse(Zlib.gunzip(body)) ]).to eq([ "/api/v1/reports/packages", "gzip", { "kind" => "packages", "ubuntu" => true } ])
+      expect(JSON.parse(Zlib.gunzip(turn(agents, "packages", 3).last))).to eq("kind" => "no_packages")
     end
   end
 
   it "fills in what is a host's own" do
     bodies["inventory"]["debian"] = { "report_id" => "x", "collected_at" => "x", "agent_time" => "x", "hostname" => "x", "machine_id" => "x", "os" => 1 }
+    agents = begun
     first, second = Array.new(2) { agents.body("inventory", 3) }
     expect(first).to include("hostname" => "sim-0000003.example.lan", "machine_id" => Digest::SHA256.hexdigest("m 3")[0, 32], "os" => 1)
     expect(first["report_id"]).to match(/\A\h{8}-/).and not_eq(second["report_id"])
@@ -129,15 +146,35 @@ RSpec.describe LoadTest::Agents do
     expect(bodies["inventory"]["debian"]["hostname"]).to eq("x")
   end
 
+  # The same as the simulator's and the benchmark's own changes, which the server's specs use.
+  it "changes what is new in a report as the fill's own reports change" do
+    reports = LoadTest::Reports.new({ ubuntu_share: 50, pro_share: 10 }, "sim")
+    numbers = { debian: 1, ubuntu: 2 }
+    input.merge!(JSON.parse(JSON.generate(LoadTest::Reports.changes)), "package_hosts" => 2)
+    bodies.replace(%w[inventory config packages].index_with { |kind| numbers.keys.to_h { |distribution| [ distribution.to_s, JSON.parse(JSON.generate(reports.public_send(kind, 1, distribution:))) ] } })
+    agents = begun
+    numbers.each do |distribution, number|
+      [ 1, 7, 30, 40 ].each { |generation| expect(agents.body("packages", number, generation)["packages"]).to eq(FleetSimulator::Phase2.packages(generation, distribution:)) }
+      memory = bodies["inventory"][distribution.to_s]["memory_total_bytes"]
+      expect(agents.body("inventory", number, 2)["memory_total_bytes"]).to eq(memory + 2.gigabytes)
+      expect((0..2).map { |generation| agents.body("config", number, generation)["facts"]["sshd.permitrootlogin"]["value"] }).to eq(%w[prohibit-password no prohibit-password])
+      expect(bodies["inventory"][distribution.to_s]["memory_total_bytes"]).to eq(memory)
+    end
+  end
+
+  it "has something new as often as a real fleet", :changes do
+    agents = begun(hosts: 1)
+    changes = agents.instance_variable_get(:@loops).to_h { |one| [ one.kind, one.instance_variable_get(:@changes) ] }
+    expect(changes).to match("heartbeat" => 0, "poll" => 0, "inventory" => be_within(0.0001).of(1 / 96.0), "config" => be_within(0.0001).of(1 / 28.0), "packages" => be_within(0.0001).of(3 / 28.0))
+  end
+
   RSpec::Matchers.define_negated_matcher :not_eq, :eq
 
   it "waits for the server, then sends each request when it is due and writes the numbers down" do
-    agents = agents(hosts: 6_000)
-    allow(agents).to receive(:clock).and_call_original
+    agents = described_class.new(hosts: 60, arrival: "together", seed: 7, intervals: { "heartbeat" => 0.3 }, input:, client:, numbers:)
     stub_const("#{described_class}::WRITE_EVERY", 0.05)
-    tries = 0
-    allow(TCPSocket).to receive(:new).with("127.0.0.1", 3443) { (tries += 1) == 1 ? raise(Errno::ECONNREFUSED) : instance_double(TCPSocket, close: nil) }
-    allow(agents).to receive(:post).and_return(true)
+    lock = Mutex.new
+    allow(client).to receive(:call) { |_, path, *| lock.synchronize { sent << path }; answers[path] }
     before = Thread.list
     abort_before = Thread.abort_on_exception
     runner = Thread.new { agents.run }
@@ -145,13 +182,14 @@ RSpec.describe LoadTest::Agents do
     (Thread.list - before).each(&:kill)
     runner.join
     Thread.abort_on_exception = abort_before
-    expect(tries).to eq(2)
-    expect(numbers).to have_received(:over).at_least(20).times
-    expect(JSON.parse(File.read("#{dir}/numbers.json"))).to eq("requests_due" => 6.0)
+    expect(client).to have_received(:wait).once
+    expect(sent.count("/api/v1/tasks/poll")).to eq(60)
+    expect(sent.count("/api/v1/heartbeat")).to be_between(120, 300)
+    expect(JSON.parse(File.read("#{dir}/numbers.json"))).to include("behind" => false, "requests_due" => be > 100)
   end
 
   it "does not mind that the numbers cannot be written" do
     allow(File).to receive(:write).and_raise(Errno::ENOSPC)
-    expect(agents.send(:write)).to be_nil
+    expect(begun.send(:write)).to be_nil
   end
 end

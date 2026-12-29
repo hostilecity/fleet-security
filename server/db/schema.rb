@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_607001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_120001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -830,11 +830,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_607001) do
     t.boolean "fell_behind", default: false, null: false
     t.boolean "own_limit", default: false, null: false
     t.string "arrival", default: "gradual", null: false
+    t.bigint "seed"
+    t.integer "caught_up_seconds"
     t.index "(((state)::text <> 'finished'::text))", name: "index_load_test_runs_one_unfinished", unique: true, where: "((state)::text <> 'finished'::text)"
     t.index ["started_by_id"], name: "index_load_test_runs_on_started_by_id"
     t.index ["stopped_by_id"], name: "index_load_test_runs_on_stopped_by_id"
     t.check_constraint "(state::text <> ALL (ARRAY['stopping'::character varying, 'finished'::character varying]::text[])) OR end_reason IS NOT NULL AND ended_at IS NOT NULL", name: "load_test_runs_end_has_reason"
-    t.check_constraint "arrival::text = ANY (ARRAY['gradual'::character varying, 'offline'::character varying]::text[])", name: "load_test_runs_arrival_valid"
+    t.check_constraint "arrival::text = ANY (ARRAY['gradual'::character varying, 'offline'::character varying, 'together'::character varying]::text[])", name: "load_test_runs_arrival_valid"
     t.check_constraint "data::text = ANY (ARRAY['realistic'::character varying, 'light'::character varying]::text[])", name: "load_test_runs_data_valid"
     t.check_constraint "state::text = ANY (ARRAY['requested'::character varying, 'setting_up'::character varying, 'running'::character varying, 'stopping'::character varying, 'finished'::character varying]::text[])", name: "load_test_runs_state_valid"
   end

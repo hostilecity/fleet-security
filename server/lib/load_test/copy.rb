@@ -40,10 +40,11 @@ module LoadTest
     # Whether the hosts are all there.
     attr_reader :filled
 
-    def initialize(hosts:, data:, server:, arrival: "gradual")
+    def initialize(hosts:, data:, server:, arrival: "gradual", seed: 0)
       @hosts = hosts
       @data = data
-      @offline = arrival == "offline"
+      @arrival = arrival
+      @seed = seed
       @server = server
       @processes = {}
     end
@@ -100,7 +101,7 @@ module LoadTest
 
     # What came of the agents' requests in the last minute (AgentNumbers), and how many hosts are online.
     def numbers
-      return {} if @offline
+      return {} if offline?
 
       online, status = Open3.capture2(settings, "timeout", "--signal=KILL", "2", "psql", "--username=cmdb", "--dbname=cmdb_production", "--no-psqlrc", "-Atc", ONLINE, err: File::NULL)
       { **(status.success? ? { hosts_online: online.to_i } : {}), **JSON.parse(File.read(Paths::NUMBERS), symbolize_names: true) }
@@ -110,16 +111,18 @@ module LoadTest
 
     private
 
+    def offline? = @arrival == "offline"
+
     # The agent API only on the loopback. Command-line listeners replace those of config/puma.rb.
     def serve
-      return run(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{Paths::PAGES}") if @offline
+      return run(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{Paths::PAGES}") if offline?
 
       make_certificate
       run(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{Paths::PAGES}",
           "--bind", "ssl://#{LISTEN}?cert=#{Paths::CERTIFICATE}&key=#{Paths::KEY}&no_tlsv1=true&no_tlsv1_1=true&verify_mode=none")
       run(:jobs, "#{ROOT}/bin/jobs")
       intervals = { "poll" => @server["poll_seconds"], **@server["agent_intervals"].to_h.transform_keys { |name| name.delete_suffix("_seconds") } }.compact
-      run(:agents, "#{ROOT}/bin/load-test-agents", @hosts.to_s, JSON.generate(intervals))
+      run(:agents, "#{ROOT}/bin/load-test-agents", @hosts.to_s, JSON.generate(arrival: @arrival, seed: @seed, intervals:))
     end
 
     # RSA with 2,048 bits, as the real server's certificate usually is, so a new connection costs as much.

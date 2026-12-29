@@ -31,7 +31,7 @@ RSpec.describe "Load test check-in", type: :request do
     allow(LoadTest::RealServer).to receive(:failing).and_return([])
     run = load_test_run
     check_in
-    expect(response.parsed_body).to include("command" => "run", "run" => { "id" => run.id, "hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual" })
+    expect(response.parsed_body).to include("command" => "run", "run" => { "id" => run.id, "hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual", "seed" => run.seed })
     check_in(report.merge(state: "setting_up", run: run.id, hosts_done: 0, disk_used_bytes: 0, answer_ms: 12).to_json)
     expect(run.reload.state).to eq("setting_up")
     check_in(report.merge(ended: { run: run.id, reason: "disk", at: Time.current.to_i, figure: 5 }).to_json)
@@ -61,10 +61,10 @@ RSpec.describe "Load test check-in", type: :request do
 
   it "takes the agents' figures only together, so a page never lacks one" do
     test = report.merge(state: "running", run: 1, hosts_done: 1, disk_used_bytes: 1)
-    figures = { requests_due: 6.4, requests_answered: 6.4, own_limit: false, behind: false }
+    figures = { requests_due: 6.4, requests_answered: 6.4, own_limit: false, behind: false, agents_seconds: 90 }
     figures.each_key { |name| expect(LoadTest::CheckInReport.parse(test.merge(figures.except(name)).to_json)).to be_nil, name.to_s }
-    expect(LoadTest::CheckInReport.parse(test.merge(response_ms: 40).to_json)).to be_nil
-    [ {}, { hosts_online: 5 }, figures, figures.merge(response_ms: 40, hosts_online: 5) ].each { |more| expect(LoadTest::CheckInReport.parse(test.merge(more).to_json)).to be_present, more.to_s }
+    %i[response_ms late_seconds].each { |name| expect(LoadTest::CheckInReport.parse(test.merge(name => 40).to_json)).to be_nil }
+    [ {}, { hosts_online: 5 }, figures, figures.merge(response_ms: 40, late_seconds: 7, hosts_online: 5) ].each { |more| expect(LoadTest::CheckInReport.parse(test.merge(more).to_json)).to be_present, more.to_s }
   end
 
   it "takes one at a time: a second is refused at once" do
