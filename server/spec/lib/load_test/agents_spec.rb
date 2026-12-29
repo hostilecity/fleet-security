@@ -53,22 +53,24 @@ RSpec.describe LoadTest::Agents do
     # An interval is 5% shorter on average.
     expect(counts["heartbeat"]).to be_within(300).of(300 * 60 / 0.95)
     expect(counts["inventory"]).to be_within(60).of(300 * 4 / 0.95)
-    expect(counts["poll"]).to eq(300 * 12)
+    expect(counts["poll"]).to be_within(100).of(300 * 12 / 0.95)
     expect(counts["config"] + counts["packages"]).to be_within(35).of(100)
     each_second = list.map { |due, _, _| due.floor }.tally.values_at(*1000...4600).map(&:to_i)
     expect(each_second.max).to be > 12 # of about 6.7
     expect(list.map(&:first)).to eq(list.map(&:first).sort)
   end
 
-  it "sends every host's heartbeat and poll at once after a power cut" do
-    list = play(begun(hosts: 300, arrival: "together"), 1)
+  it "sends every host's heartbeat at once after a power cut, and its poll at some time in the first minute" do
+    list = play(begun(hosts: 300, arrival: "together"), 60)
     expect(list.first(300).map { |_, kind, number| [ kind, number ] }).to eq((1..300).map { |number| [ "heartbeat", number ] })
-    expect(list.count { |due, kind, _| kind == "poll" && due == 1000 }).to eq(300)
+    polls = list.select { |_, kind, _| kind == "poll" }
+    expect(polls.map(&:last)).to match_array(1..300)
+    expect(polls.map { |due, _, _| due.floor }.tally.values.max).to be < 20 # of about 5 in each second
   end
 
   it "uses the intervals the server asks for, or the agent's own" do
     list = play(begun(hosts: 10, intervals: { "heartbeat" => 120, "poll" => 60, "inventory" => nil }), 900)
-    expect(list.map { |_, kind, _| kind }.tally).to include("heartbeat" => be_between(75, 85), "poll" => 150, "inventory" => be_between(10, 12))
+    expect(list.map { |_, kind, _| kind }.tally).to include("heartbeat" => be_between(75, 85), "poll" => be_between(150, 167), "inventory" => be_between(10, 12))
     config = Rails.root.join("../agent/src/config.rs").read
     defaults = config.scan(/name: "(\w+)",.*?default_interval: ([\d_]+),/m).to_h.transform_values { |seconds| seconds.delete("_").to_i }
     expect(described_class::INTERVALS).to include("heartbeat" => defaults.fetch("heartbeat"), "inventory" => defaults.fetch("inventory"), "config" => defaults.fetch("config_report"))
@@ -173,6 +175,7 @@ RSpec.describe LoadTest::Agents do
   it "waits for the server, then sends each request when it is due and writes the numbers down" do
     agents = described_class.new(hosts: 60, arrival: "together", seed: 7, intervals: { "heartbeat" => 0.3 }, input:, client:, numbers:)
     stub_const("#{described_class}::WRITE_EVERY", 0.05)
+    stub_const("LoadTest::AgentLoop::SPLAYS", LoadTest::AgentLoop::SPLAYS.merge("poll" => 0.5)) # so that each host polls once in this second
     lock = Mutex.new
     allow(client).to receive(:call) { |_, path, *| lock.synchronize { sent << path }; answers[path] }
     before = Thread.list

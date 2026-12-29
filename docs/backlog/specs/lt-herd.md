@@ -13,10 +13,11 @@ Implementation details for the GitHub issue with this key. The issue states only
 | | Heartbeat | Poll for tasks | Inventory | Configuration | Packages |
 |---|---|---|---|---|---|
 | Interval | 60 s | 5 min | 15 min | 6 h | 6 h |
-| Shorter each time by | up to 10% | nothing | up to 10% | up to 10% | up to 10% |
-| First one after a restart | at once | at once | within 60 s | within 10 min | within 10 min |
+| Shorter each time by | up to 10% | up to 10% | up to 10% | up to 10% | up to 10% |
+| First one after a restart | at once | within 60 s | within 60 s | within 10 min | within 10 min |
 
-- The intervals are the real server's settings where it has them. An interval counts from the answer, except a poll's: that counts from when the poll began. So hosts that polled together do so again every 5 minutes, until one of their polls fails and is tried again at random.
+- The intervals are the real server's settings where it has them. An interval counts from the answer, except a poll's: that counts from when the poll began.
+- **The polls are those of the agent after 0.2.1** ([#659](https://github.com/hostilecity/fleet-security/issues/659)). Agents up to 0.2.1 poll at once after a restart and then every 5 minutes exactly, so hosts that started together go on polling in the same second.
 - **Before a new configuration report** the agent asks for the fact manifest, and later only whether it has changed. Without an answer it goes by the one it has. A report that was not taken is sent again without asking.
 - **Without an answer** it tries again at random within 5 seconds, then 10, 20 and so on to 5 minutes, never within one. After 401, 403 or 426 it waits about half an hour. `429 rate_limited` is waited out, and `503 overloaded` by the reports only, both with a little more at random and for at most 15 minutes. It gives up after 10 seconds without a connection and 30 without an answer.
 - A report that was not taken is sent again with the same id, until it is an interval old.
@@ -24,7 +25,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 ## Hosts come online
 
 - **Gradually** (default): the fleet has run for long. Each loop has a phase of its own, anywhere in its interval, so all hosts are online within one heartbeat interval. Requests bunch up by chance.
-- **All at once:** every agent starts at the same moment. That is a heartbeat and a poll from every host, then the reports as the agent spreads them. Heartbeats stay bunched for some minutes, since an interval varies by only 10%.
+- **All at once:** every agent starts at the same moment. That is a heartbeat from every host, then the polls and reports as the agent spreads them. It shows a fleet whose agents all have #659. **Real hosts on 0.2.1 or older are harder on the server** until they are updated: all their polls come at the start, and again together every 5 minutes. Heartbeats stay bunched for some minutes, since an interval varies by only 10%.
 - **Stay offline:** as before.
 
 The random numbers come from one seed, made at the start and kept with the run (`seed`). The same seed gives the same phases, waits and changes. The times still depend on when the server answers.
@@ -45,16 +46,18 @@ So for 1,000 hosts about 65 reports an hour are stored as snapshots, evaluated a
 - **No request waits for a slot or is dropped.** Each host has its own connections, so an answer that takes 2 seconds keeps no other request waiting, and one that the agents came to late is still sent.
 - **The server fell behind** when it took over 2 seconds for over 1% of a minute's requests, or did not answer them. **The test's own limit** is when the agents lost over half a second for over 1%. Both can be true.
 - **The time to catch up** (all at once) counts from the moment the agents start until every host was online and the last request was over that was not answered within 2 seconds of when it was due. It is known once a whole minute was answered in time with every host online. The agents' own time is in it, so it never flatters the server.
-- **"Caught up" is not the end of the burst.** The agents spread their first configuration and package reports over 10 minutes, about 200 a minute at 1,000 hosts, and all polls come together every 5. A server can fall behind again, and then the page and the summary say so.
+- **"Caught up" is not the end of the burst.** The agents spread their first configuration and package reports over 10 minutes, about 200 a minute at 1,000 hosts. A server can fall behind again, and then the page and the summary say so.
 - Until then the page says "The server has not caught up yet.", or that the test reached its own limit when only the agents were late. Neither is for good. Two minutes after the start (one heartbeat interval and a minute) the server's part stays until it has caught up, which clears both. The 4 minutes for "Its limit is higher" begin after it. If it has not caught up a minute after each host should have sent a second heartbeat, and the test ends as asked, the summary says "This server did not keep up".
 
-**What one process can do:** a request costs it about 2 ms of processor time on the 2-core machine of the measurements, so about 500 a second.
+**What one process can do:** a request costs it about 2 ms of processor time on the 2-core machine of the measurements, so about 500 a second. The figures for hosts at once are from before #659, with every host's poll at the start.
 
-- **1,000 hosts at once** are 2,000 requests. Against a stand-in that answers at once, on the same two cores, 95% were over within 6 seconds. All of that was told to be the agents' own.
+- **1,000 hosts at once** were 2,000 requests. Against a stand-in that answers at once, on the same two cores, 95% were over within 6 seconds. All of that was told to be the agents' own.
 - A server that answers faster than that is measured as no faster: its time to catch up is then the agents'.
 - **Above about 1,000 hosts at once** more processes are needed: with 2,000, a tenth of the requests to that stand-in were called the server's fault. [LT-LIMIT](lt-limit.md) adds them. Gradually, one process is enough for about 10,000 hosts, which send 220 requests a second.
 
 ## Measured
+
+**These figures are from agents without #659,** as they are up to 0.2.1. With it they are still to be measured.
 
 All at once, on 2026-12-29, on 2 cores with nothing else running. The copy had two web processes and shared the cores with its database, its jobs and the agents. Each run went on for 11 minutes after the start, one of them for 26.
 
@@ -69,7 +72,7 @@ All at once, on 2026-12-29, on 2 cores with nothing else running. The copy had t
 | Verdict | "This server did not keep up with 1,000 hosts" | the same | "All 300 hosts stayed online" |
 | Memory at the most | 2.0 to 2.1 GB | 1.5 to 1.6 GB | 1.8 GB |
 
-**The verdict at 1,000 hosts is the polls',** not the start. In the run of 26 minutes all 1,000 came in the same second in each of six rounds, since none failed. The minute's figures hold such a round for a minute, and between them the server was never behind. 1,000 requests in one second is more than two web processes on these cores answer in 2. It is what the agents of today would do to a server, and [#659](https://github.com/hostilecity/fleet-security/issues/659) changes them. The times count from when a poll was due, so the agents' own part is in them.
+**The verdict at 1,000 hosts is the polls',** not the start. In the run of 26 minutes all 1,000 came in the same second in each of six rounds, since none failed. The minute's figures hold such a round for a minute, and between them the server was never behind. 1,000 requests in one second is more than two web processes on these cores answer in 2. It is what agents up to 0.2.1 do to a server, and #659 changes that. The times count from when a poll was due, so the agents' own part is in them.
 
 ## Test notes
 
