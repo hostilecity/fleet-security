@@ -801,6 +801,7 @@ details.bucket > .inner { padding: var(--s2) 0 var(--s4); }
 .controls h3 { margin: 0 0 var(--s1); }
 .controls ul { margin: var(--s1) 0 0; padding-left: 1.125rem; }
 .controls .src { font-size: var(--text-xs); color: var(--text-muted); margin: var(--s1) 0 0; }
+td.decision > a { display: inline-block; min-height: 1.5rem; line-height: 1.5rem; }
 td.decision .state-note { overflow-wrap: anywhere; }
 .per-host { margin: var(--s2) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .per-host li { border-bottom: 1px solid var(--line); padding: var(--s2) 0; }
