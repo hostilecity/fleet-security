@@ -1425,8 +1425,8 @@
     - "A cloud-init example installs and enrolls a VM at first boot with only that VM's own one-time token."
     - "A signed apt repository is offered, or the ADR says why the agent's own update channel rules it out."
   blocked_by: []
-  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Whether an apt repository is wanted, given ADR 0018."]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md, docs/decisions/0049-self-hosted-install.md]
+  questions: []
 
 - key: CIS-KERNEL
   title: "FR-6.9: sysctl and kernel module facts and rules"
@@ -1705,8 +1705,8 @@
     - "A `doctor` command checks settings, database rights, clock, certificates, hostnames and outbound access, and says how to fix each."
     - "Signed, versioned images are published with an SBOM and provenance, and upgrade and rollback are documented and tested."
   blocked_by: []
-  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Where images are published (proposed: ghcr.io/hostilecity)."]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md, docs/decisions/0049-self-hosted-install.md]
+  questions: []
 
 - key: SELF-HOST-AIRGAP
   title: "FR-6.15: run without internet access"
@@ -1719,8 +1719,8 @@
     - "One command or upload imports it as a whole or not at all, and an older bundle is refused."
     - "Data sources shows the bundle's date and warns when it is stale."
   blocked_by: [SELF-HOST, ACCESS-OIDC]
-  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Who holds the bundle key."]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md, docs/decisions/0049-self-hosted-install.md]
+  questions: []
 
 - key: OPS-SCALE
   title: "FR-6.15: high availability guide, tested at 10,000 and 100,000 hosts"
@@ -1907,6 +1907,20 @@
   decisions: [docs/decisions/0039-load-test.md]
   questions: []
 
+- key: LT-HERD
+  title: "FR-S.8: load test agents as sporadic as real ones, and all at once"
+  milestone: 12
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-S.8]
+  goal: "Simulated agents send when real ones would, some of their reports have something new, and a test can start every host at the same moment and show how long the server takes to catch up."
+  done:
+    - "Each simulated host has its own phase and the real agent's jitter, start-up delays and retries, from a seed kept with the run, and a realistic share of its reports changes, so that evaluation and matching run (specs)."
+    - "With All at once, 1,000 hosts start at the same moment, and the page and the summary show how long it took until every host was online and every request was answered in time again (Deploy CI)."
+    - "The time that the agents need themselves is told apart from the server's, also in a burst (specs), and the documents say how many hosts one process can start at once."
+  blocked_by: [LT-AGENTS]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
 - key: LT-WARNING
   title: "FR-S.8: warn when the server is small for the chosen load test"
   milestone: 12
@@ -1917,7 +1931,7 @@
     - "For too few cores, too little memory, or settings that use too few cores, the box names what the server has and about what is needed, and Start stays on (specs)."
     - "Above 50,000 hosts it says that no single server is expected to keep them all active, and gives no core count."
     - "The figures are the server's own, not the container's limits, and a refusal comes first in the same box."
-  blocked_by: [LT-AGENTS]
+  blocked_by: [LT-HERD]
   decisions: [docs/decisions/0039-load-test.md]
   questions: []
 

@@ -21,6 +21,7 @@ bin/benchmark seed --hosts 100000 --package-hosts 10000 --ubuntu-share 50 --pro-
 bin/benchmark queries                                     # statements, rows, and time per agent request
 bin/benchmark explain                                     # EXPLAIN (ANALYZE, BUFFERS) of the hot paths
 bin/benchmark jobs                                        # per-host cost of the fleet-wide jobs
+bin/benchmark exports                                     # time and memory of each export
 ```
 
 For the HTTP load test, start a production-mode server on the same databases in another terminal (production settings, eager loading, quiet logs; one Puma process unless `WEB_CONCURRENCY` is set), then run the load from the first:
@@ -48,6 +49,7 @@ bin/benchmark load --url http://127.0.0.1:3001 --agent-host agent.example.lan --
 | `queries` | Each seeded host sends its own distribution's reports (a mixed seed records its shares on the Debian template's tags). Each agent request in process through the whole Rails stack, for `--samples` hosts: wall and SQL time (median, p99), statements, rows, request and response bytes. `--verbose` lists the statements, so a review can see a new one. |
 | `explain` | Runs each hot path (liveness, fleet list, compliance, the distribution filter on both and the Data sources host counts (UB-DASH), the Findings page, task list, audit log, retention, advisory re-matching, CIS evaluation, vulnerability matching, the packages and vulnerabilities tabs, task jobs, host page) in a rolled-back transaction, and prints EXPLAIN (ANALYZE, BUFFERS) for every statement it sent. Sequential scans of large tables are flagged: those statements grow with the fleet. |
 | `jobs` | Times the jobs whose cost grows with the fleet (median, min, max of `--repeat` runs) and the cost per host, chunk, or row. CIS evaluation and matching run once untimed first: the seed leaves findings that the first run reopens, and the first matching run matches the chunks. Matching is timed as host transitions (per host), every chunk matched again (per chunk), and an advisory import of one changed source: its chunks matched again (per chunk) and the whole re-match with the transitions of the hosts on them (per affected host). On a mixed seed the chunk and import lines come once per matching profile the hosts use, the import changing a source in that profile's ecosystem only, so a Ubuntu import's lines show it touches no Debian chunk (UB-MATCH). The triage probes (VT-BUCKETS) time, rolled back, a KEV listing of one CVE every package host has (the base of its verdicts, per chunk, then the run's re-triage of its hosts, per affected host), the base of 100 changed tracker CVEs (per CVE), every verdict's base again (per verdict), and `host_compliance_counts` (per package host). Retention is timed twice, rolled back: the row deletes (`Retention.prune!`: tables that are not partitioned, and a converted table's legacy partition) per row, and dropping the partitions past the window (`Retention.retire!`) per partition, with a line saying how many partitions, rows, and kept rows moved forward. |
+| `exports` | Makes each kind of export as CSV and JSON Lines and downloads it as text, as the job and the request do (EXPORT-CSV): rows, time, the longest batch, sizes, and the most memory the process took beyond the loaded app. It stops with an error above 256 MB (FR-6.7). Linux only. For a CVE's hosts the seed needs `--advisories-per-source`. |
 | `load` | Closed-loop HTTP load, each request as the next seeded host: throughput, p50, p90, p99, status counts, payload sizes, and what the database did during the run: commits and rows written; for `hosts` and `host_liveness`, the updates, their HOT share, dead tuples, and how much the table and its indexes grew; and the write-ahead log the run made in the benchmark database (read back with `pg_walinspect`, which needs a superuser; other databases on the server are left out), by relation. `--kind mix` sends the default intervals' proportions (per agent per hour: 60 heartbeats, 120 task polls, 4 inventory reports, and one config and one package report every 6 hours). |
 
 **CIS results on a mixed fleet (#406).** `bin/rails runner script/benchmark/ub_cis_skip.rb prepare|evaluate|readers|prune|reset`, after a seed: `prepare` gives every host with an even id Ubuntu 26.04's os-release (until UB-SEED, #401, gives the seed an Ubuntu share) and imports both starter rule files; `evaluate` times a first evaluation of every host and a steady sample; `readers` times the rules list's counts and a version page's; `prune` times deleting the rows the evaluator no longer keeps. Each runs on the code before #406 too (prune excepted), so one database measures both.
@@ -77,6 +79,20 @@ From the scale assessment (November 2026): a container with 2 CPUs and 7 GB of m
 | Liveness evaluation | 0.1 s a minute when nothing changes; 12.6 s when every host goes offline at once |
 | CIS evaluation | 32 ms a host (development mode) |
 | Vulnerability matching | 71 ms a host (development mode) |
+
+### Exports (#556, ADR 0047)
+
+3,000 hosts, 2,400 of them with packages (`--hosts 3000 --package-hosts 2400 --package-variants 100`), every finding opened: 1,080,450. PostgreSQL 16 on 2 CPUs with other work on them. Memory is the process's peak beyond the loaded app, one export after another in one process, so it never falls. CIS results are from a run of their own.
+
+| Export | Rows | Made in | Longest batch | Text | Stored | Memory, made | Memory, downloaded as text |
+|---|---|---|---|---|---|---|---|
+| Findings, CSV | 1,080,450 | 116 s (159 s in another run) | 0.7 s | 265 MB | 8.6 MB | 26 MB | 131 MB |
+| Findings, JSON Lines | 1,080,450 | 89 s | 0.8 s | 677 MB | 11.9 MB | 131 MB | 131 MB |
+| CIS results, CSV | 429,143 | 68 s | 1.7 s | 149 MB | 9.1 MB | 51 MB | 109 MB |
+| CIS results, JSON Lines | 429,143 | 40 s | 1.1 s | 250 MB | 10.6 MB | 118 MB | 146 MB |
+| Audit log, CSV | 40,149 | 4 s | 0.2 s | 5 MB | 0.4 MB | 175 MB (after the others) | 175 MB |
+
+The seed's rows are alike, so they compress far better than a real fleet's.
 
 ### Retention by partition (#195, ADR 0027)
 
@@ -339,3 +355,5 @@ The seeded Debian template holds no kernel and no shim, so these checksums do no
 | `VulnerabilityQuickWins.build!` | 0.34 s |
 | At 50 hosts (the spec, test mode) | 23 statements, as at 10 hosts; 0.04 s |
 | Measured again after the review (#622), the machine shared with other work: 7,725 hosts with a known exploited flaw, 30% of hosts that cannot take updates | `GET /` 0.50 to 0.65 s; its own reads about 0.4 s: the packages' hosts and findings, and which hosts can take the update, 225 to 265 ms; which steps fix a known exploited flaw 98 ms. `/hosts?fix=known_exploited` 0.35 to 0.40 s |
+
+**Fleet list (#542, UX-FLEET).** 2026-12-28, the same machine and 10,000 hosts as the overview's (345 not evaluated, 250 silent), medians of 7, the statements of `FleetList` alone. The tabs' counts: 24 ms. A first page and the one after it: 4 and 11 ms by exposure, 3 and 20 ms for "Act first", 13 and 52 ms for "Silent or not evaluated", whose two groups no index has in order. With every host silent, as after an outage: 65 and 155 ms, and the counts 40 ms. A filtered total: under 1 ms, or 5 ms for that view.

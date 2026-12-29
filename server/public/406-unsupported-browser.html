@@ -4,11 +4,13 @@
     <title>Browser not supported · Fleet Security</title>
     <meta charset="utf-8">
     <meta name="viewport" content="initial-scale=1, width=device-width">
+    <meta name="color-scheme" content="light dark">
     <meta name="robots" content="noindex, nofollow">
     <!-- Served by ActionDispatch::PublicExceptions, without the app's layout or assets, so the style is inline.
          Its colours are the tokens of app/assets/stylesheets/application.css, copied. -->
     <style>
     :root { color-scheme: light; --surface: #fbfcfb; --surface-rail: #eff3f1; --text: #14252c; --text-muted: #52646a; --line: #d9e0dd; --accent: #125a70; --brand-lamp: #2f9a4c; }
+    @media screen and (prefers-color-scheme: dark) { :root { color-scheme: dark; --surface: #0f1b20; --surface-rail: #0a1418; --text: #e4ecea; --text-muted: #9fb2b4; --line: #25373e; --accent: #7ec3d6; } }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--surface); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
     header { background: var(--surface-rail); border-bottom: 1px solid var(--line); padding: 0 1.25rem; }

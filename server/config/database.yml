@@ -162,7 +162,9 @@ production:
     <<: *default
     database: cmdb_production
     username: cmdb
-    password: <%= ENV["DATABASE_PASSWORD"] %>
+    # In base64, so that a password with a sign that means something in YAML (#, *, %, @, a number) arrives byte for byte,
+    # and never stands in a YAML error. nil when there is none.
+    password: <%= "!binary #{[ ENV["DATABASE_PASSWORD"] ].pack("m0")}" unless ENV["DATABASE_PASSWORD"].to_s.empty? %>
   cache:
     <<: *primary_production
     database: cmdb_production_cache

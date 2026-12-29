@@ -30,9 +30,9 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
 ```sh
-bin/rails rules:import FILE=config/rules/debian-13.yml
-bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
-bin/rails rules:list
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
+docker exec fleet-cmdb bin/rails rules:list
 ```
 
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:
@@ -136,8 +136,8 @@ net.ipv4.conf.*.accept_redirects = 0
 **To apply the new rules,** in this order:
 
 1. Deploy the server.
-2. Update **every** agent, and wait until no host shows an older version.
-3. Import both files again. The import adds these rules. 25 older ones get a new text, with the same check.
+2. Update **every** agent, and wait until no host shows an older version. Then wait 10 minutes more: an agent's first configuration report comes up to that long after its restart.
+3. Import both files again. The import adds these rules. 7 older ones in each get a new text, with the same check.
 
 Until a host's updated agent reports, the rules are **not readable** on it, never passed. So if you import first, each rule changes twice on each host: to not readable, then to pass or fail. That writes the history twice: in the review of #599, about 460,000 rows more for 10,001 hosts. A host that was offline during the update does the same when it comes back. It raises no alert: a check's first readable result on a host never does.
 
@@ -234,12 +234,12 @@ In the dashboard, open **Exceptions**, or **Add exception** beside a failing che
 The same from a shell on the server:
 
 ```sh
-bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
-bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
-bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
-bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
-bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
-bin/rails cis_exceptions:end ID=12
+docker exec fleet-cmdb bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
+docker exec fleet-cmdb bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
+docker exec fleet-cmdb bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
+docker exec fleet-cmdb bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
+docker exec fleet-cmdb bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
+docker exec fleet-cmdb bin/rails cis_exceptions:end ID=12
 ```
 
 - **A tag's exception follows the tag.** Hosts gain and lose it as their tags change, new hosts included.

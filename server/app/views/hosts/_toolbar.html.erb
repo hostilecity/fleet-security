@@ -1,0 +1,53 @@
+<%# Search, the filters behind one button and as chips, the row height and the columns (UX-FLEET #542). Every filter is in the URL. The
+    height and the columns are the operator's own: a change is sent at once, and by its button where no script runs. %>
+<% floating = { controller: "keep-open floating", action: "turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave" } %>
+<% edits = { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } %>
+<% saves = { controller: "submit-on-change", action: "change->submit-on-change#changed turbo:before-morph-attribute->submit-on-change#protect turbo:submit-end->submit-on-change#sent" } %>
+<% here = @fleet.list_params.merge(KeysetPage.cursor(params), { view: @current_view&.id }.compact).to_query %>
+<div class="toolbar">
+  <%= form_with url: hosts_path, method: :get, class: "search", html: { role: "search" }, data: { turbo_action: "replace", **edits } do %>
+    <%= icon(:search) %><label class="visually-hidden" for="q">Search hosts</label><%= search_field_tag :q, @fleet.q, placeholder: "Name or hostname", maxlength: 100 %>
+    <% @fleet.list_params.except(:q).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+  <% end %>
+  <%= tag.details class: "pop", id: "filter", data: floating do %>
+    <summary class="btn quiet"><%= icon(:filter) %>Filter</summary>
+    <%= form_with url: hosts_path, method: :get, class: "pop-body filters", id: "filters", html: { "aria-label": "Filters" }, data: edits do %>
+      <% fleet_carried(@fleet).each do |name, value| %><%= hidden_field_tag name, value, id: nil %><% end %>
+      <label>Exposure<%= select_tag :exposure, options_for_select(FleetList::EXPOSURE_FILTERS.map { |key, (label, _)| [ label, key ] }, @fleet.exposure), include_blank: "Any" %></label>
+      <label>Agent<%= select_tag :status, fleet_agent_options(@fleet, @terminated_after), include_blank: "Any" %></label>
+      <label>Findings<%= select_tag :findings, fleet_findings_options(@fleet.findings), include_blank: "Any" %></label>
+      <label>Work<%= select_tag :work, options_for_select(FleetList::WORK_FILTERS.map { |key, (label, _)| [ label, key ] }, @fleet.work), include_blank: "Any" %></label>
+      <label>Distribution<%= select_tag :distribution, options_for_select(FleetDistributions.options, @fleet.distribution), include_blank: "Any" %></label>
+      <label>Baseline<%= select_tag :baseline, options_for_select(FleetList::BASELINE_FILTERS.invert, @fleet.baseline), include_blank: "Any" %></label>
+      <label>Tag<%= select_tag :tag, options_for_select(@tags | [ @fleet.tag ].compact, @fleet.tag), include_blank: "Any" %></label>
+      <label>Agent health<%= select_tag :health, options_for_select({ "Restarted #{FleetList.restart_filter_label.downcase_first}" => "restarts", "Recovery mode not set up" => "recovery" }, @fleet.restarts ? "restarts" : (@fleet.recovery && "recovery")), include_blank: "Any" %></label>
+      <label>Sort by<%= select_tag :sort, fleet_sort_options(@fleet) %></label>
+      <div class="actions"><%= link_to "Clear", hosts_path, class: "btn quiet" %><button class="btn" type="submit">Show hosts</button></div>
+    <% end %>
+  <% end %>
+  <% if @fleet.filtered? %>
+    <ul class="applied-chips" aria-label="Filters in use" id="chips">
+      <% fleet_chips(@fleet).each do |name, words| %>
+        <li class="chip" id="chip_<%= name %>"><%= words %><%= link_to icon(:close), hosts_path(@fleet.list_params.except(name)), "aria-label": "Remove filter: #{words}" %></li>
+      <% end %>
+    </ul>
+  <% end %>
+  <span class="grow"></span>
+  <%= form_with url: layout_hosts_path, method: :patch, id: "density", data: saves do %>
+    <%= hidden_field_tag :query, here, id: nil %>
+    <fieldset class="seg"><legend class="visually-hidden">Row height</legend>
+      <% FleetLayout::DENSITIES.each do |key, name| %><%= radio_button_tag :density, key, @layout.density == key, id: "density_#{key}" %><label for="density_<%= key %>"><%= name %></label><% end %>
+    </fieldset>
+    <noscript><button class="btn quiet" type="submit">Save</button></noscript>
+  <% end %>
+  <%= tag.details class: "pop right", id: "columns", data: floating do %>
+    <summary class="btn quiet"><%= icon(:columns) %>Columns</summary>
+    <%= form_with url: layout_hosts_path, method: :patch, class: "pop-body column-list", data: saves do %>
+      <%= hidden_field_tag :query, here, id: nil %><%= hidden_field_tag "columns[]", "", id: nil %>
+      <% FleetLayout::COLUMNS.each do |key, (name, _)| %>
+        <label><%= check_box_tag "columns[]", key, @layout.show?(key), id: "column_#{key}" %><span><%= name %></span><span class="no-room for-<%= key %>">No room at this width</span></label>
+      <% end %>
+      <noscript><button class="btn quiet" type="submit">Save</button></noscript>
+    <% end %>
+  <% end %>
+</div>

@@ -34,7 +34,7 @@ module LoadTest
       return if refused
 
       LoadTestRun.transaction do
-        run = LoadTestRun.create!(hosts:, data:, minutes:, arrival:, started_by: operator, sizing: report.slice("cores", "memory_bytes", "limit_bytes").merge(RealServer.settings.as_json),
+        run = LoadTestRun.create!(hosts:, data:, minutes:, arrival:, seed: SecureRandom.random_number(1..(2**53)), started_by: operator, sizing: report.slice("cores", "memory_bytes", "limit_bytes").merge(RealServer.settings.as_json),
                                   online_at_start: RealServer.online_hosts, failing_at_start: RealServer.failing)
         Audit.record(actor: operator, action: Audit::Actions::LOAD_TEST_STARTED, target: run, changes: { simulated_hosts: hosts, data:, minutes:, arrival: })
         run

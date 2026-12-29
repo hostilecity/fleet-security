@@ -1,5 +1,6 @@
 <% content_for :title, "Audit log" %>
-<div class="page-head"><div><h1>Audit log</h1><p>Every change to hosts, credentials, onboarding, operators, and settings. Read-only; entries are never edited or deleted.</p></div></div>
+<div class="page-head"><div><h1>Audit log</h1><p>Every change to hosts, credentials, onboarding, operators, and settings. Read-only; entries are never edited or deleted.</p></div>
+  <% if @log.valid? %><div class="actions"><%= render "exports/button", kind: "audit_log", filters: @log.filter_params %></div><% end %></div>
 <% if @log.invalid_cursor? %>
   <div class="notice" role="status" id="invalid_cursor"><strong>That page link is not valid, so this shows the newest entries.</strong></div>
 <% end %>

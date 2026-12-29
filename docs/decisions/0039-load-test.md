@@ -3,6 +3,7 @@
 - Status: Accepted (approved by the owner, 2026-12-27, through the lead; PR #534)
 - Decision issue: DEC-39
 - Requirements: `FR-S.8`, `FR-S.3`, `FR-S.4`, `NFR-3`, `NFR-4`, `AC-5.1` to `AC-5.6`
+- Amended: 2026-12-28 ([Amendment 1](#amendment-1-sporadic-agents-and-all-hosts-at-once-2026-12-28)), asked for by the owner
 - Builds on: [ADR 0019](0019-scale-direction.md), [ADR 0025](0025-first-scale-step.md) (an optional second container), [ADR 0026](0026-dashboard-summaries-and-keyset-pages.md)
 
 ## Context
@@ -116,9 +117,9 @@ One row per test in the real database, with its settings, who started and stoppe
 
 ## What the numbers mean
 
-They are an estimate for this server under a steady fleet that changes nothing. They are neither a floor nor a ceiling:
+They are an estimate for this server under a steady fleet. They are neither a floor nor a ceiling:
 
-- **Higher than a real fleet's:** reports never change, so there is almost nothing to evaluate or match. No tasks, updates or enrolments run. With light data the tables are small. The test's PostgreSQL serves nothing else, and has its own version and settings.
+- **Higher than a real fleet's:** no advisories arrive, and no tasks, updates or enrolments run. With light data the tables are small. The test's PostgreSQL serves nothing else, and has its own version and settings.
 - **Lower:** the agents share the test's CPU limit, and the real server keeps half a core and goes first.
 
 A million agents would send about 21,200 requests a second on today's default intervals.
@@ -192,4 +193,14 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 - The benchmark's seeding code runs in production mode for the first time. It refuses any database but the test's own.
 - A rollback to a commit from before this feature leaves the idle container in place, with no test data. `upgrades.md` has the one command that removes it.
 - **Two issues of [ADR 0040](0040-self-hosted-enterprise.md) look alike and stay apart:** UX-DEMO (#546) seeds a small believable fleet on a developer's machine to look at, and OPS-SCALE (#583) publishes figures and a tested layout with several servers. The load test finds the limit of the server it runs on. OPS-SCALE may use its figures later.
-- Built by the seven issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).
+- Built by the eight issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).
+
+## Amendment 1: Sporadic agents, and all hosts at once (2026-12-28)
+
+The owner ran the first tests and asked for hosts that come online and "report in their findings in a sporadic way, with higher potential for thundering herd in the higher number of hosts", as a choice beside hosts that stay offline. So ([LT-HERD](../backlog/specs/lt-herd.md)):
+
+- **Agents send when real ones would,** and no longer evenly spread: a phase of its own for each loop of each host, the real agent's jitter, and its retries. The random numbers come from a seed kept with the run.
+- **"All at once"** starts every agent at the same moment, as after a power cut, and shows how long the server took to catch up.
+- **Some reports have something new,** at the rates of ADR 0028's model and the fleet simulator: about 65 an hour for 1,000 hosts. This replaces "reports never change", so evaluation and matching are part of every number since. The limits measured below, before this, had neither them nor bunched requests, and are likely higher than what a test finds now.
+- **The agents' own time is measured** for each request: they share one processor, and wait for each other there. What is left is the server's.
+- **One process starts about 1,000 hosts at once.** That is where the agents take as long as the time a request has. LT-LIMIT adds processes.

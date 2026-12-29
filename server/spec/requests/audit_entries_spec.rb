@@ -58,15 +58,16 @@ RSpec.describe "Audit log", :signed_in, type: :request do
       end
     end
 
-    it "offers no control that changes an entry: one GET form, and links only to hosts and other views" do
+    it "offers no control that changes an entry: one GET form, the exports, and links only to hosts and other views" do
       host = create(:host, name: "Media server")
       entry(target: host, changes: { "name" => %w[Old New] })
       get "/audit"
-      forms = page.css("main form")
+      exports, forms = page.css("main form").partition { |form| form["method"] == "post" }
+      expect(exports.map { |form| [ form["action"], form.at_css("input[name=kind]")["value"] ] }).to eq([ [ "/exports", "audit_log" ] ] * 2) # #556: a file of the same entries
       expect(forms.size).to eq(1)
       expect(forms.first["method"]).to eq("get")
       expect(forms.first.css("input[name=authenticity_token], input[name=_method]")).to be_empty
-      expect(page.css("main button").map(&:text)).to eq([ "Apply" ])
+      expect(page.css("main button").map(&:text)).to eq([ "CSV", "JSON Lines", "Apply" ])
       expect(page.css("table.audit a").map { |a| a["href"] }.uniq).to eq([ "/hosts/#{host.id}" ])
       expect(page.css("table.audit input, table.audit button")).to be_empty
     end
@@ -196,7 +197,7 @@ RSpec.describe "Audit log", :signed_in, type: :request do
     it "shows every action by its label, grouped in the action filter" do
       get "/audit"
       groups = page.css("select[name=action] optgroup").to_h { |g| [ g["label"], g.css("option").map { |o| o["value"] } ] }
-      expect(groups.keys).to eq([ "Hosts", "Onboarding", "Operators", "Agent releases", "Rollouts", "Agent updates", "Settings", "CIS-aligned rules", "Advisory data", "Exploitation signals", "Tasks", "Task settings", "Second factor", "Vulnerability decisions", "Service credentials", "Alert destinations", "Alert rules", "Load tests" ])
+      expect(groups.keys).to eq([ "Hosts", "Onboarding", "Operators", "Agent releases", "Rollouts", "Agent updates", "Settings", "CIS-aligned rules", "Advisory data", "Exploitation signals", "Tasks", "Task settings", "Second factor", "Vulnerability decisions", "Service credentials", "Alert destinations", "Alert rules", "Exports", "Load tests" ])
       expect(groups.values.flatten).to match_array(Audit::Actions::ALL)
       expect(AuditEntriesHelper::AUDIT_LABELS.keys).to match_array(Audit::Actions::ALL)
     end

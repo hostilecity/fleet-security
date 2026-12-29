@@ -19,42 +19,46 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
   before { Liveness.evaluate! }
 
   describe "the fleet list" do
-    it "flags the hosts, notes them under the counts, and offers the filter" do
+    it "flags the hosts, says how many among the silent ones, and offers the filter" do
       get "/hosts"
-      expect(words(page.at_css("tr#row_host_#{gone.id} td:nth-child(2)"))).to eq("OfflineLikely terminatedA guess from silence") # shown, not only a tooltip (N3)
-      expect(words(page.at_css("tr#row_host_#{outage.id} td:nth-child(2)"))).to eq("Offline")
-      expect(page.css("#fleet_counts .count").map(&:text).first(4)).to eq(%w[1 0 3 0]) # still offline: not a status of its own
-      note = page.at_css("#likely_terminated_note")
-      expect(words(note)).to eq("2 offline hosts are likely terminated: no heartbeat for over 7 days. This is a guess from silence: " \
-                                "a VM that is powered off or cut off from the network looks the same. Review them")
-      expect(note.at_css("a")["href"]).to eq("/hosts?terminated=likely")
-      expect(page.css("select#terminated option").map { |o| [ o.text, o["value"] ] }).to eq([ [ "Any", "" ], [ "Offline over 7 days", "likely" ] ])
-      expect(page.css("input[name='host_ids[]']")).to be_empty # boxes only under the filter
+      expect(fleet_cell(gone, "agent")).to eq("Offline 8 days ago, likely terminated")
+      expect(fleet_cell(outage, "agent")).to eq("Offline 2 days ago")
+      expect(words(page.at_css("#about_list"))).to include("“Likely terminated” is a guess from silence: no heartbeat for over 7 days. A VM that is powered off or cut off from the network looks the same. Review them")
+      expect(page.css("select#status option").map { |o| [ o.text, o["value"] ] }).to include([ "Likely terminated", "likely_terminated" ])
+      get "/hosts", params: { silent: "or_not_evaluated" }
+      expect(words(page.at_css("#group_silent"))).to eq("3 silent for over a day Shown as last known 2 likely terminated")
+      expect(page.at_css("#likely_terminated_note")["href"]).to eq("/hosts?terminated=likely")
+      expect(page.css("button[type=submit]").map(&:text)).not_to include(/Retire/) # retiring only under the filter
     end
 
     it "lists exactly the flagged hosts under the filter, each with a box, and explains the guess" do
       get "/hosts", params: { terminated: "likely" }
-      expect(page.css("tbody tr td:nth-child(2) > a:first-child").map(&:text)).to eq([ "Also gone", "Gone VM" ])
+      expect(fleet_names).to eq([ "Also gone", "Gone VM" ])
       form = page.at_css("form#bulk_retire")
       expect([ form["action"], form["method"] ]).to eq([ "/hosts/retire-likely-terminated", "get" ])
       expect(form.css("input[name='host_ids[]']").map { |box| [ box["value"], box["aria-label"] ] })
         .to eq([ [ also_gone.id.to_s, "Select Also gone" ], [ gone.id.to_s, "Select Gone VM" ] ])
       expect(form.at_css("label[data-select-all-target='reveal']")["hidden"]).not_to be_nil
-      expect(words(page.at_css("#likely_terminated_explainer"))).to include("is a guess from silence", "Nothing is retired unless you do it")
-      expect(page.at_css("#likely_terminated_note")).to be_nil # the filter says it already
+      expect(form.css(".bulk button").map { |button| [ button.text, button["formaction"] ] }).to eq([ [ "Retire selected hosts…", nil ], [ "Edit tags", "/hosts/tags" ] ])
+      expect(words(page.at_css("#likely_terminated_explainer"))).to include("is a guess from silence", "looks the same", "cannot be undone", "uninstall its agent first")
+      expect(fleet_chips).to eq([ "Agent: Likely terminated" ])
+      get "/hosts", params: { status: "likely_terminated" } # the Agent field's value for it
+      expect(fleet_names).to eq([ "Also gone", "Gone VM" ])
+      expect(page.at_css("select#status option[selected]")["value"]).to eq("likely_terminated")
     end
 
     it "says when no host is flagged, and hides the filter and note while the flag is off" do
       [ gone, also_gone ].each { |host| record_heartbeat(host) }
       get "/hosts", params: { terminated: "likely" }
-      expect(words(page.at_css("#no_likely_terminated"))).to start_with("No host is likely terminated.")
+      expect(words(page.at_css("#no_likely_terminated"))).to start_with("No host has been offline for over 7 days.")
       get "/hosts", params: { terminated: "likely", tag: "nothing" }
-      expect(words(page.at_css(".sheet.empty"))).to include("likely terminated")
+      expect(words(page.at_css("#no_match"))).to start_with("No hosts match.")
 
       Setting.update_likely_terminated_days!(0, actor: Audit::SYSTEM)
       get "/hosts", params: { terminated: "likely" }
-      expect(page.at_css("select#terminated")).to be_nil
-      expect(page.css("tbody tr").size).to eq(4) # the parameter is ignored
+      expect(page.css("select#status option").pluck("value")).not_to include("likely_terminated")
+      expect(fleet_names.size).to eq(4) # the parameter is ignored, and the page says so
+      expect(words(page.at_css("#terminated_off"))).to include("Likely terminated is turned off in Settings")
     end
   end
 
@@ -65,7 +69,8 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
 
     it "is on the fleet list, its filter, and the confirmation page, and holds nothing back" do
       get "/hosts"
-      expect(words(page.at_css("#likely_terminated_widespread"))).to start_with(warning)
+      expect(words(page.at_css("#likely_terminated_widespread"))).to eq("2 of 4 active hosts (50%) are flagged Likely terminated at once. That usually means the server or the network could not be reached, " \
+                                                                        "not that the VMs are gone. Check both before you retire any.")
       get "/hosts", params: { terminated: "likely" }
       expect(words(page.at_css("#likely_terminated_widespread"))).to start_with(warning)
       expect(page.at_css("form#bulk_retire button[type=submit]")).to be_present
@@ -82,12 +87,12 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
       get "/hosts" # warm
       queries = count_queries { get "/hosts" }
       Setting.update_likely_terminated_days!(0, actor: Audit::SYSTEM)
-      expect(count_queries { get "/hosts" }).to eq(queries - 1) # the flag's own count only
+      expect(count_queries { get "/hosts" }).to eq(queries) # the flag's count is one of those read together
     end
 
     it "is not shown below half, or while the flag is off" do
       silent_host("Another online VM", 0.seconds) # 2 of 5
-      get "/hosts"
+      get "/hosts", params: { silent: "or_not_evaluated" }
       expect(page.at_css("#likely_terminated_note")).to be_present
       expect(page.at_css("#likely_terminated_widespread")).to be_nil
       get "/hosts", params: { terminated: "likely" }

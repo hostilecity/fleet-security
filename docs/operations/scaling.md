@@ -109,6 +109,7 @@ Every job of the killed worker is lost, not only the large one. What comes back:
 | A fleet-wide run after an import, a rule change or a signal | by itself, within about 20 minutes (`EvaluationRunWatchJob`). After three resumes with no progress it is shown as failed, with a button |
 | Every other scheduled job (retention, partitions, expiries, totals), a rollout's next stage, live updates | at its next scheduled time |
 | Counts an import or an accepted risk changed | with the next import or accepted risk. Which KEV and EPSS entries match: with their next import, or `bin/rails signals:recount` |
+| An operator's export (`ExportJob`) | by itself, within about 2 minutes of being marked failed (`ExportPruneJob`), from where it was. After three tries without progress it is shown as failed |
 | **An uploaded advisory file** | **no:** given up after an hour. Upload it again |
 | **An agent release import** | **no:** shown as stopped after 30 minutes. Import it again |
 | One host's matching (`VulnerabilityMatchJob`) or CIS checks (`CisEvaluationJob`) after its report | by itself, within about 20 minutes of being marked failed (`HostJobSweepJob`). Until then the host's pages say that its latest report is not evaluated yet, and the Compliance page counts the hosts that wait for their CIS checks. After three tries it is given up: see below |
@@ -148,7 +149,7 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 - **It never stops the app from starting.** If something of it fails, the deploy passes with a warning that says what, and the tab says "Load testing is not answering".
 - **A deploy ends a running test.**
 
-**What a test does so far:** it makes up to 1,000 simulated hosts in a PostgreSQL of its own, inside that container, brings them online with simulated agents, shows them in a dashboard of their own, and removes them. The agents send what real ones do, over HTTPS, at your fleet's intervals. The page shows how many hosts are online, how many requests are answered of those due, and how fast. Realistic data takes 2 MB of disk a host and 1 GB for the rest. Your real fleet, its audit log and its backups hold nothing of it but one row for each test and two audit entries, for its start and its stop.
+**What a test does so far:** it makes up to 1,000 simulated hosts in a PostgreSQL of its own, inside that container, brings them online with simulated agents, gradually or all at once, or leaves them offline, shows them in a dashboard of their own, and removes them. The agents send what real ones do, when real ones would, over HTTPS and at your fleet's intervals. **All at once** is what happens after a power cut: the page then says how long the server took to catch up. The page shows how many hosts are online, how many requests are answered of those due, and how fast. Realistic data takes 2 MB of disk a host and 1 GB for the rest. Your real fleet, its audit log and its backups hold nothing of it but one row for each test and two audit entries, for its start and its stop.
 
 **The simulated fleet** opens from the running test, under `/load-test/fleet` on the dashboard's hostname, with the usual sign-in. It is read-only. The app passes each page on from the test's container and adds its own security headers, so nothing in such a page can act as you. When the test is slow to answer, the page stays as it is and says since when.
 
@@ -164,7 +165,7 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 | Memory runs out | the server has under 512 MB available |
 | Something of the test fails | one of its processes ended, the disk did not answer for 5 seconds, or the set-up got no further for 10 minutes |
 
-**What the server needs for a test:** 3.5 GB of memory available when it starts, of which the test takes about 1.7 GB. Each web process over two (`WEB_CONCURRENCY`) adds 0.2 GB, since the test runs as many. A server with 6 GB has that if the rest uses little, so 8 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
+**What the server needs for a test:** 3.5 GB of memory available when it starts, of which the test takes about 2.1 GB. With hosts that stay offline it is 2.5 GB, of which the test takes about 1.1. Each web process over two (`WEB_CONCURRENCY`) adds 0.2 GB, since the test runs as many. A server with 6 GB has that if the rest uses little, so 8 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
 
 **A test never starts by itself,** also not after a crash. If the test's own supervisor hangs, a watchdog ends it within 30 seconds, and the test with it.
 

@@ -3,7 +3,7 @@ module FleetSimulator
   # load it (FR-1.5, NFR-3):
   #
   # - the fleet list, by default and sorted by status. Each sample notes how many of the simulated hosts the page
-  #   listed, so a fast but incomplete page cannot pass for a fast one; the list pages by 100 (#193), so a larger
+  #   listed, so a fast but incomplete page cannot pass for a fast one; the list has pages (#193), so a larger
   #   fleet must fill the first page;
   # - with Phase 2 (P2-S12), the pages given as extra: the fleet compliance view, one host's vulnerabilities, and
   #   its package comparison. Each must answer 200 and contain the text expected of it.

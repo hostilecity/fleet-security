@@ -81,7 +81,7 @@ groups:
           severity: critical
         annotations:
           summary: "Hosts with a known exploited vulnerability: {{ $value }}"
-          description: See the Risk page.
+          description: See the Findings page.
 
       # Evaluation is left out: a fleet-wide run rightly fills its queue for a while.
       - alert: FleetSecurityJobsWaiting

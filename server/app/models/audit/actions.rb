@@ -97,6 +97,8 @@ module Audit
     SECOND_FACTOR_LOCKED = "second_factor.locked"
     SECOND_FACTOR_RECOVERY_CODE_USED = "second_factor.recovery_code_used"
     SECOND_FACTOR_RESET = "second_factor.reset"
+    # A lost encryption key given up from the console, with how many second factors went with it (FR-6.15, ADR 0049).
+    SECOND_FACTOR_ENCRYPTION_KEY_REPLACED = "second_factor.encryption_key_replaced"
 
     # Finding decisions (VT-OVERRIDES #261, VT-S06): recorded, changed, and ended by an operator; ended by the system
     # when a fix appeared or every finding resolved; expired and suspended by the system, with the evidence that changed.
@@ -130,6 +132,10 @@ module Audit
     ALERT_RULE_PAUSED = "alert_rule.paused"
     ALERT_RULE_RESUMED = "alert_rule.resumed"
     ALERT_RULE_DELETED = "alert_rule.deleted"
+
+    # Exports (FR-6.7, ADR 0047): asked for, with what is in it, and each download, both by the same operator.
+    EXPORT_REQUESTED = "export.requested"
+    EXPORT_DOWNLOADED = "export.downloaded"
 
     # Load tests (FR-S.8, ADR 0039): started by an operator; stopped by an operator, or by the system for the reason given.
     LOAD_TEST_STARTED = "load_test.started"

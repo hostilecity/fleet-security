@@ -229,8 +229,8 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
   end
 
   describe "the fleet list" do
-    def names = page.css("tbody tr td:first-child > a").map(&:text)
-    def line(host) = page.at_css("#row_host_#{host.id} td:nth-child(4)").text.squish
+    def names = fleet_names.sort
+    def line(host) = fleet_cell(host, "distribution")
 
     it "says under the distribution what the filter lists: hosts that deviate or are not known to match, and those off the profile" do
       web = debian!(name: "Web A")
@@ -242,14 +242,17 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       pending, = Enrollment::RegisterHost.call(attributes_for(:host).merge(name: "Lab sandbox"), actor: Audit::SYSTEM)
       get "/hosts"
       expect([ web, vendor, git, old, sandbox, kernel, pending ].map { |host| line(host) }).to eq(
-        [ "Debian 13", "Debian 13", "Debian 13Deviates from the baseline", "Ubuntu 26.04 LTSBaseline not known", "Ubuntu 26.10: not in the fleet profile",
-          "Ubuntu 26.04 LTSDeviates from the baseline", "Not reported" ]
+        [ "Debian 13", "Debian 13", "Debian 13 Deviates from the baseline", "Ubuntu 26.04 LTS Baseline not known", "Ubuntu 26.10 Not in the fleet profile",
+          "Ubuntu 26.04 LTS Deviates from the baseline", "Not reported" ]
       )
-      expect(page.css("#baseline_filter option").map(&:text)).to eq([ "Any", "Deviates or not known" ])
+      expect([ web, vendor, git, old, sandbox, kernel, pending ].map { |host| fleet_moved(host)["distribution"] }).to eq(
+        [ nil, nil, "Deviates from the baseline", "Baseline not known", "Not in the fleet profile", "Deviates from the baseline", nil ]
+      )
+      expect(page.css("#baseline option").map(&:text)).to eq([ "Any", "Deviates or not known" ])
 
       get "/hosts", params: { baseline: "deviates" }
       expect(names).to eq([ "Git mirror", "Lab kernel", "Old agent", "Sandbox" ])
-      expect(page.at_css("#baseline_filter option[selected]")["value"]).to eq("deviates")
+      expect(page.at_css("#baseline option[selected]")["value"]).to eq("deviates")
       expect(page.at_css("thead th a")["href"]).to include("baseline=deviates")
       get "/hosts", params: { baseline: "bogus" }
       expect(names.size).to eq(7)
@@ -258,9 +261,10 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
     it "says so when no host deviates, and names the filter beside others" do
       debian!
       get "/hosts", params: { baseline: "deviates" }
-      expect(words(page.at_css("#no_deviations"))).to eq(words(Nokogiri::HTML5(mockups.join("states.html").read).at_css("#no_deviations")))
+      expect(words(page.at_css("#no_deviations"))).to start_with("No host deviates from its baseline or has a baseline not known.")
       get "/hosts", params: { baseline: "deviates", tag: "lab" }
-      expect(page.at_css(".empty").text).to include('No hosts match tag "lab" with baseline "Deviates or not known".')
+      expect(words(page.at_css("#no_match"))).to start_with("No hosts match.")
+      expect(fleet_chips).to eq([ "Baseline: Deviates or not known", "Tag: lab" ])
     end
 
     it "keeps the filter on the next page" do
@@ -271,7 +275,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       expect(names.size).to eq(2)
       get page.css("a").find { |link| link.text.include?("Next") }["href"]
       expect(names.size).to eq(1)
-      expect(page.at_css("#baseline_filter option[selected]")["value"]).to eq("deviates")
+      expect(page.at_css("#baseline option[selected]")["value"]).to eq("deviates")
     end
 
     it "reads a filtered page in the index's order" do
@@ -299,7 +303,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       expect(words(page.at_css("#kernel_not_matched"))).to eq(words(Nokogiri::HTML5(mockups.join("states.html").read).at_css("#kernel_not_matched")))
       expect(page.at_css("#kernel_not_matched a")["href"]).to eq("/hosts/#{host.id}#baseline")
       get "/hosts"
-      expect(page.at_css("#row_host_#{host.id} td:nth-child(6)").text).to include("kernel findings may be incomplete")
+      expect(fleet_cell(host, "exposure")).to include("Kernel findings may be incomplete")
       get "/risk"
       expect(page.at_css("#tier_qualifiers").text.squish).to include("kernel findings may be incomplete on 1 Ubuntu 26.04 LTS host (kernel not recognised)")
 

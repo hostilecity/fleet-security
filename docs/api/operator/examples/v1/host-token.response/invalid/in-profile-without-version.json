@@ -16,7 +16,11 @@
       "id": "debian",
       "version_id": null,
       "in_fleet_profile": true
-    }
+    },
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   },
   "enrollment_token": {
     "token": "EXAMPLE-enrollment-token-not-a-real-one-0001",

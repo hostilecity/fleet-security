@@ -90,6 +90,7 @@ module AuditEntriesHelper
     Audit::Actions::SECOND_FACTOR_LOCKED => "Locked after wrong codes",
     Audit::Actions::SECOND_FACTOR_RECOVERY_CODE_USED => "Recovery code used",
     Audit::Actions::SECOND_FACTOR_RESET => "Reset from the console",
+    Audit::Actions::SECOND_FACTOR_ENCRYPTION_KEY_REPLACED => "Encryption key replaced",
     # Finding decisions (VT-OVERRIDES #261).
     Audit::Actions::VULNERABILITY_DECISION_RECORDED => "Finding decision recorded",
     Audit::Actions::VULNERABILITY_DECISION_CHANGED => "Finding decision changed",
@@ -115,13 +116,16 @@ module AuditEntriesHelper
     Audit::Actions::ALERT_RULE_PAUSED => "Alert rule paused",
     Audit::Actions::ALERT_RULE_RESUMED => "Alert rule resumed",
     Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted",
+    # Exports (#556).
+    Audit::Actions::EXPORT_REQUESTED => "Export requested",
+    Audit::Actions::EXPORT_DOWNLOADED => "Export downloaded",
     # Load tests (FR-S.8).
     Audit::Actions::LOAD_TEST_STARTED => "Load test started",
     Audit::Actions::LOAD_TEST_STOPPED => "Load test stopped"
   }.freeze
 
   # Groups for the action filter, by the part before the dot. Actions added later group themselves.
-  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules", "load_test" => "Load tests" }.freeze
+  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules", "export" => "Exports", "load_test" => "Load tests" }.freeze
 
   SETTING_NAMES = { "liveness.online_threshold_minutes" => "Online threshold", "liveness.stale_threshold_minutes" => "Stale threshold" }.freeze
   INTERVAL_SETTING_NAMES = { "agent.heartbeat_seconds" => "Agent heartbeat interval", "agent.inventory_seconds" => "Agent inventory interval" }.freeze
@@ -139,6 +143,10 @@ module AuditEntriesHelper
     "tags" => [ "Tags", true ],
     "description" => [ "Description", false ],
     "notes" => [ "Notes", false ],
+    "owner" => [ "Owner", false ],
+    "environment" => [ "Environment", true ],
+    "criticality" => [ "Criticality", true ],
+    "internet_exposed" => [ "Reachable from the internet", true ],
     "enrollment_state" => [ "Enrollment state", true ],
     "key_id" => [ "Key", true ],
     "revoked_key_id" => [ "Revoked key", true ],
@@ -187,6 +195,7 @@ module AuditEntriesHelper
     "next_allowed_at" => [ "Next refresh allowed", true ],
     "purpose" => [ "For", false ],
     "method" => [ "Method", false ],
+    "second_factors_removed" => [ "Second factors removed", true ], "alert_destinations_unreadable" => [ "Alert destinations to make again", true ],
     "codes_issued" => [ "Recovery codes issued", true ],
     "codes_left" => [ "Recovery codes left", true ],
     "valid_until" => [ "Valid until", true ],
@@ -208,6 +217,12 @@ module AuditEntriesHelper
     "changed_evidence" => [ "What got worse", false ],
     "confirmed_for" => [ "Confirmed for", false ],
     "ended_why" => [ "Why it ended", false ],
+    # Exports (#556).
+    "export" => [ "Export", false ],
+    "format" => [ "Format", true ],
+    "filters" => [ "Filters", true ],
+    "records" => [ "Records", true ],
+    "hosts_not_fully_known" => [ "Hosts not fully known", true ],
     # Create-task flow (P3-S08, #32): a refused creation.
     "problems" => [ "Why refused", false ],
     # Load tests (FR-S.8).
@@ -318,6 +333,7 @@ module AuditEntriesHelper
     when "TaskBatch" then link_to("Batch #{id}", task_batch_path(id))
     when "TaskAllowedService" then safe_join([ "Restartable services", tag.span(entry.changeset.is_a?(Hash) ? entry.changeset["service"].to_s : id.to_s, class: "kind mono") ], " ")
     when "OperatorAllowlistEntry" then records.allowlist[id] || Array(entry.changeset["email"]).compact.first || "Allowlist entry #{id}"
+    when "Export" then "Export #{id}"
     when "Setting"
       # A cleared interval deletes its row, so fall back to the key the entry recorded (it is the changeset's key).
       key = records.settings[id]

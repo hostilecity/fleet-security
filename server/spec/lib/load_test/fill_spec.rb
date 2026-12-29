@@ -29,6 +29,9 @@ RSpec.describe LoadTest::Fill, type: :request do
     done
   end
 
+  # What they send now, without sending it.
+  def simulated_agents = LoadTest::Agents.new(hosts: 25, arrival: "gradual", seed: 1, intervals: {}, input: JSON.parse(File.read("#{dir}/agents.json")), client: nil)
+
   it "refuses every database but the load test's own" do
     allow(ENV).to receive(:[]).and_call_original
     [ nil, "1" ].each do |copy|
@@ -73,7 +76,7 @@ RSpec.describe LoadTest::Fill, type: :request do
 
   it "writes what the simulated agents send, as docs/api has it, and each with the credential of its host" do
     fill(hosts: 25, data: "light")
-    agents = LoadTest::Agents.new(hosts: 25, intervals: {}, input: JSON.parse(File.read("#{dir}/agents.json")), host: agent_host)
+    agents = simulated_agents
     schemas = { "heartbeat" => "heartbeat.request", "poll" => "task-poll.request", "inventory" => "inventory.request", "config" => "config.request", "packages" => "packages.request" }
     expect(schemas.keys).to match_array(LoadTest::Agents::PATHS.keys)
     host! agent_host
@@ -132,7 +135,7 @@ RSpec.describe LoadTest::Fill, type: :request do
 
     it "does not change with what the agents report: no snapshot, no evaluation" do
       fill(hosts: 25, data: "light")
-      agents = LoadTest::Agents.new(hosts: 25, intervals: {}, input: JSON.parse(File.read("#{dir}/agents.json")), host: agent_host)
+      agents = simulated_agents
       host! agent_host
       https!
       before = [ InventorySnapshot, ConfigSnapshot, PackageSnapshot, AuditEntry ].map(&:count)
@@ -173,6 +176,29 @@ RSpec.describe LoadTest::Fill, type: :request do
     allow(filling).to receive(:run_sql)
     expect { filling.call }.to raise_error(/writes only to/)
     expect(filling).not_to have_received(:run_sql)
+  end
+
+  it "changes with the reports that have something new: a snapshot each, a CIS check that passes and findings that are gone" do
+    fill(hosts: 4, data: "light")
+    agents = simulated_agents
+    host! agent_host
+    https!
+    [ 3, 4 ].each do |number| # Debian, Ubuntu
+      host = Host.find_by!(name: format("sim-%07d", number))
+      open = -> { VulnerabilityFinding.where(host_id: host.id, resolved_at: nil).count }
+      failed = -> { CisResult.where(host_id: host.id, result: "fail").count }
+      before = [ open.call, failed.call ]
+      %w[inventory config packages].zip([ InventorySnapshot, ConfigSnapshot, PackageSnapshot ]) do |kind, table|
+        expect do
+          perform_enqueued_jobs do
+            post LoadTest::Agents::PATHS.fetch(kind), params: agents.body(kind, number, 1).to_json, headers: { "Content-Type" => "application/json", "Authorization" => "Bearer #{FleetBenchmark.credential(number)}" }
+          end
+          expect(response.status).to eq(200), response.body
+        end.to change { table.where(host_id: host.id).count }.by(1)
+      end
+      expect(open.call).to be < before.first
+      expect(failed.call).to eq(before.last - 1)
+    end
   end
 
   it "leaves no job, evaluation run or request behind" do

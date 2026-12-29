@@ -55,6 +55,19 @@ module CvesHelper
       (tag.span("Exploit score #{cve_percent(epss.score)}", class: "sig epss") if epss&.band == "high") ].compact
   end
 
+  # What CISA's catalog says of a listed CVE (KEV-DETAILS #557). A date or a use that it does not give is not known, never none
+  # or no. The date is CISA's for US federal agencies, never the operator's deadline, so nothing is said to be late.
+  def kev_due(date) = date ? cve_date(date.to_time(:utc)) : "not known"
+  def kev_ransomware(known) = known ? "known" : "not known"
+
+  # The two as [name, value] rows of a list of facts; none for a CVE that is not listed.
+  def kev_facts(kev)
+    return [] unless kev
+
+    [ [ "CISA\u2019s due date", safe_join([ kev_due(kev.due_date).upcase_first, " ", tag.span("(for US federal agencies)", class: "muted") ]) ],
+      [ "Use in ransomware", kev_ransomware(kev.ransomware).upcase_first ] ]
+  end
+
   # 0.62 as "62%"; under 1% it is said to be so, never 0%.
   def cve_percent(score) = score < 0.01 ? "under 1%" : "#{(score * 100).round}%"
 

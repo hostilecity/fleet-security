@@ -1,0 +1,23 @@
+<% content_for :title, "Edit tags" %>
+<%= crumbs([ "Hosts", hosts_path ]) %>
+<% count = @change.hosts.size %>
+<div class="page-head"><div><h1>Edit tags on <%= pluralize(count, "host") %></h1></div></div>
+<%= form_with url: tags_hosts_path, method: :post, class: "form", id: "edit_tags" do %>
+  <%= hidden_field_tag :list, @list, id: nil %>
+  <% @change.hosts.each do |host| %><%= hidden_field_tag "host_ids[]", host.id, id: nil %><% end %>
+  <div class="field<%= " invalid" if @change.errors.any? %>">
+    <label for="add_tags">Add tags</label>
+    <%= text_field_tag :add, @change.add, id: "add_tags", autocomplete: "off", "aria-invalid": ("true" if @change.errors.any?), "aria-describedby": [ ("add_tags_error" if @change.errors.any?), "add_tags_hint" ].compact.join(" ") %>
+    <% if @change.errors.any? %><p class="error-text" id="add_tags_error"><%= @change.errors[:add].to_sentence %></p><% end %>
+    <p class="hint" id="add_tags_hint">Separate them with commas.</p>
+  </div>
+  <% if @change.tags.any? %>
+    <fieldset><legend>Remove tags</legend>
+      <div class="checks"><% @change.tags.each do |name, hosts| %><label><%= check_box_tag "remove[]", name, @change.remove.include?(name), id: "remove_#{name}" %><%= name %><% if hosts < count %>&nbsp;<span class="muted">on <%= hosts %> of <%= count %></span><% end %></label><% end %></div>
+    </fieldset>
+  <% end %>
+  <p class="hint">Tags also decide where exceptions and allowed restarts apply.</p>
+  <div class="actions preview-actions"><button class="btn" type="submit">Change tags</button><%= link_to "Cancel", hosts_path(FleetList.new(FleetList.parse(@list)).list_params), class: "btn quiet" %></div>
+<% end %>
+<h2>Hosts</h2>
+<ul class="name-list" id="tag_hosts"><% @change.hosts.each do |host| %><li><%= link_to host.name, host_path(host) %> <span class="muted"><%= host.tags.any? ? host.tags.join(", ") : "No tags" %></span></li><% end %></ul>

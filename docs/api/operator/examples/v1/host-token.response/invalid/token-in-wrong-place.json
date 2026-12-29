@@ -12,7 +12,11 @@
       "web"
     ],
     "managed": true,
-    "distribution": null
+    "distribution": null,
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   },
   "enrollment_token": "EXAMPLE-enrollment-token-not-a-real-one-0001"
 }

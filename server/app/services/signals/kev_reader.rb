@@ -6,7 +6,7 @@ module Signals
   # The file is at most max_bytes (FLEET_KEV_MAX_DOWNLOAD_MB, 16 MiB; the catalog is 1 to 2 MB), so it is parsed whole.
   # Only the CVE id, date added, due date, known ransomware use, vendor, and product are kept; vendor and product are
   # cleaned text capped at TEXT_LIMIT. An entry that is not in that shape is skipped and counted as malformed (the first
-  # PROBLEM_LIMIT with why); a CVE listed twice keeps its first entry. A file that is not the catalog at all (not JSON,
+  # PROBLEM_LIMIT with why); a CVE listed twice keeps its first entry. An empty due date is one the catalog does not give (#557). A file that is not the catalog at all (not JSON,
   # no vulnerabilities list, no entry, too large) raises Advisories::Unreadable, and nothing is imported.
   #
   # Bounded before parsing (review of #269): 16 MiB of "{}" would otherwise parse into 5.6 million Hashes (1.1 GB). A
@@ -137,7 +137,7 @@ module Signals
     end
 
     def date(value, field, required: false)
-      return nil if value.nil? && !required
+      return nil if !required && (value.nil? || (value.is_a?(String) && value.blank?))
       raise ArgumentError, "has no valid #{field}" unless value.is_a?(String) && value.match?(DATE)
 
       Date.iso8601(value)

@@ -50,7 +50,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
   # The number of hosts the list behind a link shows.
   def listed(link)
     get link["href"]
-    page.css("tr[id^=row_host_]").size
+    fleet_total
   end
 
   describe "old links to the front page" do
@@ -117,7 +117,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       get "/"
       expect(words("#panel_h")).to include("5 evaluated hosts")
       page.css("#panel .tier-label").to_h { |link| [ link, text(link.at_css("b")).to_i ] }.each { |link, count| expect(listed(link)).to eq(count), link["href"] }
-      expect(page.css("tr[id^=row_host_] td:first-child a:first-child").map(&:text)).to eq(%w[Lab Untriaged]) # the last list
+      expect(fleet_names).to eq(%w[Lab Untriaged]) # the last list
     end
 
     it "says when the hosts with no tier are evaluated and wait for their triage" do
@@ -283,7 +283,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         [ "Update the 3 hosts with an old openssl", "Has fixes for 9 findings, more than any other package. Up to 2 hosts at a time.", "Show 3 hosts" ]
       ])
       page.css("#next .btn").to_a.each { |link| expect(listed(link)).to eq(3) }
-      expect(words("#linked_filters")).to eq("Only hosts with a fix waiting in openssl. Show the other hosts too")
+      expect(fleet_chips).to eq([ "Fix waiting in openssl" ])
       expect(page.at_css("form.filters input[name=fix]")["value"]).to eq("openssl") # another filter keeps it
     end
 
@@ -453,9 +453,9 @@ RSpec.describe "Overview", :signed_in, type: :request do
         expect(actions.first.values_at(0, 2)).to eq([ "Update all packages on 1 host", "Show 1 host" ])
         expect(actions.first.second).to eq("Known exploited Has the fix for a known exploited flaw in samba. It cannot take updates from here. 1 more has no fix yet.")
         expect(listed(page.at_css("#next .btn"))).to eq(1)
-        expect(words("#linked_filters")).to eq("Only hosts with an update for a known exploited flaw. Show the other hosts too")
+        expect(fleet_chips).to include("Update for a known exploited flaw")
         get "/hosts", params: { fix: "known_exploited", q: "nowhere" }
-        expect(response.body).to include("an update for a known exploited flaw")
+        expect(fleet_chips).to include("Update for a known exploited flaw")
         Host.find_by(name: "NAS").update_columns(task_types_enabled: %w[apply_package_updates])
         get "/"
         expect(actions.first.last).to eq("Update 1 host")

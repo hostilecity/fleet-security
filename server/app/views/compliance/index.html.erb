@@ -3,7 +3,7 @@
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <% totals = @totals %>
 <div class="page-head"><div><h1>Compliance results</h1></div>
-  <% if @rules_defined && totals.hosts.positive? %><div class="actions"><%= link_to safe_join([ icon(:plus), "Add exception" ]), new_cis_exception_path, class: "btn" %></div><% end %></div>
+  <% if @rules_defined && totals.hosts.positive? %><div class="actions"><%= render "exports/button", kind: "cis_results", filters: {} %><%= link_to safe_join([ icon(:plus), "Add exception" ]), new_cis_exception_path, class: "btn" %></div><% end %></div>
 <% if totals.hosts.zero? %>
   <div class="sheet empty" id="no_active_hosts">
     <p><strong>No active hosts to show.</strong></p>

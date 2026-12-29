@@ -34,11 +34,13 @@ class FleetFindings
 
   # host_id: one host's findings. The rest are the filters: state (a key of STATES), bucket (a key of BUCKETS, open findings
   # only), severity, known_exploited (true or false; a finding not triaged yet is neither), package (a binary package), and
-  # advisory_ids (rows of advisories: a CVE's, FleetCve.advisory_ids).
-  def initialize(host_id: nil, state: nil, bucket: nil, severity: nil, known_exploited: nil, package: nil, advisory_ids: nil)
+  # advisory_ids (rows of advisories: a CVE's, FleetCve.advisory_ids). cisa_due_before: a day; findings of a CVE
+  # whose due date in CISA's catalog is before it (KEV-DETAILS #557).
+  def initialize(host_id: nil, state: nil, bucket: nil, severity: nil, known_exploited: nil, package: nil, advisory_ids: nil, cisa_due_before: nil)
     @host_id = host_id
     @severity = severity
     @advisory_ids = advisory_ids
+    @cisa_due_before = cisa_due_before
     @conditions = {}
     @conditions[:state] = STATES.fetch(state) if state
     if bucket
@@ -74,7 +76,7 @@ class FleetFindings
     ids = page.keys.reject(&:deleted).map(&:id)
     return [] if ids.empty?
 
-    rows = matching(VulnerabilityFinding.with_details.where(id: ids)).joins(:advisory)
+    rows = matching(VulnerabilityFinding.with_details.where(id: ids), VulnerabilityFinding.where(id: ids)).joins(:advisory)
     rows = rows.where("vulnerability_findings.changed_tx < ?", upto) if upto
     found = rows.pluck(*DETAILS.map { |name| "vulnerability_findings.#{name}" }, "advisories.advisory_id", "advisories.aliases", "advisories.severity")
                 .to_h { |values| [ values.first, Finding.new(*values) ] }
@@ -94,8 +96,17 @@ class FleetFindings
 
   def deletions = @host_id ? FindingDeletion.where(host_id: @host_id) : FindingDeletion.all
 
-  def matching(rows)
+  # Whether an advisory names a CVE due before :day. Its names are looked up in one hash of the catalog's: IS TRUE keeps the
+  # planner from turning it into a join. The hash holds for the catalog's size, about 1,800 entries. At the import's limit of
+  # 50,000 PostgreSQL drops it and a page takes minutes, where a plain join took 263 ms (review of #646).
+  DUE_SQL = "EXISTS (SELECT 1 FROM unnest(advisories.aliases || advisories.advisory_id) name WHERE (name IN (#{KevEntry::NAMES_DUE_BEFORE_SQL})) IS TRUE)".freeze
+
+  # The rows the filters keep. from: findings whose advisories include those of all the rows. Only these are asked whether they
+  # are due, by primary key: looking the catalog's CVEs up among all advisories took from 50 ms to a minute, by the state of
+  # that table's statistics and of its index on aliases (review of #646).
+  def matching(rows, from)
     rows = rows.where(@conditions) if @conditions.any?
+    rows = rows.where(advisory_id: Advisory.where(id: from.select(:advisory_id)).where(DUE_SQL, day: @cisa_due_before).select(:id)) if @cisa_due_before
     @severity ? rows.where(Advisory.where("advisories.id = vulnerability_findings.advisory_id").where(severity: @severity).arel.exists) : rows
   end
 
@@ -113,10 +124,11 @@ class FleetFindings
   # rows are found by their index and then sorted, never by walking the primary key until enough of them turn up.
   def keys(rows, order, limit, upto: nil)
     take = limit + 1
-    span = whole? ? nil : [ SPAN, (take if @conditions.empty? && @severity.nil?) ].compact.min
+    span = whole? ? nil : [ SPAN, (take if @conditions.empty? && @severity.nil? && @cisa_due_before.nil?) ].compact.min
     from = rows.is_a?(String) ? rows : rows.to_sql
     from = "SELECT * FROM (#{from}) rows ORDER BY #{order} LIMIT #{span}" if span
-    picked = matching(VulnerabilityFinding.unscoped.from("span vulnerability_findings")).order(Arel.sql(order)).limit(take).select("tx, id, host_id, deleted")
+    spanned = VulnerabilityFinding.unscoped.from("span vulnerability_findings")
+    picked = matching(spanned, spanned).order(Arel.sql(order)).limit(take).select("tx, id, host_id, deleted")
     row = VulnerabilityFinding.connection.select_all(<<~SQL.squish).cast_values.first
       WITH span AS MATERIALIZED (#{from}), picked AS MATERIALIZED (#{picked.to_sql})
       SELECT #{FindingChanges::POSITION_SQL}, #{FindingChanges::EPOCH_SQL}, (SELECT count(*) FROM span),

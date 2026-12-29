@@ -45,6 +45,7 @@
       "bucket": null,
       "rule": null,
       "known_exploited": null,
+      "kev": [],
       "listening": null,
       "needs_ubuntu_pro": false
     }

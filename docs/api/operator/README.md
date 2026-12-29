@@ -25,8 +25,9 @@ Fixed at creation; none implies another.
 
 | Scope | Allows |
 |---|---|
-| `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
-| `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
+| `hosts:preregister` | Pre-register a host, with its owner, environment, criticality and internet exposure if given, and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
+| `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, owner, environment, criticality, internet exposure, `managed`, and `distribution`. Never the machine identifier |
+| `hosts:context` | Set the owner, environment, criticality and internet exposure of its own host |
 | `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, the exceptions to CIS-aligned rules, and the fleet's daily compliance totals |
 | `findings:read` | Read the vulnerability findings of any host, with its hostname, follow their changes, and look up a CVE across the fleet |
 | `packages:read` | Read the installed packages of any host |
@@ -47,10 +48,11 @@ Every request: the failed-authentication lockout for the client address, then au
 |---|---|---|---|---|
 | `POST /hosts` | `hosts:preregister` | `201` | [`preregister.request`](schemas/v1/preregister.request.schema.json) | [`host-token.response`](schemas/v1/host-token.response.schema.json) |
 | `POST /hosts/:id/enrollment_token` | `hosts:preregister` | `201` | `{}` ([`enrollment-token.request`](schemas/v1/enrollment-token.request.schema.json)) | `host-token.response` |
+| `PATCH /hosts/:id/context` | `hosts:context` | `200` | [`host-context.request`](schemas/v1/host-context.request.schema.json) ([Context](#context-patch-hostsidcontext)) | `host.response` |
 | `POST /hosts/:id/reenroll` | `hosts:reenroll` | `201` | `{}` ([`reenroll.request`](schemas/v1/reenroll.request.schema.json)) | `host-token.response` |
 | `POST /hosts/:id/retire` | `hosts:retire` | `200` | [`retire.request`](schemas/v1/retire.request.schema.json): `{"hostname": ...}` | [`host.response`](schemas/v1/host.response.schema.json) |
 | `GET /hosts?hostname=` | `hosts:read` | `200` | `hostname` (required), `include_retired=true\|false`, `after=<id>` | [`hosts.response`](schemas/v1/hosts.response.schema.json) |
-| `GET /hosts?all=true` | `hosts:read` | `200` | `all=true`, `include_retired=true\|false`, `limit`, `after=<id>` | `hosts.response` |
+| `GET /hosts?all=true` | `hosts:read` | `200` | `all=true`, `include_retired=true\|false`, `limit`, `after=<id>`, `owner`, `environment`, `criticality`, `internet_exposed` | `hosts.response` |
 | `GET /hosts/:id` | `hosts:read` | `200` | none | `host.response` |
 | `GET /hosts/:id/compliance` | `compliance:read` | `200` | none | [`compliance.response`](schemas/v1/compliance.response.schema.json) |
 | `GET /findings` | `findings:read` | `200` | filters, `limit`, `cursor`, `updated_since` ([Findings](#findings-get-findings-and-get-hostsidfindings)) | [`findings.response`](schemas/v1/findings.response.schema.json) |
@@ -68,7 +70,7 @@ Every request: the failed-authentication lockout for the client address, then au
 
 ### Pre-register (`POST /hosts`)
 
-- `name` and `hostname` are required; `tags`, `description` and `notes` are optional. The dashboard form's rules apply (`400 validation_failed`, with a `details` entry per field that names the rule, never the value sent). The hostname is stripped, lowercased, and loses a trailing dot before anything else.
+- `name` and `hostname` are required; `tags`, `description`, `notes`, and the host's context (`owner`, `environment`, `criticality`, `internet_exposed`; [Context](#context-patch-hostsidcontext)) are optional. The context needs no other scope here. The dashboard form's rules apply (`400 validation_failed`, with a `details` entry per field that names the rule, never the value sent). The hostname is stripped, lowercased, and loses a trailing dot before anything else.
 - **One host per hostname, for the API:** if a host that is not retired has the hostname, whoever made it, the answer is `409 host_exists` with that host's id in `error.host_id`, and nothing is created. The dashboard still allows such hosts. The check and the insert run under a lock on the hostname, so two requests at once create one host.
 - **Retry story:** the token is shown once. If a `POST /hosts` timed out, send it again: `409 host_exists` gives the id; if the host is yours (`GET /hosts/:id` says `managed: true`) and still pending, `POST /hosts/:id/enrollment_token` gives a new token.
 - Past the credential's cap of never-enrolled pending hosts (below), `409 too_many_pending_hosts`. The hostname is checked first, so a retry still learns its host's id.
@@ -78,7 +80,23 @@ Every request: the failed-authentication lockout for the client address, then au
 
 ### Own hosts only
 
-`enrollment_token`, `reenroll` and `retire` act only on the hosts this credential's lineage pre-registered (this credential, or one it replaced). Any other host, made in the dashboard, by onboarding, or by another credential, gets the same `404 not_found` as an id that does not exist. A host that is not yours is retired in the dashboard, or with the "Likely terminated" bulk retire.
+`context`, `enrollment_token`, `reenroll` and `retire` act only on the hosts this credential's lineage pre-registered (this credential, or one it replaced). Any other host, made in the dashboard, by onboarding, or by another credential, gets the same `404 not_found` as an id that does not exist. A host that is not yours is retired in the dashboard, or with the "Likely terminated" bulk retire.
+
+### Context (`PATCH /hosts/:id/context`)
+
+What your own host is for ([ASSET-CONTEXT](../../backlog/specs/asset-context.md), FR-6.8). Send any of the four. One that is left out keeps its value, and `null` clears it.
+
+| Field | Value |
+|---|---|
+| `owner` | Who is responsible: 1 to 100 characters. Runs of spaces, tabs and line breaks become one space, and those around it are removed. Stored in Unicode's composed form (NFC). Control, invisible and bidirectional formatting characters are refused |
+| `environment` | Your own name for it, such as `production` or `lab`: 1 to 32 lowercase letters, digits, `-` or `_`, normalised as a tag is |
+| `criticality` | `low`, `normal`, `high` or `critical` |
+| `internet_exposed` | `true` or `false`, as you know it. The server does not test it |
+
+- **`null` is not set.** It is not `low` and not `false`. Every host starts with all four `null`. So that the two cannot be confused, "not set" (also with `-` or `_`) is refused as an owner or an environment.
+- A change is in the audit log as "Host edited", with the values before and after. Sending what is already set changes nothing and writes no entry.
+- A retired host gets `409 host_retired`. The answer is the host, as reads show it.
+- They change no score, tier or count today.
 
 ### A new token (`POST /hosts/:id/enrollment_token`)
 
@@ -97,7 +115,8 @@ The body must carry the host's hostname (compared after the same normalisation),
 - `GET /hosts/:id`: any host, retired included.
 - `GET /hosts?hostname=`: the hosts with exactly that hostname (after normalisation), ordered by id, 50 at most. `hostname` is required (`422 invalid_request`), unless `all=true` asks for the fleet (below), so a script whose hostname is empty never gets every host by accident. Retired hosts are left out unless `include_retired=true`. When there are more, `next_after` is an id: pass it as `after=` for the next page; it is `null` on the last. Any other query parameter is refused (`422 invalid_request`). A hostname no host could have (over 253 characters, or not RFC 1123 labels, a NUL included), a bad `after` or `include_retired`, and a query string that cannot be parsed (invalid %-encoding or UTF-8, or one name as both a value and a list) are `400 validation_failed`.
 - `GET /hosts?all=true`: every host, ordered by id, `limit` at a time (100 by default, 500 at most), with the same `after` and `include_retired`. It takes no `hostname`.
-- A host is `id`, `name`, `hostname`, `enrollment_state` (`pending`, `active`, `revoked`, `retired`), `liveness` (`online`, `stale`, `offline` for an active host; `null` otherwise and before its first heartbeat), `agent_version`, `first_seen_at`, `last_seen_at`, `tags`, `managed` (whether your lineage pre-registered it, so your write scopes can act on it), and `distribution`. Never the machine identifier, an agent credential, or a token.
+  - Filters: `owner` (in any case), `environment`, `criticality`, and `internet_exposed=true|false`. A host must match every one that is sent. **`not_set`** asks for the hosts with no value: `criticality=low` and `internet_exposed=false` never include them. A value no host could have, an empty one included, is `400 validation_failed`.
+- A host is `id`, `name`, `hostname`, `enrollment_state` (`pending`, `active`, `revoked`, `retired`), `liveness` (`online`, `stale`, `offline` for an active host; `null` otherwise and before its first heartbeat), `agent_version`, `first_seen_at`, `last_seen_at`, `tags`, `owner`, `environment`, `criticality` and `internet_exposed` (each `null` when not set; [Context](#context-patch-hostsidcontext)), `managed` (whether your lineage pre-registered it, so your write scopes can act on it), and `distribution`. Never the machine identifier, an agent credential, or a token.
 - **`distribution`** (owner decision 9 of [ADR 0036](../../decisions/0036-ubuntu-2604-lts.md), 2026-12-07; UB-API, [#405](https://github.com/hostilecity/fleet-cmdb/issues/405)): `id` and `version_id` as the host's latest inventory reports them from os-release `ID` and `VERSION_ID` (self-reported, like every agent fact: a host can claim another distribution, and so mislead only about itself), and `in_fleet_profile`, whether that pair is a row of the fleet profile (`debian` `13`, `ubuntu` `26.04`; DEC-01, DEC-36), compared as vulnerability matching compares it: `version_id` exactly, never as a number, `id` without regard to case. It says only what is known of the host's **current** machine:
   - `null` before the host's first inventory (a pre-registered host, or an enrolled one that has not reported): nothing is known, so nothing is claimed.
   - `null` from a re-enrollment until the rebuilt machine's first inventory (review of #427): while the host is pending (every answer that carries a token is for a pending host), and once the token is redeemed, until the new machine reports, because the stored inventory is then the previous machine's (it was received before the host's newest agent credential). Do not compare `distribution` with a rebuilt image until it is no longer `null`.
@@ -114,7 +133,7 @@ Any host, retired included, like `GET /hosts/:id`: a read is not limited to your
 
 - **`cis`**, from the same rows as the host's Configuration tab in the dashboard, so the counts match it exactly: `passed`, `failed`, `not_readable`, `not_applicable`, and `not_evaluated` (a disabled rule, or one not evaluated on the host yet). `score` is `passed / (passed + failed + not_readable)`, the dashboard's pass rate: a rule that could not be read counts against the host, and not applicable and not evaluated rules are left out; `null` when that sum is 0. `failing_rules` is the sorted keys of the failing rules, never their text; the rule set is bounded, so there is no paging. `evaluated_at` is the latest evaluation of a rule on the host, and `config_report_received_at` when its latest config report arrived. Rules that cannot apply to the host's operating system (another distribution's or release's) count as `not_applicable` from its os, with no stored result ([UB-CIS-SKIP](../../backlog/specs/ub-cis-skip.md)): they never make a host that was never evaluated read as evaluated. A host none of whose rules can apply (every result not applicable) reads as evaluated once it has reported, and its `evaluated_at` is then the time of its latest config report.
 - **Exceptions** (CIS-EXCEPTIONS, [ADR 0044](../../decisions/0044-cis-exceptions.md)). `excepted` is how many of `failed` an exception in force on the host covers now, and `excepted_rules` their keys. An exception changes no result: those rules stay in `failed` and `failing_rules`, and `score` is the same with and without it. `score_with_exceptions` is `(passed + excepted) / (passed + failed + not_readable)`; show it beside `score`, never alone. A rule that could not be read is never excepted. A retired host has none. An older server leaves the three fields out.
-- **`vulnerabilities`**, from the host's summary row, as the dashboard's fleet list and Risk page read it (no findings are read): the open findings per triage bucket, `fix` (Fix available), `attention` (Needs attention), `low_risk` and `ignorable`. `not_triaged` counts open findings that have no bucket yet and so are in none of the four. `evaluated_at` is when matching last evaluated the host, and `package_report_received_at` when its latest package report arrived.
+- **`vulnerabilities`**, from the host's summary row, as the dashboard's fleet list and Findings page read it (no findings are read): the open findings per triage bucket, `fix` (Fix available), `attention` (Needs attention), `low_risk` and `ignorable`. `not_triaged` counts open findings that have no bucket yet and so are in none of the four. `evaluated_at` is when matching last evaluated the host, and `package_report_received_at` when its latest package report arrived.
 - **Not evaluated:** a part never evaluated, or a host whose last matching run could not evaluate it, has `"evaluated": false` and `null` for every count, never zeros. A host that is not evaluated now may still have findings kept from an earlier evaluation; they are not counted here (the dashboard shows them).
 - **A re-enrolled host** (#430) is not evaluated on both parts from the start of its re-enrollment, while it is pending, and once the token is redeemed until the new machine's own reports have been evaluated: its inventory and config report for `cis`, its inventory and package report for `vulnerabilities`. The stored reports are the previous machine's until then, and `config_report_received_at` and `package_report_received_at` still say when those arrived. The previous machine's findings stay open, uncounted here, until that evaluation resolves the ones that no longer apply.
 - **The counts can lag.** The summary row is recounted when the host's findings change, but some changes reach it later: a new package report waits for its matching job, a KEV, EPSS, Debian tracker or advisory change waits for the re-triage run (EPSS and tracker changes once a day), an advisory's new severity or an accepted risk waits for the recount job, and a control past its last day keeps its findings in Low risk until the hourly expiry job ends it. CIS results likewise wait for a new config report's evaluation, or a rule change's fleet-wide run.
@@ -188,6 +207,7 @@ One finding is one advisory on one binary package of one host.
 | `bucket` | `fix`, `attention`, `low_risk`, `ignorable`, or `not_triaged`. Active findings only |
 | `severity` | `critical`, `high`, `medium`, `low`, `unknown` |
 | `known_exploited` | `true` or `false`. A finding not triaged yet is in neither |
+| `cisa_due_before` | A day, `2026-12-01`: findings of a CVE whose due date in CISA's catalog is before it. A CVE with no date there is left out, so this never lists every known exploited finding |
 | `package` | A binary package's exact name |
 | `cve` | A CVE id |
 
@@ -210,9 +230,16 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 - **It is not a time,** and it is never one you make up. It can be followed for 30 days. After that, or after the database was restored, the answer is `409 resync_required`.
 - **Only `package` can be used with it.** With any other filter a finding that leaves the filter would silently stop appearing, so a listing with one gives `updated_since: null`, and sending both is `422 invalid_request`. Follow everything and filter what you receive.
 - **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
-- **Not a change of the finding:** a new installed version that is still affected, or a new severity or CVE id of its advisory. Those three fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
+- **Not a change of the finding:** a new installed version that is still affected, a new severity or CVE id of its advisory, or what CISA's catalog says (`kev`). Those four fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
 - **So list everything again on a schedule,** for example once a day, and replace what you kept. Otherwise a copy that only follows changes can keep `unknown` for an advisory that has since become `critical`.
 - **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's). `null` in the fleet's list means that the server cannot tell, until its operator has built an index after an upgrade.
+
+**`kev`** says what CISA's catalog gives for each of `cve_ids` it lists, now: `date_added`, `due_date` and `known_ransomware`.
+
+- `due_date` is the day CISA sets for US federal agencies. It is not a deadline of yours, and the server calls nothing overdue by it.
+- `null` means not known, never no. `known_ransomware` is `true` or `null`: the catalog says "Known" or "Unknown".
+- An empty `kev` is no proof that nothing is exploited: the catalog may never have been imported, which `known_exploited: null` or the caveat `kev_data_stale` says.
+- It can differ from `known_exploited`, which is from the last triage, until the re-triage run has reached the host.
 
 **The fields** are described in the [schema](schemas/v1/findings.response.schema.json). `rule` is the triage rule that chose the bucket ([ADR 0032](../../decisions/0032-vulnerability-triage-buckets.md)). A `null` `bucket` on an open finding means it is not triaged yet, never that it is low risk.
 
@@ -243,7 +270,7 @@ Whether the fleet is affected. The id is a CVE's in any case. `answer` is one of
 
 - `answer=affected|not_affected|not_known` chooses the hosts listed (affected by default). For what is installed on one of them, use `/hosts/:id/findings?cve=`.
 - `data` says how old each distribution's advisory data is, and how many records could not be read. `caveats` lists the fleet-wide codes.
-- `known_exploited` is `null` when the server never imported CISA's catalog.
+- `known_exploited` is `null` when the server never imported CISA's catalog. `kev` is as in [Findings](#findings-get-findings-and-get-hostsidfindings): `null` in it means not known.
 - **Not covered:** software that is not a package of the distribution. A vendor's `nginx` can have the flaw while the answer is `not_affected`. `not_affected_besides` counts the `not_affected` hosts with snaps, with packages from other apt sources or a vendor's repository, and those of which the server does not know (`baseline_unknown`: no config report from this machine, one over 3 days old, one that does not say its package sources, vendor packages or, on Ubuntu, snaps, or one from before the server's upgrade to this answer, until the next); `answer=not_affected` lists them with their caveats. A host's own `baseline_unknown` covers more than its software, such as a kernel that was not checked, so more hosts can have it than are counted here. Software installed without apt is never seen.
 
 ### Packages (`GET /hosts/:id/packages`)

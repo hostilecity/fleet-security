@@ -39,6 +39,14 @@ module OperatorApi
         query[name].nil? || query[name].match?(PACKAGE) ? query[name] : invalid!("#{name} must be a package name.")
       end
 
+      def day_parameter(query, name)
+        return unless query.key?(name)
+
+        query[name].match?(/\A\d{4}-\d\d-\d\d\z/) ? Date.iso8601(query[name]) : invalid!("#{name} must be a day such as 2026-12-01.")
+      rescue Date::Error
+        invalid!("#{name} is not a day of the calendar.")
+      end
+
       def cve_parameter(value) = FleetCve.normalize(value) || invalid!("A CVE id looks like CVE-2026-1234.")
 
       def invalid!(message) = raise(AgentApi::ValidationFailed.new(message))

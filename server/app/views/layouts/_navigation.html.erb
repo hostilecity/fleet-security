@@ -17,6 +17,7 @@
     <%= navigation_freshness(data_freshness) %>
     <details class="account" id="account" data-controller="keep-open menu" data-action="turbo:before-morph-attribute->keep-open#protect">
       <summary title="Signed in"><%= current_operator.display_name %><%= icon(:down) %></summary>
+      <%= render "layouts/theme" %>
       <%= button_to "Sign out", sign_out_path, method: :delete, class: "link-btn" %>
     </details>
   </div>

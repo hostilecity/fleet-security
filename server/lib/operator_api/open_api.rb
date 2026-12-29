@@ -140,6 +140,7 @@ module OperatorApi
         "bucket" => choice.("Findings in this triage bucket.", FleetFindings::BUCKETS.keys),
         "severity" => choice.("Findings of this severity.", Advisory::SEVERITIES),
         "known_exploited" => [ "Whether the CVE is known to be exploited.", flag ],
+        "cisa_due_before" => day.("Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out."),
         "package" => text.("Findings of this binary package."),
         "cve" => text.("Findings of the advisories that name this CVE."),
         **paging,
@@ -153,9 +154,14 @@ module OperatorApi
             "all" => [ "true lists every host.", { "type" => "string", "enum" => %w[true] } ],
             "include_retired" => [ "Whether retired hosts are listed too.", flag.merge("default" => "false") ],
             "limit" => [ "How many to return at most, with all=true only.", limit.last ],
-            "after" => [ "next_after of the page before.", host_id ]
+            "after" => [ "next_after of the page before.", host_id ],
+            "owner" => [ "Hosts with this owner, in any case, or not_set. With all=true only, as the three below.", { "type" => "string", "maxLength" => AssetContext::OWNER_MAX } ],
+            "environment" => [ "Hosts in this environment, or not_set.", { "type" => "string", "maxLength" => 32 } ],
+            "criticality" => choice.("Hosts of this criticality, or not_set.", [ *AssetContext::CRITICALITIES, AssetContext::NOT_SET ]),
+            "internet_exposed" => choice.("Hosts said to be reachable from the internet or not, or not_set.", [ "true", "false", AssetContext::NOT_SET ])
           }
         ),
+        "hosts#context" => Operation.new(id: "setHostContext", summary: "Set your host's owner, environment, criticality and internet exposure", response: "host.response", errors: %w[404 409]),
         "hosts#create" => Operation.new(id: "preregisterHost", summary: "Pre-register a host", response: "host-token.response", status: "201", errors: %w[409 503]),
         "hosts#show" => Operation.new(id: "getHost", summary: "Read a host", response: "host.response", errors: %w[404]),
         "hosts#enrollment_token" => Operation.new(id: "issueEnrollmentToken", summary: "Issue a new token for your pending host", response: "host-token.response", status: "201", errors: %w[404 409]),

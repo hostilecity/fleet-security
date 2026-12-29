@@ -1,0 +1,4 @@
+<% content_for :title, "Rename view" %>
+<%= crumbs([ "Hosts", hosts_path ]) %>
+<div class="page-head"><div><h1>Rename view</h1></div></div>
+<%= render "form", view: @view, url: saved_view_path(@view), method: :patch, button: "Rename" %>

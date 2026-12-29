@@ -394,13 +394,13 @@
     {
       "warning_type": "SQL Injection",
       "warning_code": 0,
-      "fingerprint": "5f43bf0f93f40105535ddb53df89ab9734b72c7924fdab66192171afb29dfd98",
+      "fingerprint": "2a44363ef17e4ca2470658d9c86e948b9d671af22c10a04a9448961d1721a496",
       "check_name": "SQL",
       "message": "Possible SQL injection",
       "file": "app/models/fleet_findings.rb",
-      "line": 115,
+      "line": 132,
       "link": "https://brakemanscanner.org/docs/warning_types/sql_injection/",
-      "code": "VulnerabilityFinding.connection.select_all(\"WITH span AS MATERIALIZED (#{((rows or rows.to_sql) or \"SELECT * FROM (#{(rows or rows.to_sql)}) rows ORDER BY #{order} LIMIT #{(nil or [20000, (limit + 1) if @conditions.empty? and @severity.nil?].compact.min)}\")}), picked AS MATERIALIZED (#{matching(VulnerabilityFinding.unscoped.from(\"span vulnerability_findings\")).order(Arel.sql(order)).limit((limit + 1)).select(\"tx, id, host_id, deleted\").to_sql})\\nSELECT #{\"pg_snapshot_xmin(pg_current_snapshot())::text::bigint\"}, #{\"(SELECT concat_ws('.', s.system_identifier, c.timeline_id, d.oid) FROM pg_control_system() s, pg_control_checkpoint() c, pg_database d WHERE d.datname = current_database())\"}, (SELECT count(*) FROM span),\\n       #{waiting_sql}, (SELECT ARRAY[tx, id] FROM span ORDER BY #{order.gsub(/\\w+/, \"\\\\0 DESC\")} LIMIT 1),\\n       ARRAY(SELECT tx FROM picked ORDER BY #{order}), ARRAY(SELECT id FROM picked ORDER BY #{order}),\\n       ARRAY(SELECT host_id FROM picked ORDER BY #{order}), ARRAY(SELECT deleted FROM picked ORDER BY #{order})\\n\".squish)",
+      "code": "VulnerabilityFinding.connection.select_all(\"WITH span AS MATERIALIZED (#{((rows or rows.to_sql) or \"SELECT * FROM (#{(rows or rows.to_sql)}) rows ORDER BY #{order} LIMIT #{(nil or [20000, if @conditions.empty? and (@severity.nil? and @cisa_due_before.nil?) then\n  (limit + 1)\nend].compact.min)}\")}), picked AS MATERIALIZED (#{matching(VulnerabilityFinding.unscoped.from(\"span vulnerability_findings\"), VulnerabilityFinding.unscoped.from(\"span vulnerability_findings\")).order(Arel.sql(order)).limit((limit + 1)).select(\"tx, id, host_id, deleted\").to_sql})\\nSELECT #{\"pg_snapshot_xmin(pg_current_snapshot())::text::bigint\"}, #{\"(SELECT concat_ws('.', s.system_identifier, c.timeline_id, d.oid) FROM pg_control_system() s, pg_control_checkpoint() c, pg_database d WHERE d.datname = current_database())\"}, (SELECT count(*) FROM span),\\n       #{waiting_sql}, (SELECT ARRAY[tx, id] FROM span ORDER BY #{order.gsub(/\\w+/, \"\\\\0 DESC\")} LIMIT 1),\\n       ARRAY(SELECT tx FROM picked ORDER BY #{order}), ARRAY(SELECT id FROM picked ORDER BY #{order}),\\n       ARRAY(SELECT host_id FROM picked ORDER BY #{order}), ARRAY(SELECT deleted FROM picked ORDER BY #{order})\\n\".squish)",
       "render_path": null,
       "location": {
         "type": "method",

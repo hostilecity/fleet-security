@@ -3,7 +3,8 @@
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <% totals = @totals %>
 <%= crumbs([ "Results", compliance_path ]) %>
-<div class="page-head"><div><h1>Compliance by host</h1></div></div>
+<div class="page-head"><div><h1>Compliance by host</h1></div>
+  <% if @rules_defined && totals.hosts.positive? %><div class="actions"><%= render "exports/button", kind: "cis_results", filters: @compliance.params_with(sort: nil) %></div><% end %></div>
 <% if totals.hosts.zero? %>
   <div class="sheet empty" id="no_active_hosts">
     <p><strong>No active hosts to show.</strong></p>

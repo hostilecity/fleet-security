@@ -66,6 +66,7 @@ Rails.application.routes.draw do
       post "hosts", to: "hosts#create", format: false
       constraints(id: /\d{1,18}/) do
         get "hosts/:id", to: "hosts#show", format: false
+        patch "hosts/:id/context", to: "hosts#context", format: false # #558: owner, environment, criticality, exposure
         post "hosts/:id/enrollment_token", to: "hosts#enrollment_token", format: false
         post "hosts/:id/reenroll", to: "hosts#reenroll", format: false
         post "hosts/:id/retire", to: "hosts#retire", format: false
@@ -104,6 +105,11 @@ Rails.application.routes.draw do
       collection do
         get "retire-likely-terminated", to: "likely_terminated_retirements#new", as: :retire_likely_terminated
         post "retire-likely-terminated", to: "likely_terminated_retirements#create"
+        # UX-FLEET (#542): the list's saved views, how the operator wants it drawn, and the tags of the hosts ticked in it.
+        resources :saved_views, path: "views", only: %i[create update destroy]
+        patch "layout", to: "fleet_layouts#update", as: :layout
+        get "tags", to: "host_tags#edit", as: :edit_tags
+        post "tags", to: "host_tags#update"
       end
       # Each destructive action is a confirmation page (GET) and a CSRF-protected POST (FR-S.4, P1-D04).
       member do
@@ -188,9 +194,16 @@ Rails.application.routes.draw do
     get "onboard/:code", to: "approvals#show", as: :onboard_request
     post "onboard/:code/approve", to: "approvals#approve", as: :approve_onboard_request
     post "onboard/:code/reject", to: "approvals#reject", as: :reject_onboard_request
+    # Exports (EXPORT-CSV #556): the operator's own. Asking for one is a CSRF-protected POST; progress is the list alone.
+    get "exports", to: "exports#index", as: :exports
+    post "exports", to: "exports#create", format: false
+    get "exports/progress", to: "exports#progress", as: :exports_progress
+    get "exports/:id/download", to: "exports#download", as: :export_download, constraints: { id: /\d{1,18}/ }, format: false
     # The audit log is read-only (FR-S.3, P1-AUDIT-PAGE): no create, update, or destroy routes.
     get "audit", to: "audit_entries#index", as: :audit
     get "settings", to: "settings#edit", as: :settings
+    # The operator's own theme, chosen in the account menu (UX-DARK #540).
+    patch "settings/theme", to: "themes#update", as: :theme
     # Your second factor (P3-S09, owner decision Q24): under Settings. Setting up shows a key once, after a fresh
     # Google sign-in; moving to a new phone and new recovery codes each ask for a code first. There is no route that
     # removes a second factor: a lost authenticator without recovery codes is reset from the console (ADR 0006).

@@ -9,13 +9,13 @@ module LoadTest
     TOKENS = /\A[\w \-]{0,500}\z/
     TEXT = /\A.{0,1000}\z/m
     NUMBERS = /\A[\d \-.,%]{0,20000}\z/
-    COMMON = { "id" => /\A[\w\-.:]{1,200}\z/, "class" => TOKENS, "title" => TEXT, "tabindex" => /\A0\z/, "hidden" => /\A\z/, "role" => /\A(?:alert|group|status|region|img|search|list|note)\z/,
+    COMMON = { "id" => /\A[\w\-.:]{1,200}\z/, "class" => TOKENS, "title" => TEXT, "tabindex" => /\A(?:0|-1)\z/, "hidden" => /\A\z/, "role" => /\A(?:alert|group|status|region|img|search|list|note)\z/,
                "aria-label" => TEXT, "aria-labelledby" => TOKENS, "aria-describedby" => TOKENS, "aria-hidden" => TOKENS, "aria-current" => TOKENS, "aria-disabled" => TOKENS, "aria-sort" => TOKENS,
                "data-label" => TEXT }.freeze
     CELL = { "colspan" => /\A\d{1,3}\z/, "rowspan" => /\A\d{1,3}\z/, "scope" => TOKENS }.freeze
     # The filters of the shown pages. A field with another name goes: a password's or a code's, for example.
-    FIELDS = %w[action actor actor_type applies arch baseline batch bucket by cis debian dir distribution facts findings from hide_sign_ins host host_id other other_facts pro_fix q recovery restarts
-                result rule severity signal sort state status tag target terminated to triage type vulns].freeze
+    FIELDS = %w[action actor actor_type applies arch baseline batch bucket by cis debian dir distribution exposure facts findings fix from health hide_sign_ins host host_id other other_facts pro_fix q recovery restarts
+                result rule severity signal silent sort state status tag target terminated to triage type vulns work].freeze
     NAME = /\A(?:#{Regexp.union(FIELDS).source})\z/
     ELEMENTS = {
       **%w[article aside b br button caption code dd del div dl dt fieldset figcaption figure h1 h2 h3 h4 i ins kbd label legend li ol p pre q section small span strong em summary table tbody tfoot thead tr ul nav].index_with({}),

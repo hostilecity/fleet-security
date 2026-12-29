@@ -46,6 +46,7 @@ RSpec.describe LoadTest::Markup do
       '<table class="hosts"><caption class="visually-hidden">Hosts</caption><tbody><tr id="row_host_1"><th scope="row">a</th><td colspan="2" data-label="Status">b</td></tr></tbody></table>',
       '<form class="filters" action="/load-test/fleet/" method="get"><label>Search<input type="search" name="q" id="q" value="a" maxlength="100"></label><select name="status"><option selected="selected" value="">All</option></select><button class="btn">Apply</button></form>',
       '<details open="" id="d"><summary>More</summary><a href="#top">Top</a> <a href="?page=2">Next</a></details>', '<meter min="0" max="8" value="3.5">3</meter><time datetime="2026-12-28">today</time>',
+      '<div aria-hidden="true"><a href="/load-test/fleet/hosts/1" tabindex="-1">said elsewhere</a></div>',
       '<svg viewBox="0 0 10 5" preserveAspectRatio="none" role="img" aria-labelledby="t"><title id="t">Open &lt;b&gt;</title><rect class="a" x="0" y="0" width="4.5" height="5"></rect><polyline points="0,1 2,3.5"></polyline><text x="4" y="8">Dec</text></svg>',
       '<a href="/load-test/fleet/hosts/1"><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 17v-5.5M10 11.5 4.75 7.25z"></path><g class="solid"><circle cx="6" cy="6.25" r="1.1"></circle><ellipse cx="10" cy="5" rx="6.25" ry="2.25"></ellipse></g></svg>Host</a>'
     ].each { |html| expect(content(html)).to eq(html) }
@@ -78,7 +79,7 @@ RSpec.describe LoadTest::Markup do
 
   it "has every element that the app's pages write, but what only changes things or needs a script" do
     written = Rails.root.glob("app/views/**/*.erb").reject { |file| file.to_s.match?(%r{/(layouts|pwa)/}) }.flat_map { |file| file.read.scan(/<([a-z][a-z0-9]*)[ >]/) }.flatten.uniq
-    expect(written - described_class::ELEMENTS.keys - described_class::DRAWING.keys).to match_array(%w[datalist dialog]) # the suggestions are a form's that changes something
+    expect(written - described_class::ELEMENTS.keys - described_class::DRAWING.keys).to match_array(%w[datalist dialog noscript]) # all in forms that change something
     expect(content('<turbo-frame id="evaluation_progress"><p>3 of 9</p></turbo-frame>')).to eq("<p>3 of 9</p>")
   end
 

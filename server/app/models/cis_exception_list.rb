@@ -20,8 +20,11 @@ class CisExceptionList
   # { view => exceptions }, of the rule if one is asked for.
   def counts = @counts ||= { "current" => scope.listed(@today).count, "ended" => scope.where.not(ended_at: nil).count }
 
+  # The exceptions of the view, unordered; an export reads them too (#556).
+  def entries = view == "ended" ? scope.where.not(ended_at: nil) : scope.listed(@today)
+
   def page
-    @page ||= KeysetPage.new(scope: view == "ended" ? scope.where.not(ended_at: nil) : scope.listed(@today), keys:, lookup: CisException, per_page: PER_PAGE, **@cursor)
+    @page ||= KeysetPage.new(scope: entries, keys:, lookup: CisException, per_page: PER_PAGE, **@cursor)
   end
 
   def rows

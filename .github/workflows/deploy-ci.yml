@@ -14,6 +14,10 @@
 # has its limits, no secret and no network, and the app starts whatever of it fails; then it runs load tests and ends them in
 # every way (ops/test/load-test-run.sh): nothing of them may be left. Also lints the deploy workflows and ops scripts.
 #
+# A second job, on a machine of its own, installs the server the way other organisations do (FR-6.15, ADR 0049): ops/compose
+# from nothing, as docs/operations/self-host.md says, with the included PostgreSQL and with an external one, and each thing that must be refused. Neither job
+# publishes an image.
+#
 # Branch protection may require the "Deploy CI" job. It always runs and passes when nothing it checks changed.
 name: Deploy CI
 
@@ -47,6 +51,8 @@ jobs:
               - 'docs/api/**'
               - 'ops/**'
               - 'agent/trust/**'
+              - 'agent/release-keys/**'
+              - 'docs/operations/self-host.md' # its commands are run
               - '.github/workflows/cd.yml'
               - '.github/workflows/deploy-ci.yml'
 
@@ -66,7 +72,7 @@ jobs:
 
       - name: Lint (actionlint also shellchecks the workflows' scripts)
         run: |
-          shellcheck -x ops/backup/*.sh ops/deploy/*.sh ops/test/*.sh # -x: docker.sh and package-backfill.sh source lock.sh
+          shellcheck -x ops/backup/*.sh ops/deploy/*.sh ops/test/*.sh ops/compose/*.sh ops/compose/fleet # -x: docker.sh and package-backfill.sh source lock.sh
           curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o "$RUNNER_TEMP/actionlint.tar.gz" \
             https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz
           echo "023070a287cd8cccd71515fedc843f1985bf96c436b7effaecce67290e7e0757  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
@@ -785,9 +791,28 @@ jobs:
           DEPLOY_HTTPS_PORT: '9443'
         run: bash ops/test/load-test-run.sh
 
+  compose:
+    name: Install with Compose
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Test ops/compose/fleet against a stub docker (its questions, files and refusals)
+        run: sudo bash ops/test/compose-fleet-test.sh
+
+      - name: Install from nothing, for real
+        run: |
+          docker version; docker compose version
+          sudo bash ops/test/compose-install.sh
+
   gate:
     name: Deploy CI
-    needs: [changes, image]
+    needs: [changes, image, compose]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -795,7 +820,9 @@ jobs:
         env:
           CHANGES: ${{ needs.changes.result }}
           IMAGE: ${{ needs.image.result }}
+          COMPOSE: ${{ needs.compose.result }}
         run: |
-          echo "changes=$CHANGES image=$IMAGE"
+          echo "changes=$CHANGES image=$IMAGE compose=$COMPOSE"
           if [ "$CHANGES" != "success" ]; then exit 1; fi
           if [ "$IMAGE" = "failure" ] || [ "$IMAGE" = "cancelled" ]; then exit 1; fi
+          if [ "$COMPOSE" = "failure" ] || [ "$COMPOSE" = "cancelled" ]; then exit 1; fi

@@ -36,6 +36,12 @@ RSpec.describe "Operator API CVEs", type: :request do
     expect(cve!(cve, answer: "not_affected")["hosts"].map { |host| host["id"] }).to eq([ fixed.id ])
   end
 
+  # KEV-DETAILS #557
+  it "gives a due date and a ransomware use that the catalog does not give as null, never as no" do
+    KevEntry.create!(cve_id: cve, date_added: "2026-12-21")
+    expect(cve!["kev"]).to eq("date_added" => "2026-12-21", "due_date" => nil, "known_ransomware" => nil)
+  end
+
   it "says not affected only when every active host was compared with an advisory naming it, and counts what was resolved" do
     affected
     import!(record)

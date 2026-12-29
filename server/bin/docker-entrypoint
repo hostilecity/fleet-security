@@ -1,5 +1,38 @@
 #!/bin/bash -e
 
+# Secrets as files (FR-6.15, ADR 0049 section 6): for each name below, NAME_FILE may name a file to read the value from, so
+# the value is not in the container's configuration, where `docker inspect` shows it. FLEET_TLS_CERT_FILE and
+# FLEET_TLS_KEY_FILE are PEM files, passed on as FLEET_TLS_CERT_BASE64 and FLEET_TLS_KEY_BASE64. Without NAME_FILE nothing
+# changes. A value given both ways, or a file that is empty or cannot be read, stops the container, and names the setting,
+# never the value. `docker exec` does not come through here: run a command there as `bin/docker-entrypoint bin/rails ...`.
+for name in SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_SECRET FLEET_TLS_CERT FLEET_TLS_KEY; do
+  from="${name}_FILE"
+  file="${!from:-}"
+  [ -n "$file" ] || continue
+  case "$name" in
+    FLEET_TLS_*) variable="${name}_BASE64" ;;
+    *) variable="$name" ;;
+  esac
+  if [ -n "${!variable+set}" ]; then
+    echo "set $variable or $from, not both" >&2
+    exit 1
+  fi
+  if ! [ -f "$file" ] || ! [ -r "$file" ] || ! [ -s "$file" ]; then
+    echo "$from names a file that is missing, empty, or not readable by uid $(id -u): $file" >&2
+    exit 1
+  fi
+  case "$name" in
+    FLEET_TLS_*) value="$(base64 < "$file" | tr -d '\n')" ;;
+    *) value="$(< "$file")" ;; # without the newline at its end
+  esac
+  if [ -z "$value" ]; then
+    echo "$from names a file that holds nothing but an empty line: $file" >&2
+    exit 1
+  fi
+  export "$variable=$value"
+  unset "$from" value
+done
+
 # If running the server, create or migrate the databases first. The image runs Puma directly with its config
 # (config/puma.rb), because `bin/rails server` replaces the config's listeners, including the HTTPS one (ADR 0024).
 #

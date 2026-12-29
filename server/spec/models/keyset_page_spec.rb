@@ -53,6 +53,19 @@ RSpec.describe KeysetPage do
     end
   end
 
+  it "walks the silent hosts and those not evaluated, a group after the other, under every sort (#542)" do
+    HostLiveness.where(host_id: [ hosts[1].id, hosts[2].id ]).update_all(last_seen_at: 2.days.ago)
+    [ *FleetList::SORTS.keys, *FleetList::RANKED.keys ].each do |sort|
+      params = { silent: "or_not_evaluated", sort: }
+      everything = FleetList.new(params).hosts.map(&:id)
+      expect(everything.first(2)).to contain_exactly(hosts[1].id, hosts[2].id), sort
+      stub_const("FleetList::PER_PAGE", 2)
+      expect(walk(FleetList, params)).to eq([ everything, everything ]), sort
+      expect(FleetList.new(params).total).to eq(everything.size)
+      stub_const("FleetList::PER_PAGE", 100)
+    end
+  end
+
   it "walks every compliance sort a page at a time, forward and back, in the order of one unpaged read" do
     FleetCompliance::SORTS.each_key do |sort|
       everything = FleetCompliance.new(sort:).rows.map { |row| row.host.id }
@@ -73,16 +86,16 @@ RSpec.describe KeysetPage do
 
   it "starts at the first page for a cursor naming no host, and goes on from a host that left the filters" do
     stub_const("FleetList::PER_PAGE", 2)
-    first = FleetList.new.page
-    expect(FleetList.new(after: "999999999").page.rows).to eq(first.rows)
+    first = FleetList.new(sort: "name").page
+    expect(FleetList.new(sort: "name", after: "999999999").page.rows).to eq(first.rows)
     alpha = hosts[2]
-    expect(FleetList.new(after: alpha.id.to_s, tag: "web").page.rows.map(&:name)).to eq([ "Beta", "Twin" ])
-    expect(FleetList.new(after: hosts[8].id.to_s).page.rows.map(&:name)).to eq([ "Revoked one", "Twin" ]) # retired: still a position
+    expect(FleetList.new(sort: "name", after: alpha.id.to_s, tag: "web").page.rows.map(&:name)).to eq([ "Beta", "Twin" ])
+    expect(FleetList.new(sort: "name", after: hosts[8].id.to_s).page.rows.map(&:name)).to eq([ "Revoked one", "Twin" ]) # retired: still a position
   end
 
   it "ends a full last page without a Next link, and gives an empty list no links" do
     stub_const("FleetList::PER_PAGE", 4)
-    second = FleetList.new(after: FleetList.new.page.next[:after].to_s).page
+    second = FleetList.new(sort: "name", after: FleetList.new(sort: "name").page.next[:after].to_s).page
     expect([ second.rows.size, second.next, second.previous ]).to eq([ 4, nil, { before: second.rows.first.id } ])
     empty = FleetList.new(q: "nothing like this").page
     expect([ empty.rows, empty.previous, empty.next ]).to eq([ [], nil, nil ])
@@ -92,9 +105,9 @@ RSpec.describe KeysetPage do
 
   it "fills the first page when Previous lands on it, even after hosts before the cursor went" do
     stub_const("FleetList::PER_PAGE", 3)
-    second = FleetList.new(after: FleetList.new.page.next[:after].to_s).page
+    second = FleetList.new(sort: "name", after: FleetList.new(sort: "name").page.next[:after].to_s).page
     hosts.find { |h| h.name == "Alpha" }.retire!(actor: Audit::SYSTEM)
-    back = FleetList.new(before: second.previous[:before].to_s).page
+    back = FleetList.new(sort: "name", before: second.previous[:before].to_s).page
     expect(back.rows.map(&:name)).to eq(%w[Beta Delta Gamma])
     expect([ back.previous, back.next ]).to eq([ nil, { after: back.rows.last.id } ])
   end

@@ -23,7 +23,11 @@
         "last_seen_at",
         "tags",
         "managed",
-        "distribution"
+        "distribution",
+        "owner",
+        "environment",
+        "criticality",
+        "internet_exposed"
       ],
       "properties": {
         "id": {
@@ -145,6 +149,41 @@
               }
             }
           }
+        },
+        "owner": {
+          "description": "Who is responsible for the host, as an operator or a tool set it. null when not set.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "environment": {
+          "description": "The host's environment, in the organisation's own words. null when not set.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "criticality": {
+          "description": "How much the host matters. null when not set: do not read it as low.",
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "critical",
+            null
+          ]
+        },
+        "internet_exposed": {
+          "description": "Whether the host is said to be reachable from the internet; the server does not test it. null when not set: do not read it as false.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       }
     },

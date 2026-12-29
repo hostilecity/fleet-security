@@ -7,7 +7,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
   pages_outside = {
     "sessions#new" => "the sign-in page", "sessions#create" => "Google's answer", "sessions#failure" => "Google's answer",
     "pages#privacy" => "public, linked from the sign-in page", "tasks#output" => "a text file",
-    "evaluation_runs#progress" => "a fragment of other pages", "load_test/fleet#show" => "the simulated fleet, with a menu of its own"
+    "evaluation_runs#progress" => "a fragment of other pages", "exports#progress" => "a fragment of Exports", "load_test/fleet#show" => "the simulated fleet, with a menu of its own"
   }.freeze
   let(:outside) { pages_outside }
 
@@ -67,7 +67,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
   # step or a confirmation from the page it follows, which is named here.
   it "leads to every page of its own in at most two steps" do
     steps = {
-      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
+      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/hosts/tags" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
       "/tasks/new/confirm" => "a step of New task", "/agents/rollouts/new" => "the start form's confirmation", "/data-sources/refresh" => "Refresh now, while a feed can be refreshed",
       "/settings/second-factor/setup" => "from Your second factor", "/settings/second-factor/recovery-codes/new" => "from Your second factor, once set up",
       "/load-test/need" => "a fragment of Load test", "/load-test/fleet" => "from a running load test",

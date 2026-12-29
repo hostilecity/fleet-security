@@ -128,7 +128,7 @@ module LoadTest
       say "test #{run['id']} starts: #{run['hosts']} hosts, #{run['data']}, #{run['arrival']}"
       @slow = 0
       @answered_at = @step_at = clock
-      @copy = Copy.new(hosts: run["hosts"], data: run["data"], arrival: run["arrival"], server:)
+      @copy = Copy.new(hosts: run["hosts"], data: run["data"], arrival: run["arrival"], seed: run["seed"], server:)
       @run = run
       @copy.start
     rescue SystemCallError, RuntimeError => e # no room for it, or PostgreSQL's own tool failed

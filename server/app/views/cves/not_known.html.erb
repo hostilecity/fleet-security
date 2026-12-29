@@ -27,6 +27,7 @@
       <% end %>
       <% { Signals::KEV => @cve.kev && "Listed on #{cve_date(@cve.kev.date_added.to_time(:utc))}", Signals::EPSS => @cve.epss && cve_percent(@cve.epss.score) }.each do |signal, listed| %>
         <dt><%= signal_name(signal) %></dt><dd><%= cve_signal_fact(@signals.fetch(signal), listed, "Not listed") %></dd>
+        <% if signal == Signals::KEV %><% kev_facts(@cve.kev).each do |name, value| %><dt><%= name %></dt><dd><%= value %></dd><% end %><% end %>
       <% end %>
     </dl>
   </section>

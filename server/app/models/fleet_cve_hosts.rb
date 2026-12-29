@@ -120,6 +120,18 @@ class FleetCveHosts
     Page.new(rows: detailed(rows), previous: (ids.first if cursor), next: (ids.last if before || more))
   end
 
+  # The hosts of a list in the order of their ids, after an id: at most limit, for an export (#556). next: the id to go on after.
+  def batch(list, after:, limit:)
+    rows = @cve.over_answers("SELECT #{ANSWER_COLUMNS} FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch(list)} AND a.host_id > :after ORDER BY a.host_id LIMIT :limit", after:, limit: limit + 1)
+    page = rows.first(limit)
+    Page.new(rows: detailed(page), previous: nil, next: (page.last.first if rows.size > limit))
+  end
+
+  # The ids of a list's hosts.
+  def ids(list)
+    @cve.over_answers("SELECT a.host_id FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch(list)}").flatten
+  end
+
   # The hosts an update fixed last, at most limit: the hosts alone.
   def recently_fixed(limit)
     return [] if figures.fixed.zero?
@@ -131,10 +143,14 @@ class FleetCveHosts
 
   private
 
+  # What detailed takes.
+  ANSWER_COLUMNS = "a.host_id, a.reason, a.silent, a.evaluated, HOLDING, a.fixed_at, h.codes, h.old".freeze
+  private_constant :ANSWER_COLUMNS
+
   def answers(list, cursor, reverse: false)
     past = "AND (a.name_key, a.host_id) #{reverse ? '<' : '>'} (SELECT c.name_key, c.host_id FROM host_compliance_summaries c WHERE c.host_id = :cursor)" if cursor
     order = reverse ? "DESC" : "ASC"
-    @cve.over_answers("SELECT a.host_id, a.reason, a.silent, a.evaluated, HOLDING, a.fixed_at, h.codes, h.old FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch(list)} #{past} ORDER BY a.name_key #{order}, a.host_id #{order} LIMIT :limit",
+    @cve.over_answers("SELECT #{ANSWER_COLUMNS} FROM answers a #{FleetCve::OTHER_SOFTWARE_SQL} WHERE #{LISTS.fetch(list)} #{past} ORDER BY a.name_key #{order}, a.host_id #{order} LIMIT :limit",
                       cursor:, limit: PER_PAGE + 1)
   end
 

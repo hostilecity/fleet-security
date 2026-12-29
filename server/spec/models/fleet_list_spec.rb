@@ -2,7 +2,8 @@ require "rails_helper"
 
 # The fleet list query (FR-1.5, P1-D02).
 RSpec.describe FleetList do
-  def names(params = {}) = described_class.new(params).hosts.map(&:name)
+  # By name unless the example is about another order.
+  def names(params = {}) = described_class.new({ sort: "name" }.merge(params)).hosts.map(&:name)
 
   let!(:media) { enrolled_host(name: "Media server", hostname: "vm-01.example.lan", tags: %w[media lab]).first }
   let!(:web) { enrolled_host(name: "web A", hostname: "vm-02.example.lan", tags: %w[web]).first }
@@ -106,11 +107,11 @@ RSpec.describe FleetList do
       expect(names(restarts: "loop")).to eq([ "Build runner", "Media server", "Old proxy", "web A" ])
       expect(described_class.restart_filter_label).to eq("More than 2 times in 48 hours")
       list = described_class.new(restarts: "loop", sort: "status")
-      expect([ list.filtered?, list.only_restart_filter?, list.only_recovery_filter? ]).to eq([ true, true, false ])
+      expect([ list.filtered?, list.only_filter?(:restarts), list.only_filter?(:recovery) ]).to eq([ true, true, false ])
       expect(list.list_params).to eq(restarts: "loop", sort: "status")
       expect(list.sort_params("name")).to eq(restarts: "loop", sort: "name", dir: "asc")
       expect(described_class.new(restarts: "lots").restarts).to be_nil
-      expect(described_class.new(restarts: "loop", recovery: "missing").only_restart_filter?).to be(false)
+      expect(described_class.new(restarts: "loop", recovery: "missing").only_filter?(:restarts)).to be(false)
     end
 
     it "filters by Likely terminated (#343), ignoring it while the flag is off" do
@@ -120,11 +121,11 @@ RSpec.describe FleetList do
       expect(names(terminated: "likely")).to eq([ "Gone VM" ])
       expect(names(terminated: "likely", tag: "web")).to eq([])
       list = described_class.new(terminated: "likely", sort: "status")
-      expect([ list.filtered?, list.only_terminated_filter?, list.only_restart_filter? ]).to eq([ true, true, false ])
+      expect([ list.filtered?, list.only_filter?(:terminated), list.only_filter?(:restarts) ]).to eq([ true, true, false ])
       expect(list.list_params).to eq(terminated: "likely", sort: "status")
       expect(list.sort_params("name")).to eq(terminated: "likely", sort: "name", dir: "asc")
       expect(described_class.new(terminated: "yes").terminated).to be_nil
-      expect(described_class.new(terminated: "likely", q: "gone").only_terminated_filter?).to be(false)
+      expect(described_class.new(terminated: "likely", q: "gone").only_filter?(:terminated)).to be(false)
       record_heartbeat(gone) # back: the flag clears at once
       expect(names(terminated: "likely")).to eq([])
       Setting.update_likely_terminated_days!(0, actor: Audit::SYSTEM)
@@ -165,7 +166,7 @@ RSpec.describe FleetList do
 
     it "ignores unknown statuses, sorts, and directions" do
       list = described_class.new(status: "retired", sort: "secret_digest", dir: "sideways")
-      expect([ list.status, list.sort, list.direction ]).to eq([ nil, "name", "asc" ])
+      expect([ list.status, list.sort, list.direction ]).to eq([ nil, "exposure", "desc" ])
       expect(list.hosts.size).to eq(6)
     end
 
@@ -196,7 +197,7 @@ RSpec.describe FleetList do
       expect(shown.map(&:first).uniq.sort).to eq([ "Debian 13", "Not reported", "Ubuntu 26.04 LTS" ])
       expect(names(sort: "distribution")).to eq(shown.sort_by { |name, host| [ name, host.downcase ] }.map(&:last))
       expect(names(sort: "distribution", dir: "desc")).to eq(shown.sort_by { |name, host| [ name, host.downcase ] }.chunk_while { |a, b| a.first == b.first }.to_a.reverse.flatten(1).map(&:last))
-      expect(names(sort: "os")).to eq(names) # the operating system sort is gone: by name
+      expect(names(sort: "os")).to eq(described_class.new.hosts.map(&:name)) # the operating system sort is gone: as by default
       Host.where(id: build.id).update_all(agent_version: "0.10.0")
       Host.where(id: waiting.id).update_all(agent_version: "0.9.1-rc.1")
       expect(names(sort: "agent").first(4)).to eq([ "Media server", "web A", "DNS resolver", "Build runner" ]) # by release, not text
