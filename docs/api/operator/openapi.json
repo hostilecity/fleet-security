@@ -2897,10 +2897,19 @@
                       "string",
                       "null"
                     ],
-                    "format": "date"
+                    "format": "date",
+                    "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
                   },
                   "known_ransomware": {
-                    "type": "boolean"
+                    "type": [
+                      "boolean",
+                      "null"
+                    ],
+                    "enum": [
+                      true,
+                      null
+                    ],
+                    "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
                   }
                 }
               }
