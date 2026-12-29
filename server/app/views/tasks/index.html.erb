@@ -43,7 +43,7 @@
       <% page.tasks.each do |task| %>
         <% size = @list.batch_sizes.fetch(task.task_batch_id, 1) %>
         <tr>
-          <td data-label="Task"><%= link_to "##{task.id}", task_path(task) %></td>
+          <td data-label="Task" class="nowrap"><%= link_to "##{task.id}", task_path(task) %></td>
           <td data-label="Host"><%= link_to task.host.name, tasks_host_path(task.host) %></td>
           <td data-label="What"><%= task_what(task) %></td>
           <td data-label="State"><%= task_state_lamp(task) %><% if (note = task_state_note(task, batch_size: size)) %><span class="state-sub<%= " warn" if task.cancel_requested? && task.state == "running" %>"><%= note %></span><% end %></td>
