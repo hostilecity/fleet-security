@@ -4,13 +4,14 @@
 # changing and a new secret ask for a new code every time: the first two decide who receives the fleet's findings, the last
 # hands out a key. A test only sends a fixed message to an address that was confirmed, so it needs none.
 #
-# The signing secret is rendered once, in the answer to the POST that made it, as a service credential's is
+# A webhook's signing secret is rendered once, in the answer to the POST that made it, as a service credential's is
 # (ServiceCredentialsController): no-store, out of Turbo's cache, never in the flash or a redirect. The URL is never shown
 # again: only its host and port.
 class AlertDestinationsController < ApplicationController
   include ConfirmsAlertChanges
 
   before_action :load_destination, except: %i[index new create]
+  before_action :require_secret, only: %i[confirm_replace_secret replace_secret]
 
   rescue_from(ActiveRecord::RecordNotFound) { gone } # deleted while the request ran
 
@@ -22,15 +23,17 @@ class AlertDestinationsController < ApplicationController
   end
 
   def new
-    @form = { name: "", url: "" }
+    @form = { name: "", url: "", channel: "slack" }
   end
 
   def create
-    @form = form_params
+    @form = form_params.merge(channel: params[:channel].is_a?(String) ? params[:channel].first(16) : "webhook")
     issued = Alerts::Setup.create_destination!(**@form, actor: current_operator, confirm: second_factor("change_alert_destination", fresh: true))
     return refuse_code(:new) if issued == Alerts::Setup::UNCONFIRMED
 
-    show_secret(issued, created: true)
+    return show_secret(issued, created: true) if issued.secret
+
+    redirect_to alert_destinations_path, notice: "Destination added: #{issued.record.name}. Send a test to see that it arrives."
   rescue Alerts::Setup::Invalid => e
     refuse(:new, e)
   end
@@ -87,6 +90,11 @@ class AlertDestinationsController < ApplicationController
 
   def load_destination
     @destination = AlertDestination.find_by(id: params[:id]) || gone
+  end
+
+  # Only a webhook is signed. The pages of the others do not link here.
+  def require_secret
+    redirect_to alert_destination_path(@destination), alert: "#{@destination.name} has no secret to replace." unless @destination.webhook?
   end
 
   def gone

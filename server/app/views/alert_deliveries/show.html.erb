@@ -12,4 +12,5 @@
   <% if @delivery.last_attempt_at %><dt>Last try</dt><dd><%= utc(@delivery.last_attempt_at) %></dd><% end %>
 </dl>
 <section class="sheet spaced" aria-labelledby="the_message"><h2 id="the_message">Message</h2>
-  <pre class="code" tabindex="0" role="region" aria-label="The message as it was sent"><%= JSON.pretty_generate(@delivery.message) %></pre></section>
+  <% if @delivery.alert_destination.webhook? %><pre class="code" tabindex="0" role="region" aria-label="The message as it was sent"><%= JSON.pretty_generate(@delivery.message) %></pre>
+  <% else %><pre class="code" tabindex="0" role="region" aria-label="The text of the message"><%= Alerts::Words.text(@delivery.message) %></pre><% end %></section>

@@ -173,6 +173,33 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       expect(rule.reload.paused_at).to be_nil
     end
 
+    it "sends once a day when that is chosen, and says so" do
+      travel_to Time.utc(2026, 12, 28, 10)
+      kept = { name: "Every morning", kinds: %w[host.offline], min_severity: "low", destination: alert_destination.id }
+      get "/alerts/rules/new"
+      expect(page.at_css("#digest_hour option[selected]")["value"]).to eq("")
+      post "/alerts/rules", params: { **kept, digest_hour: "8", time_zone: "Europe/Berlin" }
+      rule = AlertRule.sole
+      expect(rule).to have_attributes(digest_hour: 8, digest_time_zone: "Europe/Berlin", next_digest_at: Time.utc(2026, 12, 29, 7))
+      get "/alerts"
+      expect(cells(rule)[0]).to eq("Every morningA host goes offline, on any host, once a day at 08:00 (Europe/Berlin)")
+      get "/alerts/rules/#{rule.id}"
+      expect(page.css("#digest_hour option[selected], #time_zone option[selected]").map(&:text)).to eq([ "Once a day at 08:00", "Europe/Berlin" ])
+      get "/alerts/rules/#{rule.id}/pause"
+      expect(words(page.at_css(".confirm"))).to include("What it has collected for its next daily message is not sent.")
+      post "/alerts/rules/#{rule.id}", params: { **kept, digest_hour: "8", time_zone: "Mars/Olympus" }
+      expect(words(page.at_css("#digest_error"))).to eq("Choose an hour and a time zone from the lists.")
+      post "/alerts/rules/#{rule.id}", params: { **kept, digest_hour: "", time_zone: "Europe/Berlin" }
+      expect(rule.reload.digest_hour).to be_nil
+    end
+
+    it "lists a digest by what is in it" do
+      message = JSON.parse(Rails.root.join("../docs/api/alerts/examples/digest.json").read)
+      sent = delivery(kind: "digest", content: message.symbolize_keys)
+      get "/alerts/deliveries", params: { q: "vm-04" }
+      expect(cells(sent)[1]).to eq("Daily digest: 3 alertsEvery morning: 2 hosts went offline; A background job failed")
+    end
+
     it "says when the newest message did not arrive, and when one last did" do
       down, back, retried, unsent = Array.new(4) { alert_rule }
       failed = delivery(destination: down.alert_destination, alert_rule: down, state: "failed")
@@ -393,6 +420,65 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       post "/alerts/destinations/#{free.id}/replace-secret", params: sent
       expect(response).to have_http_status(:forbidden)
       expect(free.reload.secret).to eq("fleet_whs_test")
+    end
+
+    # ALERT-CHANNELS #549, ADR 0050.
+    describe "a chat or a mailbox" do
+      let(:smtp) { Alerts::Email::Settings.new(host: "mail.example.com", port: 587, tls: "starttls", username: "fleet", password: "sm7psecret", from: "fleet@example.com") }
+
+      before { allow(Rails.configuration.x.alerts).to receive(:smtp).and_return(smtp) }
+
+      it "is added with a new code and has no secret to show" do
+        post "/alerts/destinations", params: { name: "Ops chat", channel: "slack", webhook_url: url }
+        expect(response).to have_http_status(:forbidden)
+        expect([ AlertDestination.count, page.at_css("#channel option[selected]")["value"], page.at_css("#webhook_url")["value"] ]).to eq([ 0, "slack", url ])
+        post "/alerts/destinations", params: create_params(name: "Ops chat", channel: "slack")
+        expect(response).to redirect_to("/alerts/destinations")
+        follow_redirect!
+        expect(flash_words).to eq("Destination added: Ops chat. Send a test to see that it arrives.")
+        slack = AlertDestination.sole
+        expect(cells(slack)[0]).to eq("Ops chatSlackhooks.example.com")
+        get "/alerts/destinations/#{slack.id}"
+        expect(response.body).not_to include("t0psecret")
+        expect(page.css("a").map(&:text)).not_to include("Replace secret")
+        expect(page.at_css("#channel")).to be_nil # a destination stays what it is
+        travel 1.minute
+        post "/alerts/destinations/#{slack.id}/replace-secret", params: code
+        follow_redirect!
+        expect(flash_words).to eq("Ops chat has no secret to replace.")
+        expect(slack.reload.secret).to be_nil
+      end
+
+      it "is an email address, sent to through the mail server" do
+        post "/alerts/destinations", params: create_params(name: "Ops", channel: "email", webhook_url: "ops@example.com, x@example.com")
+        expect(words(page.at_css("#webhook_url_error"))).to eq("Enter one email address, such as ops@example.com.")
+        post "/alerts/destinations", params: create_params(name: "Ops", channel: "email", webhook_url: "ops@example.com")
+        email = AlertDestination.sole
+        get "/alerts/destinations"
+        expect(cells(email)[0]).to eq("OpsEmailops@example.com")
+        allow(Alerts::Email).to receive(:post).and_return(Alerts::Webhook::Result.new(code: 250, error: nil, unreachable: false))
+        post "/alerts/destinations/#{email.id}/test"
+        follow_redirect!
+        expect(flash_words).to eq("The mail server took the test message for Ops. Look whether it arrives.")
+        get "/alerts/deliveries"
+        expect(cells(AlertDelivery.sole)[3]).to match(/\ASentThe mail server took it in \d+\.\d s\z/)
+        get "/alerts/deliveries/#{AlertDelivery.sole.id}"
+        expect(page.at_css("pre.code").text).to start_with("Test message\nAlerts for this destination arrive here.\nOpen in Fleet Security: https://")
+        expect(response.body).not_to include("sm7psecret")
+      end
+
+      it "offers email only with a mail server, and says why not" do
+        get "/alerts/destinations/new"
+        expect(page.css("#channel option").map(&:text)).to eq([ "Slack", "Microsoft Teams", "Email", "Webhook" ])
+        allow(Rails.configuration.x.alerts).to receive(:smtp).and_return(nil)
+        get "/alerts/destinations/new"
+        expect(page.css("#channel option[disabled]").map(&:text)).to eq([ "Email (no mail server is set up)" ])
+        post "/alerts/destinations", params: create_params(channel: "email", webhook_url: "ops@example.com")
+        expect(words(page.at_css("#channel_error"))).to eq("No mail server is set up on this server.")
+        post "/alerts/destinations", params: create_params(channel: "pager")
+        expect(words(page.at_css("#channel_error"))).to eq("Choose where it goes.")
+        expect([ AlertDestination.count, second_factor_audits.count ]).to eq([ 0, 0 ])
+      end
     end
 
     describe "the second factor" do

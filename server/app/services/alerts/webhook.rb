@@ -1,5 +1,6 @@
 module Alerts
-  # Sends one signed alert (FR-6.5, ADR 0042; docs/api/alerts/README.md is the receiver's side).
+  # Sends one alert over HTTP: signed to a webhook (FR-6.5, ADR 0042; docs/api/alerts/README.md is the receiver's side), or
+  # without a signature to a chat's webhook, which takes none (ADR 0050). Everything below holds for both.
   #
   # - The signature is HMAC-SHA256 with the destination's secret over "<timestamp>.<body>", the time being this try's, so a
   #   receiver can refuse an old one that is played back.
@@ -18,8 +19,11 @@ module Alerts
     class DeadlineExceeded < StandardError; end
 
     # code: the HTTP status, or nil without an answer. error: nil when it was delivered. unreachable: the destination takes
-    # nothing now (no answer, or it asked to wait), so its other deliveries can wait too.
-    Result = Data.define(:code, :error, :unreachable) do
+    # nothing now (no answer, or it asked to wait), so its other deliveries can wait too. rest: the seconds it asked to be left
+    # alone, or nil. final: it refused this message for good, so there is no use in trying again.
+    Result = Data.define(:code, :error, :unreachable, :rest, :final) do
+      def initialize(code:, error:, unreachable:, rest: nil, final: false) = super
+
       def delivered? = error.nil?
     end
 
@@ -47,35 +51,40 @@ module Alerts
 
     def signature(secret, timestamp, body) = "v1=#{OpenSSL::HMAC.hexdigest('SHA256', secret, "#{timestamp}.#{body}")}"
 
-    # Sends the body and returns a Result; raises nothing the network, the name, or the receiver causes.
-    def post(url:, secret:, uid:, kind:, body:, now: Time.current)
-      code = nil
+    # Sends the body and returns a Result; raises nothing the network, the name, or the receiver causes. secret: nil sends it
+    # unsigned, with none of the headers of a delivery.
+    def post(url:, body:, secret: nil, uid: nil, kind: nil, now: Time.current)
+      code = rest = nil
       uri = parse(url)
-      timestamp = now.to_i.to_s
-      request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "User-Agent" => "Fleet-Security-Alerts/1", "X-Fleet-Delivery" => uid,
-                                         "X-Fleet-Event" => kind, "X-Fleet-Timestamp" => timestamp, "X-Fleet-Signature" => signature(secret, timestamp, body))
+      request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "User-Agent" => "Fleet-Security-Alerts/1", **(secret ? signed(secret, uid, kind, body, now) : {}))
       request["Accept-Encoding"] = "identity"
       request.body = body
-      Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname)) { |status| code = status } }
-      result(code)
+      Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname)) { |status, wait| code, rest = status, wait } }
+      result(code, rest)
     rescue InvalidUrl, AddressGuard::Refused, AddressGuard::Unresolved => e
       failure(e.message)
     rescue Net::OpenTimeout
       failure("could not connect in time")
     rescue DeadlineExceeded, Timeout::Error
-      code ? result(code) : failure("no answer within #{DEADLINE} seconds")
+      code ? result(code, rest) : failure("no answer within #{DEADLINE} seconds")
     rescue OpenSSL::SSL::SSLError => e
-      code ? result(code) : failure("TLS failed: #{e.message[/certificate verify failed \([^)]*\)/] || e.class.name.demodulize}")
+      code ? result(code, rest) : failure("TLS failed: #{e.message[/certificate verify failed \([^)]*\)/] || e.class.name.demodulize}")
     rescue SystemCallError, SocketError, IOError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError => e
-      code ? result(code) : failure("the connection failed (#{e.class.name.demodulize})")
+      code ? result(code, rest) : failure("the connection failed (#{e.class.name.demodulize})")
     end
 
-    # Connects to the first address that answers, sends the request once, and yields the answer's status as it arrives.
+    def signed(secret, uid, kind, body, now)
+      timestamp = now.to_i.to_s
+      { "X-Fleet-Delivery" => uid, "X-Fleet-Event" => kind, "X-Fleet-Timestamp" => timestamp, "X-Fleet-Signature" => signature(secret, timestamp, body) }
+    end
+
+    # Connects to the first address that answers, sends the request once, and yields the answer's status and Retry-After as
+    # they arrive.
     def deliver(uri, request, addresses)
       connected(uri, addresses) do |http|
         catch(:enough) do
           http.request(request) do |response|
-            yield response.code.to_i
+            yield response.code.to_i, response["Retry-After"]
             read = 0
             response.read_body { |chunk| (read += chunk.bytesize) >= READ_LIMIT && throw(:enough) }
           end
@@ -108,22 +117,31 @@ module Alerts
 
       http.use_ssl = true
       http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-      http.cert_store = OpenSSL::X509::Store.new.tap do |store|
-        store.set_default_paths
-        store.add_file(Alerts.config.ca_file) if Alerts.config.ca_file
-      end
+      http.cert_store = authorities
       http
     end
 
-    def result(code)
+    # Who may sign a receiver's certificate: the system's authorities, and the one of FLEET_ALERTS_CA_FILE.
+    def authorities
+      OpenSSL::X509::Store.new.tap do |store|
+        store.set_default_paths
+        store.add_file(Alerts.config.ca_file) if Alerts.config.ca_file
+      end
+    end
+
+    def result(code, rest = nil)
       return Result.new(code:, error: nil, unreachable: false) if code.between?(200, 299)
 
       error = code.between?(300, 399) ? "HTTP #{code}: redirects are not followed" : "HTTP #{code}"
-      Result.new(code:, error:, unreachable: [ 429, 503 ].include?(code))
+      busy = [ 429, 503 ].include?(code)
+      Result.new(code:, error:, unreachable: busy, rest: (seconds(rest) if busy))
     end
+
+    # Retry-After in seconds; its other form, a date, is not used by the chats, and is left out.
+    def seconds(text) = (text.to_i if text.to_s.match?(/\A\d{1,9}\z/))
 
     def failure(error) = Result.new(code: nil, error: error.truncate(300), unreachable: true)
 
-    private_class_method :deliver, :connected, :connection, :result, :failure
+    private_class_method :signed, :deliver, :connected, :connection, :result, :seconds
   end
 end

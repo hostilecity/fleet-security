@@ -1,5 +1,5 @@
 # Alert events (FR-6.5, ADR 0042): what is worth telling operators about, raised once. Rules (AlertRule) say which go
-# where, Alerts::Dispatch turns them into messages, and Alerts::Deliver sends those.
+# where, Alerts::Dispatch (at once) and Alerts::Digests (once a day) turn them into messages, and Alerts::Deliver sends those.
 #
 # - record! runs in the transaction of the change it describes, so neither can be committed without the other.
 # - Nothing is written unless a rule that sends now takes the kind at that severity. With no rule, a change that would
@@ -19,6 +19,7 @@ module Alerts
   ROLLOUT_HALTED = "rollout.halted".freeze
   JOB_FAILED = "job.failed".freeze
   TEST = "test".freeze # a delivery's kind only: never an event
+  DIGEST = "digest".freeze # likewise: one message about the events of a day, of every kind its rule takes (Digests)
 
   # severity: every event's of the kind, or nil when each has its own (a CIS rule's). host: whether it is about a host, so
   # a rule can pick hosts by tag.

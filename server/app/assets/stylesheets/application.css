@@ -979,6 +979,10 @@ table.alerts td.act .btn { margin: 0; }
 .message { display: none; gap: var(--s1); font-size: var(--text-sm); background: var(--surface-rail); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s3) var(--s4); margin-top: var(--s2); }
 .form-split:has(#kind_0:checked) .for-0, .form-split:has(#kind_1:checked) .for-1, .form-split:has(#kind_2:checked) .for-2,
 .form-split:has(#kind_3:checked) .for-3, .form-split:has(#kind_4:checked) .for-4, .form-split:has(#kind_5:checked) .for-5 { display: grid; }
+/* What follows a choice in the same form: a daily message's time zone, and the hint of a destination's channel. */
+.form-split:has(#digest_hour option[value=""]:checked) :is(.zone, .once-a-day), .form-split:has(#digest_hour option:not([value=""]):checked) .at-once { display: none; }
+#alert_destination_form:has(#channel option:not([value="slack"]):checked) .for-slack, #alert_destination_form:has(#channel option:not([value="teams"]):checked) .for-teams,
+#alert_destination_form:has(#channel option:not([value="email"]):checked) .for-email, #alert_destination_form:has(#channel option:not([value="webhook"]):checked) .for-webhook { display: none; }
 @container main (max-width: 60rem) {
   .bucket-strip, .bucket-strip.five { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bucket-strip > :nth-child(odd) { border-left: 0; }

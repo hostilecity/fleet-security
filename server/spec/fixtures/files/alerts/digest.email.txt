@@ -1,0 +1,23 @@
+From: Fleet Security <fleet@example.com>
+To: <ops@example.com>
+Subject: Fleet Security: Daily digest: 3 alerts
+Date: Sun, 27 Dec 2026 10:06:02 -0000
+Message-ID: <7b1d2c55-8a0e-4c0b-9e5f-2f4f0a6f9a11@fleet.example.lan>
+Auto-Submitted: auto-generated
+MIME-Version: 1.0
+Content-Type: text/plain; charset=UTF-8
+Content-Transfer-Encoding: quoted-printable
+
+Daily digest: 3 alerts
+
+2 hosts went offline
+vm-02, last heard from 27 December 2026, 09:45 UTC
+vm-04, last heard from 27 December 2026, 21:14 UTC, already over
+1 of 2 was already over when the message was made.
+Open in Fleet Security: https://fleet.example.com/hosts?status=offline
+
+A background job failed
+Failed on 27 December 2026, 09:58 UTC
+Open in Fleet Security: https://fleet.example.com/jobs/failed
+
+Sent by the rule “Every morning”.

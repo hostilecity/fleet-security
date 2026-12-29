@@ -10,6 +10,8 @@ module Alerts
   # - A batch that cannot be made into messages stays open for the next run, and holds up no other: the run goes on, and
   #   fails at its end, so the job is retried and shows on the failed-jobs page.
   # - A destination that is paused gets the events from before it was paused, held until it is resumed (Alerts::Deliver).
+  # - A rule that sends once a day gets no delivery but a digest entry: the batch waits for its next digest (Digests), which
+  #   this run makes when it is due, after the batches.
   # - One run at a time (SessionLock). A run that dies leaves its batch open, and the next one finishes it. Events are
   #   found by having no batch, not by id or time, so one that commits late is in the next window, never lost.
   module Dispatch
@@ -19,10 +21,10 @@ module Alerts
 
     module_function
 
-    # Whether a run has anything to do: one index probe a kind.
-    def due?(now: Time.current) = AlertBatch.not_dispatched.exists? || due_kinds(now).any?
+    # Whether a run has anything to do: one index probe a kind, and a look at the rules.
+    def due?(now: Time.current) = AlertBatch.not_dispatched.exists? || due_kinds(now).any? || Digests.due(now).exists?
 
-    # Returns the deliveries made.
+    # Returns the deliveries made. A digest that cannot be made is as a batch that cannot be.
     def run!(now: Time.current)
       made = 0
       failed = []
@@ -35,6 +37,15 @@ module Alerts
         rescue StandardError => e
           failed << e
           Rails.logger.error("[alerts] batch #{batch.id} (#{batch.kind}) could not be dispatched: #{e.class.name}: #{e.message}")
+        end
+        Digests.due(now).order(:id).to_a.each do |rule|
+          still_held.call
+          made += Digests.make!(rule, now:)
+        rescue SessionLock::Lost
+          raise
+        rescue StandardError => e
+          failed << e
+          Rails.logger.error("[alerts] the digest of rule #{rule.id} could not be made: #{e.class.name}: #{e.message}")
         end
       end
       raise failed.first if failed.any?
@@ -67,12 +78,14 @@ module Alerts
       page.size
     end
 
-    # One delivery row for each rule that takes any of the batch's events. Rules with the same filter share the reads.
+    # One delivery row for each rule that takes any of the batch's events; for one that sends once a day a digest entry instead. Rules with the same filter share the reads.
     def messages(batch)
-      contents = Hash.new { |all, (tags, severity, before)| all[[ tags, severity, before ]] = Message.content(batch, tags:, min_severity: severity, before:) }
+      contents = Hash.new { |all, (tags, severity, before)| all[[ tags, severity, before ]] = Message.content(batch.kind, batch.id, tags:, min_severity: severity, before:) }
       now = Time.current
       AlertRule.where(paused_at: nil).of_kind(batch.kind).includes(:alert_destination).order(:id).filter_map do |rule|
         content = contents[[ rule.tags.sort, rule.min_severity, rule.alert_destination.paused_at ]] or next
+        next Digests.add!(rule, batch) if rule.digest?
+
         uid = SecureRandom.uuid
         { uid:, kind: batch.kind, alert_destination_id: rule.alert_destination_id, alert_rule_id: rule.id, alert_batch_id: batch.id,
           body: Message.body(uid:, content:, rule:, now:), state: "pending", next_attempt_at: now, created_at: now }

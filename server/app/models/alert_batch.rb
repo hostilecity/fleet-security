@@ -10,5 +10,6 @@ class AlertBatch < ApplicationRecord
     alert_batches.dispatched_at IS NOT NULL
     AND NOT EXISTS (SELECT 1 FROM alert_events e WHERE e.alert_batch_id = alert_batches.id)
     AND NOT EXISTS (SELECT 1 FROM alert_deliveries d WHERE d.alert_batch_id = alert_batches.id)
+    AND NOT EXISTS (SELECT 1 FROM alert_digest_entries g WHERE g.alert_batch_id = alert_batches.id)
   SQL
 end

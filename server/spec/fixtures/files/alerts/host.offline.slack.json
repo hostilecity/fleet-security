@@ -1,0 +1,43 @@
+{
+  "text": "vm-02 went offline",
+  "mrkdwn": false,
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false,
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "vm-02 went offline",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Last heard from 27 December 2026, 09:45 UTC",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/hosts?status=offline|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Sent by the rule “Everything”.",
+          "emoji": false
+        }
+      ]
+    }
+  ]
+}

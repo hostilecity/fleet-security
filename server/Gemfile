@@ -22,6 +22,9 @@ gem "omniauth-rails_csrf_protection", "~> 2.0"
 # dependencies and no image library; the time-based codes themselves are app/services/second_factors/totp.rb.
 gem "rqrcode_core", "~> 2.1"
 
+# Alerts by email through the operator's own mail server (ALERT-CHANNELS, ADR 0050). Rails brings it already.
+gem "net-smtp", "~> 0.5"
+
 # Database functions and triggers in db/schema.rb (append-only audit log guard, P1-HOSTS)
 gem "fx", "~> 0.11"
 # Use the Puma web server [https://github.com/puma/puma]

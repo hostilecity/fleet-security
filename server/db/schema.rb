@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -221,13 +221,23 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
 
   create_table "alert_destinations", force: :cascade do |t|
     t.string "name", limit: 100, null: false
-    t.text "url", null: false
-    t.text "secret", null: false
+    t.text "url"
+    t.text "secret"
     t.string "address", limit: 300, null: false
     t.datetime "paused_at"
     t.datetime "last_attempt_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "channel", limit: 16, default: "webhook", null: false
+    t.datetime "rests_until"
+    t.check_constraint "(url IS NULL) = (channel::text = 'email'::text) AND (secret IS NOT NULL) = (channel::text = 'webhook'::text)", name: "alert_destinations_whole"
+    t.check_constraint "channel::text = ANY (ARRAY['webhook'::character varying, 'slack'::character varying, 'teams'::character varying, 'email'::character varying]::text[])", name: "alert_destinations_channel_valid"
+  end
+
+  create_table "alert_digest_entries", primary_key: ["alert_rule_id", "alert_batch_id"], force: :cascade do |t|
+    t.bigint "alert_rule_id", null: false
+    t.bigint "alert_batch_id", null: false
+    t.index ["alert_batch_id"], name: "index_alert_digest_entries_on_alert_batch_id"
   end
 
   create_table "alert_events", force: :cascade do |t|
@@ -255,8 +265,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
     t.bigint "alert_destination_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "digest_hour", limit: 2
+    t.string "digest_time_zone", limit: 64
+    t.datetime "next_digest_at"
     t.index ["alert_destination_id"], name: "index_alert_rules_on_alert_destination_id"
+    t.check_constraint "(digest_hour IS NULL) = (digest_time_zone IS NULL) AND (digest_hour IS NULL) = (next_digest_at IS NULL)", name: "alert_rules_digest_whole"
     t.check_constraint "cardinality(kinds) > 0 AND kinds <@ ARRAY['vulnerability.known_exploited'::character varying, 'host.offline'::character varying, 'cis.failed'::character varying, 'advisory_data.stale'::character varying, 'rollout.halted'::character varying, 'job.failed'::character varying]", name: "alert_rules_kinds_valid"
+    t.check_constraint "digest_hour >= 0 AND digest_hour <= 23", name: "alert_rules_digest_hour_valid"
     t.check_constraint "min_severity >= 1 AND min_severity <= 4", name: "alert_rules_min_severity_valid"
   end
 
@@ -1547,6 +1562,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_28_570001) do
   add_foreign_key "alert_deliveries", "alert_destinations"
   add_foreign_key "alert_deliveries", "alert_rules", on_delete: :nullify
   add_foreign_key "alert_deliveries", "operators", column: "sent_by_operator_id"
+  add_foreign_key "alert_digest_entries", "alert_batches"
+  add_foreign_key "alert_digest_entries", "alert_rules", on_delete: :cascade
   add_foreign_key "alert_rules", "alert_destinations"
   add_foreign_key "cis_exceptions", "cis_rules"
   add_foreign_key "cis_exceptions", "hosts"

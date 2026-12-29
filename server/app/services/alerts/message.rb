@@ -12,20 +12,37 @@ module Alerts
 
     module_function
 
-    # What the batch says to a rule with these tags and this minimum severity, or nil when it takes none of its events.
-    # before: leaves out the events from then on (when its destination was paused), or nil.
-    def content(batch, tags:, min_severity:, before: nil)
-      events = AlertEvent.where(alert_batch_id: batch.id, severity: min_severity..)
+    # What batches of one kind say to a rule with these tags and this minimum severity, or nil when it takes none of their
+    # events. before: leaves out the events from then on (when its destination was paused), or nil.
+    def content(kind, batch_ids, tags:, min_severity:, before: nil)
+      about(kind, events(batch_ids, tags:, min_severity:, before:))
+    end
+
+    # What a day's batches say, { kind => batch ids }: the totals and first hosts of all of it, and in alerts what each kind
+    # says, as a message about that kind alone would.
+    def digest_content(batches, **filter)
+      alerts = batches.filter_map { |kind, ids| content(kind, ids, **filter) }
+      return nil if alerts.empty?
+
+      about(DIGEST, events(batches.values.flatten, **filter)).merge(subject_count: alerts.sum { |alert| alert[:subject_count] }, subjects: [], alerts:)
+    end
+
+    def events(batch_ids, tags:, min_severity:, before:)
+      events = AlertEvent.where(alert_batch_id: batch_ids, severity: min_severity..)
       events = events.where(occurred_at: ...before) if before
       events = events.where(host_id: Host.where("hosts.tags && ARRAY[?]::varchar[]", tags).select(:id)) if tags.any?
+      events
+    end
+
+    def about(kind, events)
       count, hosts, subjects, severity, first, last, cleared = events.pick(
         Arel.sql("count(*)"), Arel.sql("count(DISTINCT host_id)"), Arel.sql("count(DISTINCT subject) FILTER (WHERE subject <> '')"), Arel.sql("max(severity)"),
         Arel.sql("min(occurred_at)"), Arel.sql("max(occurred_at)"), Arel.sql("count(cleared_at)"))
       return nil if count.zero?
 
-      details = subjects_of(batch.kind, events)
-      { kind: batch.kind, severity: SEVERITIES.key(severity), url: page(batch.kind), first_event_at: time(first), last_event_at: time(last), event_count: count,
-        cleared_count: cleared, host_count: hosts, hosts: hosts_of(batch.kind, events), subject_count: subjects, subjects: details }
+      details = kind == DIGEST ? [] : subjects_of(kind, events)
+      { kind:, severity: SEVERITIES.key(severity), url: page(kind), first_event_at: time(first), last_event_at: time(last), event_count: count,
+        cleared_count: cleared, host_count: hosts, hosts: hosts_of(kind, events), subject_count: subjects, subjects: details }
     end
 
     def test_content = { kind: TEST, severity: "low", url: url(:root), first_event_at: nil, last_event_at: nil, event_count: 0, cleared_count: 0, host_count: 0, hosts: [],
@@ -44,7 +61,7 @@ module Alerts
                      .pluck(:host_id, Arel.sql("count(*)"), Arel.sql("count(cleared_at)"))
       hosts = Host.where(id: listed.map(&:first)).pluck(:id, :name).to_h
       seen = kind == HOST_OFFLINE ? HostLiveness.where(host_id: hosts.keys).pluck(:host_id, :last_seen_at).to_h : {}
-      own = first_subjects(kind, events.where(host_id: hosts.keys))
+      own = kind == DIGEST ? {} : first_subjects(kind, events.where(host_id: hosts.keys))
       listed.filter_map do |id, count, cleared|
         next unless hosts.key?(id)
 
@@ -91,7 +108,7 @@ module Alerts
       rows.to_h { |id, name, severity, cves| [ id.to_s, { id: name, advisory_severity: severity, cves: cves.select { |cve| listed.include?(cve) }.first(CVES) } ] }
     end
 
-    PAGES = { KNOWN_EXPLOITED => :risk, HOST_OFFLINE => :hosts, CIS_FAILED => :compliance, DATA_STALE => :data_sources, ROLLOUT_HALTED => :agents, JOB_FAILED => :failed_jobs }.freeze
+    PAGES = { KNOWN_EXPLOITED => :risk, HOST_OFFLINE => :hosts, CIS_FAILED => :compliance, DATA_STALE => :data_sources, ROLLOUT_HALTED => :agents, JOB_FAILED => :failed_jobs, DIGEST => :root }.freeze
 
     def page(kind) = kind == HOST_OFFLINE ? url(:hosts, status: "offline") : url(PAGES.fetch(kind))
 
@@ -99,6 +116,6 @@ module Alerts
 
     def time(at) = at&.utc&.iso8601
 
-    private_class_method :hosts_of, :first_subjects, :subjects_of, :names, :descriptions, :advisories, :page, :url, :time
+    private_class_method :events, :about, :hosts_of, :first_subjects, :subjects_of, :names, :descriptions, :advisories, :page, :url, :time
   end
 end

@@ -85,7 +85,7 @@ RSpec.describe Alerts::Dispatch do
     AlertBatch.create!(kind: Alerts::JOB_FAILED, closed_at: 6.minutes.from_now)
     raise_offline([ create(:host) ])
     broken = true
-    allow(Alerts::Message).to receive(:content).and_wrap_original { |original, batch, **options| broken && batch.kind == Alerts::JOB_FAILED ? raise("boom") : original.call(batch, **options) }
+    allow(Alerts::Message).to receive(:content).and_wrap_original { |original, kind, *batches, **options| broken && kind == Alerts::JOB_FAILED ? raise("boom") : original.call(kind, *batches, **options) }
     now = 7.minutes.from_now
     expect { described_class.run!(now:) }.to raise_error("boom")
     expect(AlertDelivery.pluck(:kind)).to eq([ Alerts::HOST_OFFLINE ])

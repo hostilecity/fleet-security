@@ -105,6 +105,82 @@ RSpec.describe Alerts::Deliver do
     expect(seen).to eq([ false, false ])
   end
 
+  # ALERT-CHANNELS #549, ADR 0050.
+  describe "to a chat or a mailbox" do
+    let(:slack) { AlertDestination.create!(name: "Chat", channel: "slack", url: "https://chat.example.com/services/t0psecret", address: "chat.example.com:443") }
+    let(:body) { Rails.root.join("../docs/api/alerts/examples/host.offline.json").read }
+
+    before do
+      resolve_alert_hosts_to("203.0.113.9")
+      allow(described_class).to receive(:sleep) { |seconds| travel(seconds, with_usec: true) }
+      freeze_time
+    end
+
+    it "sends each channel its own message, unsigned, and an email to its address" do
+      teams = AlertDestination.create!(name: "Teams", channel: "teams", url: "https://teams.example.com/w?sig=t0psecret", address: "teams.example.com:443")
+      email = AlertDestination.create!(name: "Ops", channel: "email", address: "ops@example.com")
+      sent = { slack => Alerts::Slack, teams => Alerts::Teams }.map do |to, format|
+        stub_request(:post, to.url).with(body: format.body(JSON.parse(body))) { |request| request.headers.keys.none? { |name| name.start_with?("X-Fleet") } }.to_return(status: 200, body: "ok")
+      end
+      allow(Alerts::Email).to receive(:post).and_return(result(code: 250))
+      [ slack, teams ].each { |to| delivery(to:, body:) }
+      mail = delivery(to: email, body:)
+      expect(described_class.run!).to eq(3)
+      expect(sent).to all(have_been_requested.once)
+      expect(Alerts::Email).to have_received(:post).with(to: "ops@example.com", uid: mail.uid, message: JSON.parse(body), at: mail.created_at)
+      expect(AlertDelivery.pluck(:state).uniq).to eq([ "delivered" ])
+    end
+
+    it "sends a chat one message a second, and a webhook as fast as it takes them" do
+      times = Hash.new { |all, key| all[key] = [] }
+      allow(Alerts::Webhook).to receive(:post) { |url:, **| times[url] << Time.current && result }
+      3.times { [ slack, destination ].each { |to| delivery(to:, body:) } }
+      described_class.run!
+      expect(times[slack.url].each_cons(2).map { |first, second| second - first }).to all(be >= 1)
+      expect(times[destination.url].size).to eq(3)
+      expect(described_class).to have_received(:sleep).twice # only for the chat
+    end
+
+    it "leaves one that asks to wait alone for as long as it asks, at most an hour, and not the others" do
+      waits = { "https://chat.example.com/services/t0psecret" => "600" }
+      stub_request(:post, slack.url).to_return { { status: 429, headers: { "Retry-After" => waits.values.first } } }
+      first, second = delivery(to: slack, body:), delivery(to: slack, body:)
+      described_class.run!
+      expect(first.reload).to have_attributes(state: "pending", error: "HTTP 429", next_attempt_at: 10.minutes.from_now)
+      travel 9.minutes
+      expect([ described_class.due?, described_class.run!, second.reload.attempts ]).to eq([ false, 0, 0 ])
+      other = delivery
+      allow(Alerts::Webhook).to receive(:post).and_call_original
+      stub_request(:post, destination.url).to_return(status: 200)
+      described_class.run!
+      expect(other.reload.state).to eq("delivered")
+      travel 1.minute
+      waits.transform_values! { "999999" }
+      described_class.run!
+      expect(slack.reload.rests_until).to eq(1.hour.from_now)
+      travel 1.hour
+      stub_request(:post, slack.url).to_return(status: 200)
+      described_class.run!
+      expect(slack.reload.rests_until).to be_nil
+    end
+
+    it "sends when an operator asks for it, though the destination asked to wait" do
+      slack.update!(rests_until: 30.minutes.from_now)
+      row = delivery(to: slack, body:, next_attempt_at: 30.minutes.from_now, attempts: 1)
+      stub_request(:post, slack.url).to_return(status: 200)
+      Alerts::Setup.resend!(row, actor: Audit::SYSTEM)
+      expect(described_class.run!).to eq(1)
+    end
+
+    it "does not try again what a mail server refused for good" do
+      email = AlertDestination.create!(name: "Ops", channel: "email", address: "ops@example.com")
+      allow(Alerts::Email).to receive(:post).and_return(Alerts::Webhook::Result.new(code: 550, error: "the mail server refused the message (550)", unreachable: false, final: true))
+      row = delivery(to: email, body:)
+      described_class.run!
+      expect(row.reload).to have_attributes(state: "failed", attempts: 1, response_code: 550, next_attempt_at: nil)
+    end
+  end
+
   it "keeps the URL and the secret out of the log, the database, and inspect" do
     stub_request(:post, destination.url).to_return(status: 500)
     resolve_alert_hosts_to("203.0.113.9")

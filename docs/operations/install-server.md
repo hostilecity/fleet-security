@@ -112,6 +112,7 @@ In **Settings > Environments**, create **`production`**. Under **Deployment bran
 | `FLEET_TLS_CERT` | Secret | the Origin Certificate, PEM | The server's certificate (step 1). The deploy stops if agents would not trust it |
 | `FLEET_TLS_KEY` | Secret | the Private Key, PEM | Its key. The server does not start if it does not match the certificate |
 | `FLEET_ADVISORY_FEED_TOKEN` | Secret, optional | | Only for an advisory mirror that needs a bearer token |
+| `FLEET_SMTP_PASSWORD` | Secret, optional | | Only for alerts by email through a mail server that asks for a sign-in ([alerts.md](alerts.md#email)) |
 | `DEPLOY_HOST` | Variable | `fleet-vm.example.com` | The VM, as the runner reaches it |
 | `DEPLOY_USER` | Variable | `deploy` | The deploy user |
 | `DEPLOY_DIR` | Variable, optional | `fleet-cmdb` (the default) | Working directory on the VM, relative to the deploy user's home; the code and env file are removed after each deploy |
