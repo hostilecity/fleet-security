@@ -9,7 +9,7 @@ module LoadTest
     TOKENS = /\A[\w \-]{0,500}\z/
     TEXT = /\A.{0,1000}\z/m
     NUMBERS = /\A[\d \-.,%]{0,20000}\z/
-    COMMON = { "id" => /\A[\w\-.:]{1,200}\z/, "class" => TOKENS, "title" => TEXT, "tabindex" => /\A0\z/, "hidden" => /\A\z/, "role" => /\A(?:alert|group|status|region|img|search|list|note)\z/,
+    COMMON = { "id" => /\A[\w\-.:]{1,200}\z/, "class" => TOKENS, "title" => TEXT, "tabindex" => /\A(?:0|-1)\z/, "hidden" => /\A\z/, "role" => /\A(?:alert|group|status|region|img|search|list|note)\z/,
                "aria-label" => TEXT, "aria-labelledby" => TOKENS, "aria-describedby" => TOKENS, "aria-hidden" => TOKENS, "aria-current" => TOKENS, "aria-disabled" => TOKENS, "aria-sort" => TOKENS,
                "data-label" => TEXT }.freeze
     CELL = { "colspan" => /\A\d{1,3}\z/, "rowspan" => /\A\d{1,3}\z/, "scope" => TOKENS }.freeze

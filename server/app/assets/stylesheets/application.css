@@ -1459,10 +1459,11 @@ div.answer.small .big { font-size: 1.5rem; }
 @container main (max-width: 42.5rem) {
   .toolbar .grow, .toolbar form:has(.seg) { display: none; }
   .toolbar .applied-chips { order: 1; flex: 1 1 100%; }
-  .table-wrap > .fleet:not(.stack):has(.pick:first-child) { min-width: 0; }
+  .table-wrap > .fleet:not(.stack):has(:is(.pick, .c-name):first-child) { min-width: 0; }
   .fleet, .fleet tbody { display: block; }
   .fleet thead { display: none; }
   .fleet tbody tr { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 var(--s2); padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+  .fleet tbody tr:not(:has(> .pick)) { grid-template-columns: 0 minmax(0, 1fr) auto; } /* the simulated fleet, which has no boxes */
   .fleet tbody tr.group-row { display: block; padding: 0; }
   .fleet:not(.stack) > tbody > tr > :is(th, td):is(*, .c-name:has(> .who:first-child)) { width: auto; min-width: 0; max-width: none; border: 0; padding: 0; vertical-align: top; }
   .fleet:not(.stack) > tbody > .group-row > th:first-child:first-child:first-child { display: block; padding: var(--s2) var(--s3); }
