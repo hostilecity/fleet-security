@@ -23,6 +23,7 @@ RSpec.describe "Load test page", type: :request do
     expect(text("turbo-frame")).to eq("Creating the simulated fleet 33% 100 of 300 hosts1 minute left The hour starts when this is done. Your real serverNormal Answers in 21 ms 14 of 14 hosts online"
       .sub("1 minute left", "About 1 minute left"))
     expect(page.at_css("form[action='/load-test/runs/#{run.id}/stop']").text).to eq("Stop test")
+    expect(page.at_css("a[href^='/load-test/fleet']")).to be_nil
     expect(page.at_css("[data-evaluation-progress-url-value]")["data-evaluation-progress-url-value"]).to eq("/load-test/runs/#{run.id}/progress?was=setting_up")
 
     run.update!(hosts_done: 0, minutes: 240)
@@ -70,7 +71,8 @@ RSpec.describe "Load test page", type: :request do
       sign_in_operator if response.redirect?
       get "/load-test/runs/#{run.id}"
       expect(text(".run-line")).to eq("Running 300 hostsRealistic data Started 9 minutes agoStops at 15:05 UTC")
-      expect(text("turbo-frame")).to start_with("300 simulated hostsThey are offline.").and include("Normal Answers in 21 ms").and not_include("online")
+      expect(text("turbo-frame")).to start_with("300 simulated hostsThey are all offline: this version does not bring them online yet.").and include("Normal Answers in 21 ms").and not_include("hosts online")
+      expect(page.at_css(".actions a").then { |link| [ link.text, link["href"] ] }).to eq([ "Open the simulated fleet", "/load-test/fleet" ])
     end
   end
 

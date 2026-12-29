@@ -26,6 +26,7 @@ module LoadTest
     def call
       refuse_any_other_database!
       done(0)
+      Operator.create!(google_uid: "viewer", email: "viewer@example.com", name: "Viewer") # who looks at the simulated fleet (LoadTest::ReadOnly)
       phase("template hosts") { template }
       phase("#{@o[:hosts]} hosts") { batches }
       phase("the end") { leave_no_work; make_safe }

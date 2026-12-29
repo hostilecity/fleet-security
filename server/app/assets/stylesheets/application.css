@@ -973,3 +973,10 @@ td.wraps .honest { flex-wrap: wrap; }
 .need.short .actions { flex-basis: 100%; }
 .real { margin-top: 1rem; }
 .btn[aria-disabled="true"], .btn[aria-disabled="true"]:hover { background: #dfe5e1; border-color: #aab5b0; color: #55625f; cursor: not-allowed; }
+
+/* The simulated dashboard: a banner that stays, and a top bar that cannot be taken for the real one */
+.sim-banner { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; align-items: center; justify-content: space-between; padding: 0.625rem 1.5rem; background: #f6d98a; color: #3a2a00; border-bottom: 2px solid #7a5410; }
+.sim-banner a { color: #3a2a00; font-weight: 700; }
+.bar.simulated { background: #4a3a12; }
+.bar.simulated + main { isolation: isolate; } /* what the copy writes stays below the banner, whatever its class */
+@media (max-width: 52rem) { .sim-banner { padding: 0.5rem 1rem; } }

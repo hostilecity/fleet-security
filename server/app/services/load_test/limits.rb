@@ -12,8 +12,10 @@ module LoadTest
     DISK_OVERRUN = 1.5
     MEMORY_LEFT = 512 * MB     # under this, a test ends
     # What a test may need: 300 and 1,000 realistic hosts both took about 1 GB at the most (2 cores, PostgreSQL 16). It is
-    # half as much again. LT-AGENTS and later issues add what they run.
+    # half as much again, with the copy's dashboard in up to two web processes. Each further one is 150 MB, and gets 200.
+    # LT-AGENTS and later issues add what they run.
     MEMORY_NEEDED = 3 * GB / 2
+    MEMORY_WEB_PROCESS = 200 * MB
     MEMORY_MARGIN = 1 * GB     # kept for the real server when one starts
     SMALLEST_SERVER = 4 * GB
     SLOW_SECONDS = 1
@@ -28,6 +30,9 @@ module LoadTest
     def disk_reserve(disk_bytes) = [ DISK_RESERVE, disk_bytes / 10 ].max
 
     def disk_per_host(data) = data == "light" ? 32 * 1024 : 2 * MB
+
+    # What a test may use. Its copy runs as many web processes as the real server.
+    def memory_needed(web_processes) = MEMORY_NEEDED + ([ web_processes - 2, 0 ].max * MEMORY_WEB_PROCESS)
 
     def disk_needed(hosts, data) = GB + (hosts * disk_per_host(data))
 

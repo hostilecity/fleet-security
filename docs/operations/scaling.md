@@ -148,7 +148,9 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 - **It never stops the app from starting.** If something of it fails, the deploy passes with a warning that says what, and the tab says "Load testing is not answering".
 - **A deploy ends a running test.**
 
-**What a test does so far:** it makes up to 1,000 simulated hosts in a PostgreSQL of its own, inside that container, and removes them. They are offline and cannot be looked at yet. Realistic data takes 2 MB of disk a host and 1 GB for the rest. Your real fleet, its audit log and its backups hold nothing of it but one row for each test and two audit entries, for its start and its stop.
+**What a test does so far:** it makes up to 1,000 simulated hosts in a PostgreSQL of its own, inside that container, shows them in a dashboard of their own, and removes them. They stay offline for now. Realistic data takes 2 MB of disk a host and 1 GB for the rest. Your real fleet, its audit log and its backups hold nothing of it but one row for each test and two audit entries, for its start and its stop.
+
+**The simulated fleet** opens from the running test, under `/load-test/fleet` on the dashboard's hostname, with the usual sign-in. It is read-only. The app passes each page on from the test's container and adds its own security headers, so nothing in such a page can act as you. When the test is slow to answer, the page stays as it is and says since when.
 
 **A test ends** when you stop it, after 1 or 4 hours, or by itself. The tab says why. By itself it ends when:
 
@@ -162,7 +164,7 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 | Memory runs out | the server has under 512 MB available |
 | Something of the test fails | one of its processes ended, the disk did not answer for 5 seconds, or the set-up took twice as long as expected (at least 10 minutes) |
 
-**What the server needs for a test:** 2.5 GB of memory available when it starts, of which the test takes about 1 GB. A server with 4 GB has that only if the rest uses little, so 6 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
+**What the server needs for a test:** 2.5 GB of memory available when it starts, of which the test takes about 1 GB. Each web process over two (`WEB_CONCURRENCY`) adds 0.2 GB, since the test runs as many. A server with 4 GB has that only if the rest uses little, so 6 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
 
 **A test never starts by itself,** also not after a crash. If the test's own supervisor hangs, a watchdog ends it within 30 seconds, and the test with it.
 

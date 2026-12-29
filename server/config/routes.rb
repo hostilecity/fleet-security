@@ -232,6 +232,8 @@ Rails.application.routes.draw do
     get "load-test/runs/:id", to: "load_test_runs#show", as: :load_test_run, constraints: { id: /\d{1,18}/ }
     get "load-test/runs/:id/progress", to: "load_test_runs#progress", as: :progress_load_test_run, constraints: { id: /\d{1,18}/ }
     post "load-test/runs/:id/stop", to: "load_test_runs#stop", as: :stop_load_test_run, constraints: { id: /\d{1,18}/ }
+    # The simulated fleet: a running test's own copy of this dashboard, read-only (LoadTest::SimulatedPage).
+    get "load-test/fleet(/*path)", to: "load_test/fleet#show", as: :load_test_fleet, format: false
     # Advisory data sources (P2-D06): refreshing is a confirmation page (GET) and a CSRF-protected POST, limited
     # by the cool-down (P2-S15); an upload is a CSRF-protected POST whose result has its own page.
     get "data-sources", to: "data_sources#show", as: :data_sources

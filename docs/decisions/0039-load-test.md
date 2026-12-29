@@ -90,8 +90,8 @@ It is there from the first test an operator can start.
 At `/load-test/fleet` on the dashboard's own hostname, behind the usual sign-in. The real server passes each request on. So it needs no new hostname, certificate or sign-in set-up.
 
 - **Read-only, without Settings.** Only GET is passed on. Pages that only change something are not there, and no page shows a button for one. Every page has a banner.
-- **The real server decides what a page may do.** It takes only HTML and the status from the copy, and adds its own security headers. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. If that fails, the page says since when it is old. Nothing the copy sends can run as the operator. No cookie passes either way.
-- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit.
+- **The real server writes the page.** It takes from the copy only a status and the content of the main part, filtered by a list of what may pass, and writes the document, the banner, the menu and the security headers itself. They allow one script, its own, which updates the page in place every 10 seconds, so focus and scroll position stay. If that fails, the page says since when it is old. Nothing the copy sends can run as the operator or make the browser ask for anything. No cookie passes either way.
+- **It cannot tie up the real server:** one request at a time per web process, 5 seconds in all, and a size limit. One more may wait for 2 seconds.
 
 ### Is the server large enough?
 

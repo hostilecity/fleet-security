@@ -1,0 +1,31 @@
+<%# The simulated fleet (FR-S.8, mockup docs/mockups/load-test/simulated-fleet.html). All of it is this server's own but the main
+    part of a page of the test's copy (LoadTest::Markup). No script but the one that refreshes. %>
+<% fleet = { script_name: LoadTest::SimulatedPage::ROOT } %>
+<% section = request.path.delete_prefix(LoadTest::SimulatedPage::ROOT).split("/")[1].to_s %>
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <title><%= [ @heading.presence, "Simulated fleet" ].compact.join(" · ") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+    <%= stylesheet_link_tag :app %>
+    <% unless content_for?(:still) %><%= javascript_include_tag "load_test_refresh", defer: true %><% end %>
+  </head>
+
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <aside class="sim-banner" aria-label="Simulated fleet"><span><strong>Simulated fleet.</strong> None of these hosts are real, and nothing here can be changed.</span><%= link_to "Back to the load test", load_test_path %></aside>
+    <header class="bar simulated">
+      <%= link_to root_path(fleet), class: "brand" do %><span class="lamp online" aria-hidden="true"></span>Simulated fleet<% end %>
+      <nav aria-label="Main">
+        <% [ [ "Fleet", root_path(fleet), [ "", "hosts" ] ], [ "Tasks", tasks_path(fleet), %w[tasks] ], [ "Compliance", compliance_path(fleet), %w[compliance] ], [ "Risk", risk_path(fleet), %w[risk] ],
+             [ "Rules", rules_path(fleet), %w[rules] ], [ "Data sources", data_sources_path(fleet), %w[data-sources] ], [ "Agents", agents_path(fleet), %w[agents] ],
+             [ "Audit log", audit_path(fleet), %w[audit] ] ].each do |name, path, sections| %>
+          <%= link_to name, path, "aria-current": ("page" if sections.include?(section)) %>
+        <% end %>
+      </nav>
+      <% unless content_for?(:still) %><div class="who"><span class="live" role="status" data-refresh="<%= content_for?(:waiting) ? "waiting" : "page" %>">Refreshes every 10 seconds</span></div><% end %>
+    </header>
+    <main id="main" tabindex="-1"><%= yield %></main>
+  </body>
+</html>
