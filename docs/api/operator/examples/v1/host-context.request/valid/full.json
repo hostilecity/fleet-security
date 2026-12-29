@@ -1,0 +1,6 @@
+{
+  "owner": "Platform team",
+  "environment": "production",
+  "criticality": "critical",
+  "internet_exposed": true
+}

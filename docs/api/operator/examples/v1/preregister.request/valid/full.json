@@ -6,5 +6,9 @@
     "lab"
   ],
   "description": "Web server built by the console",
-  "notes": "Image 2026-12-01"
+  "notes": "Image 2026-12-01",
+  "owner": "Platform team",
+  "environment": "production",
+  "criticality": "high",
+  "internet_exposed": false
 }

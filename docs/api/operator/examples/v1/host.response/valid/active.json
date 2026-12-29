@@ -16,6 +16,10 @@
       "id": "ubuntu",
       "version_id": "26.04",
       "in_fleet_profile": true
-    }
+    },
+    "owner": "Platform team",
+    "environment": "production",
+    "criticality": "critical",
+    "internet_exposed": true
   }
 }

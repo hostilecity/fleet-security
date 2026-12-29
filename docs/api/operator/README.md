@@ -25,8 +25,9 @@ Fixed at creation; none implies another.
 
 | Scope | Allows |
 |---|---|
-| `hosts:preregister` | Pre-register a host and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
-| `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, `managed`, and `distribution`. Never the machine identifier |
+| `hosts:preregister` | Pre-register a host, with its owner, environment, criticality and internet exposure if given, and receive its one-time enrollment token; issue a new token for its own pending host that has never enrolled |
+| `hosts:read` | List the hosts, and read a host's enrollment state, liveness, agent version, first and last seen, tags, owner, environment, criticality, internet exposure, `managed`, and `distribution`. Never the machine identifier |
+| `hosts:context` | Set the owner, environment, criticality and internet exposure of its own host |
 | `compliance:read` | Read a host's CIS-aligned summary and vulnerability bucket counts, its result for each rule, the exceptions to CIS-aligned rules, and the fleet's daily compliance totals |
 | `findings:read` | Read the vulnerability findings of any host, with its hostname, follow their changes, and look up a CVE across the fleet |
 | `packages:read` | Read the installed packages of any host |
@@ -47,10 +48,11 @@ Every request: the failed-authentication lockout for the client address, then au
 |---|---|---|---|---|
 | `POST /hosts` | `hosts:preregister` | `201` | [`preregister.request`](schemas/v1/preregister.request.schema.json) | [`host-token.response`](schemas/v1/host-token.response.schema.json) |
 | `POST /hosts/:id/enrollment_token` | `hosts:preregister` | `201` | `{}` ([`enrollment-token.request`](schemas/v1/enrollment-token.request.schema.json)) | `host-token.response` |
+| `PATCH /hosts/:id/context` | `hosts:context` | `200` | [`host-context.request`](schemas/v1/host-context.request.schema.json) ([Context](#context-patch-hostsidcontext)) | `host.response` |
 | `POST /hosts/:id/reenroll` | `hosts:reenroll` | `201` | `{}` ([`reenroll.request`](schemas/v1/reenroll.request.schema.json)) | `host-token.response` |
 | `POST /hosts/:id/retire` | `hosts:retire` | `200` | [`retire.request`](schemas/v1/retire.request.schema.json): `{"hostname": ...}` | [`host.response`](schemas/v1/host.response.schema.json) |
 | `GET /hosts?hostname=` | `hosts:read` | `200` | `hostname` (required), `include_retired=true\|false`, `after=<id>` | [`hosts.response`](schemas/v1/hosts.response.schema.json) |
-| `GET /hosts?all=true` | `hosts:read` | `200` | `all=true`, `include_retired=true\|false`, `limit`, `after=<id>` | `hosts.response` |
+| `GET /hosts?all=true` | `hosts:read` | `200` | `all=true`, `include_retired=true\|false`, `limit`, `after=<id>`, `owner`, `environment`, `criticality`, `internet_exposed` | `hosts.response` |
 | `GET /hosts/:id` | `hosts:read` | `200` | none | `host.response` |
 | `GET /hosts/:id/compliance` | `compliance:read` | `200` | none | [`compliance.response`](schemas/v1/compliance.response.schema.json) |
 | `GET /findings` | `findings:read` | `200` | filters, `limit`, `cursor`, `updated_since` ([Findings](#findings-get-findings-and-get-hostsidfindings)) | [`findings.response`](schemas/v1/findings.response.schema.json) |
@@ -68,7 +70,7 @@ Every request: the failed-authentication lockout for the client address, then au
 
 ### Pre-register (`POST /hosts`)
 
-- `name` and `hostname` are required; `tags`, `description` and `notes` are optional. The dashboard form's rules apply (`400 validation_failed`, with a `details` entry per field that names the rule, never the value sent). The hostname is stripped, lowercased, and loses a trailing dot before anything else.
+- `name` and `hostname` are required; `tags`, `description`, `notes`, and the host's context (`owner`, `environment`, `criticality`, `internet_exposed`; [Context](#context-patch-hostsidcontext)) are optional. The context needs no other scope here. The dashboard form's rules apply (`400 validation_failed`, with a `details` entry per field that names the rule, never the value sent). The hostname is stripped, lowercased, and loses a trailing dot before anything else.
 - **One host per hostname, for the API:** if a host that is not retired has the hostname, whoever made it, the answer is `409 host_exists` with that host's id in `error.host_id`, and nothing is created. The dashboard still allows such hosts. The check and the insert run under a lock on the hostname, so two requests at once create one host.
 - **Retry story:** the token is shown once. If a `POST /hosts` timed out, send it again: `409 host_exists` gives the id; if the host is yours (`GET /hosts/:id` says `managed: true`) and still pending, `POST /hosts/:id/enrollment_token` gives a new token.
 - Past the credential's cap of never-enrolled pending hosts (below), `409 too_many_pending_hosts`. The hostname is checked first, so a retry still learns its host's id.
@@ -78,7 +80,23 @@ Every request: the failed-authentication lockout for the client address, then au
 
 ### Own hosts only
 
-`enrollment_token`, `reenroll` and `retire` act only on the hosts this credential's lineage pre-registered (this credential, or one it replaced). Any other host, made in the dashboard, by onboarding, or by another credential, gets the same `404 not_found` as an id that does not exist. A host that is not yours is retired in the dashboard, or with the "Likely terminated" bulk retire.
+`context`, `enrollment_token`, `reenroll` and `retire` act only on the hosts this credential's lineage pre-registered (this credential, or one it replaced). Any other host, made in the dashboard, by onboarding, or by another credential, gets the same `404 not_found` as an id that does not exist. A host that is not yours is retired in the dashboard, or with the "Likely terminated" bulk retire.
+
+### Context (`PATCH /hosts/:id/context`)
+
+What your own host is for ([ASSET-CONTEXT](../../backlog/specs/asset-context.md), FR-6.8). Send any of the four. One that is left out keeps its value, and `null` clears it.
+
+| Field | Value |
+|---|---|
+| `owner` | Who is responsible: 1 to 100 characters. Runs of spaces, tabs and line breaks become one space, and those around it are removed. Stored in Unicode's composed form (NFC). Control, invisible and bidirectional formatting characters are refused |
+| `environment` | Your own name for it, such as `production` or `lab`: 1 to 32 lowercase letters, digits, `-` or `_`, normalised as a tag is |
+| `criticality` | `low`, `normal`, `high` or `critical` |
+| `internet_exposed` | `true` or `false`, as you know it. The server does not test it |
+
+- **`null` is not set.** It is not `low` and not `false`. Every host starts with all four `null`. So that the two cannot be confused, "not set" (also with `-` or `_`) is refused as an owner or an environment.
+- A change is in the audit log as "Host edited", with the values before and after. Sending what is already set changes nothing and writes no entry.
+- A retired host gets `409 host_retired`. The answer is the host, as reads show it.
+- They change no score, tier or count today.
 
 ### A new token (`POST /hosts/:id/enrollment_token`)
 
@@ -97,7 +115,8 @@ The body must carry the host's hostname (compared after the same normalisation),
 - `GET /hosts/:id`: any host, retired included.
 - `GET /hosts?hostname=`: the hosts with exactly that hostname (after normalisation), ordered by id, 50 at most. `hostname` is required (`422 invalid_request`), unless `all=true` asks for the fleet (below), so a script whose hostname is empty never gets every host by accident. Retired hosts are left out unless `include_retired=true`. When there are more, `next_after` is an id: pass it as `after=` for the next page; it is `null` on the last. Any other query parameter is refused (`422 invalid_request`). A hostname no host could have (over 253 characters, or not RFC 1123 labels, a NUL included), a bad `after` or `include_retired`, and a query string that cannot be parsed (invalid %-encoding or UTF-8, or one name as both a value and a list) are `400 validation_failed`.
 - `GET /hosts?all=true`: every host, ordered by id, `limit` at a time (100 by default, 500 at most), with the same `after` and `include_retired`. It takes no `hostname`.
-- A host is `id`, `name`, `hostname`, `enrollment_state` (`pending`, `active`, `revoked`, `retired`), `liveness` (`online`, `stale`, `offline` for an active host; `null` otherwise and before its first heartbeat), `agent_version`, `first_seen_at`, `last_seen_at`, `tags`, `managed` (whether your lineage pre-registered it, so your write scopes can act on it), and `distribution`. Never the machine identifier, an agent credential, or a token.
+  - Filters: `owner` (in any case), `environment`, `criticality`, and `internet_exposed=true|false`. A host must match every one that is sent. **`not_set`** asks for the hosts with no value: `criticality=low` and `internet_exposed=false` never include them. A value no host could have, an empty one included, is `400 validation_failed`.
+- A host is `id`, `name`, `hostname`, `enrollment_state` (`pending`, `active`, `revoked`, `retired`), `liveness` (`online`, `stale`, `offline` for an active host; `null` otherwise and before its first heartbeat), `agent_version`, `first_seen_at`, `last_seen_at`, `tags`, `owner`, `environment`, `criticality` and `internet_exposed` (each `null` when not set; [Context](#context-patch-hostsidcontext)), `managed` (whether your lineage pre-registered it, so your write scopes can act on it), and `distribution`. Never the machine identifier, an agent credential, or a token.
 - **`distribution`** (owner decision 9 of [ADR 0036](../../decisions/0036-ubuntu-2604-lts.md), 2026-12-07; UB-API, [#405](https://github.com/hostilecity/fleet-cmdb/issues/405)): `id` and `version_id` as the host's latest inventory reports them from os-release `ID` and `VERSION_ID` (self-reported, like every agent fact: a host can claim another distribution, and so mislead only about itself), and `in_fleet_profile`, whether that pair is a row of the fleet profile (`debian` `13`, `ubuntu` `26.04`; DEC-01, DEC-36), compared as vulnerability matching compares it: `version_id` exactly, never as a number, `id` without regard to case. It says only what is known of the host's **current** machine:
   - `null` before the host's first inventory (a pre-registered host, or an enrolled one that has not reported): nothing is known, so nothing is claimed.
   - `null` from a re-enrollment until the rebuilt machine's first inventory (review of #427): while the host is pending (every answer that carries a token is for a pending host), and once the token is redeemed, until the new machine reports, because the stored inventory is then the previous machine's (it was received before the host's newest agent credential). Do not compare `distribution` with a rebuilt image until it is no longer `null`.
