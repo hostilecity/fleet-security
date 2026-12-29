@@ -256,10 +256,12 @@ Each finding carries its own in `deadline`, `null` when none are set or it resol
 | `overdue` | Its day has passed. Said on old data too |
 | `due` | Its day is to come, and everything it rests on is known and recent |
 | `unknown` | That cannot be said, and `reason` says why. **Never read it as on time** |
-| `none` | It has no deadline: `no_fix`, `no_days` (none set for it), or `retired` |
+| `none` | It has no deadline: `no_fix`, `not_needed` (the fix is for something the host does not use, such as a kernel that is not running), `no_days` (none set for it), or `retired` |
 | `met`, `missed` | How the last deadline of a resolved finding ended |
 
-- **Reasons of `unknown`:** `not_worked_out` (a change was minutes ago, or the policy is new), `host_not_evaluated`, `package_report_old`, `advisory_data_stale`, `known_exploited_data_stale` (it would be due sooner if CISA listed it), and `start_not_known` (the fix was there before the server recorded when; `due_at` is then the latest it can be).
+- **Reasons of `unknown`:** `not_worked_out` (a change was minutes ago, or the policy is new), `host_not_evaluated`, `package_report_old`, `advisory_data_stale`, `start_not_known` (the fix was there before the server recorded when; `due_at` is then the latest it can be), and `known_exploited_data_stale` (it would be due sooner if CISA listed it). A finding without a fix can be `unknown` too: on old data there may be one by now.
+- **`counts.unknown`** counts the findings with a fix that are `unknown`, and `unknown_because` says why, each once. Expect many `start_not_known` in the first weeks.
+- **`counts.hosts_not_worked_out`:** hosts that a new policy has not reached. Their findings are in no count yet.
 - `overdue_since` is the first time it was overdue. It stays when a later policy moves the day, so a `due` or `met` finding can have one.
 - `counts.hosts_unknown` hosts can have more overdue findings than are counted.
 - CISA's own date is in `kev` and is not used.

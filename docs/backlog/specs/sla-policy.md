@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** The seven deadline screens in `docs/mockups/enterprise/` are approved by the owner before any view is merged. So are the days, and where overdue work stands under "Do next".
+**Approval.** The deadline screens in `docs/mockups/enterprise/` are approved by the owner before any view is merged. So are the days, and where overdue work stands under "Do next".
 
 ## Slices
 
@@ -21,10 +21,10 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 | The severity, CISA's list or the host's tags change | The day moves, counted from the same start. If there are no days for it any more, it ends |
 | A decision is made, or ends | Nothing: none can be made on a finding with a fix |
 | A new policy | Open ones move. Ended ones, and since when an open one was overdue, stay |
-| The finding is fixed or its package removed | Met by its day, missed after it, `unknown` when that cannot be said |
+| The finding is fixed or its package removed | Met by its day, missed after it, by the days that held then. `unknown` when that cannot be said, also when they changed in the minute before |
 | The finding returns | A new one. The old one stays as it ended |
 | The host is retired, the advisory withdrawn, or deadlines are turned off | It ends, without an outcome |
-| Data is old or missing | A day to come is not known. Overdue stays overdue |
+| Data is old or missing | A day to come is not known, nor is that there is no fix. Overdue stays overdue |
 
 ## As built (slice 1)
 
@@ -42,6 +42,8 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 | Operator API | `deadline` on a finding, `GET /findings?overdue=true`, `GET /deadlines` |
 
 - **The outline had the due date and the overdue counts on the findings and the summaries.** They have tables of their own: ADR 0051, point 9. The recount runs every minute, not every hour.
+- **Why findings are not known** is counted by reason (`Deadlines::Totals`), in the order of `Deadlines::State::UNKNOWN`, and a spec holds the two together.
+- **A day in the history is missing** when the policy changed between midnight and the run at 00:15, or when a change of the day is still not worked out when the next day ends.
 - **Tags can only shorten,** so a tag never gives more time.
 - For operators: [deadlines.md](../../operations/deadlines.md).
 

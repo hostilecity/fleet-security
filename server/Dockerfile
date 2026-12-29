@@ -93,15 +93,20 @@ FROM base AS app
 # Run as a non-root user that owns only what it writes at runtime (NFR-1): storage/ (the volume), tmp/ (bootsnap's and
 # Puma's files), and log/. The code and the gems belong to root, so a compromised app process cannot change what it
 # runs, and a change cannot outlive the container's restart (`--restart unless-stopped` keeps the same container).
-RUN groupadd --system --gid 1000 rails && \
-    useradd rails --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin
+#
+# The user's number is 1000, as the owner's deployment and its volumes have it. A person's account on the machine may have
+# that number too, and then reads what the app's processes know. ops/compose/package.sh builds with a number that no
+# ordinary account has (FR-6.15, ADR 0049).
+ARG APP_UID=1000
+RUN groupadd --system --gid "$APP_UID" rails && \
+    useradd rails --uid "$APP_UID" --gid "$APP_UID" --create-home --shell /usr/sbin/nologin
 
 # Copy built artifacts: gems, application
 COPY --from=build "${BUNDLE_PATH}" "${BUNDLE_PATH}"
 COPY --from=build /rails /rails
 # The Ruby image leaves GEM_HOME world-writable (1777); nothing writes there at runtime.
 RUN chown -R rails:rails /rails/storage /rails/tmp /rails/log && chmod 755 "${BUNDLE_PATH}"
-USER 1000:1000
+USER $APP_UID:$APP_UID
 
 # Entrypoint prepares the database.
 ENTRYPOINT ["/rails/bin/docker-entrypoint"]

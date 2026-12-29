@@ -6,10 +6,31 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 ## Deadlines (#551)
 
-**No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines** ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there, so the later you set them, the fewer have a start that is not known.
+**No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines** ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.
 
 - **Clients that validate answers** against their own copy of the v1 schemas need the new one: a finding now also has `deadline`.
 - **Rolling back.** The older code ignores all of it. If you had set deadlines, run `bin/rails deadlines:off` first: otherwise the triggers go on filling `deadline_queue`, which nothing empties there.
+
+## Installing with Docker Compose, and the security documents (#581, #584)
+
+**One check before it, and no migration.** This server's deployment works as before. Three files that it shares with the new installation changed: the container's start script reads a secret from a file when `<NAME>_FILE` names one, the database password reaches PostgreSQL's client in another form, so that any sign in it is taken as it is, and the image can be built for another user number, which stays 1000 here.
+
+**Before the merge,** on the server, as the deploy user:
+
+1. Look that the last backup succeeded: `~/.local/share/fleet-cmdb/backup/docker.sh list` ends with a set from the last day, and `/health` has `"backup":"ok"`. The backup gives PostgreSQL the password exactly as it is set, as this version does, so a good backup shows that it works.
+2. Ask whether the old version reads the password as it is set. This prints `yes` or `no`, never the password:
+
+   ```sh
+   docker exec fleet-cmdb ruby -ryaml -e 'set = ENV["DATABASE_PASSWORD"].to_s; read = YAML.unsafe_load("password: #{set}")["password"].to_s rescue nil; puts read == set ? "yes" : "no"'
+   ```
+
+`yes`: merge. `no`: the new version would send another password than the old one, and since a deploy removes the old container first, the server would be down until you roll back. So first give the role `cmdb` a new password of letters and digits that starts with a letter, in PostgreSQL and in GitHub, and deploy that ([configuration.md](configuration.md), `DATABASE_PASSWORD`). Then ask again.
+
+**It is `no` for a password that** has a space at either end; is in quotes; has ` #` or `: ` inside; starts with a sign that means something in YAML (`#`, `*`, `&`, `!`, `%`, `@`, `` ` ``, `{`, `[`, `|`, `>`, `:`, or `-` and a space); is `null`, `~`, `yes`, `no`, `on` or `off`; or is a number written in a special way, such as `0123`, `0x1F`, `1_000`, `1,000`, `1:30`, `+15` or `1.50`. Other letters, digits and signs are read as they are.
+
+- **After it,** check that the dashboard opens and `/health` answers. Should the database refuse the password, roll back.
+- **The next agent release** also publishes a bill of materials. That part of the release workflow has not run yet: look at it when you make one ([releases.md](../releases.md)).
+- **Rolling back.** Run the Deploy run before this one again. Nothing is stored that the older code does not know, except the audit entry "Encryption key replaced", which only the Compose installation writes.
 
 ## Overview, host list, CVEs, exceptions and alerts in the dashboard, exports, dark theme, and what a host is for (one deploy)
 

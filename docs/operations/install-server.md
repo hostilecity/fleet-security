@@ -105,7 +105,7 @@ In **Settings > Environments**, create **`production`**. Under **Deployment bran
 |---|---|---|---|
 | `SSH_PRIVATE_KEY` | Secret | the `fleet-cmdb-deploy` file | The key the runner logs in to the VM with |
 | `SECRET_KEY_BASE` | Secret | output of `openssl rand -hex 64` | Signs and encrypts session cookies; changing it signs everyone out |
-| `FLEET_ENCRYPTION_KEY` | Secret | output of `openssl rand -hex 32` | Encrypts operators' second-factor keys at rest; keep a copy, since losing it means every operator sets up their second factor again |
+| `FLEET_ENCRYPTION_KEY` | Secret | output of `openssl rand -hex 32` | Encrypts operators' second-factor keys at rest; keep a copy, since losing it means every operator sets up their second factor again, and every alert destination is made again |
 | `DATABASE_PASSWORD` | Secret | | Password of the PostgreSQL role `cmdb` |
 | `GOOGLE_CLIENT_ID` | Secret | `123456789012-abc.apps.googleusercontent.com` | The OAuth client (step 1) |
 | `GOOGLE_CLIENT_SECRET` | Secret | `GOCSPX-…` | Its secret |
@@ -348,7 +348,8 @@ The server is up but empty. In this order:
 - **This repository is public, and the runner is self-hosted.** A pull request from a fork runs its own workflows and could ask for `runs-on: self-hosted`, which would run code on your LAN.
   - In **Settings > Actions > General**, require approval for fork pull request workflows from **all outside collaborators**.
   - If the repository belongs to an organisation, put the runner in a runner group limited to this repository and to `.github/workflows/cd.yml` on `main`.
-  - The production secrets are out of a fork's reach, because only `main` may use the environment.
+  - Only `main` may use the environment, so a fork's own workflow is not given the production secrets. That does not make running it safe: the runner is kept between jobs, and code that ran on it once could stay and take the secrets of the next deployment. The approval and the runner group above are what stop it.
+- **Every push to `main` deploys,** without waiting unless you added a required reviewer to the `production` environment (step 2). Whoever can push or merge there, the owner's GitHub account above all, controls the server, its secrets and its database.
 
 ## Uninstall
 

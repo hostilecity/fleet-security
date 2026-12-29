@@ -1,6 +1,7 @@
 # Agent CI (issue P0-AGENT, FR-1.6, NFR-4).
 # Runs cargo fmt, clippy, tests, a dependency audit, the systemd unit check, the static musl release
-# build for each target in DEC-01 (x86_64-unknown-linux-musl only) with a reproducibility check, a release
+# build for each target in DEC-01 (x86_64-unknown-linux-musl only) with a reproducibility check and its bill of
+# materials, a release
 # dry run with a throwaway key, the sandbox smoke test (the musl binary under the unit, on systemd) and the
 # task privilege smoke test (P3-A05), the no-shell check for the task module (P3-A03), the check that the
 # release binary has no fault-injection hooks (P3-X03), and
@@ -176,6 +177,29 @@ jobs:
           echo "second build: $second"
           if [ "$first" != "$second" ]; then
             echo "::error::the release build is not reproducible: two builds of the same commit differ"
+            exit 1
+          fi
+
+      - name: Check the bill of materials
+        # agent-release.yml publishes the SBOM only if two builds write the same bytes (TRUST-PACK, FR-6.15). Written
+        # here for both builds above, and checked: it names this binary, and every dependency of Cargo.toml is in
+        # it as linked in.
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -eu
+          scripts/release-sbom.py --self-test
+          scripts/release-sbom.py 0.0.0-check "$TARGET" "target/$TARGET/release/fleet-agent" > "$RUNNER_TEMP/first.cdx.json"
+          scripts/release-sbom.py 0.0.0-check "$TARGET" "$RUNNER_TEMP/rebuild/$TARGET/release/fleet-agent" > "$RUNNER_TEMP/second.cdx.json"
+          cmp "$RUNNER_TEMP/first.cdx.json" "$RUNNER_TEMP/second.cdx.json"
+          jq -e --arg sha "$(sha256sum "target/$TARGET/release/fleet-agent" | cut -d ' ' -f 1)" \
+            '.metadata.component.hashes[0].content == $sha' "$RUNNER_TEMP/first.cdx.json"
+          declared=$(cargo metadata --no-deps --format-version 1 --locked \
+            | jq -r '.packages[] | select(.name == "fleet-agent") | .dependencies[] | select(.kind == null) | .name' | sort)
+          linked=$(jq -r '.components[] | select(.scope == "required") | .name' "$RUNNER_TEMP/first.cdx.json" | sort -u)
+          missing=$(comm -23 <(echo "$declared") <(echo "$linked"))
+          if [ -z "$declared" ] || [ -n "$missing" ]; then
+            echo "::error::not in the bill of materials as linked in: $missing"
             exit 1
           fi
 

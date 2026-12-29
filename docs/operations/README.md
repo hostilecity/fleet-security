@@ -5,6 +5,7 @@ For whoever installs and runs a Fleet Security server. Read them in this order t
 | Guide | What it covers |
 |---|---|
 | [install-server.md](install-server.md) | Prerequisites, the GitHub environment, the Cloudflare tunnel and Access, deploying with GitHub Actions, the first operator, logs, upgrading and rolling back, first steps in the dashboard, security notes, uninstalling |
+| [self-host.md](self-host.md) | The other way to install the server: with Docker Compose on your own machine, without GitHub Actions or Cloudflare. First part: no backup or upgrade yet |
 | [upgrades.md](upgrades.md) | Upgrades that need a step of their own (the package sets of #196 on a large database): what they cost and what to run |
 | [configuration.md](configuration.md) | Every server setting, its default, and the outbound access the server needs |
 | [scaling.md](scaling.md) | Sizing Puma and the job workers, running jobs in their own container, the connection budget, PgBouncer, and the steps past the homelab |
