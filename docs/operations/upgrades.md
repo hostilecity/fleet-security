@@ -16,12 +16,13 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 2. The list "In this fleet" on **CVEs** fills within 10 minutes.
 3. Until each host's next config report, within 6 hours, a CVE's page counts it among those with software that is not compared.
 4. Tools that check the operator API's answers against their own copy of the schemas need the new copies: a finding has a new field `kev`, and a host has `owner`, `environment`, `criticality` and `internet_exposed`.
-5. If you waited with the import of the rules files, do it now, and make the exceptions under **Exceptions** (steps 3 to 5 of the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy)).
-6. If you want them: rules and destinations for alerts under **Alerts**, each operator's theme in the account menu, and what your hosts are for ([below](#owner-environment-criticality-and-internet-exposure-558)). The commands on the server still work.
+5. **Import both rules files** ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)), if you waited with it, once every agent is updated and 10 minutes have passed since the last one restarted. It brings the kernel and mount checks. What to expect of the pass rates is in steps 4 and 5 of the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy).
+6. **Then make the exceptions** under **Exceptions**, where a check does not fit a host or a tag. No alert rule has to wait for either.
+7. If you want them: rules and destinations for alerts under **Alerts**, each operator's theme in the account menu, and what your hosts are for ([below](#owner-environment-criticality-and-internet-exposure-558)). The commands on the server still work.
 
 **Backups** leave the exported files out from the first run with this version of `ops/backup/backup.sh`.
 
-**Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Links to `/hosts` as a list answer 404 there. A credential with `hosts:context` cannot be replaced there.
+**Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Links to `/hosts` as a list answer 404 there. A credential with `hosts:context` cannot be replaced there. Imported rules keep working: the version before this one knows their facts. Only going back further needs what the group below says.
 
 ## Owner, environment, criticality and internet exposure (#558)
 
@@ -63,20 +64,23 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 3. Make an agent release and roll it out to every host ([releases.md](../releases.md#making-a-release)). Agents up to 0.2.1 do not report kernel settings, kernel modules or mounts. An updated agent reports them up to 10 minutes after its restart, so wait that long after the last host.
 4. Then import both rules files again ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)). It brings 72 new Debian rules and 72 new Ubuntu rules, and new texts for 7 older rules in each. Pass rates drop: on a stock Debian 13 server from 43 of 71 checks to 72 of 143, on a stock Ubuntu 26.04 from 45 of 73 to 70 of 145. That is what the hosts were like before, only not checked.
 5. Make an exception where a check does not fit a host, from a shell on the server ([cis-rules.md](cis-rules.md#exceptions)). 25 rules in each file ask for one, and a server with one partition fails 18 of the mount checks.
-6. If you want them: credentials for other tools with the new scopes, Prometheus ([monitoring.md](monitoring.md)), and alerts ([alerts.md](alerts.md)). Nothing is sent or readable until you set it up. Add alert rules after step 5.
+6. If you want them: credentials for other tools with the new scopes, Prometheus ([monitoring.md](monitoring.md)), and alerts ([alerts.md](alerts.md)). Nothing is sent or readable until you set it up. Alert rules need not wait for steps 4 and 5: a check's first readable result on a host raises no alert.
 
 **Steps 4 and 5 can wait** until the version that has pages for exceptions in the dashboard is deployed. Until step 4 the results, the history and the pass rates stay as they are, whichever agent a host runs: the server keeps the new facts and no rule reads them. If you import before the agents are updated, the new rules are "not readable" on those hosts, never passed.
 
 **Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Agents that were updated keep working with it. A credential with a new scope cannot be replaced there.
 
-**If step 4 was done,** the older code cannot evaluate the new rules: on a stored report the job fails, and at a host's next report they turn "not readable". So, on the older version, import its own two files with `DISABLE_MISSING=1`, which disables the 72 new rules of each and leaves the rest alone:
+**If the rules files were imported,** the older code cannot evaluate the new rules: on a stored report the job fails, and at a host's next report they turn "not readable". So switch them off. **Do not import the older files with `DISABLE_MISSING=1` for this:** that also disables rules of your own, puts the shipped text back over rules you edited, and leaves every rule to be enabled by hand later. On the older version, this disables only the enabled rules whose fact it does not know, and keeps their names in a file on the server:
 
 ```sh
-docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml DISABLE_MISSING=1
-docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml DISABLE_MISSING=1
+docker exec fleet-cmdb bin/rails runner 'CisRule.with_write_lock { CisRule.enabled.includes(:current_version).order(:key).each { |rule| puts rule.key if !ConfigManifest.current.key?(rule.current_version.fact) && rule.disable!(actor: Audit::SYSTEM) } }' > disabled-rules.txt
 ```
 
-This also disables rules of your own for the same system, so note them first and enable them again. After rolling forward, import both files again and enable the new rules on their pages: an import never enables a rule that was disabled.
+After rolling forward, this enables the same rules again:
+
+```sh
+docker exec -i fleet-cmdb bin/rails runner 'CisRule.with_write_lock { CisRule.where(key: $stdin.read.split).order(:key).each { |rule| rule.enable!(actor: Audit::SYSTEM) } }' < disabled-rules.txt
+```
 
 ## Prometheus metrics (#580)
 
