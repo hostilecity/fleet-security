@@ -13,7 +13,7 @@
   </div><p class="hint">Light leaves out most vulnerabilities and history, and needs far less disk.</p></fieldset>
   <fieldset><legend>Hosts come online</legend><div class="pick">
     <% LoadTest::Limits::ARRIVALS.each do |arrival| %><label><%= radio_button_tag :arrival, arrival, start.arrival == arrival, id: "arrival_#{arrival}" %> <%= LoadTestsHelper::ARRIVALS.fetch(arrival) %></label><% end %>
-  </div></fieldset>
+  </div><p class="hint">All at once is what happens after a power cut.</p></fieldset>
   <fieldset><legend>Stop after</legend><div class="pick">
     <% LoadTest::Limits::MINUTES.each do |minutes| %><label><%= radio_button_tag :minutes, minutes, start.minutes == minutes, id: "minutes_#{minutes}" %> <%= load_test_minutes(minutes) %></label><% end %>
   </div><p class="hint">Counted from the end of the set-up.</p></fieldset>

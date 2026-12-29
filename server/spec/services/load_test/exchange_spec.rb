@@ -8,7 +8,7 @@ RSpec.describe LoadTest::Exchange do
     before { allow(LoadTest::RealServer).to receive_messages(failing: [], gone_offline_since: 0) }
 
     def measured(online, **more)
-      exchange(run, state: "running", hosts_online: online, requests_due: 6.0, requests_answered: 5.9, response_ms: 48, own_limit: false, behind: false, **more)
+      exchange(run, state: "running", hosts_online: online, requests_due: 6.0, requests_answered: 5.9, response_ms: 48, own_limit: false, behind: false, agents_seconds: 90, **more)
       run.reload
     end
 
@@ -48,7 +48,7 @@ RSpec.describe LoadTest::Exchange do
       travel 1.second
       # Without the agents' figures or the hosts online, nothing was measured.
       exchange(run, state: "running", hosts_online: 300)
-      exchange(run, state: "running", requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false)
+      exchange(run, state: "running", requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false, agents_seconds: 90)
       expect(run.reload.held?).to be(false)
       expect(measured(300).held?).to be(true)
       { "operator" => true, "time" => true, "slow" => false, "process" => false, "interrupted" => false, "deploy" => false }.each do |reason, kept|
@@ -103,11 +103,74 @@ RSpec.describe LoadTest::Exchange do
     end
 
     it "keeps no figure that the last minute did not have" do
-      exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 6.0, response_ms: 48, own_limit: false, behind: false)
-      exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 0.0, own_limit: false, behind: true)
+      exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 6.0, response_ms: 48, own_limit: false, behind: false, agents_seconds: 90)
+      exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 0.0, own_limit: false, behind: true, agents_seconds: 90)
       expect(run.reload).to have_attributes(requests_due: 6.0, requests_answered: 0.0, response_ms: nil)
       exchange(run, state: "running", hosts_online: 300)
       expect(run.reload).to have_attributes(hosts_online: 300, requests_due: nil, requests_answered: nil)
+    end
+
+    describe "when every host came at once" do
+      before do
+        freeze_time
+        run.update!(arrival: "together")
+      end
+
+      # So long after the agents started.
+      def after(seconds, online: 300, **more)
+        travel_to(run.created_at + seconds)
+        measured(online, agents_seconds: seconds, **more)
+      end
+
+      it "is how long the server took until all were online and a whole minute was answered in time, and then the rest as ever" do
+        expect(after(4, online: 120, behind: true, late_seconds: 4)).to have_attributes(caught_up_seconds: nil, catching_up?: true, judged?: false)
+        (20..100).step(20) { |seconds| expect(after(seconds, behind: true, late_seconds: 48)).to have_attributes(caught_up_seconds: nil, not_kept_up?: false, judged?: false) }
+        expect(after(109, late_seconds: 48)).to have_attributes(caught_up_seconds: 48, catching_up?: false, fell_behind: false, judged?: true, held?: false)
+        (129..329).step(20) { |seconds| after(seconds, late_seconds: 48) }
+        expect(after(348, late_seconds: 48).held?).to be(false)
+        expect(after(349, late_seconds: 48).tap { |run| run.end_reason = "time" }).to have_attributes(held?: true, kept_all?: true)
+        expect(after(360, behind: true, late_seconds: 360)).to have_attributes(caught_up_seconds: 48, fell_behind: true, not_kept_up?: true)
+      end
+
+      it "waits for the first whole minute, and counts until the last host was online" do
+        after(3)
+        expect(after(59).caught_up_seconds).to be_nil
+        expect(after(60).caught_up_seconds).to eq(3)
+      end
+
+      it "is not known with hosts missing, however good the answers are" do
+        after(15)
+        expect(after(80, online: 299).caught_up_seconds).to be_nil
+        expect(after(90).caught_up_seconds).to eq(15)
+      end
+
+      it "is the test's own limit, and not the server's, when only the agents are late" do
+        after(3)
+        expect(after(60, own_limit: true)).to have_attributes(caught_up_seconds: nil, own_limit: true)
+        expect(after(600, own_limit: true)).to have_attributes(own_limit: true, not_kept_up?: false, catching_up?: true)
+        expect(after(620, own_limit: true, behind: true).not_kept_up?).to be(true)
+        # What was seen of the server stays, though only the agents are late now.
+        expect(after(640, own_limit: true)).to have_attributes(fell_behind: true, not_kept_up?: true)
+        # Not for good: it caught up in the end.
+        expect(after(700, late_seconds: 625)).to have_attributes(caught_up_seconds: 625, own_limit: false, fell_behind: false, not_kept_up?: false)
+      end
+
+      it "does not hold against the server what it was late with in the time it has for it" do
+        after(3)
+        expect(after(119, behind: true, own_limit: true)).to have_attributes(fell_behind: false, own_limit: false, not_kept_up?: false)
+        expect(after(122, own_limit: true)).to have_attributes(fell_behind: false, own_limit: true, not_kept_up?: false)
+      end
+
+      it "did not keep up when it has not caught up two minutes later" do
+        after(3)
+        expect(after(120, behind: true).not_kept_up?).to be(false)
+        expect(after(121, behind: true).not_kept_up?).to be(true)
+        run.update!(state: "stopping", end_reason: "operator", ended_at: Time.current)
+        travel 1.day
+        expect(run.reload.not_kept_up?).to be(true)
+        run.ended_at -= 2.seconds
+        expect(run.not_kept_up?).to be(false)
+      end
     end
 
     it "is not taken for a test whose hosts stay offline" do
@@ -132,7 +195,7 @@ RSpec.describe LoadTest::Exchange do
 
   before { allow(LoadTest::RealServer).to receive(:failing).and_return([]) }
 
-  def told(run) = { command: "run", run: { id: run.id, hosts: 300, data: "realistic", minutes: 60, arrival: "gradual" } }
+  def told(run) = { command: "run", run: { id: run.id, hosts: 300, data: "realistic", minutes: 60, arrival: "gradual", seed: run.seed } }
 
   it "waits when there is no test, and ends one the app does not know" do
     expect(exchange).to eq(command: "wait")

@@ -38,6 +38,17 @@ module LoadTest
 
     def task_poll = ours(super)
 
+    # What the agents change in these when a host has something new to report (LoadTest::Agents): the next of the simulated
+    # security updates, or root's sign-in over SSH turned off, which one of the CIS rules asks for.
+    def self.changes
+      simulated = FleetSimulator::Phase2
+      fixed = Hash.new(simulated::UBUNTU_VERSIONS.fetch(simulated::FIXED_VERSION)).merge(debian: simulated::FIXED_VERSION)
+      {
+        updates: { step: simulated::UPGRADE_STEP, sources: Array.new(simulated::VULNERABLE_SOURCES) { |i| simulated.source_name(i) }, versions: simulated::DISTRIBUTIONS.index_with { |name| fixed[name] } },
+        changed_facts: { "sshd.permitrootlogin" => { "state" => "ok", "value" => "no", "reason" => nil } }
+      }
+    end
+
     # The same for every heartbeat: another would be a restart of the agent.
     def started_at = @started_at ||= 1.day.ago.utc.iso8601(3)
 

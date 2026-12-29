@@ -12,8 +12,8 @@ RSpec.describe LoadTest::Supervisor do
   let(:supervisor) { described_class.new(socket:, output:, leave: -> { left << :exit; throw :exit }) }
   let(:data) { LoadTest::Paths::DATA }
   let(:ended_file) { LoadTest::Paths::ENDED }
-  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, hosts_seconds: 12, answered: nil, numbers: { hosts_online: 290, requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false }, last_lines: [ "PANIC: no space" ]) }
-  let(:run) { { "id" => 7, "hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual" } }
+  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, hosts_seconds: 12, answered: nil, numbers: { hosts_online: 290, requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false, agents_seconds: 90 }, last_lines: [ "PANIC: no space" ]) }
+  let(:run) { { "id" => 7, "hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual", "seed" => 9 } }
   let(:now) { [ 1_000.0 ] }
   let(:in_time) { instance_double(Process::Status, signaled?: false, exitstatus: 1) } # du says 1 when files went meanwhile
   let(:too_late) { instance_double(Process::Status, signaled?: false, exitstatus: 137) }
@@ -28,7 +28,7 @@ RSpec.describe LoadTest::Supervisor do
     limited = [ "timeout", "--signal=KILL", "5" ]
     allow(Open3).to receive(:capture2).with(*limited, "df", "-B1", "--output=size,avail", "/data", err: File::NULL) { [ "1B-blocks Avail\n #{100 * LoadTest::Limits::GB} #{disk[:free]}\n", in_time ] }
     allow(Open3).to receive(:capture2).with(*limited, "du", "-s", "--block-size=1", LoadTest::Paths::DATA, err: File::NULL) { [ "5000\t/x\n", disk[:du] || in_time ] }
-    allow(LoadTest::Copy).to receive(:new).with(hosts: 300, data: "realistic", arrival: "gradual", server: { "web_processes" => 2 }).and_return(copy)
+    allow(LoadTest::Copy).to receive(:new).with(hosts: 300, data: "realistic", arrival: "gradual", seed: 9, server: { "web_processes" => 2 }).and_return(copy)
     allow(supervisor).to receive(:networks).and_return([])
     allow(supervisor).to receive(:clock) { now.first }
   end

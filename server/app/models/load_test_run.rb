@@ -16,6 +16,12 @@ class LoadTestRun < ApplicationRecord
   # No agents run, so nothing is measured.
   def offline? = arrival == "offline"
 
+  # Every host comes at the same moment.
+  def together? = arrival == "together"
+
+  # They came, and the server does not yet answer all of them in time.
+  def catching_up? = together? && caught_up_seconds.nil?
+
   # It ends for this reason; the first one counts.
   def stop!(reason, at: Time.current, figure: nil, by: nil)
     return if end_reason
@@ -51,7 +57,8 @@ class LoadTestRun < ApplicationRecord
     return unless report.key?(:behind)
 
     measured_now if all_online_at && report[:hosts_online]
-    judge(report) if Time.current > (all_online_at ? all_online_at + 1.minute : online_due_at)
+    catch_up(report) if catching_up?
+    judge(report) if !catching_up? && Time.current > (all_online_at ? all_online_at + 1.minute : online_due_at)
   end
 
   # Every host stayed online and its requests were answered in time, for long enough, until the test ended as asked.
@@ -59,13 +66,19 @@ class LoadTestRun < ApplicationRecord
 
   # What was seen of the server, for good: requests not answered in time, or hosts that did not come or stay online when
   # that was not the agents' doing.
-  def not_kept_up? = fell_behind || (!own_limit && (lowest_online ? lowest_online < hosts : late?))
+  def not_kept_up?
+    return false if catching_up? && !overdue?
+
+    fell_behind || (!own_limit && (lowest_online ? lowest_online < hosts || catching_up? : late?))
+  end
 
   # Not every host came online by the time that all should have been.
-  def late? = all_online_at.nil? && online_due_at.present? && (ended_at || Time.current) > online_due_at
+  def late? = all_online_at.nil? && overdue?
+
+  def overdue? = online_due_at.present? && (ended_at || Time.current) > online_due_at
 
   # Whether a whole minute since every host was online has been measured.
-  def judged? = measured_at.present? && measured_at > all_online_at + 1.minute
+  def judged? = !catching_up? && measured_at.present? && measured_at > all_online_at + 1.minute
 
   # Measured for long enough without a break, until the end.
   def held? = judged? && measured_at >= measured_since + HOLD && measured_at >= (ended_at || Time.current) - BREAK
@@ -84,6 +97,21 @@ class LoadTestRun < ApplicationRecord
   def measured_now
     self.measured_since = Time.current if measured_at.nil? || measured_at < BREAK.ago
     self.measured_at = Time.current
+  end
+
+  # It has caught up once every host is online and a whole minute's requests were answered in time. How long it took counts
+  # from when the agents started to the last request that was late, or until every host was online if that was later.
+  def catch_up(report)
+    # Until then it is not for good. Within the time that it has for it, only whose doing it is in the last minute counts, and
+    # after that the server's part stays.
+    self.fell_behind = overdue? && (fell_behind || report[:behind])
+    self.own_limit = report[:own_limit] && (overdue? || !report[:behind])
+    return if report[:hosts_online].to_i < hosts || report[:behind] || report[:own_limit] || report[:agents_seconds] < 60
+
+    self.fell_behind = false
+    started = Time.current - report[:agents_seconds]
+    self.caught_up_seconds = [ (all_online_at - started).ceil, report[:late_seconds].to_i, 0 ].max
+    self.measured_since = Time.current # the minutes that it must hold begin
   end
 
   # How the server copes counts once a whole minute was measured after every host was online, since hosts that just came

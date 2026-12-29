@@ -1893,6 +1893,20 @@
   decisions: [docs/decisions/0039-load-test.md]
   questions: []
 
+- key: LT-HERD
+  title: "FR-S.8: load test agents as sporadic as real ones, and all at once"
+  milestone: 12
+  labels: ["area:server", "area:dashboard"]
+  covers: [FR-S.8]
+  goal: "Simulated agents send when real ones would, some of their reports have something new, and a test can start every host at the same moment and show how long the server takes to catch up."
+  done:
+    - "Each simulated host has its own phase and the real agent's jitter, start-up delays and retries, from a seed kept with the run, and a realistic share of its reports changes, so that evaluation and matching run (specs)."
+    - "With All at once, 1,000 hosts start at the same moment, and the page and the summary show how long it took until every host was online and every request was answered in time again (Deploy CI)."
+    - "The time that the agents need themselves is told apart from the server's, also in a burst (specs), and the documents say how many hosts one process can start at once."
+  blocked_by: [LT-AGENTS]
+  decisions: [docs/decisions/0039-load-test.md]
+  questions: []
+
 - key: LT-WARNING
   title: "FR-S.8: warn when the server is small for the chosen load test"
   milestone: 12
@@ -1903,7 +1917,7 @@
     - "For too few cores, too little memory, or settings that use too few cores, the box names what the server has and about what is needed, and Start stays on (specs)."
     - "Above 50,000 hosts it says that no single server is expected to keep them all active, and gives no core count."
     - "The figures are the server's own, not the container's limits, and a refusal comes first in the same box."
-  blocked_by: [LT-AGENTS]
+  blocked_by: [LT-HERD]
   decisions: [docs/decisions/0039-load-test.md]
   questions: []
 

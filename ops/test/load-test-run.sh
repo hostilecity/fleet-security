@@ -121,9 +121,9 @@ contains "the page says so" "All $hosts hosts are online" "$(operator page)"
 sleep 120
 expect "two minutes later none was lost, and every request was answered in time" "$hosts $hosts f f" "$(last hosts_online) $(last lowest_online) $(last fell_behind) $(last own_limit)"
 echo "requests a second due and answered, 95% within (ms): $(last requests_due) $(last requests_answered) $(last response_ms); memory $(docker stats --no-stream --format '{{.MemUsage}}' "$test"); load $(cut -d' ' -f1-3 /proc/loadavg)"
-expect "as many requests as real hosts would send" yes "$(last "CASE WHEN requests_due BETWEEN hosts * 0.019 AND hosts * 0.023 THEN 'yes' ELSE requests_due::text END")"
+expect "as many requests as real hosts would send" yes "$(last "CASE WHEN requests_due BETWEEN hosts * 0.017 AND hosts * 0.028 THEN 'yes' ELSE requests_due::text END")"
 sent() { simulated "SELECT count(*) > 0 FROM $1_report_receipts WHERE received_at > now() - interval '3 minutes'"; }
-expect "they sent reports of each kind" "t t t" "$(sent inventory) $(sent config) $(sent package)"
+expect "they sent reports" t "$(sent inventory)"
 
 echo "== the simulated fleet in its own dashboard (AC-5.3), signed in as an operator"
 site="https://$DASHBOARD:$DEPLOY_HTTPS_PORT"
@@ -192,6 +192,21 @@ contains "the page says so" "50 simulated hosts They stay offline." "$(operator 
 operator stop > /dev/null
 ended operator "one with hosts that stay offline"
 contains "so does the summary, and nothing of a limit" "50 of 50 hosts made" "$(operator page-of-last)"
+
+echo "== 1,000 hosts all at once"
+start 1000 light together
+until_true 300 "every host is made" is running
+thousand_online() { [ "$(last hosts_online)" = 1000 ]; }
+until_true 180 "every host is online" thousand_online
+caught_up() { [ -n "$(last caught_up_seconds)" ]; }
+until_true 300 "the server catches up" caught_up
+echo "seconds to catch up, requests a second due and answered, 95% within (ms): $(last caught_up_seconds) $(last requests_due) $(last requests_answered) $(last response_ms); memory $(docker stats --no-stream --format '{{.MemUsage}}' "$test")"
+contains "the page says how long it took" "Time to catch up" "$(operator page)"
+changes_evaluated() { [ "$(simulated "SELECT count(*) > 0 FROM cis_result_changes WHERE from_result = 'fail' AND to_result = 'pass' AND occurred_at > '$(last running_at)'")" = t ]; }
+until_true 240 "changed reports are stored, and evaluated" changes_evaluated
+expect "they sent reports of each kind" "t t t" "$(sent inventory) $(sent config) $(sent package)"
+operator stop > /dev/null
+ended operator "all at once"
 
 echo "== stopped in the middle of the set-up"
 start 300 realistic

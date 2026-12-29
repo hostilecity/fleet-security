@@ -44,6 +44,7 @@ class LoadTestsController < ApplicationController
     settings = params.permit(:hosts, :other_hosts, :data, :minutes, :arrival).to_h.symbolize_keys.compact_blank
     other = settings.delete(:other_hosts)
     settings[:hosts] = other.to_s if settings[:hosts] == "other"
+    settings.delete(:arrival) unless request.post? || LoadTest::Limits::ARRIVALS.include?(settings[:arrival]) # an address made up
     LoadTest::Start.new(@check_in, **settings)
   end
 end
