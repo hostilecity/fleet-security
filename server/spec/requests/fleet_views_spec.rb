@@ -181,12 +181,46 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
       outside = enrolled_host(name: "Outside").first
       record_inventory(outside, os: { "id" => "ubuntu", "version_id" => "26.10" })
       get "/hosts"
-      expect([ web, outside ].map { |host| fleet_moved(host) }).to eq([ { "distribution" => "Baseline not known" }, { "distribution" => "Not in the fleet profile" } ])
+      expect([ web, outside ].map { |host| fleet_moved(host) }).to eq([ { "cis" => "CIS checks not known", "distribution" => "Baseline not known" }, { "cis" => "CIS checks not known", "distribution" => "Not in the fleet profile" } ])
       expect([ web, outside ].map { |host| fleet_cell(host, "distribution") }).to eq([ "Not reported Baseline not known", "Ubuntu 26.10 Not in the fleet profile" ])
       FleetLayout.update!(operator, columns: %w[exposure])
       get "/hosts"
       expect(fleet_moved(web)).to eq({})
       expect(fleet_cell(web, "name")).to end_with("Baseline not known")
+    end
+
+    # Review of #637, Q1 (owner, 2026-12-29).
+    it "have a line for a page with no room for the CIS checks, of a host that fails some or has no result" do
+      failing, one, clean, unknown = %w[Failing One Clean Unknown].map { |name| enrolled_host(name:).first }
+      define_cis_rules(cis_rule_hash(key: "root-login"), cis_rule_hash(key: "root-login-2"), cis_rule_hash(key: "empty-passwords", fact: "sshd.permitemptypasswords", condition: { "eq" => false }))
+      { failing => [ "yes", false ], one => [ "no", true ], clean => [ "no", false ] }.each do |host, (root, empty)|
+        record_inventory(host)
+        record_config(host, { "sshd.permitrootlogin" => ok_fact(root), "sshd.permitemptypasswords" => ok_fact(empty) })
+      end
+      CisEvaluation.evaluate!([ failing, one, clean ].map(&:id))
+      get "/hosts"
+      expect([ failing, one, clean, unknown ].to_h { |host| [ host.name, fleet_moved(host)["cis"] ] }).to eq(
+        "Failing" => "2 CIS checks failing", "One" => "1 CIS check failing", "Clean" => nil, "Unknown" => "CIS checks not known"
+      )
+      expect(fleet_cell(failing, "cis")).to end_with("2 failing") # the other of the two, where there is room
+      record_config(failing, { "sshd.permitrootlogin" => ok_fact("no"), "sshd.permitemptypasswords" => ok_fact(false) })
+      get "/hosts"
+      expect(page.css("tr#row_host_#{failing.id} .c-name > .moved.for-cis").map(&:text)).to eq([ "2 CIS checks failing when last evaluated", "Latest config report not evaluated yet" ])
+      FleetLayout.update!(operator, columns: %w[exposure]) # hidden by choice
+      get "/hosts"
+      expect(page.at_css("tr#row_host_#{failing.id}").text).not_to include("CIS checks")
+    end
+
+    # Review of #637, N7: the heading says the sort. Where there is none, this line does (stylesheet_spec.rb).
+    it "say the list's sort where its heading is not shown" do
+      line = ->(path) { get(path) && page.at_css("#sorted")&.then { |sorted| [ sorted.text, sorted["class"].split - %w[applied sorted] ] } }
+      expect(line.("/hosts")).to be_nil
+      expect(line.("/hosts?sort=cis")).to eq([ "Sorted by: Lowest CIS pass rate", %w[in-heading for-cis] ])
+      expect(line.("/hosts?sort=cis&dir=desc")).to eq([ "Sorted by: CIS pass rate, descending", %w[in-heading for-cis] ])
+      expect(line.("/hosts?sort=name")).to eq([ "Sorted by: Name", %w[in-heading for-name] ])
+      expect(line.("/hosts?sort=last_seen")).to eq([ "Sorted by: Silent longest", [] ]) # no column's heading asks for it
+      FleetLayout.update!(operator, columns: %w[exposure])
+      expect(line.("/hosts?sort=distribution")).to eq([ "Sorted by: Distribution", [] ])
     end
 
     it "ignores what is stored and no longer a choice" do

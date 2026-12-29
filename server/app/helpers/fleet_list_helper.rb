@@ -59,14 +59,25 @@ module FleetListHelper
     "exposure" => "Highest exposure", "work" => "Most work", "vulns-desc" => "Most open findings", "cis" => "Lowest CIS pass rate", "name" => "Name", "hostname" => "Hostname",
     "status" => "Agent state", "last_seen" => "Silent longest", "distribution" => "Distribution", "tags" => "Tags", "agent" => "Agent version"
   }.freeze
+  def fleet_sort_key(fleet) = "#{fleet.sort}#{'-desc' if fleet.direction == 'desc' && !FleetList::RANKED.key?(fleet.sort)}"
+
   # Every sort there is. One the list has now and these do not (a column turned round) is there too, so applying a filter keeps it.
   def fleet_sort_options(fleet)
-    current = "#{fleet.sort}#{'-desc' if fleet.direction == 'desc' && !FleetList::RANKED.key?(fleet.sort)}"
+    current = fleet_sort_key(fleet)
     options = FLEET_SORTS.key?(current) ? FLEET_SORTS : { **FLEET_SORTS, current => fleet_sort_words(fleet) }
     options_for_select(options.invert, current)
   end
 
   def fleet_sort_words(fleet) = "#{(FLEET_SORTS[fleet.sort] || FLEET_SORTS.fetch("#{fleet.sort}-desc")).then { |words| { 'cis' => 'CIS pass rate', 'last_seen' => 'Last seen', 'vulns' => 'Open findings' }.fetch(fleet.sort, words) }}, #{fleet.direction == 'desc' ? 'descending' : 'ascending'}"
+
+  # The list's sort in words, for where no heading shows it (review of #637, N7): its column is not among those shown, or a width
+  # drops it (in-heading and for-<column>, application.css). The default sort needs none.
+  def fleet_sort_line(fleet, shown)
+    return if fleet.sort == FleetList::DEFAULT_SORT
+
+    column = fleet.sort == "name" ? "name" : shown.key(shown.values.find { |_, sort| sort == fleet.sort })
+    tag.p("Sorted by: #{FLEET_SORTS.fetch(fleet_sort_key(fleet)) { fleet_sort_words(fleet) }}", class: [ "applied sorted", ("in-heading for-#{column}" if column) ], id: "sorted")
+  end
 
   # ---- Cells ----
 
@@ -188,13 +199,22 @@ module FleetListHelper
   # exactly where it drops the column (moved, for-<column>).
   def fleet_caveats(host, row, fleet, scores, shown:, cutoff:)
     caveats = { "exposure" => -> { fleet_exposure_caveats(host, row, fleet, scores) }, "work" => -> { [ fleet_reboot_caveat(row) ] },
-                "cis" => -> { [ (ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending?) ] },
+                "cis" => -> { [ (fleet_checks_line(row) if shown.include?("cis")), (ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending?) ] },
                 "distribution" => -> { [ off_profile?(host) ? "Not in the fleet profile" : baseline_line(host) ] }, "agent" => -> { fleet_agent_caveats(host, fleet, cutoff) } }
     safe_join(caveats.flat_map do |column, lines|
       next [] if shown.include?(column) && FleetLayout::DROPPED.exclude?(column)
 
       lines.call.compact.map { |line| fleet_line(line, keep: true, moved: (column if shown.include?(column))) }
     end, " ")
+  end
+
+  # For a page with no room for the CIS checks (review of #637, Q1): whether the host fails any, or has no result. An operator who hid
+  # the column chose not to see it.
+  def fleet_checks_line(row)
+    return unless row
+    return "CIS checks not known" unless row.cis_evaluated?
+
+    "#{number_with_delimiter(row.cis_failed)} CIS #{'check'.pluralize(row.cis_failed)} failing#{' when last evaluated' if row.config_report_pending?}" if row.cis_failed.positive?
   end
 
   def fleet_reboot_caveat(row) = (reboot_unknown_words(row.scores, row.reboot_unknown) if row&.vulns_evaluated? && row.scores.scored?)

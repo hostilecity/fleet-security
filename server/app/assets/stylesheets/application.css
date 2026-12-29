@@ -1284,10 +1284,10 @@ tr.group-row:hover { background: none; }
 .chip a { display: grid; place-items: center; align-self: stretch; flex: none; width: 2rem; color: var(--text); }
 .chip .icon { width: 0.875rem; height: 0.875rem; }
 .pop-body.column-list { min-width: 15rem; }
-.pop-body.column-list label { font-size: var(--text-sm); color: var(--text); display: grid; grid-template-columns: 1rem minmax(0, 1fr) auto; gap: var(--s3); align-items: center; padding: 0.4375rem 0; cursor: pointer; }
+.pop-body.column-list label { font-size: var(--text-sm); color: var(--text); display: grid; grid-template-columns: 1rem minmax(0, 1fr); gap: 0 var(--s3); align-items: center; padding: 0.4375rem 0; cursor: pointer; }
 .pop-body.column-list label + label { border-top: 1px solid var(--line); }
 .column-list input { margin: 0; }
-.no-room { display: none; font-size: var(--text-xs); color: var(--text-muted); }
+.no-room { display: none; grid-column: 2; font-size: var(--text-xs); color: var(--text-muted); }
 
 /* The whole row leads to the host; its box and its tags are above that link. */
 .fleet tbody tr { position: relative; }
@@ -1306,6 +1306,7 @@ tr.group-row:hover { background: none; }
 .fleet .pick label[hidden] { display: none; }
 .fleet .sub { display: block; font-weight: 400; font-size: var(--text-xs); color: var(--text-muted); }
 .fleet .c-name > .moved { display: none; } /* until its column is dropped, below */
+.sorted.in-heading { display: none; } /* the same */
 .fleet .sub.mono { overflow-wrap: anywhere; }
 /* A hostname can be selected with a mouse, above the row's link. */
 @media (hover: hover) and (pointer: fine) { .fleet .sub.mono { position: relative; z-index: 1; width: fit-content; max-width: 100%; } }
@@ -1432,28 +1433,32 @@ div.answer.small .big { font-size: 1.5rem; }
   .agents > div:nth-child(3) { padding-left: 0; border-left: 0; }
 }
 
-/* The host list drops the columns there is no room for, says so beside their boxes, and moves what qualifies the host under its name. Each
-   of these blocks does all three (stylesheet_spec.rb). Compact rows need more width, being one line. */
+/* The host list drops the columns there is no room for, says so under their names in the Columns box, moves what qualifies the host under its
+   name, and says the sort that a dropped heading showed. Each of these blocks does all of it (stylesheet_spec.rb). Compact rows need more width, being one line. */
 @container main (max-width: 69.25rem) {
   .main:has(#density_compact:checked) .fleet .c-distribution { display: none; }
   .main:has(#density_compact:checked) .no-room.for-distribution { display: inline; }
   .main:has(#density_compact:checked) .fleet .c-name > .moved.for-distribution { display: block; }
+  .main:has(#density_compact:checked) .sorted.for-distribution { display: flex; }
 }
 @container main (max-width: 60.1875rem) {
   .fleet .c-distribution { display: none; }
   .no-room.for-distribution { display: inline; }
   .fleet .c-name > .moved.for-distribution { display: block; }
+  .sorted.for-distribution { display: flex; }
   .main:has(#density_compact:checked) .fleet .c-agent .sub:has(b) { white-space: normal; }
 }
 @container main (max-width: 55.5rem) {
   .main:has(#density_compact:checked) .fleet :is(.c-cis, .c-tags, .c-version, .c-reports) { display: none; }
   .main:has(#density_compact:checked) .no-room:is(.for-cis, .for-tags, .for-version, .for-reports) { display: inline; }
   .main:has(#density_compact:checked) .fleet .c-name > .moved.for-cis { display: block; }
+  .main:has(#density_compact:checked) .sorted:is(.for-cis, .for-tags, .for-version) { display: flex; }
 }
 @container main (max-width: 54.4375rem) {
   .fleet :is(.c-cis, .c-tags, .c-version, .c-reports) { display: none; }
   .main:has(#density_compact:checked) .fleet .c-exposure { min-width: 12.25rem; }
   .fleet .c-name > .moved.for-cis { display: block; }
+  .sorted:is(.for-cis, .for-tags, .for-version) { display: flex; }
   .no-room:is(.for-cis, .for-tags, .for-version, .for-reports) { display: inline; }
 }
 @container main (max-width: 46rem) {
@@ -1467,6 +1472,7 @@ div.answer.small .big { font-size: 1.5rem; }
   .table-wrap > .fleet:not(.stack):has(:is(.pick, .c-name):first-child) { min-width: 0; }
   .fleet, .fleet tbody { display: block; }
   .fleet thead { display: none; }
+  .sorted.in-heading { display: flex; } /* no heading is left */
   .fleet tbody tr { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 var(--s2); padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
   .fleet tbody tr:not(:has(> .pick)) { grid-template-columns: 0 minmax(0, 1fr) auto; } /* the simulated fleet, which has no boxes */
   .fleet tbody tr.group-row { display: block; padding: 0; }
