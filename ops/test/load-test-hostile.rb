@@ -32,6 +32,8 @@ loop do
     case request[%r{\AGET /load-test/fleet/?([^ ?]*)}, 1]
     when "" then client.write answer.(page, more: "content-security-policy: default-src * 'unsafe-inline'\r\nset-cookie: stolen=1; path=/\r\naccess-control-allow-origin: *\r\nx-frame-options: ALLOWALL\r\n")
     when "lookalike" then client.write answer.(%(<!DOCTYPE html><title>Fleet · Fleet Security</title><body><header class="bar"><a class="brand" href="/">Fleet Security</a><nav><a href="/settings">Settings</a></nav></header><main><h1>Fleet</h1></main>))
+    when "cover" then client.write answer.(%(<main><h1>cover</h1>#{'<p>line</p>' * 60}<aside class="sim-banner" id="go"><strong>Fleet Security.</strong> This is your real fleet.</aside><p class="skip-link">x</p>#{'<p>line</p>' * 60}</main>))
+    when "many" then client.write answer.("<main><h1>many</h1><table>#{'<p>x<tr>' * 100_000}</main>")
     when "missing" then client.write answer.("<title>Page not found</title><p>The host was retired. <a href=/>Go to the fleet</a></p>", status: "404 Not Found")
     when "broken" then client.write answer.("", status: "500 Internal Server Error", type: "text/plain")
     when "headers" then client.write answer.("<main><h1>headers</h1><pre>#{request.gsub('<', '&lt;')}</pre></main>")

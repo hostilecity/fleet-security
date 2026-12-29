@@ -79,6 +79,8 @@ module LoadTest
       raise Unusable unless content
 
       Answer.new(status:, content:, heading:)
+    rescue Markup::TooMuch
+      Answer.new(status: 502) # it could not be shown, and trying again would not help
     end
 
     private

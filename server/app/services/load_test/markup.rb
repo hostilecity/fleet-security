@@ -27,14 +27,24 @@ module LoadTest
     DRAWING = %w[rect line text circle polyline title desc].index_with(LINES).merge("svg" => { "viewBox" => NUMBERS, "preserveAspectRatio" => /\Anone\z/ }).freeze
     EMPTY = %w[br input].freeze
     WRAPPER = "turbo-frame".freeze # around the progress of an evaluation: what is in it counts
+    # More than any page of the app has: the longest, with 1,000 hosts, has 10,600 elements, 19 deep. While a page is
+    # filtered, its web process does little else.
+    MAX_ELEMENTS = 30_000
     MAX_DEPTH = 100
+    MAX_ATTRIBUTES = 50
+    TooMuch = Class.new(StandardError)
 
     # The content as safe HTML, and the first heading's text, or nil when the page has no main part.
     def self.of(html)
-      main = Nokogiri::HTML5::Document.parse(html, max_tree_depth: MAX_DEPTH, max_attributes: 50).at_css("main")
+      raise TooMuch if html.count("<") > MAX_ELEMENTS * 2 # a start and an end each; told before the page is parsed
+
+      page = Nokogiri::HTML5::Document.parse(html, max_tree_depth: MAX_DEPTH, max_attributes: MAX_ATTRIBUTES)
+      raise TooMuch if page.xpath("count(//*)") > MAX_ELEMENTS
+
+      main = page.at_css("main")
       main && new.of(main)
-    rescue ArgumentError # deeper, or with more attributes, than any page is
-      nil
+    rescue ArgumentError # deeper, or with more attributes
+      raise TooMuch
     end
 
     def of(main)

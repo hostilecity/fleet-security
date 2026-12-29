@@ -158,7 +158,14 @@ async function hostile() {
   check("its styles are not used", false, (await run(`getComputedStyle(document.querySelector("h1")).color`)) === "rgb(1, 2, 3)")
   await go(`${fleet}/lookalike`)
   check("a copy of the real page gets the banner, and no way to the real fleet", [true, false], await run(`[!!document.querySelector(".sim-banner"), !!document.querySelector("a[href='/settings']")]`))
-  for (const [path, words] of [["missing", "There is no such page in the simulated fleet"], ["broken", "The simulated fleet could not show this page"]]) {
+  await go(`${fleet}/cover`)
+  await run(`location.hash = "go"`)
+  await sleep(500)
+  check("a second banner cannot lie over the real one", [true, true, "Simulated fleet."], await run(`(() => {
+    const [real, false_one] = document.querySelectorAll(".sim-banner"), at = false_one.getBoundingClientRect(), there = document.elementFromPoint(100, at.top + at.height / 2)
+    return [at.top < real.getBoundingClientRect().bottom, real.contains(there), real.querySelector("strong").textContent]
+  })()`))
+  for (const [path, words] of [["many", "The simulated fleet could not show this page"], ["missing", "There is no such page in the simulated fleet"], ["broken", "The simulated fleet could not show this page"]]) {
     await go(`${fleet}/${path}`)
     check(`${words}: said by the real server`, [words, true], [await run(heading), await run(`!!document.querySelector(".sim-banner")`)])
   }
@@ -167,7 +174,7 @@ async function hostile() {
   const log = readFileSync(`${profile}/net.json`, "utf8")
   check("nothing was looked up or asked for elsewhere", [], [...new Set(log.match(/[\w.-]*attacker\.example[^"\s]*/g))])
   const asked = new Set(JSON.parse(log).events.filter(({ params }) => params?.method && params.url).map(({ params }) => params.url).filter((url) => url.startsWith(site)).map((url) => url.slice(site.length).replace(/-[0-9a-f]{8}\./, ".")))
-  const known = /^(\/load-test\/fleet\/(lookalike|missing|broken)?|\/assets\/(load_test_refresh\.js|application\.css|[\w-]+\.woff)|\/favicon\.ico)$/
+  const known = /^(\/load-test\/fleet\/(lookalike|cover|many|missing|broken)?|\/assets\/(load_test_refresh\.js|application\.css|[\w-]+\.woff)|\/favicon\.ico)$/
   check("no other path of the real server was asked for", [], [...asked].filter((path) => !known.test(path)))
   check("and Chrome's log has what was", true, asked.has(`${fleet}/`))
 }

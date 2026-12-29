@@ -9,7 +9,36 @@ RSpec.describe LoadTest::Markup do
     expect(described_class.of(page)).to eq([ "<h1 class=\"big\">Fleet\n of </h1><p>text</p>", "Fleet of two" ])
     expect(described_class.of("<p>no main part</p>")).to be_nil
     expect(described_class.of("<main>#{'x' * 300}</main>").last).to eq("")
-    expect(described_class.of("<main>#{'<div>' * 200}</main>")).to be_nil
+  end
+
+  it "takes no page that is larger, deeper or has more attributes than one of the app's" do
+    fits = ->(html) { described_class.of("<main>#{html}</main>") && true }
+    too_much = raise_error(described_class::TooMuch)
+    limit = described_class::MAX_ELEMENTS - 4 # html, head, body and main
+    expect(fits.("<br>" * limit)).to be(true)
+    expect { fits.("<br>" * (limit + 1)) }.to too_much
+    expect { fits.("<table>#{'<p>x<tr>' * 20_000}") }.to too_much
+    expect(fits.("<div>" * 90)).to be(true)
+    expect { fits.("<div>" * 101) }.to too_much
+    attributes = ->(count) { "<p #{(1..count).map { |i| "a#{i}" }.join(' ')}>x</p>" }
+    expect(fits.(attributes.(50))).to be(true)
+    expect { fits.(attributes.(51)) }.to too_much
+  end
+
+  it "does not even parse a page with far too many" do
+    allow(Nokogiri::HTML5::Document).to receive(:parse)
+    expect { described_class.of("<main>#{'<b>x</b>' * 30_001}</main>") }.to raise_error(described_class::TooMuch)
+    expect(Nokogiri::HTML5::Document).not_to have_received(:parse)
+  end
+
+  it "takes an attribute only with a value that it may have" do
+    {
+      '<p id="a b">x</p><p id="a&quot;b">x</p><p role="dialog">x</p><p class="a;b">x</p><p tabindex="5">x</p><p hidden="until-found">x</p><p aria-labelledby="a/b">x</p>' => "<p>x</p>" * 7,
+      '<p id="a-b" role="status" class="a b" tabindex="0" hidden>x</p>' => '<p id="a-b" role="status" class="a b" tabindex="0" hidden="">x</p>',
+      '<table><tbody><tr><td colspan="9999" rowspan="x">x</td><td colspan="2">x</td></tr></tbody></table>' => '<table><tbody><tr><td>x</td><td colspan="2">x</td></tr></tbody></table>',
+      '<meter value="url(x)" max="8">x</meter><time datetime="&lt;">x</time>' => '<meter max="8">x</meter><time>x</time>',
+      '<svg viewBox="0 0 1 1; x" preserveAspectRatio="xMidYMid"><rect x="calc(1px)" y="2"></rect></svg>' => '<svg><rect y="2"></rect></svg>'
+    }.each { |html, left| expect(content(html)).to eq(left) }
   end
 
   it "leaves a page's own elements as they are" do
