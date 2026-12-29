@@ -104,10 +104,14 @@ RSpec.describe LoadTest::Copy do
     answers = [ [ "", failed ], [ "", failed ], [ "287\n", ok ] ]
     allow(Open3).to receive(:capture2).with(copy.settings, "timeout", "--signal=KILL", "2", "psql", "--username=cmdb", "--dbname=cmdb_production", "--no-psqlrc", "-Atc",
                                             "SELECT count(*) FROM host_liveness WHERE liveness_status = 'online'", err: File::NULL) { answers.shift }
+    looks = instance_double(LoadTest::Busy, look: nil)
+    allow(LoadTest::Busy).to receive(:new).with(web: 77).once.and_return(looks)
+    allow(looks).to receive(:busy).and_return(nil, nil, "web")
+    copy.instance_variable_get(:@processes)[:web] = 77
     expect(copy.numbers).to eq({})
     File.write("#{dir}/numbers.json", '{"requests_due":6.1,"own_limit":false}')
     expect(copy.numbers).to eq(requests_due: 6.1, own_limit: false)
-    expect(copy.numbers).to eq(hosts_online: 287, requests_due: 6.1, own_limit: false)
+    expect(copy.numbers).to eq(hosts_online: 287, requests_due: 6.1, own_limit: false, busy: "web")
   end
 
   it "reads how many hosts are done and how long they took, and notes how fast the real server answers" do

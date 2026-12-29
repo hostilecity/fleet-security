@@ -155,6 +155,13 @@ RSpec.describe LoadTest::AgentNumbers do
     end
   end
 
+  it "counts the time until the agents begin with a request as theirs" do
+    request = numbers.begun(0, 1)
+    numbers.late(request, 3)
+    numbers.over(request, 3.5, true)
+    expect([ request.agents, request.server(3.5) ]).to eq([ 3, 0.5 ])
+  end
+
   # 1,000 hosts at once: 2,000 requests, of which the agents can send 600 a second.
   describe "a burst" do
     def burst(server_a_second)

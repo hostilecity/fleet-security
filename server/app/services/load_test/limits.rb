@@ -4,7 +4,8 @@ module LoadTest
   module Limits
     GB = 1024**3
     MB = 1024**2
-    HOSTS = 1..1_000 # the sizes built so far
+    HOSTS = 1..10_000 # the sizes built so far
+    TOGETHER = 1_000  # at once at the most: more than one process of agents can start (docs/backlog/specs/lt-herd.md)
     DATA = %w[realistic light].freeze
     MINUTES = [ 60, 240 ].freeze
     ARRIVALS = %w[gradual together offline].freeze # how the hosts come online; offline: no agents run, and no jobs

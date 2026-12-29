@@ -93,6 +93,11 @@ RSpec.describe LoadTest::Start do
     expect { start(minutes: 6_000).call(operator: load_test_operator) }.to raise_error(LoadTest::Start::BadSettings)
   end
 
+  it "takes up to 10,000 hosts, and up to 1,000 at once" do
+    expect([ 10_000, 10_001 ].map { |hosts| start({}, hosts:).refused }).to eq([ nil, :hosts ])
+    expect([ 1_000, 1_001 ].map { |hosts| start({}, hosts:, arrival: "together").refused }).to eq([ nil, :together ])
+  end
+
   it "expects a set-up as fast as this server's last one with such data" do
     slow = LoadTest::Limits.setup_seconds(1_000, "realistic")
     expect(start({}, hosts: 1_000).setup_seconds).to eq(slow)

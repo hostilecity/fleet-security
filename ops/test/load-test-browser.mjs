@@ -165,7 +165,7 @@ async function hostile() {
     const [real, false_one] = document.querySelectorAll(".sim-banner"), at = false_one.getBoundingClientRect(), there = document.elementFromPoint(100, at.top + at.height / 2)
     return [at.top < real.getBoundingClientRect().bottom, real.contains(there), real.querySelector("strong").textContent]
   })()`))
-  for (const [path, words] of [["many", "The simulated fleet could not show this page"], ["missing", "There is no such page in the simulated fleet"], ["broken", "The simulated fleet could not show this page"]]) {
+  for (const [path, words] of [["many", "This page is too long to show with so many hosts"], ["missing", "There is no such page in the simulated fleet"], ["broken", "The simulated fleet could not show this page"]]) {
     await go(`${fleet}/${path}`)
     check(`${words}: said by the real server`, [words, true], [await run(heading), await run(`!!document.querySelector(".sim-banner")`)])
   }

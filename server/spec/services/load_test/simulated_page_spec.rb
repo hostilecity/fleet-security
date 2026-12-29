@@ -63,9 +63,9 @@ RSpec.describe LoadTest::SimulatedPage do
     expect(sent).to be < 3 * 1024 * 1024
   end
 
-  it "says that a page of too many elements could not be shown" do
+  it "says that a page of too many elements is too long to show" do
     copy { |client| client.write html("<main>#{'<br>' * 31_000}</main>") }
-    expect(get).to have_attributes(status: 502, content: nil, redirect: nil)
+    expect(get).to have_attributes(status: 413, content: nil, redirect: nil)
   end
 
   it "says only the status of an error, whatever comes with it" do

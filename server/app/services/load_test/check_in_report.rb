@@ -25,7 +25,7 @@ module LoadTest
         **BYTES.index_with(WHOLE),
         "answer_ms" => SMALL, "left_bytes" => WHOLE,
         "run" => WHOLE, "hosts_done" => SMALL, "hosts_seconds" => SMALL, "disk_used_bytes" => WHOLE,
-        "hosts_online" => SMALL, "requests_due" => A_SECOND, "requests_answered" => A_SECOND, "response_ms" => SMALL, "agents_seconds" => SMALL, "late_seconds" => SMALL, "own_limit" => { "type" => "boolean" }, "behind" => { "type" => "boolean" },
+        "hosts_online" => SMALL, "requests_due" => A_SECOND, "requests_answered" => A_SECOND, "response_ms" => SMALL, "agents_seconds" => SMALL, "late_seconds" => SMALL, "busy" => { "enum" => %w[web cores] }, "own_limit" => { "type" => "boolean" }, "behind" => { "type" => "boolean" },
         "ended" => {
           "type" => "object",
           "additionalProperties" => false,

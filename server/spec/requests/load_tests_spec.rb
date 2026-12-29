@@ -45,12 +45,12 @@ RSpec.describe "Load test tab", type: :request do
     describe "turned on" do
       before { load_testing_on }
 
-      it "offers 300 realistic hosts for an hour, sizes up to 1,000, and says what the test needs" do
+      it "offers 300 realistic hosts for an hour, sizes up to 10,000, and says what the test needs" do
         checked_in
         get "/load-test"
-        expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "Other", "Realistic", "Light", "Gradually", "All at once", "Stay offline", "1 hour", "4 hours" ])
+        expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "5,000", "10,000", "Other", "Realistic", "Light", "Gradually", "All at once", "Stay offline", "1 hour", "4 hours" ])
         expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[300 realistic gradual 60])
-        expect(page.at_css("input[type=number]").to_h).to include("min" => "1", "max" => "1000")
+        expect(page.at_css("input[type=number]").to_h).to include("min" => "1", "max" => "10000")
         expect(page.at_css(".need").text.squish).to eq("Disk 1.59 GB of 64 GB freeSet-up about 3 minutes")
         expect(page.at_css("button[type=submit].btn")["aria-disabled"]).to be_nil
         expect(text).not_to include("Previous tests")
@@ -116,8 +116,10 @@ RSpec.describe "Load test tab", type: :request do
         get "/load-test"
         expect(page.at_css(".need").text.squish).to eq("This server's size has changed. Run the Deploy workflow, so that load testing knows its new size.")
         checked_in
-        post "/load-test", params: { hosts: "other", other_hosts: "5000", data: "light", minutes: "60" }
-        expect(page.at_css(".need").text.squish).to eq("Choose from 1 to 1,000 hosts.")
+        post "/load-test", params: { hosts: "other", other_hosts: "50000", data: "light", minutes: "60" }
+        expect(page.at_css(".need").text.squish).to eq("Choose from 1 to 10,000 hosts.")
+        post "/load-test", params: { hosts: "5000", data: "light", minutes: "60", arrival: "together" }
+        expect(page.at_css(".need").text.squish).to eq("All at once works with up to 1,000 hosts.")
         [ { data: "none" }, { arrival: "none" } ].each do |wrong|
           post "/load-test", params: { hosts: "300", data: "light", minutes: "60", **wrong }
           expect(response).to redirect_to("/load-test")

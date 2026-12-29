@@ -62,6 +62,7 @@ RSpec.describe "Simulated fleet", type: :request do
       running
       { 403 => [ "Not available in the simulated fleet", "This page only changes things. Go to the simulated fleet" ], 404 => [ "There is no such page in the simulated fleet", "Go to the simulated fleet" ],
         406 => [ "There is no such page in the simulated fleet", "Go to the simulated fleet" ],
+        413 => [ "This page is too long to show with so many hosts", "This says nothing about your real server. Go to the simulated fleet" ],
         **[ 500, 502 ].index_with([ "The simulated fleet could not show this page", "This says nothing about your real server. Go to the simulated fleet" ]) }.each do |status, (title, words)|
         allow(LoadTest::SimulatedPage).to receive(:get).and_return(LoadTest::SimulatedPage::Answer.new(status:))
         get "/load-test/fleet/hosts/999"

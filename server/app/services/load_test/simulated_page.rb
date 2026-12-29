@@ -13,7 +13,7 @@ module LoadTest
     SOCKET = "/run/load-test/copy/copy.sock".freeze
     SECONDS = 5      # from the first byte to the last
     WAIT_SECONDS = 2 # for the request before
-    MAX_BYTES = 1024 * 1024 # the longest page with 1,000 hosts has 0.4 MB
+    MAX_BYTES = 1024 * 1024 # the longest page with 1,000 hosts has 0.4 MB; from about 2,500 those that list every host have more
     MAX_HEADER_BYTES = 16 * 1024
     REDIRECTS = [ 301, 302, 303, 307, 308 ].freeze
     # Paths and header values go into the request as they are, so nothing in them may end a line.
@@ -25,6 +25,7 @@ module LoadTest
     Answer = Data.define(:status, :content, :heading, :redirect) do
       def initialize(status:, content: nil, heading: nil, redirect: nil) = super
     end
+    TOO_LONG = Answer.new(status: 413) # trying again would not help
     Unusable = Class.new(StandardError)
 
     # Whether a request may be passed on: under ROOT, and with no way out of it, encoded or not.
@@ -65,7 +66,8 @@ module LoadTest
 
     def call
       head, body = exchange.split("\r\n\r\n", 2)
-      raise Unusable if body.nil? || head.bytesize > MAX_HEADER_BYTES || body.bytesize > MAX_BYTES
+      raise Unusable if body.nil? || head.bytesize > MAX_HEADER_BYTES
+      return TOO_LONG if body.bytesize > MAX_BYTES
 
       status = head[%r{\AHTTP/1\.[01] ([2-5]\d\d)\b}, 1].to_i
       return Answer.new(status:, redirect: within(header(head, "location"))) if REDIRECTS.include?(status)
@@ -80,7 +82,7 @@ module LoadTest
 
       Answer.new(status:, content:, heading:)
     rescue Markup::TooMuch
-      Answer.new(status: 502) # it could not be shown, and trying again would not help
+      TOO_LONG
     end
 
     private
@@ -107,7 +109,7 @@ module LoadTest
         raise Unusable unless left.positive? && socket.wait_readable(left)
 
         answer << socket.read_nonblock(64 * 1024)
-        raise Unusable if answer.bytesize > MAX_BYTES + MAX_HEADER_BYTES
+        return answer if answer.bytesize > MAX_BYTES + MAX_HEADER_BYTES
       rescue IO::WaitReadable
         next
       rescue EOFError

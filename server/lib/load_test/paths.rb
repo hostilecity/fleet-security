@@ -10,6 +10,7 @@ module LoadTest
     ANSWER = "#{DATA}/answer-ms".freeze      # the supervisor writes how long the real server's last answer took, and its slowest
     BODIES = "#{DATA}/agents.json".freeze    # what the simulated agents send, written by the fill
     NUMBERS = "#{DATA}/numbers.json".freeze  # and what came of it in the last minute
+    PROCESSOR_LIMIT = "/sys/fs/cgroup/cpu.max".freeze # of the container, as the kernel has it
     CERTIFICATE = "#{DATA}/certificate.pem".freeze # of the copy's agent API, made for each test, with its key
     KEY = "#{DATA}/key.pem".freeze
     ENDED = "/data/ended.json".freeze        # a finished test's result, until the app has it

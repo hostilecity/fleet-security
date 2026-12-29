@@ -102,6 +102,16 @@ RSpec.describe LoadTest::Exchange do
       expect(measured(250, behind: true)).to have_attributes(fell_behind: true, not_kept_up?: true, judged?: false)
     end
 
+    it "keeps the most hosts online, and what was busy when the server first fell behind" do
+      freeze_time
+      measured(120, busy: "web")
+      travel 121.seconds
+      expect(measured(200, busy: "web")).to have_attributes(highest_online: 200, gave_out: nil)
+      expect(measured(180, behind: true)).to have_attributes(highest_online: 200, gave_out: nil, fell_behind: true)
+      expect(measured(170, behind: true, busy: "web")).to have_attributes(gave_out: "web")
+      expect(measured(170, behind: true, busy: "cores")).to have_attributes(highest_online: 200, hosts_online: 170, gave_out: "web")
+    end
+
     it "keeps no figure that the last minute did not have" do
       exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 6.0, response_ms: 48, own_limit: false, behind: false, agents_seconds: 90)
       exchange(run, state: "running", hosts_online: 300, requests_due: 6.0, requests_answered: 0.0, own_limit: false, behind: true, agents_seconds: 90)
@@ -150,9 +160,10 @@ RSpec.describe LoadTest::Exchange do
         expect(after(600, own_limit: true)).to have_attributes(own_limit: true, not_kept_up?: false, catching_up?: true)
         expect(after(620, own_limit: true, behind: true).not_kept_up?).to be(true)
         # What was seen of the server stays, though only the agents are late now.
-        expect(after(640, own_limit: true)).to have_attributes(fell_behind: true, not_kept_up?: true)
+        expect(after(640, own_limit: true, busy: "cores")).to have_attributes(fell_behind: true, not_kept_up?: true, gave_out: nil)
+        expect(after(660, behind: true, busy: "web").gave_out).to eq("web")
         # Not for good: it caught up in the end.
-        expect(after(700, late_seconds: 625)).to have_attributes(caught_up_seconds: 625, own_limit: false, fell_behind: false, not_kept_up?: false)
+        expect(after(700, late_seconds: 625)).to have_attributes(caught_up_seconds: 625, own_limit: false, fell_behind: false, gave_out: nil, not_kept_up?: false)
       end
 
       it "does not hold against the server what it was late with in the time it has for it" do

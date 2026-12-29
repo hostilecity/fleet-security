@@ -167,8 +167,9 @@ got="$(fleet -D - -o /dev/null "$site/load-test/fleet/" | tr -d '\r')"
 expect "none of its headers comes back" "" "$(grep -i -e stolen -e unsafe-inline -e allowall -e access-control <<< "$got" || true)"
 expect "the real server's policy is there, once" "1 1 1" "$(grep -ci "^content-security-policy: default-src 'none'; script-src $site$script;" <<< "$got") $(grep -ci '^content-security-policy' <<< "$got") $(grep -ci '^x-frame-options: DENY$' <<< "$got")"
 contains "its page for a host that is not there is not shown" "There is no such page in the simulated fleet" "$(fleet "$site/load-test/fleet/missing")"
-contains "a page of 100,000 small elements is not shown" "The simulated fleet could not show this page" "$(fleet "$site/load-test/fleet/many")"
-for page in script.js away out leaves huge endless; do expect "not passed on: $page" 503 "$(fleet_code "$site/load-test/fleet/$page")"; done
+contains "a page of 100,000 small elements is not shown" "This page is too long to show with so many hosts" "$(fleet "$site/load-test/fleet/many")"
+for page in huge endless; do expect "too long to show: $page" 413 "$(fleet_code "$site/load-test/fleet/$page")"; done
+for page in script.js away out leaves; do expect "not passed on: $page" 503 "$(fleet_code "$site/load-test/fleet/$page")"; done
 for page in trickle silent; do
   took="$(fleet -o /dev/null -w '%{http_code} %{time_total}' "$site/load-test/fleet/$page")"
   expect "given up after 5 seconds: $page" "503 5" "${took%.*}"

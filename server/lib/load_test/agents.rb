@@ -29,6 +29,10 @@ module LoadTest
     GIB = 1024**3
     WRITE_EVERY = 1
     TICK_EVERY = 0.1
+    # Requests at once at the most, each with a thread and a connection. One that comes later waits for a place. A server that
+    # keeps up with 10,000 hosts has some 400 of them open when every answer takes 2 seconds, so only slow answers fill it, and
+    # the wait counts as the server's.
+    OPEN = 2_500
 
     # arrival: gradual or together. intervals: those of INTERVALS that the server sets. input: what the fill wrote.
     def initialize(hosts:, arrival:, seed:, intervals:, input:, client: AgentClient.new(host: ENV.fetch("FLEET_AGENT_HOST")), numbers: AgentNumbers.new)
@@ -42,6 +46,8 @@ module LoadTest
       @loops = []
       @lock = Mutex.new
       @changed = ConditionVariable.new
+      @open = 0
+      @waiting = []
     end
 
     def run
@@ -50,7 +56,7 @@ module LoadTest
       begin!(clock)
       Thread.new { loop { @numbers.tick(clock); sleep TICK_EVERY } }
       Thread.new { loop { sleep WRITE_EVERY; write } }
-      loop { next_due.then { |agent_loop| Thread.new { perform(agent_loop) } } }
+      loop { next_due.then { |agent_loop| come(agent_loop) } }
     end
 
     # Every host's loops, with when each sends first.
@@ -77,12 +83,25 @@ module LoadTest
 
     # One turn of a loop: a request, and before a new configuration report the look at what the server wants in it. Without an
     # answer to that, the agent goes by what it was told last, if it ever was.
-    def perform(agent_loop)
+    def perform(agent_loop, request = @numbers.begun(agent_loop.due, clock))
       began = clock
-      answer = manifest(agent_loop) if agent_loop.kind == "config" && !agent_loop.waiting?(began)
-      answer = counted(answer ? clock : agent_loop.due) { |request| post(agent_loop, request) } if answer.nil? || answer.success? || agent_loop.etag
+      first = -> { request.tap { request = nil } || @numbers.begun(clock, clock) }
+      answer = manifest(agent_loop, first.call) if agent_loop.kind == "config" && !agent_loop.waiting?(began)
+      answer = counted(first.call) { |sent| post(agent_loop, sent) } if answer.nil? || answer.success? || agent_loop.etag
       agent_loop.over(answer, clock, began: agent_loop.due)
       add(agent_loop)
+    end
+
+    # The agents come to a loop that is due: it goes on in a thread of its own, or waits for one.
+    def come(agent_loop)
+      turn = [ agent_loop, @numbers.begun(agent_loop.due, clock) ]
+      free = @lock.synchronize { @open < OPEN ? @open += 1 : @waiting << turn && nil }
+      return unless free
+
+      Thread.new do
+        @numbers.late(turn.last, clock) # the time that the thread took to begin is the agents'
+        work(turn)
+      end
     end
 
     # What a host's agent sends: the example of its distribution, with what is its own.
@@ -102,6 +121,14 @@ module LoadTest
     end
 
     private
+
+    # One turn after the other, as long as some wait.
+    def work(turn)
+      while turn
+        perform(*turn)
+        turn = @lock.synchronize { @waiting.shift || (@open -= 1) && nil }
+      end
+    end
 
     # In the order in which they are due.
     def add(agent_loop)
@@ -124,8 +151,8 @@ module LoadTest
       end
     end
 
-    def manifest(agent_loop)
-      answer = counted(agent_loop.due) { |request| send_one(request, "GET", MANIFEST, { **credential(agent_loop.number), "If-None-Match" => agent_loop.etag }.compact) }
+    def manifest(agent_loop, request)
+      answer = counted(request) { send_one(request, "GET", MANIFEST, { **credential(agent_loop.number), "If-None-Match" => agent_loop.etag }.compact) }
       agent_loop.etag = answer.headers["etag"] if answer.status == 200
       answer
     end
@@ -143,8 +170,7 @@ module LoadTest
     def credential(number) = { "Authorization" => "Bearer #{format(@input.fetch('credential'), number, number)}" }
 
     # Counts the request that the block sends.
-    def counted(due)
-      request = @numbers.begun(due, clock)
+    def counted(request)
       yield(request).tap { |answer| @numbers.over(request, clock, answer.success?) }
     end
 

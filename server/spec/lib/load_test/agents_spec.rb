@@ -188,6 +188,30 @@ RSpec.describe LoadTest::Agents do
     expect(JSON.parse(File.read("#{dir}/numbers.json"))).to include("behind" => false, "requests_due" => be > 100)
   end
 
+  # Two places, and a server that answers when it is told to.
+  it "has no more requests open than it has places, and one that waits for a place waits for the server" do
+    stub_const("#{described_class}::OPEN", 2)
+    agents = begun
+    answer = Thread::Queue.new
+    lock = Mutex.new
+    allow(client).to receive(:call) { |_, path, *| lock.synchronize { sent << path }; answer.pop; answers[path] }
+    loops = agents.instance_variable_get(:@loops)
+    due = loops.select { |one| one.kind == "heartbeat" }.each { |one| loops.delete(one) }
+    now[0] = due.map(&:due).max
+    due.each { |one| agents.come(one) }
+    Timeout.timeout(5) { sleep 0.01 until sent.size == 2 }
+    sleep 0.05
+    expect(sent.size).to eq(2)
+    now[0] += 3
+    expect(numbers.figures(now.first)).to include(behind: true, requests_answered: 0.0)
+    waited = numbers.instance_variable_get(:@requests).last
+    before = waited.agents
+    3.times { answer << true }
+    Timeout.timeout(5) { sleep 0.01 until loops.count { |one| one.kind == "heartbeat" } == 3 && agents.instance_variable_get(:@open).zero? }
+    expect(sent.size).to eq(3)
+    expect(waited.agents).to be_within(0.001).of(before)
+  end
+
   it "does not mind that the numbers cannot be written" do
     allow(File).to receive(:write).and_raise(Errno::ENOSPC)
     expect(begun.send(:write)).to be_nil

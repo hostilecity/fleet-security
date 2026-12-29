@@ -51,6 +51,7 @@ class LoadTestRun < ApplicationRecord
     # One that is missing was not measured in this minute, so the last one no longer counts.
     assign_attributes(requests_due: nil, requests_answered: nil, response_ms: nil, **figures)
     if report[:hosts_online]
+      self.highest_online = [ highest_online.to_i, hosts_online ].max
       self.all_online_at ||= Time.current if hosts_online >= hosts
       self.lowest_online = [ lowest_online || hosts, hosts_online ].min if all_online_at
     end
@@ -106,9 +107,12 @@ class LoadTestRun < ApplicationRecord
     # after that the server's part stays.
     self.fell_behind = overdue? && (fell_behind || report[:behind])
     self.own_limit = report[:own_limit] && (overdue? || !report[:behind])
+    self.gave_out = nil unless fell_behind
+    self.gave_out ||= report[:busy] if fell_behind && report[:behind]
     return if report[:hosts_online].to_i < hosts || report[:behind] || report[:own_limit] || report[:agents_seconds] < 60
 
     self.fell_behind = false
+    self.gave_out = nil
     started = Time.current - report[:agents_seconds]
     self.caught_up_seconds = [ (all_online_at - started).ceil, report[:late_seconds].to_i, 0 ].max
     self.measured_since = Time.current # the minutes that it must hold begin
@@ -118,6 +122,7 @@ class LoadTestRun < ApplicationRecord
   # online cost more, or after all should have been.
   def judge(report)
     self.own_limit ||= report[:own_limit]
+    self.gave_out ||= report[:busy] if report[:behind]
     self.fell_behind ||= report[:behind]
   end
 end

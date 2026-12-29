@@ -193,7 +193,7 @@ Times count from when a request was due. Nothing else used the machine: under 0.
 - The benchmark's seeding code runs in production mode for the first time. It refuses any database but the test's own.
 - A rollback to a commit from before this feature leaves the idle container in place, with no test data. `upgrades.md` has the one command that removes it.
 - **Two issues of [ADR 0040](0040-self-hosted-enterprise.md) look alike and stay apart:** UX-DEMO (#546) seeds a small believable fleet on a developer's machine to look at, and OPS-SCALE (#583) publishes figures and a tested layout with several servers. The load test finds the limit of the server it runs on. OPS-SCALE may use its figures later.
-- Built by the eight issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).
+- Built by the nine issues of the milestone "Load testing", [LT-CONTAINER](../backlog/specs/lt-container.md) to [LT-MILLION](../backlog/specs/lt-million.md).
 
 ## Amendment 1: Sporadic agents, and all hosts at once (2026-12-28)
 

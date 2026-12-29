@@ -1,6 +1,6 @@
 # The Load test tab's words (FR-S.8, mockups docs/mockups/load-test).
 module LoadTestsHelper
-  HOST_CHOICES = [ 300, 1_000 ].freeze
+  HOST_CHOICES = [ 300, 1_000, 5_000, 10_000 ].freeze
   SLOW_MS = 500
   ARRIVALS = { "gradual" => "Gradually", "together" => "All at once", "offline" => "Stay offline" }.freeze
   # The same beside the data of a running test.
@@ -53,7 +53,7 @@ module LoadTestsHelper
     online = run.hosts_online.to_i
     headline = online >= run.hosts ? "All #{pluralize(number_with_delimiter(run.hosts), 'host')} are online" : "#{pluralize(number_with_delimiter(online), 'host')} online"
     detail = if run.catching_up? && (run.fell_behind || !run.own_limit) then "The server has not caught up yet."
-    elsif run.not_kept_up? then "The server is not keeping up."
+    elsif run.not_kept_up? then [ "The server is not keeping up.", load_test_gave_out(run) ].compact.join(" ")
     elsif run.own_limit then OWN_LIMIT
     elsif run.held? then "The server is keeping up. Its limit is higher."
     elsif run.judged? then "The server is keeping up."
@@ -71,7 +71,8 @@ module LoadTestsHelper
     return [ "#{number_with_delimiter(run.hosts_done)} of #{hosts} made", removed ] if run.hosts_online.nil?
 
     headline = { all: "All #{hosts} stayed online#{data}", fewer: "This server did not keep up with #{hosts}#{data}", unknown: "Limit not found" }.fetch(load_test_outcome(run))
-    [ headline, "#{load_test_why(run)} #{removed}" ]
+    outcome = load_test_outcome(run)
+    [ headline, [ load_test_why(run), (load_test_gave_out(run) if outcome == :fewer), removed ].compact.join(" ") ]
   end
 
   # What a finished test says of the server.
@@ -88,10 +89,29 @@ module LoadTestsHelper
     if !run.as_asked? then "#{online} when it stopped."
     elsif run.kept_all? then "Its limit is higher."
     elsif run.own_limit && !run.not_kept_up? then OWN_LIMIT
+    elsif run.not_kept_up? && run.hosts_online < run.hosts then load_test_most(run)
     elsif run.all_online_at.nil? then "The test ended before every host was online. #{online}."
     elsif run.lowest_online < run.hosts then "At the least, #{number_with_delimiter(run.lowest_online)} were online."
     elsif run.not_kept_up? then "They stayed online, but not every request was answered in time."
     else "The test ended before it had measured for #{LoadTestRun::HOLD.in_minutes.to_i} minutes with every host online."
+    end
+  end
+
+  # How many hosts it kept, when it did not keep all.
+  def load_test_most(run)
+    most = [ run.highest_online.to_i, run.hosts_online ].max
+    return "At the most, #{number_with_delimiter(most)} were online." if most == run.hosts_online
+
+    "At the most, #{number_with_delimiter(most)} were online, and #{number_with_delimiter(run.hosts_online)} at the end."
+  end
+
+  # What was busy all the time when the server fell behind, if that was seen.
+  def load_test_gave_out(run)
+    case run.gave_out
+    when "web"
+      processes = run.sizing["web_processes"].to_i
+      processes > 1 ? "Its #{processes} web processes were busy all the time." : "Its web process was busy all the time."
+    when "cores" then "All processor cores that a test may use were busy."
     end
   end
 

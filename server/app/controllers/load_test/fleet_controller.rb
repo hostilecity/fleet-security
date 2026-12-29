@@ -25,8 +25,8 @@ module LoadTest
       end
     end
 
-    # How the copy says that it does not show a page (ReadOnly).
-    NOT_SHOWN = { 403 => :unavailable }.freeze
+    # How the copy says that it does not show a page (ReadOnly), and SimulatedPage that there is too much of it.
+    NOT_SHOWN = { 403 => :unavailable, 413 => :too_long }.freeze
 
     private
 

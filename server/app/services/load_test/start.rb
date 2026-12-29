@@ -17,10 +17,11 @@ module LoadTest
       @arrival = arrival.to_s
     end
 
-    # Why it cannot start, or nil: :not_ready, :hosts, :resized, :too_small, :disk or :memory.
+    # Why it cannot start, or nil: :not_ready, :hosts, :together, :resized, :too_small, :disk or :memory.
     def refused
       return :not_ready unless @check_in&.answering? && report["state"] == "ready" && LoadTestRun.unfinished.none?
       return :hosts unless Limits::HOSTS.cover?(hosts)
+      return :together if arrival == "together" && hosts > Limits::TOGETHER
       return check_in_from_before? ? :not_ready : :resized if resized?
       return :too_small if too_small?
       return :disk if disk_needed > disk_room

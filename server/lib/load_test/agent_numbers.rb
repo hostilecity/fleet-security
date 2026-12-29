@@ -53,6 +53,11 @@ module LoadTest
       end
     end
 
+    # The agents only begin with it now, and nothing but they kept it waiting.
+    def late(request, now)
+      @lock.synchronize { request.agents, request.counted = request.agents + now - request.counted, now }
+    end
+
     # Does a piece of a request's work once it is its turn. No piece waits for the server. ready: for how many seconds it could
     # have been done already, which is the agents' time too, as far as it is not counted yet.
     def turn(request, ready: -> { 0 })

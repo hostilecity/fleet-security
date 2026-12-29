@@ -3,6 +3,7 @@ require "json"
 require "open3"
 require "openssl"
 require "securerandom"
+require_relative "busy"
 require_relative "paths"
 require_relative "setup_progress"
 
@@ -104,7 +105,9 @@ module LoadTest
       return {} if offline?
 
       online, status = Open3.capture2(settings, "timeout", "--signal=KILL", "2", "psql", "--username=cmdb", "--dbname=cmdb_production", "--no-psqlrc", "-Atc", ONLINE, err: File::NULL)
-      { **(status.success? ? { hosts_online: online.to_i } : {}), **JSON.parse(File.read(Paths::NUMBERS), symbolize_names: true) }
+      @busy ||= Busy.new(web: @processes[:web])
+      @busy.look(Process.clock_gettime(Process::CLOCK_MONOTONIC))
+      { **(status.success? ? { hosts_online: online.to_i } : {}), **JSON.parse(File.read(Paths::NUMBERS), symbolize_names: true), busy: @busy.busy }.compact
     rescue SystemCallError, JSON::ParserError # none yet
       {}
     end

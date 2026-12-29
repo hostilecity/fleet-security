@@ -185,6 +185,16 @@ RSpec.describe "Load test page", type: :request do
     expect(text).not_to include("has been removed")
   end
 
+  it "says what is busy while the server is not keeping up, if that was seen" do
+    checked_in
+    run = load_test_run(state: "running", hosts_done: 300, running_at: 5.minutes.ago, online_due_at: 3.minutes.ago, hosts_online: 200, highest_online: 210, fell_behind: true, sizing: { web_processes: 1 })
+    { nil => "The server is not keeping up.", "web" => "The server is not keeping up. Its web process was busy all the time." }.each do |gave_out, detail|
+      run.update!(gave_out:)
+      get "/load-test/runs/#{run.id}"
+      expect(text(".answer .detail")).to eq(detail)
+    end
+  end
+
   it "says when the container no longer answers" do
     run = load_test_run(state: "running", running_at: Time.current)
     get "/load-test/runs/#{run.id}"
@@ -219,9 +229,15 @@ RSpec.describe "Load test page", type: :request do
         all.merge(measured_since: Time.utc(2027, 1, 1, 10, 45)) => [ "Limit not found", "The test ended before it had measured for 4 minutes with every host online.", "Not found" ],
         all.merge(measured_since: nil, measured_at: nil) => [ "Limit not found", "The test ended before it had measured for 4 minutes with every host online.", "Not found" ],
         all.merge(hosts_online: 250, all_online_at: nil, measured_since: nil, measured_at: nil, lowest_online: nil, fell_behind: true) =>
-          [ "This server did not keep up with 300 hosts", "The test ended before every host was online. 250 hosts were online.", "Fewer than 300" ],
+          [ "This server did not keep up with 300 hosts", "At the most, 250 were online.", "Fewer than 300" ],
         all.merge(hosts_online: 250, all_online_at: nil, measured_since: nil, measured_at: nil, lowest_online: nil) =>
-          [ "This server did not keep up with 300 hosts", "The test ended before every host was online. 250 hosts were online.", "Fewer than 300" ],
+          [ "This server did not keep up with 300 hosts", "At the most, 250 were online.", "Fewer than 300" ],
+        all.merge(hosts_online: 200, highest_online: 250, all_online_at: nil, measured_since: nil, measured_at: nil, lowest_online: nil, fell_behind: true, gave_out: "web", sizing: { web_processes: 1 }) =>
+          [ "This server did not keep up with 300 hosts", "At the most, 250 were online, and 200 at the end. Its web process was busy all the time.", "Fewer than 300" ],
+        all.merge(hosts_online: 200, highest_online: 300, lowest_online: 200, fell_behind: true, gave_out: "web", sizing: { web_processes: 4 }) =>
+          [ "This server did not keep up with 300 hosts", "At the most, 300 were online, and 200 at the end. Its 4 web processes were busy all the time.", "Fewer than 300" ],
+        all.merge(fell_behind: true, gave_out: "cores") =>
+          [ "This server did not keep up with 300 hosts", "They stayed online, but not every request was answered in time. All processor cores that a test may use were busy.", "Fewer than 300" ],
         all.merge(hosts_online: 120, online_due_at: Time.utc(2027, 1, 1, 10, 50), all_online_at: nil, lowest_online: nil) => [ "Limit not found", "The test ended before every host was online. 120 hosts were online.", "Not found" ],
         all.merge(hosts_online: 1, online_due_at: Time.utc(2027, 1, 1, 10, 50), all_online_at: nil, lowest_online: nil) => [ "Limit not found", "The test ended before every host was online. 1 host was online.", "Not found" ]
       }.each do |measured, (headline, detail, kept)|
