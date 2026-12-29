@@ -136,8 +136,8 @@ net.ipv4.conf.*.accept_redirects = 0
 **To apply the new rules,** in this order:
 
 1. Deploy the server.
-2. Update **every** agent, and wait until no host shows an older version.
-3. Import both files again. The import adds these rules. 25 older ones get a new text, with the same check.
+2. Update **every** agent, and wait until no host shows an older version. Then wait 10 minutes more: an agent's first configuration report comes up to that long after its restart.
+3. Import both files again. The import adds these rules. 7 older ones in each get a new text, with the same check.
 
 Until a host's updated agent reports, the rules are **not readable** on it, never passed. So if you import first, each rule changes twice on each host: to not readable, then to pass or fail. That writes the history twice: in the review of #599, about 460,000 rows more for 10,001 hosts. A host that was offline during the update does the same when it comes back. It raises no alert: a check's first readable result on a host never does.
 

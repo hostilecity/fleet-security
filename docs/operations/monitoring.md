@@ -30,7 +30,7 @@ Every name starts with `fleet_security_`, and every metric is a gauge. [`metrics
 |---|---|---|
 | `hosts` | `status`: `online`, `stale`, `offline`, `awaiting`, `pending`, `revoked` | Hosts that are not retired, as the fleet list counts them. The first four are active hosts |
 | `vulnerability_hosts` | `evaluation`: `evaluated`, `not_evaluated` | Active hosts, by whether their packages are evaluated now |
-| `open_findings` | `bucket`: `fix`, `attention`, `low_risk`, `ignorable`, `not_triaged` | Open findings, as the Risk page counts them: findings kept on a host that is not evaluated now are included |
+| `open_findings` | `bucket`: `fix`, `attention`, `low_risk`, `ignorable`, `not_triaged` | Open findings, as the Findings page counts them: findings kept on a host that is not evaluated now are included |
 | `exposure_tier_hosts` | `tier`: `4` known exploited, `3` exposed with no fix, `2` fixes waiting, `1` low, `0` minimal | Active hosts by exposure tier |
 | `exposure_tier_unknown_hosts` | | Active hosts with no tier |
 | `known_exploited_hosts` | | Active hosts with an open known exploited vulnerability. A host that stops being evaluated loses its tier but stays here, so alert on this and not on tier 4 |
