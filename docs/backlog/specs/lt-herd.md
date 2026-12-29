@@ -61,7 +61,7 @@ All at once, on 2026-12-29, on 2 cores with nothing else running. The copy had t
 | | 1,000 realistic (3 runs) | 1,000 light (2 runs) | 300 realistic (1 run) |
 |---|---|---|---|
 | Every host online after | 6 to 19 s | 11 to 13 s | 4 s |
-| Caught up after | 29 to 38 s | 27 to 36 s | 7 s |
+| Caught up after | 29 to 42 s | 27 to 36 s | 7 s |
 | 95% answered within, between the rounds of polls | 0.1 s, once up to 1.0 | 0.1 s, once up to 0.4 | 0.1 s |
 | Polls due in the same second, in every round | 1,000 | 1,000 | 300 |
 | 95% of these answered within, from the second round on | 6.6 to 8.5 s | 7.1 to 8.4 s | 2.0 s |

@@ -24,7 +24,7 @@ RSpec.describe LoadTest::Watchdog do
 
   def gone?(pid)
     File.read("/proc/#{pid}/stat").match?(/\) Z/)
-  rescue Errno::ENOENT
+  rescue Errno::ENOENT, Errno::ESRCH
     true
   end
 

@@ -73,8 +73,8 @@ RSpec.describe LoadTest::Limits do
 
   it "says how many hosts fit" do
     fit = ->(free, data = "realistic") { described_class.hosts_that_fit(data, disk_bytes: 50 * gb, disk_free_bytes: free) }
-    expect(fit.(60 * gb)).to eq(1_000)
-    expect(fit.((11 * gb) + (200 * mb))).to eq(100)
+    expect(fit.(60 * gb)).to eq(10_000)
+    expect(fit.((11 * gb) + (170 * mb))).to eq(100)
     expect(fit.((11 * gb) + mb)).to be_nil
     expect(fit.((11 * gb) + mb, "light")).to eq(32)
   end

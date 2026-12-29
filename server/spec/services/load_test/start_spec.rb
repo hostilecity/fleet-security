@@ -21,7 +21,7 @@ RSpec.describe LoadTest::Start do
   end
 
   it "refuses when the disk would be left with less than its reserve" do
-    needed = 1.gigabyte + 600.megabytes
+    needed = LoadTest::Limits.disk_needed(300, "realistic")
     expect(start({ disk_free_bytes: 10.gigabytes + needed }).refused).to be_nil
     short = start({ disk_free_bytes: 10.gigabytes + needed - 1 })
     expect(short.refused).to eq(:disk)
@@ -67,9 +67,9 @@ RSpec.describe LoadTest::Start do
     expect(start({ cores: 8 }, received_at: 4.seconds.ago).refused).to eq(:resized)
   end
 
-  it "offers sizes up to 1,000 only" do
-    expect([ 1, 1_000, "300" ].map { |hosts| start(hosts:).refused }).to eq([ nil, nil, nil ])
-    expect([ 0, 1_001, "", "many", "1e3" ].map { |hosts| start(hosts:).refused }.uniq).to eq([ :hosts ])
+  it "offers sizes up to 10,000 only" do
+    expect([ 1, 10_000, "300" ].map { |hosts| start(hosts:).refused }).to eq([ nil, nil, nil ])
+    expect([ 0, 10_001, "", "many", "1e3" ].map { |hosts| start(hosts:).refused }.uniq).to eq([ :hosts ])
   end
 
   it "does not start while the container does not answer, is not ready, or has a test" do

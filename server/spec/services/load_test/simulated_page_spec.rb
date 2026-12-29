@@ -51,14 +51,14 @@ RSpec.describe LoadTest::SimulatedPage do
     copy { |client| client.write html("<main>".ljust(size, "x")) }
     expect(get.content.size).to eq(size - 6)
     size += 1
-    expect(get).to be_nil
+    expect(get).to have_attributes(status: 413, content: nil)
   end
 
   it "stops reading at the limit, long before the deadline" do
     sent = 0
     copy { |client| client.write html("<main>"); loop { sent += client.write("x" * 65_536) } }
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    expect(get).to be_nil
+    expect(get.status).to eq(413)
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 1
     expect(sent).to be < 3 * 1024 * 1024
   end
@@ -142,7 +142,7 @@ RSpec.describe LoadTest::SimulatedPage do
     stub_const("#{described_class}::SECONDS", 0.4)
     copy { |client| client.write html(""); loop { client.write "x"; sleep 0.05 } }
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    expect(get).to be_nil
+    expect(get.status).to eq(413)
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be_between(0.35, 1.5)
   end
 
@@ -174,7 +174,7 @@ RSpec.describe LoadTest::SimulatedPage do
     second = Thread.new { get }
     sleep 0.01 until described_class::SLOT.num_waiting == 1 && described_class::WAITING.empty?
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-    expect(get).to be_nil
+    expect(get.status).to eq(413)
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 0.5
     2.times { release << true }
     expect([ first.value.content, second.value.content ]).to eq([ "<p></p>", "<p></p>" ])

@@ -51,7 +51,7 @@ RSpec.describe "Load test tab", type: :request do
         expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "5,000", "10,000", "Other", "Realistic", "Light", "Gradually", "All at once", "Stay offline", "1 hour", "4 hours" ])
         expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[300 realistic gradual 60])
         expect(page.at_css("input[type=number]").to_h).to include("min" => "1", "max" => "10000")
-        expect(page.at_css(".need").text.squish).to eq("Disk 1.59 GB of 64 GB freeSet-up about 3 minutes")
+        expect(page.at_css(".need").text.squish).to eq("Disk 1.5 GB of 64 GB freeSet-up about 3 minutes")
         expect(page.at_css("button[type=submit].btn")["aria-disabled"]).to be_nil
         expect(text).not_to include("Previous tests")
       end
@@ -89,14 +89,14 @@ RSpec.describe "Load test tab", type: :request do
         post "/load-test", params: { hosts: "300", data: "realistic", minutes: "60", arrival: "offline" }
         expect(response).to have_http_status(:unprocessable_content)
         expect(LoadTestRun.count).to eq(0)
-        expect(page.at_css(".need[role=alert]").text.squish).to eq("Not enough disk. 300 hosts with realistic data need 1.59 GB. This test can use 1.1 GB. Use light data (1.01 GB) Use 50 hosts")
+        expect(page.at_css(".need[role=alert]").text.squish).to eq("Not enough disk. 300 hosts with realistic data need 1.5 GB. This test can use 1.1 GB. Use light data (1.01 GB) Use 58 hosts")
         expect(page.at_css("button[type=submit].btn")["aria-disabled"]).to eq("true")
         get page.css(".need a").last["href"]
         expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[other realistic offline 60])
-        expect(page.at_css("input[type=number]")["value"]).to eq("50")
+        expect(page.at_css("input[type=number]")["value"]).to eq("58")
         checked_in(disk_free_bytes: 9.gigabytes)
         get "/load-test"
-        expect(page.at_css(".need").text.squish).to eq("Not enough disk. 300 hosts with realistic data need 1.59 GB. This test can use 0 Bytes.")
+        expect(page.at_css(".need").text.squish).to eq("Not enough disk. 300 hosts with realistic data need 1.5 GB. This test can use 0 Bytes.")
       end
 
       it "refuses what the memory cannot take, a resized server, and a number out of range" do

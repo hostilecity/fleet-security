@@ -284,7 +284,7 @@ RSpec.describe LoadTest::Fill, type: :request do
 
     it "say how much of the pauses was because the real server was slow" do
       sizes(3)
-      expect(LoadTest::SetupProgress.read).to include(hosts: 100, batches: 21, pausing_slow: 0.0, pausing: be_within(0.1).of(75))
+      expect(LoadTest::SetupProgress.read).to include(hosts: 100, batches: 22, pausing_slow: 0.0, pausing: be_within(0.1).of(75))
       File.write("#{dir}/answer-ms", "501 501")
       sizes(3)
       expect(LoadTest::SetupProgress.read).to include(pausing_slow: be_within(0.1).of(1200), pausing: be_within(0.1).of(1200))
