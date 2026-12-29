@@ -98,6 +98,14 @@ RSpec.describe "GET /metrics", type: :request do
       expect(read["cis_hosts"]).to eq({ "evaluation" => "evaluated" } => 1, { "evaluation" => "not_evaluated" } => 1)
       expect(read["cis_failed_checks"]).to eq({ "severity" => "critical" } => 1, { "severity" => "high" } => 0, { "severity" => "medium" } => 0, { "severity" => "low" } => 0)
       expect([ read["cis_passed_checks"], read["cis_counted_checks"] ]).to eq([ { {} => 2 }, { {} => 4 } ])
+      expect(read["cis_excepted_checks"]).to eq({ "severity" => "critical" } => 0, { "severity" => "high" } => 0, { "severity" => "medium" } => 0, { "severity" => "low" } => 0)
+
+      CisExceptions.record!(rule: rules["critical"].first, actor: Audit::SYSTEM, params: { host_id: host.id, reason: "This is what the host is for.", expires_on: 9.days.from_now.to_date.iso8601 })
+      CisExceptions::Recount.drain!
+      FleetMetrics.clear
+      again = metrics
+      expect(again["cis_excepted_checks"]).to include({ "severity" => "critical" } => 1, { "severity" => "high" } => 0)
+      expect(again["cis_failed_checks"]).to include({ "severity" => "critical" } => 1) # it still fails
     end
 
     # Review of #615, B1: the tier goes, the exploited flaw does not.
@@ -139,7 +147,7 @@ RSpec.describe "GET /metrics", type: :request do
       expect(read["vulnerability_hosts"]).to eq({ "evaluation" => "evaluated" } => 0, { "evaluation" => "not_evaluated" } => 1)
       expect(read["cis_hosts"]).to eq({ "evaluation" => "evaluated" } => 0, { "evaluation" => "not_evaluated" } => 1)
       expect(read["exposure_tier_unknown_hosts"]).to eq({} => 1)
-      expect(read.keys & %w[open_findings exposure_tier_hosts known_exploited_hosts cis_failed_checks cis_passed_checks cis_counted_checks]).to be_empty
+      expect(read.keys & %w[open_findings exposure_tier_hosts known_exploited_hosts cis_failed_checks cis_excepted_checks cis_passed_checks cis_counted_checks]).to be_empty
     end
 
     it "says when each source in use was refreshed, and that one never imported is stale, without a time" do

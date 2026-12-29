@@ -290,7 +290,7 @@ curl -fsS -H "Authorization: Bearer $CREDENTIAL" "https://<agent hostname>/api/o
 
 ### CIS results (`GET /hosts/:id/cis-results`)
 
-The host's result for each CIS-aligned rule, by rule key: the rows the compliance read counts, with the same `evaluated`, times, `score` and `caveats`. A host that is not evaluated has `results: null`. As there, never a rule's text or what the fact was. `reason` says in words why a rule has no pass or fail.
+The host's result for each CIS-aligned rule, by rule key: the rows the compliance read counts, with the same `evaluated`, times, `score` and `caveats`. A host that is not evaluated has `results: null`. As there, never a rule's text or what the fact was, and the host by its id only: its name needs `hosts:read`. `excepted` is `true` for a failure that an [exception](#cis-exceptions-get-cis-exceptions) in force covers now: `result` is still `fail`, and `score` counts it. `reason` says in words why a rule has no pass or fail.
 
 ### Daily compliance totals (`GET /compliance/daily-totals`)
 

@@ -40,6 +40,12 @@ fleet_security_cis_failed_checks{severity="critical"} 0
 fleet_security_cis_failed_checks{severity="high"} 38
 fleet_security_cis_failed_checks{severity="medium"} 121
 fleet_security_cis_failed_checks{severity="low"} 90
+# HELP fleet_security_cis_excepted_checks Of the failing checks, those an exception covers, by severity. Absent while no host is evaluated.
+# TYPE fleet_security_cis_excepted_checks gauge
+fleet_security_cis_excepted_checks{severity="critical"} 0
+fleet_security_cis_excepted_checks{severity="high"} 4
+fleet_security_cis_excepted_checks{severity="medium"} 17
+fleet_security_cis_excepted_checks{severity="low"} 31
 # HELP fleet_security_cis_passed_checks Passing CIS-aligned checks on active hosts. Absent while no host is evaluated.
 # TYPE fleet_security_cis_passed_checks gauge
 fleet_security_cis_passed_checks 2743

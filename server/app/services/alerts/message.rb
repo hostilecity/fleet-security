@@ -7,6 +7,8 @@ module Alerts
     LISTED = 20
     SUBJECTS_PER_HOST = 5
     CVES = 20
+    # In the details of a CIS failure told because no exception covers it any more (CisFailures). A message counts these.
+    EXCEPTION_ENDED = "exception_ended".freeze
 
     module_function
 
@@ -58,9 +60,13 @@ module Alerts
     # The first subjects, the most severe and most widespread first.
     def subjects_of(kind, events)
       rows = events.where.not(subject: "").group(:subject).order(Arel.sql("max(severity) DESC, count(*) DESC, subject")).limit(LISTED)
-                   .pluck(:subject, Arel.sql("max(severity)"), Arel.sql("count(*)"), Arel.sql("(array_agg(details ORDER BY id))[1]"))
+                   .pluck(:subject, Arel.sql("max(severity)"), Arel.sql("count(*)"), Arel.sql("(array_agg(details ORDER BY id))[1]"),
+                          Arel.sql("count(*) FILTER (WHERE jsonb_exists(details, '#{EXCEPTION_ENDED}'))"))
       about = descriptions(kind, rows.map(&:first))
-      rows.map { |subject, severity, count, details| { id: subject, severity: SEVERITIES.key(severity), event_count: count, **details.symbolize_keys, **about.fetch(subject, {}) } }
+      rows.map do |subject, severity, count, details, uncovered|
+        ended = { exception_ended_count: uncovered } if uncovered.positive?
+        { id: subject, severity: SEVERITIES.key(severity), event_count: count, **ended.to_h, **details.except(EXCEPTION_ENDED).symbolize_keys, **about.fetch(subject, {}) }
+      end
     end
 
     def names(kind, subjects) = descriptions(kind, subjects, brief: true).transform_values { |about| about.fetch(:id) }

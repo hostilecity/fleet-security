@@ -6,7 +6,7 @@ module FleetDemo
   # The same on every run, but for the random ids (reports, credentials) and the times, which follow the day it is run.
   # days and names make a smaller one, for the spec.
   class Seed
-    attr_reader :directory, :machines
+    attr_reader :directory, :machines, :days
 
     def initialize(days: DAYS, names: nil, out: $stdout, directory: FleetDemo::DIRECTORY)
       @days = days
@@ -100,9 +100,34 @@ module FleetDemo
         clock.go(at)
         block.call
         @jobs.drain
+        alerts
         @out.print("\r#{(i + 1) * 100 / steps.size}% of #{@days} days") if @out.respond_to?(:tty?) && @out.tty?
       end
       clock.back
+    end
+
+    # What the event told: grouped as the application does, minutes later, and answered here. Nothing is sent: the receivers do not exist.
+    def alerts
+      return if Time.current + 10.minutes > @now || !AlertEvent.waiting.exists?
+
+      later(6.minutes) do
+        ::Alerts::Dispatch.run!
+        AlertDelivery.where(state: "pending").order(:id).each { |delivery| answer(delivery) }
+      end
+    end
+
+    # The receiver takes each message at the first try, but for the first of all, which it refused until the server gave up, and the last, which it
+    # has refused so far (Operations#exceptions ends an exception an hour before now): that one is due again within the hour.
+    def answer(delivery)
+      attempts, state = if Time.current > @now - 1.hour then [ 4, "pending" ]
+      elsif AlertDelivery.one? then [ ::Alerts::Deliver::TRIES, "failed" ]
+      else [ 1, "delivered" ]
+      end
+      at = Time.current + ::Alerts::Deliver::RETRY_AFTER.take(attempts - 1).sum(0.seconds)
+      arrived = state == "delivered"
+      delivery.update!(state:, attempts:, last_attempt_at: at, delivered_at: (at + 0.2 + delivery.id % 5 * 0.1 if arrived), response_code: arrived ? 200 : 503, error: ("HTTP 503" unless arrived),
+                       next_attempt_at: (at + ::Alerts::Deliver::RETRY_AFTER.fetch(attempts - 1) if state == "pending"))
+      delivery.alert_destination.update_columns(last_attempt_at: at)
     end
 
     def plan
@@ -183,6 +208,7 @@ module FleetDemo
           VulnerabilityDailyTotalsJob.perform_now
           ComplianceDailyTotalsJob.perform_now
           FindingDecisionExpiryJob.perform_now
+          CisExceptionExpiryJob.perform_now
         end
         on(day, "15:37") { TriageDailyJob.perform_now }
         on(day, "17:00") do

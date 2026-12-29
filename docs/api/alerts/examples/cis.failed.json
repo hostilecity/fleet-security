@@ -32,6 +32,7 @@
       "id": "ssh-root-login-off",
       "severity": "critical",
       "event_count": 1,
+      "exception_ended_count": 1,
       "title": "SSH does not let root log in",
       "url": "https://fleet.example.com/rules/7"
     }

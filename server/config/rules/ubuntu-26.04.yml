@@ -390,7 +390,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "auto_updates.enabled"
     condition: { eq: true }
-    remediation: "Ubuntu installs and enables unattended-upgrades by default. If it was removed or turned off, install it and run dpkg-reconfigure -plow unattended-upgrades, or apply updates on a schedule some other way and disable this rule."
+    remediation: "Ubuntu installs and enables unattended-upgrades by default. If it was removed or turned off, install it and run dpkg-reconfigure -plow unattended-upgrades, or apply updates on a schedule some other way and make an exception."
 
 
   # File permissions
@@ -635,7 +635,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "service:snmpd.service"
     condition: { any: [{ absent: true }, { all: [{ field: "active", ne: "active" }, { field: "enabled", not_in: ["enabled", "enabled-runtime"] }] }] }
-    remediation: "Run apt purge snmpd unless the host is monitored over SNMP; then keep it and disable this rule."
+    remediation: "Run apt purge snmpd unless the host is monitored over SNMP; then keep it and make an exception."
 
   # Reads less than the matching recommendation asks (a unit it may not use), so the reference names its section.
   - key: ubuntu-2604-dhcp-server-not-in-use
@@ -645,7 +645,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "service:isc-dhcp-server.service"
     condition: { any: [{ absent: true }, { all: [{ field: "active", ne: "active" }, { field: "enabled", not_in: ["enabled", "enabled-runtime"] }] }] }
-    remediation: "Run apt purge isc-dhcp-server unless this host serves DHCP; then disable this rule for it. This rule reads the ISC server's unit only: a Kea DHCP server (kea-dhcp4-server and kea-dhcp6-server) is not checked."
+    remediation: "Run apt purge isc-dhcp-server unless this host serves DHCP; then make an exception for it. This rule reads the ISC server's unit only: a Kea DHCP server (kea-dhcp4-server and kea-dhcp6-server) is not checked."
 
   - key: ubuntu-2604-nfs-server-not-in-use
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 2.1.9"
@@ -654,7 +654,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "service:nfs-server.service"
     condition: { any: [{ absent: true }, { all: [{ field: "active", ne: "active" }, { field: "enabled", not_in: ["enabled", "enabled-runtime"] }] }] }
-    remediation: "Run apt purge nfs-kernel-server unless this host exports file systems; then disable this rule for it."
+    remediation: "Run apt purge nfs-kernel-server unless this host exports file systems; then make an exception for it."
 
   - key: ubuntu-2604-rpcbind-not-in-use
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 2.1.12"
@@ -672,7 +672,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "service:smbd.service"
     condition: { any: [{ absent: true }, { all: [{ field: "active", ne: "active" }, { field: "enabled", not_in: ["enabled", "enabled-runtime"] }] }] }
-    remediation: "Run apt purge samba unless this host shares files with Windows clients; then disable this rule for it."
+    remediation: "Run apt purge samba unless this host shares files with Windows clients; then make an exception for it."
 
   - key: ubuntu-2604-ftp-server-not-in-use
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 2.1.6"
@@ -690,7 +690,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "service:apache2.service"
     condition: { any: [{ absent: true }, { all: [{ field: "active", ne: "active" }, { field: "enabled", not_in: ["enabled", "enabled-runtime"] }] }] }
-    remediation: "Run apt purge apache2 unless this host is a web server; then disable this rule for it."
+    remediation: "Run apt purge apache2 unless this host is a web server; then make an exception for it."
 
   - key: ubuntu-2604-nginx-not-in-use
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 2.1.19"
@@ -699,7 +699,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "service:nginx.service"
     condition: { any: [{ absent: true }, { all: [{ field: "active", ne: "active" }, { field: "enabled", not_in: ["enabled", "enabled-runtime"] }] }] }
-    remediation: "Run apt purge nginx unless this host is a web server; then disable this rule for it."
+    remediation: "Run apt purge nginx unless this host is a web server; then make an exception for it."
 
   - key: ubuntu-2604-telnet-not-in-use
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 2.1.16"
@@ -758,7 +758,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.fs.suid_dumpable"
     condition: { eq: 0 }
-    remediation: "Set fs.suid_dumpable = 0 in a file in /etc/sysctl.d, then run sysctl --system. apport, Ubuntu's crash reporter, sets it to 2 each time it starts: remove apport, or disable this rule where you need its reports."
+    remediation: "Set fs.suid_dumpable = 0 in a file in /etc/sysctl.d, then run sysctl --system. apport, Ubuntu's crash reporter, sets it to 2 each time it starts: remove apport, or make an exception where you need its reports."
 
   - key: ubuntu-2604-dmesg-restricted
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.5"
@@ -794,7 +794,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.ip_forward"
     condition: { eq: 0 }
-    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.ip_forward = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.ip_forward = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: make an exception for such a host. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
 
   - key: ubuntu-2604-ip-forwarding-off-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -803,7 +803,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.forwarding"
     condition: { eq: 0 }
-    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: make an exception for such a host. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
 
   - key: ubuntu-2604-ip-forwarding-off-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -812,7 +812,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.forwarding"
     condition: { eq: 0 }
-    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: on such a host, disable this rule. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv4.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. Docker and other container engines, VPN servers and routers need forwarding and switch it on themselves: make an exception for such a host. The kernel goes by each interface's own value: systemd-networkd's IPv4Forwarding= sets one alone."
 
   - key: ubuntu-2604-send-redirects-off-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -893,7 +893,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.all.rp_filter"
     condition: { eq: 1 }
-    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.all.rp_filter = 1 and net.ipv4.conf.*.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
+    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.all.rp_filter = 1 and net.ipv4.conf.*.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: make an exception for it."
 
   - key: ubuntu-2604-source-check-strict-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -902,7 +902,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv4.conf.default.rp_filter"
     condition: { eq: 1 }
-    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.default.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: disable this rule for it."
+    remediation: "This drops packets whose source address does not belong to the interface they came in on. Set net.ipv4.conf.default.rp_filter = 1 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. So does one that nobody gave a value of its own. The kernel uses the higher of this value and the interface's own, and both systems set some of them to 2, a loose check. A host whose replies leave by another interface needs 2: make an exception for it."
 
   - key: ubuntu-2604-source-routes-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -956,7 +956,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.all.forwarding"
     condition: { in: ["0", "not_present"] }
-    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.all.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. A router, a VPN server and containers with IPv6 need it: make an exception for such a host."
 
   - key: ubuntu-2604-ipv6-forwarding-off-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -965,7 +965,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.default.forwarding"
     condition: { in: ["0", "not_present"] }
-    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A router, a VPN server and containers with IPv6 need it: on such a host, disable this rule."
+    remediation: "This lets the host pass packets from one network to another. Set net.ipv6.conf.default.forwarding = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A router, a VPN server and containers with IPv6 need it: make an exception for such a host."
 
   - key: ubuntu-2604-ipv6-redirects-refused-all-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -1010,7 +1010,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.all.accept_ra"
     condition: { in: ["0", "not_present"] }
-    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.all.accept_ra = 0 and net.ipv6.conf.*.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
+    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.all.accept_ra = 0 and net.ipv6.conf.*.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. The second line is for each interface's own value, which this rule does not read. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or make an exception for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
 
   - key: ubuntu-2604-ipv6-router-advertisements-ignored-new-interfaces
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.3"
@@ -1019,7 +1019,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "sysctl.net.ipv6.conf.default.accept_ra"
     condition: { in: ["0", "not_present"] }
-    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.default.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or disable this rule for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
+    remediation: "With it on, any machine on the network can offer itself as the router. Set net.ipv6.conf.default.accept_ra = 0 in a file in /etc/sysctl.d, then run sysctl --system. An interface added later starts with it. A host that gets its IPv6 address or route from a router through the kernel loses it: give it a fixed address first, or make an exception for it. systemd-networkd handles these messages itself, whatever this says: there, set IPv6AcceptRA=no in the .network file."
 
   # Kernel modules (FR-6.9). A driver the running kernel was built without passes; one that is built in fails, since no setting stops it.
 
@@ -1075,7 +1075,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "kernel_module.overlay"
     condition: { in: ["blocked", "not_in_kernel"] }
-    remediation: "Put the line install overlay /bin/false in /etc/modprobe.d/overlay.conf. If it is loaded, run modprobe -r overlay. A blacklist line alone does not stop it. Docker, Podman, containerd and Kubernetes need it: on a container host, disable this rule."
+    remediation: "Put the line install overlay /bin/false in /etc/modprobe.d/overlay.conf. If it is loaded, run modprobe -r overlay. A blacklist line alone does not stop it. Docker, Podman, containerd and Kubernetes need it: make an exception for a container host."
 
   - key: ubuntu-2604-squashfs-off
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
@@ -1084,7 +1084,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "kernel_module.squashfs"
     condition: { in: ["blocked", "not_in_kernel"] }
-    remediation: "Put the line install squashfs /bin/false in /etc/modprobe.d/squashfs.conf. If it is loaded, run modprobe -r squashfs. A blacklist line alone does not stop it. Ubuntu's own kernels have squashfs built in (this rule then reads built_in): no setting removes it, and snaps need it, so on those kernels disable this rule."
+    remediation: "Put the line install squashfs /bin/false in /etc/modprobe.d/squashfs.conf. If it is loaded, run modprobe -r squashfs. A blacklist line alone does not stop it. Ubuntu's own kernels have squashfs built in (this rule then reads built_in): no setting removes it, and snaps need it, so make an exception for the hosts with those kernels."
 
   - key: ubuntu-2604-udf-off
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.1"
@@ -1102,7 +1102,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "kernel_module.usb_storage"
     condition: { in: ["blocked", "not_in_kernel"] }
-    remediation: "Put the line install usb-storage /bin/false in /etc/modprobe.d/usb-storage.conf. If it is loaded, run modprobe -r usb-storage. A blacklist line alone does not stop it. A host that uses USB disks, for backups for example, needs it: disable this rule for it."
+    remediation: "Put the line install usb-storage /bin/false in /etc/modprobe.d/usb-storage.conf. If it is loaded, run modprobe -r usb-storage. A blacklist line alone does not stop it. A host that uses USB disks, for backups for example, needs it: make an exception for it."
 
   - key: ubuntu-2604-dccp-off
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 3.2"
@@ -1222,7 +1222,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "mount.home.partition"
     condition: { eq: "separate" }
-    remediation: "Give /home a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /home."
+    remediation: "Give /home a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, make an exception to this rule and to the ones for the options of /home."
 
   - key: ubuntu-2604-home-nodev
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.2"
@@ -1249,7 +1249,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "mount.var.partition"
     condition: { eq: "separate" }
-    remediation: "Give /var a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var."
+    remediation: "Give /var a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, make an exception to this rule and to the ones for the options of /var."
 
   - key: ubuntu-2604-var-nodev
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.2"
@@ -1276,7 +1276,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "mount.var_tmp.partition"
     condition: { eq: "separate" }
-    remediation: "Give /var/tmp a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var/tmp."
+    remediation: "Give /var/tmp a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, make an exception to this rule and to the ones for the options of /var/tmp."
 
   - key: ubuntu-2604-var-tmp-nodev
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.2"
@@ -1312,7 +1312,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "mount.var_log.partition"
     condition: { eq: "separate" }
-    remediation: "Give /var/log a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var/log."
+    remediation: "Give /var/log a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, make an exception to this rule and to the ones for the options of /var/log."
 
   - key: ubuntu-2604-var-log-nodev
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.2"
@@ -1348,7 +1348,7 @@ rules:
     applies_to: [{ distribution: ubuntu, versions: ["26.04"] }]
     fact: "mount.var_log_audit.partition"
     condition: { eq: "separate" }
-    remediation: "Give /var/log/audit a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, disable this rule and the ones for the options of /var/log/audit."
+    remediation: "Give /var/log/audit a disk or logical volume of its own: copy the files to it, add it to /etc/fstab and restart. A directory of another disk or a btrfs subvolume beside others shares the space, so it fails as same_filesystem. On a server with one partition on purpose, make an exception to this rule and to the ones for the options of /var/log/audit."
 
   - key: ubuntu-2604-var-log-audit-nodev
     reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 1.1.2"

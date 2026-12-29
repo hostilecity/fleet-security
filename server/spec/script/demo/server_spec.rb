@@ -67,6 +67,16 @@ RSpec.describe FleetDemo::Server do
       expect(response.body).to include("Sam Rivera")
     end
 
+    it "answers its own receivers in place of the network, and sends nothing anywhere else" do
+      webhook = Alerts::Webhook.clone
+      webhook.singleton_class.prepend(FleetDemo::Receivers)
+      stub_const("FleetDemo::Receivers::SECONDS", 0)
+      expect(Net::HTTP).not_to receive(:new)
+      send = ->(url) { webhook.post(url:, secret: "s", uid: "1", kind: "test", body: "{}") }
+      expect(send.("https://chat.example.lan/hooks/fleet")).to be_delivered
+      expect(send.("https://hooks.example.com/fleet")).to have_attributes(code: nil, error: "the demo sends nothing outside this machine")
+    end
+
     it "says on every page that the data is a demo's, and only there", type: :request do
       FleetDemo::Operators.create!
       post "/in-demo/demo/sign_in"
