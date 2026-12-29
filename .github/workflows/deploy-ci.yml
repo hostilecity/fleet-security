@@ -11,7 +11,8 @@
 # server in the order of backup-and-restore.md, with ops/deploy/deploy.sh (cd.yml's "Build and run") as the deploy,
 # proving that no empty-state set displaces the good one, and that a deploy whose port is held by another program says
 # so and starts no app (#448). Last, it deploys with load testing on (FR-S.8, ops/test/load-test-deploy.sh): its container
-# has its limits, no secret and no network, and the app starts whatever of it fails. Also lints the deploy workflows and ops scripts.
+# has its limits, no secret and no network, and the app starts whatever of it fails; then it runs load tests and ends them in
+# every way (ops/test/load-test-run.sh): nothing of them may be left. Also lints the deploy workflows and ops scripts.
 #
 # Branch protection may require the "Deploy CI" job. It always runs and passes when nothing it checks changed.
 name: Deploy CI
@@ -54,7 +55,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       DASHBOARD: fleet.example.com
       AGENT: agent.fleet.example.com
@@ -130,10 +131,14 @@ jobs:
       - name: Run the image (as cd.yml does) and wait for /up
         run: |
           # Kept for the jobs-container check (cd.yml's settings without SOLID_QUEUE_IN_PUMA), deleted there.
+          # Every scheduled download is off (set, but empty): a refresh writes an audit entry, and one that ran between two
+          # of the backup checks below failed them (three times on 2026-12-28). Later containers copy these settings.
           (umask 077 && printf '%s\n' PGHOST=postgres "DATABASE_PASSWORD=$DB_PASSWORD" \
             "SECRET_KEY_BASE=$(openssl rand -hex 64)" "FLEET_ENCRYPTION_KEY=$(openssl rand -hex 32)" GOOGLE_CLIENT_ID=ci.apps.googleusercontent.com \
             GOOGLE_CLIENT_SECRET=ci "FLEET_DASHBOARD_HOST=$DASHBOARD" "FLEET_AGENT_HOST=$AGENT" \
             "FLEET_TLS_CERT_BASE64=$(base64 -w0 "$TLS_DIR/server.pem")" "FLEET_TLS_KEY_BASE64=$(base64 -w0 "$TLS_DIR/server.key")" \
+            FLEET_ADVISORY_FEED_URL= FLEET_UBUNTU_ADVISORY_FEED_URL= FLEET_DEBIAN_TRACKER_URL= FLEET_UBUNTU_TRIAGE_URL= \
+            FLEET_KEV_URL= FLEET_EPSS_URL= \
             > "$RUNNER_TEMP/fleet-cmdb-nojobs.env"
            { echo SOLID_QUEUE_IN_PUMA=1; cat "$RUNNER_TEMP/fleet-cmdb-nojobs.env"; } > "$RUNNER_TEMP/fleet-cmdb.env")
           docker volume create fleet-cmdb_storage
@@ -600,6 +605,10 @@ jobs:
           expect "its env file is deleted" no "$([ -e "$deploy_dir/fleet-cmdb.env" ] && echo yes || echo no)"
           contains "the deploy takes no first backup: the good set is there" "already holds sets" "$("$tool" first-backup 2>&1)"
           expect "the new app is empty" 0 "$(docker exec fleet-cmdb bin/rails runner 'print Host.count')"
+          expect "and has no feed to refresh, so no refresh writes an audit entry between these checks" none "$(docker exec fleet-cmdb bin/rails runner '
+            x = Rails.configuration.x
+            print [x.advisories.feed_url, x.advisories.ubuntu_feed_url, x.debian_triage.tracker_url, x.ubuntu_triage.url,
+                   x.signals.kev_url, x.signals.epss_url].compact.join(" ").presence || "none"')"
           expect "and /health says it has no backup" failing "$(backup_check)"
           echo "-- the nightly backup before the restore refuses the empty databases, so the good set stays the newest"
           systemctl --user start fleet-cmdb-backup.service && rc=0 || rc=1
@@ -770,6 +779,11 @@ jobs:
         env:
           DEPLOY_HTTPS_PORT: '9443'
         run: bash ops/test/load-test-deploy.sh
+
+      - name: Load tests (FR-S.8), and every way one ends
+        env:
+          DEPLOY_HTTPS_PORT: '9443'
+        run: bash ops/test/load-test-run.sh
 
   gate:
     name: Deploy CI

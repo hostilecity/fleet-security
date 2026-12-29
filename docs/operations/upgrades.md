@@ -16,6 +16,24 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **No step.** The dashboard opens on the overview, and the fleet list moved from `/` to `/hosts`. A bookmark or link to `/` with a filter goes on to the list; one to `/` alone now opens the overview. Migrations `20261227541001` and `2` add a column to `vulnerability_quick_wins` and a small index on `advisories` (about 60,000 rows, under a second). The quick wins are built again within the hour, to count what is known exploited. **Rolling back:** the older code ignores both, but links to `/hosts` answer 404 there.
 
+## New layout, findings API, alerts, metrics, SBOM, exceptions, and kernel and mount checks (one deploy)
+
+**No step before it.** These changes are deployed together. The eight migrations run in the order of their numbers, before the server answers: six new tables for alerts, three for exceptions, `finding_deletions`, a column on the findings, eight on the summaries and daily totals, and three changes to one check. All columns have a constant default, so no row is rewritten. Only the index on the findings reads a large table: about 2 s for 3,000,000 findings, and it is left out over 2 GB. Each part is described in its section below.
+
+**If the deploy stops at a migration** because a lock was not granted within 3 s, run it again. What is done stays done.
+
+**After it, in this order:**
+
+1. Open the dashboard. The menu is at the side now, "Fleet" is "Hosts" and "Risk" is "Findings". Every address is as before.
+2. Look at `/health`. If `finding_changes` is a warning, build the index ([below](#findings-through-the-operator-api-553)).
+3. Make an agent release and roll it out to every host ([releases.md](../releases.md#making-a-release)). Agents up to 0.2.1 do not report kernel settings, kernel modules or mounts.
+4. Then import both rules files again ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)). It brings 72 new Debian rules and 72 new Ubuntu rules, and new texts for 25 older rules in each. Many of the new ones fail on a stock server, so pass rates drop. That is what the hosts were like before, only not checked.
+5. If you want them: credentials for other tools with the new scopes, Prometheus ([monitoring.md](monitoring.md)), and alerts ([alerts.md](alerts.md)). Nothing is sent or readable until you set it up. Add alert rules after step 4.
+
+**Until step 4** nothing about the CIS results changes. If you import before the agents are updated, the new rules are "not readable" on those hosts, never passed.
+
+**Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Rules imported in step 4 stay, and the older code evaluates them. Agents that were updated keep working with it. A credential with a new scope cannot be replaced there.
+
 ## Prometheus metrics (#580)
 
 **No step.** Migration `20261227580001` adds the scope `metrics:read` to the check on service credentials. Its lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, so make one for Prometheus ([monitoring.md](monitoring.md)).
@@ -85,9 +103,9 @@ The owner does this once, after the change above is deployed. **Never create a n
 
 ## Load testing (#604)
 
-**No step.** Migration `20261227604001` adds the table `load_test_check_ins`, with one row at most. The menu has a new entry, **Load test**, which says that load testing is turned off until you turn it on ([scaling.md](scaling.md#load-testing-fleet_load_test)).
+**No step.** Migration `20261227604001` adds the table `load_test_check_ins`, with one row at most, and `20261228605001` the table `load_test_runs`, with one row for each test (#605). `20261228607001` adds columns for what a test measured (#607). The menu has a new entry, **Load test**, which says that load testing is turned off until you turn it on ([scaling.md](scaling.md#load-testing-fleet_load_test)).
 
-- **Rolling back.** The older code ignores the table: leave it. If load testing was on, the older deploy does not know its container, which stays, idle and without data. Remove it on the server:
+- **Rolling back.** The older code ignores both tables: leave them. If load testing was on, the older deploy does not know its container, which stays, idle and without data. Remove it on the server:
 
   ```sh
   docker rm -f fleet-cmdb-loadtest

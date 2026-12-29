@@ -123,6 +123,9 @@ Rails.application.routes.draw do
         get :vulnerabilities, to: "host_vulnerabilities#show"
         # The package name is a query parameter (?package=), as in the mockup, so no stored name can break a path.
         get "vulnerabilities/package", to: "host_vulnerabilities#package", as: :package_vulnerabilities
+        # What the tab loads when a row, or Low risk or Ignorable, is opened (#651): frames, not pages of their own.
+        get "vulnerabilities/advisories", to: "host_vulnerabilities#advisories", as: :advisories_vulnerabilities
+        get "vulnerabilities/rules", to: "host_vulnerabilities#rules", as: :rules_vulnerabilities
         # Finding decisions (VT-OVERRIDES #261, VT-D05): a page per decision, as the host actions, each change a
         # CSRF-protected POST. The advisory is a query parameter on the new page and a form field on the POST.
         get "vulnerabilities/decisions/new", to: "finding_decisions#new", as: :new_vulnerability_decision
@@ -290,8 +293,16 @@ Rails.application.routes.draw do
         end
       end
     end
-    # Load test (FR-S.8, ADR 0039): off, ready or not answering.
+    # Load test (FR-S.8, ADR 0039): the settings and starting one, then each test's own page. Neither starting nor stopping
+    # reaches a real host, so there is no confirmation page and no second factor.
     get "load-test", to: "load_tests#show", as: :load_test
+    post "load-test", to: "load_tests#create"
+    get "load-test/need", to: "load_tests#need", as: :load_test_need
+    get "load-test/runs/:id", to: "load_test_runs#show", as: :load_test_run, constraints: { id: /\d{1,18}/ }
+    get "load-test/runs/:id/progress", to: "load_test_runs#progress", as: :progress_load_test_run, constraints: { id: /\d{1,18}/ }
+    post "load-test/runs/:id/stop", to: "load_test_runs#stop", as: :stop_load_test_run, constraints: { id: /\d{1,18}/ }
+    # The simulated fleet: a running test's own copy of this dashboard, read-only (LoadTest::SimulatedPage).
+    get "load-test/fleet(/*path)", to: "load_test/fleet#show", as: :load_test_fleet, format: false
     # Advisory data sources (P2-D06): refreshing is a confirmation page (GET) and a CSRF-protected POST, limited
     # by the cool-down (P2-S15); an upload is a CSRF-protected POST whose result has its own page.
     get "data-sources", to: "data_sources#show", as: :data_sources

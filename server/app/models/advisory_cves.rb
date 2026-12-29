@@ -50,8 +50,21 @@ module AdvisoryCves
     "ARRAY[#{[ expression, *prefixes ].join(', ')}]::varchar[]"
   end
 
+  # SQL for one id or alias (a SQL expression) with its distribution prefix removed. Not checked to be a CVE id, so only for a
+  # join to a column of CVE ids; then it names the same rows as sql, without its regular expressions, which cost most of a
+  # statement over a host's thousands of findings (#651).
+  def stripped_sql(expression)
+    whens = Ecosystems::ADVISORY_PREFIXES.map do |prefix|
+      raise ArgumentError, "unsafe advisory prefix #{prefix}" unless prefix.match?(/\A[A-Z]+-\z/)
+
+      "WHEN #{expression} LIKE '#{prefix}%' THEN substr(#{expression}, #{prefix.length + 1})"
+    end
+    "CASE #{whens.join(' ')} ELSE #{expression} END"
+  end
+
   # The fragments the SQL sites interpolate, as constants, so brakeman and a reader can see that nothing reaches them
   # from a request: advisory_cve_ids(advisories.advisory_id, advisories.aliases), and the same for the alias a.
   ADVISORIES_SQL = sql.freeze
   A_SQL = sql("a").freeze
+  STRIPPED_U_SQL = stripped_sql("u.id").freeze
 end

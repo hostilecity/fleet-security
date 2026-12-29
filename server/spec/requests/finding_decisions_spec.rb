@@ -86,9 +86,10 @@ RSpec.describe "Finding decisions", :signed_in, type: :request do
     expect(response.body).not_to include("<script>alert(1)</script>", "<b>bold</b>", "‮")
     expect(attention_row("DEBIAN-CVE-2026-92002")).to be_nil
     expect(words(page.at_css("#controlled_note"))).to start_with("2 findings under a recorded control are in Low risk (rule O1), not here.")
+    get_opened tab
     expect(page.css("#low_rules > tbody > tr").map { |row| words(row) }).to include(start_with("A compensating control is recorded for it on this host. O1 2"))
 
-    get tab, params: { rule: "O1" }
+    get_opened tab, params: { rule: "O1" }
     reason = page.css("#rule_list .nested-findings td:last-child").map { |td| words(td) }.uniq.sole
     expect(reason).to eq("Control in place Example Operator recorded on #{Date.current.iso8601}, until #{(Date.current + 30).iso8601}: " \
                          "“<script>alert(1)</script> reversed <b>bold</b> nftables drops 445/tcp” Without it: Needs attention (N4). O1 Change or end")
@@ -280,7 +281,7 @@ RSpec.describe "Finding decisions", :signed_in, type: :request do
 
     it "shows a control as the tab's rule O1 row does" do
       save(reason: hostile)
-      get tab, params: { rule: "O1" }
+      get_opened tab, params: { rule: "O1" }
       on_tab = page.css("#rule_list .nested-findings td:last-child").map { |td| words(td) }.uniq.sole
       cell = package_cells("openssl", state: "open", section: "rule", rule: "O1").fetch("DEBIAN-CVE-2026-92002")
       expect(words(cell)).to eq("Low risk #{on_tab}")
@@ -305,14 +306,14 @@ RSpec.describe "Finding decisions", :signed_in, type: :request do
 
   it "shows a decision on a Low risk finding on its row, and lists it when it is due" do
     save(advisory: shell, kind: "accepted", confirmed: [], until_on: Date.current + 3)
-    get tab, params: { rule: "L2" }
+    get_opened tab, params: { rule: "L2" }
     note = page.css("#rule_list .nested-findings td:last-child .decision-note").map { |n| words(n) }.uniq.sole
     expect(note).to eq("Risk accepted Until #{(Date.current + 3).iso8601}. Change or end")
     expect(page.at_css("#rule_list .decision-note a")["href"]).to eq("/hosts/#{host.id}/vulnerabilities/decisions/#{FindingDecision.sole.id}")
     expect(words(page.at_css("#due_elsewhere tbody tr"))).to start_with("DEBIAN-CVE-2026-93001 Risk accepted Until #{(Date.current + 3).iso8601}.")
     expect(words(page.at_css("#decisions_due"))).to start_with("2 advisories need a decision .")
 
-    note = -> { get(tab, params: { rule: "L2" }) && page.css("#rule_list .decision-note").map { |n| words(n) }.uniq.sole }
+    note = -> { get_opened(tab, params: { rule: "L2" }) && page.css("#rule_list .decision-note").map { |n| words(n) }.uniq.sole }
     travel 4.days
     sign_in_operator # the session's absolute timeout
     expect(note.call).to eq("Decision expired Its last day was #{(Date.current - 1).iso8601}. Change or end")

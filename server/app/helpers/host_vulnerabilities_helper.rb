@@ -250,6 +250,35 @@ module HostVulnerabilitiesHelper
     "I5" => "Nothing. It moves out of here if CISA lists it or EPSS rises."
   }.freeze
 
+  # The orders of the tab (#651, owner decision 2026-12-28), as its lists say them: the package rows, the advisories of
+  # Needs attention, and those under a row.
+  RISK_ORDER = "Known exploited first, then a high EPSS score, then worst severity.".freeze
+  ADVISORY_ORDER = RISK_ORDER
+  ROW_ORDER = "known exploited first, then a high EPSS score, then worst severity".freeze
+
+  # Stands for a row in row_id when only its key is known (a row that has no findings left).
+  RowKey = Data.define(:row_key)
+
+  # A package row's id in its list, the same on the page and in the frame it loads.
+  def row_id(list_id, group) = "#{list_id}_#{Digest::SHA256.hexdigest(group.row_key.join(':')).first(16)}"
+
+  # What an opened row loads (#651). v changes when the row's findings, or anything else its text depends on, changed, so a
+  # live refresh loads an open row again only then (the on-demand controller compares the addresses). The server ignores it.
+  def row_advisories_path(host, list, group, link_params)
+    package, arch = group.row_key
+    version = Digest::SHA256.hexdigest([ details_version, group.total, group.counts, group.updated_at.to_f ].inspect).first(12)
+    advisories_vulnerabilities_host_path(host, link_params.except(:bucket, :rule).merge(list:, package:, arch:, rule: (link_params[:rule] if list == "rule"), v: version).compact)
+  end
+
+  def section_version(rows) = Digest::SHA256.hexdigest([ details_version, rows.map { |row| [ row.rule, row.count, row.kev ] } ].inspect).first(12)
+
+  # The link beside a row's advisories while they are not there: its package page with the same filters, from its first finding.
+  def row_page_links(host, list, group, link_params)
+    return safe_join([ "See all for ", kernel_more_links(host, group, link_params:) ]) if group.merged?
+
+    link_to "Open the package page", package_more_path(host, group, link_params:, section: list, rule: link_params[:rule], state: list == "resolved" ? "resolved" : "open", from_start: true)
+  end
+
   def bucket_name(bucket) = VulnerabilityTriage::BUCKET_NAMES.fetch(bucket)
 
   # The bucket's word with its shape (never colour alone).
@@ -593,7 +622,8 @@ module HostVulnerabilitiesHelper
                 (tag.span(act, class: "act") if act), (tag.span(meaning, class: "kept") if meaning), (tag.span("#{number_with_delimiter(kept)} match the filters", class: "kept") if kept) ].compact, " ")
   end
 
-  # The advisories of a row, the one to know of first: known exploited, else the worst. By its CVE when it has one.
+  # The advisories of a row, the one to know of first: known exploited, else the first in the order of the rows (#651), which a
+  # closed row has loaded too. By its CVE when it has one.
   def row_advisories(findings, total, inputs)
     first = findings.find(&:kev) || findings.first
     more = total - 1
@@ -678,10 +708,12 @@ module HostVulnerabilitiesHelper
   # rule: the rule shown, for "rule". state: "resolved" for a row of the resolved list (#303), which passes section: nil
   # and keeps the filters the tab applies to it: severity, text, and, under "All", the signal (the Debian chip is the
   # open list's only, as Ubuntu's chip is).
-  def package_more_path(host, group, link_params:, section:, rule: nil, state: "open")
+  # from_start: the package page from its first finding instead, for a row that drew none (#651).
+  def package_more_path(host, group, link_params:, section:, rule: nil, state: "open", from_start: false)
     filters = state == "resolved" ? %i[severity signal q] : %i[severity signal q debian triage pro_fix]
     params = { package: group.package, arch: group.architecture, state:, section: (section unless state == "resolved"), rule: (rule if section == "rule"),
-               **link_params.slice(*filters), after: HostPackageFindings.cursor_of(group.shown.last), from: "tab" }
+               **link_params.slice(*filters) }
+    params.update(after: HostPackageFindings.cursor_of(group.shown.last), from: "tab") unless from_start
     package_vulnerabilities_host_path(host, params.compact)
   end
 

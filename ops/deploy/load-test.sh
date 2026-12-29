@@ -91,6 +91,7 @@ load_test_start() {
   echo "==> load testing: start $load_test_container ($cpus of $cores cores, $limit of $memory MiB of memory, no network)"
   # Its settings are named one by one, so no production secret can be among them. The kernel ends it first when the
   # server's memory runs out (--oom-score-adj), and the real server goes first when the cores are busy (--cpu-shares).
+  # --init must stay: without it the supervisor is process 1, which its watchdog cannot kill (lib/load_test/watchdog.rb).
   if ! load_test_try 60 docker create --init --name "$load_test_container" --network none --restart unless-stopped \
     --cap-drop ALL --security-opt no-new-privileges --user 1000:1000 \
     --cpus "$cpus" --cpu-shares 51 --memory "${limit}m" --memory-swap "${limit}m" --oom-score-adj 1000 --shm-size 512m \
@@ -98,7 +99,7 @@ load_test_start() {
     -v "$load_test_app_volume:/run/load-test/app:ro" -v "$load_test_copy_volume:/run/load-test/copy" \
     -e LOAD_TEST_SOCKET=/run/load-test/app/app.sock -e "APP_REVISION=$sha" \
     -e "FLEET_DASHBOARD_HOST=$dashboard_host" -e "FLEET_AGENT_HOST=$agent_host" \
-    -e "LOAD_TEST_DEPLOY_CORES=$cores" -e "LOAD_TEST_DEPLOY_MEMORY_MB=$memory" "fleet-cmdb-loadtest:$sha"; then
+    -e "LOAD_TEST_DEPLOY_CORES=$cores" -e "LOAD_TEST_DEPLOY_MEMORY_MB=$memory" -e "LOAD_TEST_LIMIT_MB=$limit" "fleet-cmdb-loadtest:$sha"; then
     load_test_warn "load testing will not answer, because its container could not be made"
     load_test_end
     return

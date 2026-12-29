@@ -15,8 +15,11 @@ RSpec.describe "Page headers" do
     "replica_reads/unavailable" => "stands in for any page", "second_factors/refused" => "stands in for any page"
   }.freeze
 
+  # Not pages of the dashboard: what a page loads into itself, and the simulated fleet's, which have its own bar on top.
+  parts = %w[host_vulnerabilities/advisories host_vulnerabilities/rules].freeze
+
   templates = Rails.root.glob("app/views/**/[!_]*.html.erb").to_h { |path| [ path.relative_path_from(Rails.root.join("app/views")).to_s.delete_suffix(".html.erb"), path.read ] }
-                   .reject { |name, _| name.start_with?("layouts/") }
+                   .reject { |name, _| name.start_with?("layouts/", "load_test/fleet/") || parts.include?(name) }
 
   it "finds the pages" do
     expect(templates.size).to be > 60

@@ -1,0 +1,21 @@
+<%# The settings of a test. What it needs is worked out by the server, again whenever one changes (load-test-need). %>
+<% other = !start.hosts.in?(LoadTestsHelper::HOST_CHOICES) %>
+<%= form_with url: load_test_path, class: "form lt-form", data: { controller: "load-test-need", load_test_need_url_value: load_test_need_path, action: "change->load-test-need#check" } do %>
+  <fieldset><legend>Hosts</legend><div class="pick">
+    <% LoadTestsHelper::HOST_CHOICES.each do |hosts| %>
+      <label><%= radio_button_tag :hosts, hosts, start.hosts == hosts, id: "hosts_#{hosts}" %> <%= number_with_delimiter(hosts) %></label>
+    <% end %>
+    <label><%= radio_button_tag :hosts, "other", other, id: "hosts_other", data: { load_test_need_target: "other" } %> Other
+      <%= number_field_tag :other_hosts, (start.hosts if other), min: LoadTest::Limits::HOSTS.min, max: LoadTest::Limits::HOSTS.max, "aria-label": "Number of hosts", data: { action: "input->load-test-need#other" } %></label>
+  </div></fieldset>
+  <fieldset><legend>Data for each host</legend><div class="pick">
+    <% LoadTest::Limits::DATA.each do |data| %><label><%= radio_button_tag :data, data, start.data == data, id: "data_#{data}" %> <%= data.capitalize %></label><% end %>
+  </div><p class="hint">Light leaves out most vulnerabilities and history, and needs far less disk.</p></fieldset>
+  <fieldset><legend>Hosts come online</legend><div class="pick">
+    <% LoadTest::Limits::ARRIVALS.each do |arrival| %><label><%= radio_button_tag :arrival, arrival, start.arrival == arrival, id: "arrival_#{arrival}" %> <%= LoadTestsHelper::ARRIVALS.fetch(arrival) %></label><% end %>
+  </div></fieldset>
+  <fieldset><legend>Stop after</legend><div class="pick">
+    <% LoadTest::Limits::MINUTES.each do |minutes| %><label><%= radio_button_tag :minutes, minutes, start.minutes == minutes, id: "minutes_#{minutes}" %> <%= load_test_minutes(minutes) %></label><% end %>
+  </div><p class="hint">Counted from the end of the set-up.</p></fieldset>
+  <%= render "load_tests/need", start:, check_in: %>
+<% end %>

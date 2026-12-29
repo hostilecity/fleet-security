@@ -4,6 +4,7 @@
     cursor (the section's cursor parameters' prefix), pager_label, open (disclosures open: a text search), anchor.
     A kernel release's packages can be one row (HostKernelGroups, #464): a link and one count of findings per row, and
     each advisory once, or once per package where they differ (kernel_verdicts).
+    A closed row's advisories are loaded when it is opened (on_demand, #651); a text search opens the rows with them.
     keep-open stops a live refresh from closing a disclosure the operator opened. %>
 <div class="table-wrap" tabindex="0" role="region" aria-label="<%= caption %>"><table id="<%= id %>" class="findings by-package" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><caption class="visually-hidden"><%= caption %></caption>
   <thead><tr><th scope="col">Package</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here</th><th scope="col" class="num">Findings</th></tr></thead>
@@ -14,36 +15,25 @@
       <% if group.merged? %>
         <% versions = group.packages.map { |package| group.installed_version(package) } %>
         <th scope="row"><%= safe_join(group.packages.zip(versions).map { |package, version| safe_join([ link_to(group.key(package), package_vulnerabilities_host_path(host, package:), class: "mono"), (tag.span(version, class: "mono") if versions.uniq.many?) ].compact, " ") }, ", ") %>
-          <span class="state-note"><%= row_advisories(group.shown, group.total, sections.inputs) %> on <%= kernel_row_words(group) %></span></th>
+          <span class="state-note"><%= row_advisories(group.loaded, group.total, sections.inputs) %> on <%= kernel_row_words(group) %></span></th>
       <% else %>
         <th scope="row"><%= link_to group.key, package_vulnerabilities_host_path(host, package: group.package), class: "mono" %>
-          <% source = group.findings.first.source %>
-          <span class="state-note"><%= row_advisories(group.shown, group.total, sections.inputs) %><% if action == :kernel %> on <%= kernel_row_words(group) %><% end %><% if source && source != group.package %>, source <span class="mono"><%= source %></span><% end %></span></th>
+          <% source = group.loaded.first.source %>
+          <span class="state-note"><%= row_advisories(group.loaded, group.total, sections.inputs) %><% if action == :kernel %> on <%= kernel_row_words(group) %><% end %><% if source && source != group.package %>, source <span class="mono"><%= source %></span><% end %></span></th>
       <% end %>
         <td><%= severity_tag(group.worst) %><% if group.total > 1 %><span class="state-note"><%= finding_severity_breakdown(group) %></span><% end %></td>
         <td class="versions"><span class="mono installed"><%= group.merged? ? (versions.uniq.one? ? versions.first : "Several") : group.installed_version %></span><% if action != :kernel %><span class="state-note <%= action == :upgrade ? "action" : "fixes" %>"><%= action == :upgrade ? upgrade_action(group, sections) : fixable_count(group) %></span><% end %></td>
         <td><% if action == :kernel %><%= safe_join([ (tag.span("Known exploited", class: "sig kev") if group.loaded.any?(&:kev)), tag.span(kernel_action(group, sections), class: "action") ].compact) %><% elsif action == :upgrade %><%= row_reasons(group, sections, distribution) %><%= kernel_fix_note(group.package, group.fixable, local_assigns[:ecosystem]) %><% else %><%= tag.span("Rule #{sections.rule}", class: "muted") %><% end %></td>
         <td class="num"><%= number_with_delimiter(group.merged? ? group.finding_total : group.total) %><% if group.merged? %><span class="state-note"><%= kernel_row_counts(group) %></span><% end %></td></tr>
       <tr class="advisories"><td colspan="5">
-        <details class="advisories" id="<%= "#{id}_#{Digest::SHA256.hexdigest(group.merged? ? group.key(group.release) : group.key).first(16)}" %>"<%= " open" if local_assigns[:open] %>>
+        <details class="advisories" id="<%= row_id(id, group) %>"<%= " open" if local_assigns[:open] %>>
           <summary><span class="when-closed">Show the <%= pluralize(group.total, "advisory", plural: "advisories") %></span><span class="when-open">Hide the <%= pluralize(group.total, "advisory", plural: "advisories") %></span><span class="visually-hidden"> for <%= name %></span></summary>
-          <table class="nested-findings"><caption class="visually-hidden">Advisories for <%= name %></caption>
-            <thead><tr><th scope="col">Advisory</th><th scope="col">Severity</th><th scope="col">Fixed in</th><th scope="col">Why this bucket</th></tr></thead><tbody>
-            <% kernel_verdicts(group, sections).each do |verdict| %>
-              <% finding = verdict.finding %>
-              <tr class="nested finding <%= finding.state %>"><td><%= advisory_cell(finding.advisory) %><% if verdict.packages %><span class="state-note mono"><%= verdict.packages.map { |package| group.key(package) }.join(", ") %></span><% end %><%= reopened_notes(verdict, group) %><% if triage %><%= triage_lines(finding, triage[finding], page: :tab, status: triage_status, os: triage_os) %><% end %></td>
-                <td><%= severity_tag(finding.advisory.severity) %></td>
-                <td><%= fixed_in(finding, sections.inputs[finding.id]) %></td>
-                <td><%= triage_reason(finding, sections, signals, companion_note: verdict.image) %></td></tr>
-            <% end %>
-            <% if group.more.positive? %>
-              <% if group.merged? %>
-              <tr class="nested more"><td colspan="4">The first <%= group.drawn_max %> are shown, worst first. <%= number_with_delimiter(group.more) %> more match: see all for <%= kernel_more_links(host, group, link_params:) %>.</td></tr>
-              <% else %>
-              <tr class="nested more"><td colspan="4"><%= link_to "Open the package page", package_more_path(host, group, link_params:, section: cursor, rule: sections.rule) %>: <%= number_with_delimiter(group.more) %> more findings here match. The first <%= group.drawn_max %> are shown, worst severity first; the package page lists the rest with the same filters, in pages.</td></tr>
-              <% end %>
-            <% end %>
-          </tbody></table>
+          <% if local_assigns[:open] %>
+            <%= render "host_vulnerabilities/bucket_advisories", host:, group:, list: cursor, details: sections, signals:, triage:, triage_status:, triage_os:, link_params: %>
+          <% else %>
+            <%= render "host_vulnerabilities/on_demand", id: "#{row_id(id, group)}_advisories", src: row_advisories_path(host, cursor, group, link_params), what: "advisories",
+                                                         link: row_page_links(host, cursor, group, link_params) %>
+          <% end %>
         </details></td></tr>
     </tbody>
   <% end %>
@@ -51,7 +41,7 @@
 <% if groups.paged? %>
   <nav class="pager" aria-label="<%= pager_label %>" id="<%= id %>_pager">
     <% if groups.previous %><%= link_to "Previous", vulnerabilities_host_path(host, link_params.merge(:"#{cursor}_before" => groups.previous, anchor: local_assigns[:anchor]).compact), rel: "prev" %><% else %><span class="off" aria-disabled="true">Previous</span><% end %>
-    <span class="muted"><%= pluralize(number_with_delimiter(groups.groups.size), "package") %> shown of <%= number_with_delimiter(groups.package_count) %>. Worst first.</span>
+    <span class="muted"><%= pluralize(number_with_delimiter(groups.groups.size), "package") %> shown of <%= number_with_delimiter(groups.package_count) %>. <%= HostVulnerabilitiesHelper::RISK_ORDER %></span>
     <% if groups.next %><%= link_to "Next", vulnerabilities_host_path(host, link_params.merge(:"#{cursor}_after" => groups.next, anchor: local_assigns[:anchor]).compact), rel: "next" %><% else %><span class="off" aria-disabled="true">Next</span><% end %>
   </nav>
 <% end %>

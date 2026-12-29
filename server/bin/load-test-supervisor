@@ -1,4 +1,5 @@
 #!/usr/bin/env ruby
 # The load test's container runs this (FR-S.8, ADR 0039, server/Dockerfile's loadtest stage). It does nothing useful anywhere else.
 require_relative "../lib/load_test/supervisor"
-LoadTest::Supervisor.new.run
+require_relative "../lib/load_test/watchdog"
+LoadTest::Supervisor.new(watchdog: LoadTest::Watchdog.start).run

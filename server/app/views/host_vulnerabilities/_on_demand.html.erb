@@ -1,0 +1,7 @@
+<%# What is loaded when the disclosure around it is opened (#651): a lazy Turbo frame, and beside it a line with a link to the
+    same findings, which is all there is without JavaScript. The line shows until the frame is there, says while it loads,
+    and says when it could not be (on-demand controller; application.css). locals: id, src, what (the words for it), link. %>
+<div class="on-demand" data-controller="on-demand" data-action="turbo:before-morph-element->on-demand#keep turbo:frame-missing->on-demand#failed turbo:fetch-request-error->on-demand#failed">
+  <p class="on-demand-note" role="status"><span class="when-loading">Loading the <%= what %>&hellip;</span><span class="when-failed">The <%= what %> could not be loaded. Close this and open it again to retry.</span> <%= link %></p>
+  <%= turbo_frame_tag id, src:, loading: "lazy", target: "_top", data: { on_demand_target: "frame" } %>
+</div>

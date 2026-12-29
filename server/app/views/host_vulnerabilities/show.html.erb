@@ -64,7 +64,6 @@
     <p><% running = @evaluation.kernel_release %><% if running.present? %>Running <span class="mono"><%= running %></span><% if metapackages.any? %> (from <span class="mono"><%= metapackages.join(", ") %></span>)<% end %>, which<% else %>The running kernel<% end %> no installed image of a known kernel source matches. Its kernel packages are triaged as ordinary packages, never Ignorable, and no reboot is suggested for them. <%= link_to "See the baseline", host_path(@host, anchor: "baseline") %>.</p></div>
 <% end %>
 <% if evaluated || @state_counts["all"].positive? %>
-  <% link_params = { state: (@state unless @state == "open"), severity: @severity, signal: @signal, q: @query.presence, debian: @debian, triage: @ubuntu_chip, pro_fix: @pro_fix, bucket: @bucket, rule: @rule }.compact %>
   <% distribution = Ecosystems.family(@words_profile) || "Debian" %>
   <% show_buckets = @sections && (@state_counts["open"].positive? || evaluated) %>
   <% untriaged = @bucket_counts["untriaged"] %>
@@ -109,14 +108,14 @@
             <%# Findings whose tracker entry has a no-DSA note of any reason: none, postponed, or ignored (T3). Counted within the state filter.
                 Debian hosts only (UB-TRACKERS). %>
             <ul class="chips triage-filter" aria-label="Filter findings by Debian's triage: no-DSA, postponed, or ignored" id="triage_filter">
-              <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(debian: ("no_dsa" unless @debian)).compact), "aria-current": (@debian ? "true" : nil) do %>Debian: no security update planned <span class="n"><%= @no_dsa_count %></span><% end %></li>
+              <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(debian: ("no_dsa" unless @debian)).compact), "aria-current": (@debian ? "true" : nil) do %>Debian: no security update planned <span class="n"><%= @chip_count %></span><% end %></li>
             </ul>
           <% elsif @state == "open" && @triage_tracker == UbuntuTriage::TRACKER && @triage_status && !@triage_status.stale %>
             <%# Its place on a Ubuntu host (UB-TRIAGE-SOURCE, once-over default 2; approved mockup ubuntu/app-vulns.html): Ubuntu's deferred or
                 ignored, read from the host's own pockets, counted within the state filter as Debian's is. Drawn only while the host's
                 triage is current, so its count is never a 0 read from data that is not there. %>
             <ul class="chips triage-filter" aria-label="Filter findings by Ubuntu's triage: deferred or ignored" id="triage_filter">
-              <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(triage: (HostVulnerabilitiesController::UBUNTU_CHIP unless @ubuntu_chip)).compact), "aria-current": (@ubuntu_chip ? "true" : nil) do %>Ubuntu: fix deferred or not planned <span class="n"><%= @ubuntu_chip_count %></span><% end %></li>
+              <li><%= link_to vulnerabilities_host_path(@host, link_params.merge(triage: (HostVulnerabilitiesController::UBUNTU_CHIP unless @ubuntu_chip)).compact), "aria-current": (@ubuntu_chip ? "true" : nil) do %>Ubuntu: fix deferred or not planned <span class="n"><%= @chip_count %></span><% end %></li>
             </ul>
           <% end %>
       </div></details>
@@ -147,7 +146,7 @@
       <p class="muted">Evaluated <%= utc(@evaluation.evaluated_at) %>: <%= pluralize(number_with_delimiter(@package_set&.package_count.to_i), "package") %> matched against <% data = Ecosystems.primary(@evaluation.ecosystem) %><%= pluralize(number_with_delimiter(@advisory_count), "#{data} advisory", plural: "#{data} advisories") %>. <%= pluralize(@state_counts["resolved"], "resolved finding") %>.</p></div>
   <% end %>
   <% if @sections && (@state_counts["open"].positive? || filtered) %>
-    <% if filtered && !listening_unknown && @sections.findings.empty? && @sections.rules&.rows.blank? %>
+    <% if filtered && !listening_unknown && !@sections.rows? && @sections.rules&.rows.blank? %>
       <p class="muted" id="no_match">No open findings match. <%= link_to "Clear the filters", vulnerabilities_host_path(@host, { state: (@state unless @state == "open") }.compact) %></p>
     <% end %>
     <%= render "host_vulnerabilities/sections", host: @host, sections: @sections, counts: @bucket_counts, link_params:, open: @query.present?, filtered:, listed: !listening_unknown, update: @update,
@@ -184,7 +183,7 @@
         <p id="low_risk_meaning">Low risk is what has no fix for this release and is local only, needs a login or a user's action, is of low severity or minor, has no known sign of exploitation or exposure, or is under a recorded control.</p>
         <p id="fix_note">The kernel comes first because its action differs: a kernel update is a new package, which the update task does not install, and it fixes nothing until the host boots it. A row's fix comes from the advisory data (F1), or from <%= distribution == "Ubuntu" ? "Ubuntu's triage" : "Debian's tracker" %> when the advisory data has not caught up (F2). Whether the host's mirror has the fix yet is not known.</p>
       <% end %>
-      <% if @triage && @triage_release && @sections.findings.any? %>
+      <% if @triage && @triage_release && @sections.rows? %>
         <% if triage_not_available?(@triage_status) %>
           <%# No source for the host's tracker on this server: the legend alone says so, as the approved mockup draws it (states.html#no-triage,
               with this state's own reason; UB-TRACKERS, review of #428). The tier says "not checked against" it. %>

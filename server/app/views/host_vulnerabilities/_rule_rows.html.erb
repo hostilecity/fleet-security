@@ -1,0 +1,15 @@
+<%# The rows of Low risk or Ignorable, one per rule, each a link to its package rows: with the page when the section is open, else
+    in the frame that loads when it is opened (#651). locals: host, name, rows (HostTriageRules), chosen (the rule shown, or nil),
+    signals, ecosystem, link_params, listeners. %>
+<% anchor = HostVulnerabilitiesHelper::BUCKET_IDS.fetch(name) %>
+<div class="table-wrap"><table id="<%= anchor %>_rules"><caption class="visually-hidden"><%= bucket_name(name) %>, by reason</caption>
+  <thead><tr><th scope="col">Reason</th><th scope="col" class="num">Findings</th><th scope="col">Largest package</th><% if name == "ignorable" %><th scope="col">What you can do</th><% end %></tr></thead><tbody>
+  <% rows.each do |row| %>
+    <tr<%= ' aria-current="true"'.html_safe if chosen == row.rule %>><td><%= link_to rule_summary(row.rule, signals, ecosystem), vulnerabilities_host_path(host, link_params.except(:rule).merge(rule: (row.rule unless chosen == row.rule)).compact.merge(anchor:)) %></td>
+      <td class="num"><%= number_with_delimiter(row.count) %><% if row.kev.positive? %> <span class="sig kev"><%= number_with_delimiter(row.kev) %> known exploited</span><% end %></td><td class="mono"><%= row.package %> (<%= number_with_delimiter(row.package_count) %>)</td>
+      <% if name == "ignorable" %><td><%= HostVulnerabilitiesHelper::IGNORABLE_NEXT.fetch(row.rule, "Nothing.") %></td><% end %></tr>
+  <% end %>
+  </tbody></table></div>
+<% unless chosen %>
+  <p class="state-note">Each reason opens its package rows.<%= " Low risk is not \"safe\": a finding moves to Needs attention by itself if a signal appears (a KEV listing, EPSS at 10% or more#{', or a listening process loading the package' if listeners == :known})." if name == "low_risk" %></p>
+<% end %>

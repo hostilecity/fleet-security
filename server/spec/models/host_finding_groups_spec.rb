@@ -129,7 +129,7 @@ RSpec.describe HostFindingGroups do
     expect(counts(group)).to eq(expected(all))
   end
 
-  it "loads a kernel row's witnesses past load_max: one finding of each rule, in the same two statements (#508)" do
+  it "loads a kernel row's witnesses past load_max: one finding of each rule and fixed version, in the same two statements (#508, #651)" do
     import
     kernel = VulnerabilityTriage::RULE_IDS.values_at("K1", "K2")
     scope.update_all(bucket: 1, bucket_rule: kernel.first)
@@ -138,9 +138,11 @@ RSpec.describe HostFindingGroups do
     groups, loaded = loading { described_class.new(scope, host_id: host.id, witnesses: :steps) }
     group = groups.groups.find { |g| g.package == "bash" }
     expect(group.findings.map(&:id)).to eq(all.first(3).map(&:id))
-    expect(group.witnesses.map(&:id)).to eq([ all.last(2).map(&:id).min ]) # K1's first is among the first three
+    # One of each step, and of each fix, which alone decides the step: so a step that no longer follows from today's data is seen.
+    firsts = all.group_by { |finding| [ finding.bucket_rule, finding.last_fixed_version ] }.values.map { |list| list.map(&:id).min }
+    expect(group.witnesses.map(&:id)).to match_array(firsts - all.first(3).map(&:id))
     expect(group.shown).to eq(group.findings.first(2)) # a witness is never drawn
-    expect(loaded.sum).to eq(1 + 3 + 1)
+    expect(loaded.sum).to eq(1 + 3 + group.witnesses.size)
     expect(counts(group)).to eq(expected(all))
   end
 
