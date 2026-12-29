@@ -3,10 +3,11 @@
 <% fleet = { script_name: LoadTest::SimulatedPage::ROOT } %>
 <% place = request.path.delete_prefix(LoadTest::SimulatedPage::ROOT) %>
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="<%= theme %>">
   <head>
     <title><%= [ @heading.presence, "Simulated fleet" ].compact.join(" · ") %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="<%= ThemeHelper::COLOR_SCHEMES.fetch(theme) %>">
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
     <%= stylesheet_link_tag :app %>
     <% unless content_for?(:still) %><%= javascript_include_tag "load_test_refresh", defer: true %><% end %>

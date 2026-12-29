@@ -414,7 +414,7 @@ Asked for by the owner on 2026-12-27: make this a best-in-class self-hosted ente
 
 ### FR-6.1 Consistent, accessible interface
 
-One design system, light and dark, used by every page. Grouped navigation, short text with detail on demand, usable from 390 pixels wide, WCAG 2.1 AA. Views are built from mockups the owner approved.
+One design system, light and dark, used by every page. Each operator chooses light, dark, or their system's, which is the default; print is always light. Grouped navigation, short text with detail on demand, usable from 390 pixels wide, WCAG 2.1 AA. Views are built from mockups the owner approved.
 
 ### FR-6.2 Posture at a glance
 

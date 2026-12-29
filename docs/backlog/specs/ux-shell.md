@@ -30,7 +30,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - **Tabs wrap on a phone**, so the current one is always in view.
 - **Marks are drawn in print and in forced colours**, where backgrounds are otherwise dropped, because a missing or hollow shape would say something else than its word.
 - **Status shapes are masks** in the stylesheet, filled with the mark's own colour, so existing class names (`.sev`, `.tier`, `.bk`) take the new shapes and no view changes.
-- **Dark is written and not offered.** Every colour is a token, the dark values are in `application.css`, and `<html data-theme>` is the only switch. The layout sets `light` until UX-DARK.
+- **Dark is written and not offered.** Every colour is a token, the dark values are in `application.css`, and `<html data-theme>` is the only switch. The layout set `light` until [UX-DARK](ux-dark.md), which offers the choice.
 
 ## As built
 

@@ -1,5 +1,6 @@
 <title><%= content_for?(:title) ? "#{yield(:title)} · Fleet Security" : "Fleet Security" %></title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="<%= ThemeHelper::COLOR_SCHEMES.fetch(theme) %>">
 <meta name="application-name" content="Fleet Security">
 <%= csrf_meta_tags %>
 <%= csp_meta_tag %>

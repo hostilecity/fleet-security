@@ -202,6 +202,8 @@ Rails.application.routes.draw do
     # The audit log is read-only (FR-S.3, P1-AUDIT-PAGE): no create, update, or destroy routes.
     get "audit", to: "audit_entries#index", as: :audit
     get "settings", to: "settings#edit", as: :settings
+    # The operator's own theme, chosen in the account menu (UX-DARK #540).
+    patch "settings/theme", to: "themes#update", as: :theme
     # Your second factor (P3-S09, owner decision Q24): under Settings. Setting up shows a key once, after a fresh
     # Google sign-in; moving to a new phone and new recovery codes each ask for a code first. There is no route that
     # removes a second factor: a lost authenticator without recovery codes is reset from the console (ADR 0006).

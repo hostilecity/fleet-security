@@ -116,7 +116,8 @@ RSpec.describe "Creating a task", type: :request do
       expect(page.at_css("#unavailable_rotate_logs .why-off").text).to include("no control for this type's parameters")
       get "/tasks/new/parameters", params: { type: "rotate_logs" }
       expect(page.at_css("#no_form").text).to include("cannot set this task's parameters")
-      expect(page.css("form")).to be_empty.or(satisfy { |forms| forms.all? { |form| form["action"] == "/sign_out" } })
+      expect(page.css("main")).not_to be_empty
+      expect(page.css("main form")).to be_empty # the account menu has its own
     end
   end
 
