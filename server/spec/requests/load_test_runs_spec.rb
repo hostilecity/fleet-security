@@ -16,8 +16,8 @@ RSpec.describe "Load test page", type: :request do
   def checked_in(**report) = LoadTestCheckIn.record!(load_test_report(**{ answer_ms: 21 }.merge(report)))
 
   it "shows the set-up, the real server and Stop, and refreshes its figures only" do
-    checked_in
-    run = load_test_run(state: "setting_up", hosts_done: 100, online_at_start: 14, created_at: 30.seconds.ago)
+    checked_in(state: "setting_up", hosts_done: 100, hosts_seconds: 30)
+    run = load_test_run(state: "setting_up", hosts_done: 100, online_at_start: 14, created_at: 5.minutes.ago)
     get "/load-test/runs/#{run.id}"
     expect(text(".run-line")).to eq("Setting up 300 hostsRealistic dataHosts come online gradually")
     expect(text("turbo-frame")).to eq("Creating the simulated fleet 33% 100 of 300 hosts1 minute left The hour starts when this is done. Your real serverNormal Answers in 21 ms 14 of 14 hosts online"
@@ -26,13 +26,18 @@ RSpec.describe "Load test page", type: :request do
     expect(page.at_css("a[href^='/load-test/fleet']")).to be_nil
     expect(page.at_css("[data-evaluation-progress-url-value]")["data-evaluation-progress-url-value"]).to eq("/load-test/runs/#{run.id}/progress?was=setting_up")
 
+    checked_in(state: "setting_up", hosts_done: 0, hosts_seconds: 0)
     run.update!(hosts_done: 0, minutes: 240)
     get "/load-test/runs/#{run.id}/progress?was=setting_up"
     expect(text("turbo-frame")).to include("Making the first hosts The 4 hours start when this is done.")
     expect(page.at_css("nav")).to be_nil
-    run.update!(hosts_done: 290)
-    get "/load-test/runs/#{run.id}/progress?was=setting_up"
-    expect(text("turbo-frame")).to include("290 of 300 hostsLess than a minute left")
+    # Only as fast as these hosts were made: a slow server says so.
+    { [ 290, 87 ] => "Less than a minute", [ 100, 117 ] => "About 4 minutes" }.each do |(hosts, seconds), left|
+      checked_in(state: "setting_up", hosts_done: hosts, hosts_seconds: seconds)
+      run.update!(hosts_done: hosts)
+      get "/load-test/runs/#{run.id}/progress?was=setting_up"
+      expect(text("turbo-frame")).to include("#{hosts} of 300 hosts#{left} left")
+    end
   end
 
   it "says so when the real server is slow, or was not well before the test" do
@@ -240,6 +245,7 @@ RSpec.describe "Load test page", type: :request do
         "process" => "Stopped automatically: the simulated server failed. It stopped by itself at 10:49 UTC. This says nothing about your real server.",
         "disk_slow" => "Stopped automatically: the disk was too slow. It did not answer for 5 seconds at 10:49 UTC.",
         [ "disk_used", 2.4.gigabytes.to_i ] => "Stopped automatically: the test used too much disk. It used 2.4 GB and should have needed 1.59 GB.",
+        [ "setup_stuck", 10 ] => "Stopped automatically: the set-up got stuck. It got no further for 10 minutes.",
         [ "setup_time", 10 ] => "Stopped automatically: the set-up took too long. It was not done after 10 minutes.",
         "interrupted" => "Interrupted. The server or the test restarted at 10:49 UTC.",
         "deploy" => "Ended by a deploy. A new version was deployed at 10:49 UTC."

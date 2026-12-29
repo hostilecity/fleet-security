@@ -29,7 +29,7 @@
         <% else %>
           <section class="sheet progress-card" aria-labelledby="setting_up"><h2 id="setting_up">Creating the simulated fleet</h2>
             <progress max="<%= run.hosts %>" value="<%= run.hosts_done %>" aria-labelledby="setting_up"><%= run.hosts_done * 100 / run.hosts %>%</progress>
-            <p class="count"><span><strong><%= number_with_delimiter(run.hosts_done) %></strong> of <%= pluralize(number_with_delimiter(run.hosts), "host") %></span><span class="muted"><%= load_test_time_left(run) %></span></p>
+            <p class="count"><span><strong><%= number_with_delimiter(run.hosts_done) %></strong> of <%= pluralize(number_with_delimiter(run.hosts), "host") %></span><span class="muted"><%= load_test_time_left(run, check_in) %></span></p>
             <p class="muted">The <%= run.minutes == 60 ? "hour starts" : "#{load_test_minutes(run.minutes)} start" %> when this is done.</p></section>
         <% end %>
         <section class="real" aria-labelledby="real_server"><h2 id="real_server">Your real server</h2><%= load_test_real_server(check_in) %>

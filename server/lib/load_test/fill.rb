@@ -1,4 +1,5 @@
 require_relative "paths"
+require_relative "setup_progress"
 require Rails.root.join("lib/fleet_simulator").to_s
 require Rails.root.join("script/benchmark/fleet_benchmark").to_s
 require_relative "exploitation"
@@ -9,11 +10,16 @@ module LoadTest
   # the load test's container. It refuses every other database.
   #
   # The hosts are written in batches of about a second, each its own transaction and sized from the speed of the one before.
-  # After each comes a pause at least as long, and four times as long while the real server is slow to answer.
+  # After each comes a pause: a quarter as long while the real server answers fast, as long when it does not, and four times
+  # as long while it is slow. What it did
+  # so far is in a file for the supervisor (LoadTest::SetupProgress), written anew after every step.
   class Fill < HostCopies
     CYCLE = 200 # with half of the hosts on Ubuntu and a tenth of those with Pro, the distributions repeat after as many
     BATCH_SECONDS = 1.0
-    SLOW_ANSWER_MS = 500
+    BATCH_HOSTS = 5 # at least: each batch costs as much as about one host more, which a slow server would pay for every host
+    FAST_ANSWER_MS = 100 # up to this the real server has room
+    SLOW_ANSWER_MS = 500 # over this it has none
+    LOOK_SECONDS = 0.5   # how often a pause looks again at how fast it answers
     ROUNDS = %i[inventory_snapshots config_snapshots package_snapshots status_events receipts audit_entries].freeze
     # Realistic: the benchmark's history and about 4,450 findings on every host. Light: one round of history, and findings on
     # the first 100 hosts. Half of the hosts run Ubuntu, a tenth of those with Pro.
@@ -28,12 +34,13 @@ module LoadTest
 
     def call
       refuse_any_other_database!
-      done(0)
+      @progress = { hosts: 0, of: @o[:hosts], batches: 0, writing: 0.0, pausing: 0.0, pausing_slow: 0.0 }
+      step
       viewer = Operator.create!(google_uid: "viewer", email: "viewer@example.com", name: "Viewer") # who looks at the simulated fleet (LoadTest::ReadOnly)
       settings_of_the_real_server(viewer)
-      phase("template hosts") { template }
-      phase("#{@o[:hosts]} hosts") { batches }
-      phase("the end") { leave_no_work; bodies; make_safe }
+      phase("template hosts") { @progress[:templates] = seconds { template } }
+      phase("#{@o[:hosts]} hosts") { without_foreign_keys("vulnerability_findings") { batches } }
+      phase("the end") { %i[leave_no_work bodies make_safe].each { |work| send(work); step } }
     end
 
     private
@@ -48,15 +55,31 @@ module LoadTest
 
     def batches
       write { @mine = "h.id IN (#{template_ids})" } # the templates' own history
-      from = size = 1
+      from = 1
+      size = BATCH_HOSTS
       while from <= @o[:hosts]
         to = [ from + size - 1, @o[:hosts] ].min
         took = write { hosts(from, to) { |ids| @mine = ids.empty? ? "false" : "h.id BETWEEN #{ids.min} AND #{ids.max}" } }
-        done(to)
+        @progress[:hosts] = to
+        step
         from = to + 1
-        size = (size * BATCH_SECONDS / took).floor.clamp(1, size * 2)
+        size = [ [ (size * BATCH_SECONDS / took).floor, size * 2 ].min, BATCH_HOSTS ].max
       end
     end
+
+    # A host has 4,450 findings, and for each the database would look up the host and the advisory again, a quarter of all the
+    # work. They are copies of rows that were checked. The keys come back before anything else uses the database, and that
+    # checks every row once. Every other trigger stays.
+    def without_foreign_keys(table)
+      keys = @conn.select_rows("SELECT conname, pg_get_constraintdef(oid) FROM pg_constraint WHERE contype = 'f' AND conrelid = #{q(table)}::regclass ORDER BY conname")
+      run_sql("ALTER TABLE #{table} #{keys.map { |name, _| "DROP CONSTRAINT #{name}" }.join(', ')}")
+      yield
+      run_sql("ALTER TABLE #{table} #{keys.map { |name, definition| "ADD CONSTRAINT #{name} #{definition}" }.join(', ')}")
+      step
+    end
+
+    # A template takes many seconds on a slow server.
+    def template_host(...) = super.tap { step }
 
     # When a host counts as online, and what the server asks of agents.
     def settings_of_the_real_server(actor)
@@ -79,20 +102,48 @@ module LoadTest
 
     # One batch, and the pause after it. The block writes its hosts and says which they are.
     def write
-      started = FleetBenchmark.clock
-      ApplicationRecord.transaction do
-        yield
-        @batch_size = @conn.select_value("SELECT count(*) FROM hosts h WHERE #{mine}")
-        current_state
-        packages
-        history
-        results
-        as_reported
-        tasks_and_audit
-      end
-      took = FleetBenchmark.clock - started
-      sleep(answer_ms > SLOW_ANSWER_MS ? took * 4 : took)
+      took = seconds { ApplicationRecord.transaction { batch { yield } } }
+      @progress[:batches] += 1
+      @progress[:writing] += took
+      pause(took)
       took
+    end
+
+    # The pause after a batch that took so long. It gets longer when the real server slows down meanwhile.
+    def pause(took)
+      paused = 0.0
+      while (left = (took * pause_share) - paused) > 0.001
+        slow = answer_ms > SLOW_ANSWER_MS
+        part = [ left, LOOK_SECONDS ].min
+        sleep(part)
+        paused += part
+        @progress[:pausing] += part
+        @progress[:pausing_slow] += part if slow
+      end
+    end
+
+    def pause_share
+      if answer_ms > SLOW_ANSWER_MS then 4
+      elsif answer_ms > FAST_ANSWER_MS then 1
+      else 0.25
+      end
+    end
+
+    def batch
+      yield
+      @batch_size = @conn.select_value("SELECT count(*) FROM hosts h WHERE #{mine}")
+      current_state
+      packages
+      history
+      results
+      as_reported
+      tasks_and_audit
+    end
+
+    def seconds
+      started = FleetBenchmark.clock
+      yield
+      FleetBenchmark.clock - started
     end
 
     def payloads = @payloads ||= Reports.new(shares, @o[:name])
@@ -101,6 +152,7 @@ module LoadTest
     def more_data
       Exploitation.import!(@o[:advisories_per_source]) if @o[:advisories_per_source].positive?
       AdvisoryImport.update_all(full: true)
+      step
     end
 
     # The copied hosts' stored reports as their own agents send them, so that those change nothing: each host's own name and
@@ -152,7 +204,8 @@ module LoadTest
       system("sync", "--file-system", Paths::POSTGRES, exception: true)
     end
 
-    def done(hosts) = File.write(Paths::PROGRESS, hosts.to_s)
+    # It gets on: the supervisor ends a set-up without a step for long.
+    def step = SetupProgress.write(@progress)
 
     def answer_ms = File.read(Paths::ANSWER).to_i
 

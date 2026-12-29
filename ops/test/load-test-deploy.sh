@@ -96,7 +96,7 @@ PG
 echo "$out"
 expect "PostgreSQL runs in the finished image" "libraries: all found|locale: äö|time zone: 2027-07-01 14:00:00|CREATE EXTENSION|sum: 10000100000" "$(head -n 5 <<< "$out" | paste -sd '|')"
 contains "and the system knows its package" "broken: 0" "$out"
-contains "the tab offers a test" "Set-up about 2 minutes Start test" "$(tab)"
+contains "the tab offers a test" "Set-up about 3 minutes Start test" "$(tab)"
 expect "PostgreSQL's server is in the image, without a cluster" "yes no" \
   "$(in_test sh -c 'ls /usr/lib/postgresql/*/bin/initdb > /dev/null 2>&1 && echo yes || echo no; ls -d /var/lib/postgresql/*/main > /dev/null 2>&1 && echo yes || echo no' | xargs)"
 # shellcheck disable=SC2016 # expanded in the container

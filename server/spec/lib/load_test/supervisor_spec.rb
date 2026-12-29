@@ -12,15 +12,16 @@ RSpec.describe LoadTest::Supervisor do
   let(:supervisor) { described_class.new(socket:, output:, leave: -> { left << :exit; throw :exit }) }
   let(:data) { LoadTest::Paths::DATA }
   let(:ended_file) { LoadTest::Paths::ENDED }
-  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, answered: nil, numbers: { hosts_online: 290, requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false }, last_lines: [ "PANIC: no space" ]) }
+  let(:copy) { instance_double(LoadTest::Copy, start: nil, filled: nil, ended: nil, hosts_done: 40, hosts_seconds: 12, answered: nil, numbers: { hosts_online: 290, requests_due: 6.0, requests_answered: 6.0, own_limit: false, behind: false }, last_lines: [ "PANIC: no space" ]) }
   let(:run) { { "id" => 7, "hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual" } }
   let(:now) { [ 1_000.0 ] }
   let(:in_time) { instance_double(Process::Status, signaled?: false, exitstatus: 1) } # du says 1 when files went meanwhile
   let(:too_late) { instance_double(Process::Status, signaled?: false, exitstatus: 137) }
   let(:disk) { { free: 64 * LoadTest::Limits::GB } }
 
-  before do
+  before do |example|
     stub_const("LoadTest::Paths::DATA", File.join(dir, "load-test"))
+    { PROGRESS: "progress.json", SAID: "said", ANSWER: "answer-ms" }.each { |name, file| stub_const("LoadTest::Paths::#{name}", File.join(dir, "load-test", file)) } unless example.metadata[:real_paths]
     stub_const("LoadTest::Paths::ENDED", File.join(dir, "ended.json"))
     stub_const("LoadTest::Paths::PAGES", File.join(dir, "copy.sock"))
     stub_const("ENV", ENV.to_h.merge("LOAD_TEST_DEPLOY_CORES" => "4", "LOAD_TEST_DEPLOY_MEMORY_MB" => "16000", "LOAD_TEST_LIMIT_MB" => "8000"))
@@ -59,6 +60,12 @@ RSpec.describe LoadTest::Supervisor do
   def told(minutes: 60, id: 7) = { command: "run", run: run.merge("minutes" => minutes, "id" => id), server: { "web_processes" => 2 } }
 
   # A supervisor that runs the test, having heard of it in one check-in.
+  # What the fill writes down.
+  def set_up(**progress)
+    FileUtils.mkdir_p(data)
+    LoadTest::SetupProgress.write(progress)
+  end
+
   def in_test
     app_answering(told) { supervisor.turn }
     expect(copy).to have_received(:start)
@@ -269,11 +276,42 @@ RSpec.describe LoadTest::Supervisor do
       expect(written).to include("reason" => "time", "figure" => 60)
     end
 
-    it "ends when the set-up takes too long" do
+    it "lets a set-up take as long as it needs while it gets on, and ends one that got no further for 10 minutes" do
+      in_test
+      6.times do |step|
+        set_up(hosts: step, of: 300, batches: step, writing: 1, pausing: 1, pausing_slow: 0)
+        app_answering(told) { expect(exits?).to be(false) }
+        now[0] += 599
+        app_answering(told) { expect(exits?).to be(false) }
+      end
+      now[0] += 1
+      app_answering(told) { expect(exits?).to be(true) }
+      expect(written).to include("reason" => "setup_stuck", "figure" => 10)
+      expect(output.string).to include("set-up: 5 of 300 hosts made in 5 batches")
+    end
+
+    it "ends one that never began" do
       in_test
       now[0] += 600
       app_answering(told) { expect(exits?).to be(true) }
-      expect(written).to include("reason" => "setup_time", "figure" => 10)
+      expect(written).to include("reason" => "setup_stuck", "figure" => 10)
+    end
+
+    it "says in its log what the set-up spent its time on, once, when it is done" do
+      in_test
+      set_up(hosts: 300, of: 300, batches: 30, writing: 40, pausing: 41, pausing_slow: 0)
+      app_answering(told) { exits? }
+      expect(output.string).not_to include("set-up:")
+      allow(copy).to receive(:filled).and_return(true)
+      2.times { app_answering(told) { exits? } }
+      expect(output.string.scan(/set-up: 300 of 300 hosts/).size).to eq(1)
+    end
+
+    it "says so at its next start when it was killed" do
+      in_test
+      set_up(hosts: 7, of: 300, batches: 1, writing: 1, pausing: 1, pausing_slow: 0)
+      supervisor.send(:clean_up)
+      expect(output.string).to include("set-up: 7 of 300 hosts")
     end
 
     it "ends 30 seconds after the last answer, whatever the reason there was none" do
@@ -353,10 +391,10 @@ RSpec.describe LoadTest::Supervisor do
     end
   end
 
-  it "deletes one fixed folder and the copy's socket, and keeps everything else of a test in that folder" do
+  it "deletes one fixed folder and the copy's socket, and keeps everything else of a test in that folder", :real_paths do
     folder = Rails.root.join("lib/load_test/paths.rb").read
     expect(folder).to include('DATA = "/data/load-test".freeze', 'PAGES = "/run/load-test/copy/copy.sock".freeze')
-    expect([ LoadTest::Paths::POSTGRES, LoadTest::Paths::SOCKETS, LoadTest::Paths::PROGRESS, LoadTest::Paths::ANSWER, LoadTest::Copy::LOG, LoadTest::Copy::TEMPORARY ]).to all(start_with("/data/load-test/"))
+    expect([ LoadTest::Paths::POSTGRES, LoadTest::Paths::SOCKETS, LoadTest::Paths::PROGRESS, LoadTest::Paths::SAID, LoadTest::Paths::ANSWER, LoadTest::Copy::LOG, LoadTest::Copy::TEMPORARY ]).to all(start_with("/data/load-test/"))
     expect(folder).not_to include("ENV")
   end
 end

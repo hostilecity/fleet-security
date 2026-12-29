@@ -4,6 +4,7 @@ require "open3"
 require "openssl"
 require "securerandom"
 require_relative "paths"
+require_relative "setup_progress"
 
 module LoadTest
   # A test's own processes: a PostgreSQL server, the fill (bin/load-test-fill), and once that is done a copy of the server
@@ -72,10 +73,13 @@ module LoadTest
       nil
     end
 
-    def hosts_done = File.exist?(Paths::PROGRESS) ? File.read(Paths::PROGRESS).to_i : 0
+    def hosts_done = SetupProgress.read.fetch(:hosts, 0)
+
+    # How long these hosts took with the pauses, the templates left out.
+    def hosts_seconds = SetupProgress.read.values_at(:writing, :pausing).sum(&:to_f).round
 
     # How long the real server's last answer took: the fill pauses for longer while it is slow.
-    def answered(milliseconds) = File.write(Paths::ANSWER, milliseconds.to_s)
+    def answered(milliseconds) = SetupProgress.answered(milliseconds)
 
     # The end of its log, for the container's own.
     def last_lines = File.readlines(LOG).last(30)
