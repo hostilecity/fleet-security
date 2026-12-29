@@ -4,6 +4,27 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Installing with Docker Compose, and the security documents (#581, #584)
+
+**One check before it, and no migration.** This server's deployment works as before. Three files that it shares with the new installation changed: the container's start script reads a secret from a file when `<NAME>_FILE` names one, the database password reaches PostgreSQL's client in another form, so that any sign in it is taken as it is, and the image can be built for another user number, which stays 1000 here.
+
+**Before the merge,** on the server, as the deploy user:
+
+1. Look that the last backup succeeded: `~/.local/share/fleet-cmdb/backup/docker.sh list` ends with a set from the last day, and `/health` has `"backup":"ok"`. The backup gives PostgreSQL the password exactly as it is set, as this version does, so a good backup shows that it works.
+2. Ask whether the old version reads the password as it is set. This prints `yes` or `no`, never the password:
+
+   ```sh
+   docker exec fleet-cmdb ruby -ryaml -e 'set = ENV["DATABASE_PASSWORD"].to_s; read = YAML.unsafe_load("password: #{set}")["password"].to_s rescue nil; puts read == set ? "yes" : "no"'
+   ```
+
+`yes`: merge. `no`: the new version would send another password than the old one, and since a deploy removes the old container first, the server would be down until you roll back. So first give the role `cmdb` a new password of letters and digits that starts with a letter, in PostgreSQL and in GitHub, and deploy that ([configuration.md](configuration.md), `DATABASE_PASSWORD`). Then ask again.
+
+**It is `no` for a password that** has a space at either end; is in quotes; has ` #` or `: ` inside; starts with a sign that means something in YAML (`#`, `*`, `&`, `!`, `%`, `@`, `` ` ``, `{`, `[`, `|`, `>`, `:`, or `-` and a space); is `null`, `~`, `yes`, `no`, `on` or `off`; or is a number written in a special way, such as `0123`, `0x1F`, `1_000`, `1,000`, `1:30`, `+15` or `1.50`. Other letters, digits and signs are read as they are.
+
+- **After it,** check that the dashboard opens and `/health` answers. Should the database refuse the password, roll back.
+- **The next agent release** also publishes a bill of materials. That part of the release workflow has not run yet: look at it when you make one ([releases.md](../releases.md)).
+- **Rolling back.** Run the Deploy run before this one again. Nothing is stored that the older code does not know, except the audit entry "Encryption key replaced", which only the Compose installation writes.
+
 ## Overview, host list, CVEs, exceptions and alerts in the dashboard, exports, dark theme, and what a host is for (one deploy)
 
 **No step before it,** but deploy the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy) first. These changes are deployed together. The sixteen migrations run in the order of their numbers, before the server answers. They add four small tables, and columns that are empty or have a constant default, so no row is rewritten. Three things read a table: the checks on `hosts`, four indexes on the hosts' summaries (2 s for all of it with 100,000 hosts), and an index on the advisories (under a second for 60,000). Each part is described in its section below.

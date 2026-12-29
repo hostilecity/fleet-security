@@ -16,6 +16,7 @@ How to work on this repository. Keep context small: read what a task needs, not 
 
 - Server (`server/`): use Ruby 3.4.13 through chruby (not the macOS system Ruby). `bin/setup`, then `bin/ci` (rubocop, brakeman, bundler-audit, RSpec). See `server/README.md`.
 - Agent (`agent/`): `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`.
+- Security documents (`docs/security/`): `ruby script/data-dictionary.rb` after a change to a request schema or the fact manifest, and `ruby script/check-security-docs.rb` after renaming a file, test or setting they cite. Both run on every pull request.
 - Backlog tooling: `ruby docs/backlog/import.rb check` validates `docs/backlog/issues.yml` and the specs.
 
 ## Non-negotiables

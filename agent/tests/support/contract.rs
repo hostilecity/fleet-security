@@ -74,9 +74,60 @@ pub fn errors(version: &str, name: &str, value: &Value) -> Vec<String> {
         .collect()
 }
 
-/// Panics with every validation error unless `value` conforms to the schema.
+/// The fields of `value` the schema does not declare, as JSON pointers. The schemas leave unknown fields valid,
+/// so that an older server accepts a newer agent (DEC-08), and a validator therefore says nothing about them.
+pub fn undeclared(version: &str, name: &str, value: &Value) -> Vec<String> {
+    let mut found = Vec::new();
+    collect_undeclared(&[&schema(version, name)], value, "", &mut found);
+    found
+}
+
+/// `schemas` are the ones that describe `value`: one, or each branch of an `anyOf`.
+fn collect_undeclared(schemas: &[&Value], value: &Value, at: &str, found: &mut Vec<String>) {
+    let mut branches = Vec::new();
+    for schema in schemas {
+        branches.push(*schema);
+        branches.extend(schema["anyOf"].as_array().into_iter().flatten());
+    }
+    let sub = |keyword: &str| -> Vec<&Value> {
+        let subs = branches.iter().filter_map(|s| s.get(keyword));
+        subs.filter(|s| s.is_object()).collect()
+    };
+    match value {
+        Value::Object(fields) => {
+            for (key, field) in fields {
+                let at = format!("{at}/{key}");
+                let declared = branches.iter().filter_map(|s| s["properties"].get(key));
+                let mut declared: Vec<&Value> = declared.collect();
+                if declared.is_empty() {
+                    declared = sub("additionalProperties");
+                }
+                if declared.is_empty() {
+                    found.push(at);
+                } else {
+                    collect_undeclared(&declared, field, &at, found);
+                }
+            }
+        }
+        Value::Array(items) => {
+            let item_schemas = sub("items");
+            for (i, item) in items.iter().enumerate() {
+                collect_undeclared(&item_schemas, item, &format!("{at}/{i}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// Panics with every validation error unless `value` conforms to the schema. What the agent sends (a
+/// `.request`) must also have no field the schema leaves out: the data dictionary for security reviewers
+/// (`docs/security/data-dictionary.md`) is generated from the schemas and says it lists every field.
 pub fn assert_conforms(version: &str, name: &str, value: &Value) {
-    let errors = errors(version, name, value);
+    let mut errors = errors(version, name, value);
+    if name.ends_with(".request") {
+        let undeclared = undeclared(version, name, value);
+        errors.extend(undeclared.iter().map(|at| format!("{at} is not declared")));
+    }
     assert!(
         errors.is_empty(),
         "payload does not conform to schemas/{version}/{name}:\n  {}",
