@@ -81,7 +81,7 @@ fn every_fact_of_the_manifest_is_in_the_result_and_none_is_unsupported() {
         .filter(|(k, f)| f.state() == State::Unsupported && !ubuntu_only(k))
         .map(|(k, _)| k.as_str())
         .collect();
-    // Only a named key with no reader may be unsupported (none today: the published manifest has 99
+    // Only a named key with no reader may be unsupported (none today: the published manifest has 172
     // facts and every one has a reader).
     assert!(
         unsupported
@@ -126,6 +126,16 @@ fn a_stock_debian_13_host() {
     );
     assert_eq!(ok(&facts, "users.uid0"), json!(["root"]));
     assert_eq!(ok(&facts, "users.login"), json!(["admin", "root"]));
+    // The kernel: Debian's cloud kernel is built without some of the drivers.
+    assert_eq!(ok(&facts, "sysctl.net.ipv4.ip_forward"), json!(0));
+    assert_eq!(ok(&facts, "sysctl.net.ipv6.conf.all.accept_ra"), json!("1"));
+    assert_eq!(ok(&facts, "sysctl_files.differences"), json!([]));
+    assert_eq!(ok(&facts, "kernel_module.sctp"), json!("not_blocked"));
+    assert_eq!(ok(&facts, "kernel_module.hfs"), json!("not_in_kernel"));
+    // The mounts: /tmp is in memory, and /home is on the one partition.
+    assert_eq!(ok(&facts, "mount.tmp.partition"), json!("separate"));
+    assert_eq!(ok(&facts, "mount.tmp.noexec"), json!("not_set"));
+    assert_eq!(ok(&facts, "mount.home.nodev"), json!("not_mounted"));
     // File attributes: owner and group by name, mode in octal.
     assert_eq!(
         ok(&facts, "file:/etc/shadow"),

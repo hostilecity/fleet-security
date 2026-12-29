@@ -1,0 +1,27 @@
+{
+  "host": {
+    "id": 1201,
+    "hostname": "vm-01.example.lan",
+    "enrollment_state": "active",
+    "package_report_received_at": "2026-12-27T08:00:02Z",
+    "caveats": [
+      {
+        "code": "snaps_installed",
+        "scope": "host"
+      }
+    ]
+  },
+  "known": true,
+  "not_known_because": null,
+  "unreadable": false,
+  "package_count": 412,
+  "skipped_count": 0,
+  "packages": [
+    {
+      "name": "openssl",
+      "architecture": "amd64",
+      "source_package": "openssl"
+    }
+  ],
+  "next_cursor": "eyJleGFtcGxlIjoiY3Vyc29yIn0"
+}

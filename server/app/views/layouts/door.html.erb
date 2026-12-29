@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<%# Sign-in (docs/mockups/enterprise/sign-in.html): the form, and a panel of unlit lamps with one lit. %>
+<html lang="en" data-theme="light">
+  <head>
+    <%= render "layouts/head" %>
+  </head>
+
+  <body>
+    <div class="door">
+      <div class="door-form">
+        <header><span class="brand"><%= render "layouts/brand" %></span></header>
+        <main id="main">
+          <%= render "layouts/notices" %>
+          <%= yield %>
+        </main>
+        <footer><%= link_to "Privacy", privacy_path %></footer>
+      </div>
+      <div class="door-panel" aria-hidden="true">
+        <svg><defs><pattern id="sockets" width="44" height="44" patternUnits="userSpaceOnUse"><circle class="socket" cx="22" cy="22" r="10"/></pattern></defs>
+          <rect width="100%" height="100%" fill="url(#sockets)"/><rect class="ground" x="176" y="264" width="44" height="44"/><circle class="glow" cx="198" cy="286" r="24"/><circle class="lit" cx="198" cy="286" r="11"/></svg>
+      </div>
+    </div>
+  </body>
+</html>

@@ -1090,7 +1090,7 @@
     - "The owner has approved the screens, and the index records what was decided."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Which of the proposed directions to build."]
+  questions: []
 
 - key: UX-SHELL
   title: "FR-6.1: grouped navigation, page headers and a responsive app shell"
@@ -1286,7 +1286,7 @@
     - "Exceptions end by themselves at expiry, and one page lists all in force and due."
   blocked_by: []
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Whether 365 days is the right maximum."]
+  questions: []
 
 - key: EXPORT-CSV
   title: "FR-6.7: CSV and JSON exports of hosts, findings, compliance and audit"
@@ -1439,6 +1439,20 @@
     - "The Debian 13 and Ubuntu 26.04 rule files gain rules for each recommendation those facts can answer, with pass, fail and not readable covered by fixtures."
     - "The agent's unit gains no privilege and its exposure score does not rise."
   blocked_by: []
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: []
+
+- key: CIS-KERNEL-IFACES
+  title: "FR-6.9: interfaces whose own kernel settings are looser than the checks"
+  milestone: 9
+  labels: ["area:agent", "area:server"]
+  covers: [FR-6.9]
+  goal: "A host does not look hardened when one of its network interfaces is not."
+  done:
+    - "The agent reports the interfaces whose effective forwarding, source check, redirect, source route or router advertisement setting is looser than the checks ask for, and names each setting."
+    - "Both rule files gain a rule on it, and an interface that cannot be read makes it not readable."
+    - "Container interfaces that come and go do not write a new snapshot for each."
+  blocked_by: [CIS-KERNEL]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 

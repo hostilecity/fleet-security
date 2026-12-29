@@ -62,10 +62,11 @@ await sign_in()
 async function usual() {
   await go(`${fleet}/`)
   const menu = await run(`[...document.querySelectorAll("header nav a")].map((link) => link.textContent)`)
-  check("the menu", ["Fleet", "Tasks", "Compliance", "Risk", "Rules", "Data sources", "Agents", "Audit log"], menu)
+  check("the menu", ["Hosts", "Findings", "Decisions", "Results", "Rules", "Tasks", "Agents", "Data sources", "Audit log"], menu)
+  const headings = { Decisions: "Decisions due", Results: "Compliance results" } // the others are their entry's word
   for (const entry of menu) {
     const path = await run(`(() => { const link = [...document.querySelectorAll("header nav a")].find((a) => a.textContent === ${JSON.stringify(entry)}); window.left = true; link.click(); return link.pathname })()`)
-    await until(`the menu opens ${entry}`, 20, `${loaded(path)} && ${heading} === ${JSON.stringify(entry)}`)
+    await until(`the menu opens ${entry}`, 20, `${loaded(path)} && ${heading} === ${JSON.stringify(headings[entry] ?? entry)}`)
   }
   await go(`${fleet}/`)
   await run(`window.left = true; document.querySelector("thead a[href]").click()`)
@@ -128,7 +129,7 @@ async function usual() {
   await sleep(17_000)
   check("and goes on saying that it refreshes", "Refreshes every 10 seconds", await run(label))
   execSync(THAW)
-  await until("it becomes the page once that works", 30, `${heading} === "Fleet"`)
+  await until("it becomes the page once that works", 30, `${heading} === "Hosts"`)
   await go(packages)
   await run(`window.same = true`)
   await send("Network.clearBrowserCookies")

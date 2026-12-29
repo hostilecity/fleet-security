@@ -21,13 +21,13 @@ RSpec.describe "Task cancellation", type: :request do
     task = create_task(task_host, operator: creator)
     post "/tasks/#{task.id}/cancel"
     expect(response).to have_http_status(:forbidden)
-    expect(page.at_css("#dialog_title").text).to eq("Cancel task ##{task.id} on #{task.host.name}?")
+    expect(page.at_css("#page_title").text).to eq("Cancel task ##{task.id} on #{task.host.name}?")
     expect(page.at_css("#cancel_form input[name=second_factor_code]")).to be_present
     expect(task.reload.state).to eq("queued")
     post "/tasks/batches/#{task.task_batch_id}/cancel", params: { second_factor_code: "000000" }
     expect(response).to have_http_status(:forbidden)
     expect(page.at_css("#cancel_form .error-text").text).to start_with("That code was not accepted, and nothing was done.")
-    expect(page.at_css("#dialog_title").text).to eq("Cancel the rest of batch #{task.task_batch_id}?")
+    expect(page.at_css("#page_title").text).to eq("Cancel the rest of batch #{task.task_batch_id}?")
     expect(task.reload.state).to eq("queued")
     expect(AuditEntry.where(action: Audit::Actions::SECOND_FACTOR_STEP_UP_FAILED).sole.changeset["purpose"]).to eq("cancel_task")
   end
@@ -95,13 +95,13 @@ RSpec.describe "Task cancellation", type: :request do
   end
 
   describe "the confirmation (mockup cancel.html)" do
-    def dialog = page.at_css(".dialog")
+    def dialog = page.at_css(".confirm")
 
     it "says what a cancel does in each state, with the button named by what it can do, and writes nothing" do
       queued = create_task(task_host(name: "sim-028"), operator: creator)
       get "/tasks/#{queued.id}/cancel"
       expect(response).to have_http_status(:ok)
-      expect(dialog.at_css("h2").text).to eq("Cancel task ##{queued.id} on sim-028?")
+      expect(dialog.at_css("h1").text).to eq("Cancel task ##{queued.id} on sim-028?")
       expect(dialog.text).to include("sim-028 will never receive it")
       expect(dialog.at_css("button[type=submit]").text).to eq("Cancel task")
       expect(dialog.at_css("form")["action"]).to eq("/tasks/#{queued.id}/cancel")
@@ -115,7 +115,7 @@ RSpec.describe "Task cancellation", type: :request do
 
       stoppable = run(create_task(task_host, operator: creator))
       get "/tasks/#{stoppable.id}/cancel"
-      expect(dialog.at_css("h2").text).to start_with("Stop task ##{stoppable.id}")
+      expect(dialog.at_css("h1").text).to start_with("Stop task ##{stoppable.id}")
       expect(dialog.at_css("button[type=submit]").text).to eq("Stop task")
       expect(dialog.at_css("a.btn").text).to eq("Let it run")
 
@@ -123,7 +123,7 @@ RSpec.describe "Task cancellation", type: :request do
       batch = create_task_batch(hosts, type: "apply_package_updates", operator: creator)
       unstoppable = run(batch.tasks.first)
       get "/tasks/#{unstoppable.id}/cancel"
-      expect(dialog.at_css("h2").text).to eq("Task ##{unstoppable.id} on sim-027 cannot be stopped")
+      expect(dialog.at_css("h1").text).to eq("Task ##{unstoppable.id} on sim-027 cannot be stopped")
       expect(dialog.text).to include("It will keep running until it finishes", "stop the 1 task in batch #{batch.batch.id} that has not started (sim-028)")
       expect(dialog.at_css("button[type=submit]").text).to eq("Cancel what has not started")
       expect(dialog.at_css("a.btn").text).to eq("Close")
@@ -134,7 +134,7 @@ RSpec.describe "Task cancellation", type: :request do
       expect(dialog.at_css("button[type=submit]").text).to eq("Record a cancel request anyway")
       lone.request_cancel!(operator:)
       get "/tasks/#{lone.id}/cancel"
-      expect(dialog.at_css("h2").text).to eq("Cancel was already requested for task ##{lone.id}")
+      expect(dialog.at_css("h1").text).to eq("Cancel was already requested for task ##{lone.id}")
       expect(dialog.css("form")).to be_empty
 
       batch.tasks.last.cancel!(actor: operator)
@@ -143,7 +143,7 @@ RSpec.describe "Task cancellation", type: :request do
 
       queued.cancel!(actor: operator)
       get "/tasks/#{queued.id}/cancel"
-      expect(dialog.at_css("h2").text).to eq("Task ##{queued.id} on sim-028 has finished")
+      expect(dialog.at_css("h1").text).to eq("Task ##{queued.id} on sim-028 has finished")
       expect(dialog.css("form")).to be_empty
     end
 
@@ -158,7 +158,7 @@ RSpec.describe "Task cancellation", type: :request do
       post "/tasks/#{task.id}/cancel", params: code.merge(seen:)
       expect(response).to have_http_status(:conflict)
       expect(page.at_css(".notice.flash").text).to start_with("Nothing was done: task ##{task.id} is running now")
-      expect(page.at_css("#dialog_title").text).to eq("Task ##{task.id} on sim-027 cannot be stopped")
+      expect(page.at_css("#page_title").text).to eq("Task ##{task.id} on sim-027 cannot be stopped")
       expect([ task.reload.cancel_requested?, sibling.reload.state ]).to eq([ false, "queued" ])
       post "/tasks/#{task.id}/cancel", params: { seen: page.at_css("#cancel_form input[name=seen]")["value"] }
       expect(response).to redirect_to("/tasks/#{task.id}")
@@ -189,12 +189,12 @@ RSpec.describe "Task cancellation", type: :request do
 
       TaskCancellation.cancel_batch!(result.batch, operator:)
       get "/tasks/batches/#{result.batch.id}/cancel"
-      expect(page.at_css("#dialog_title").text).to eq("Nothing left to cancel in batch #{result.batch.id}")
-      expect(page.at_css(".dialog").text).to include("Cancel was already requested for the 2 running tasks")
+      expect(page.at_css("#page_title").text).to eq("Nothing left to cancel in batch #{result.batch.id}")
+      expect(page.at_css(".confirm").text).to include("Cancel was already requested for the 2 running tasks")
       running.succeed!(actor: running.host, exit_status: 0)
       already.succeed!(actor: already.host, exit_status: 0)
       get "/tasks/batches/#{result.batch.id}/cancel"
-      expect(page.at_css(".dialog").text).to include("Every task has finished.")
+      expect(page.at_css(".confirm").text).to include("Every task has finished.")
     end
 
     it "is reached from the task and batch pages, and shows a passed second factor instead of the code box" do

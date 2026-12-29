@@ -62,6 +62,7 @@ Rails.application.routes.draw do
     scope "api/operator/v1", module: "operator_api/v1", as: "operator_api_v1" do
       # OP-HOSTS (#347): pre-register, read, re-enroll, and retire. Any other :id falls through to not_found.
       get "hosts", to: "hosts#index", format: false
+      get "cis-exceptions", to: "cis_exceptions#index", format: false # #550: the exceptions in force and suspended
       post "hosts", to: "hosts#create", format: false
       constraints(id: /\d{1,18}/) do
         get "hosts/:id", to: "hosts#show", format: false
@@ -70,12 +71,26 @@ Rails.application.routes.draw do
         post "hosts/:id/retire", to: "hosts#retire", format: false
         # OP-COMPLIANCE (#348): the host's CIS-aligned summary and vulnerability bucket counts.
         get "hosts/:id/compliance", to: "compliance#show", format: false
+        # API-FINDINGS (ADR 0041): a host's findings, installed packages and CIS-aligned results.
+        get "hosts/:id/findings", to: "findings#host", format: false
+        get "hosts/:id/packages", to: "packages#index", format: false
+        get "hosts/:id/cis-results", to: "cis_results#index", format: false
+        # SBOM-EXPORT (#570): the installed packages as a CycloneDX or SPDX document.
+        get "hosts/:id/sbom", to: "sboms#show", format: false
       end
+      # API-FINDINGS: the fleet's findings and what changed since, and the answer for one CVE. Any text up to 64 characters
+      # reaches the CVE action, which says what an id looks like.
+      get "findings", to: "findings#index", format: false
+      get "cves/:id", to: "cves#show", format: false, constraints: { id: %r{[^/]{1,64}} }
       # CIS-TREND (#552): the fleet's daily compliance totals for a range of days.
       get "compliance/daily-totals", to: "compliance_daily_totals#index", format: false
       match "", to: "base#not_found", via: :all
       match "*path", to: "base#not_found", via: :all, format: false
     end
+
+    # OPS-METRICS (#580, ADR 0045): Prometheus metrics, at the path Prometheus asks for by default, with the operator API's
+    # checks: a service credential with metrics:read.
+    get "metrics", to: "operator_api/v1/metrics#show", format: false
   end
 
   # Dashboard, on the dashboard hostname only. Every controller requires a signed-in operator unless it opts

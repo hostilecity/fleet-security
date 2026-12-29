@@ -13,9 +13,14 @@ module OperatorApi
     # - A token is in the response body only, once, with Cache-Control: no-store. No agent credential is ever returned,
     #   and reads never include the machine identifier.
     class HostsController < BaseController
+      include ListParameters
+
       PAGE_SIZE = 50
-      # hostname, include_retired, after: anything else in a list's query is refused, so a typo fails loudly.
+      # hostname, or all=true for the fleet (API-FINDINGS #553, ADR 0041), which also takes limit: anything else in a list's query
+      # is refused, so a typo fails loudly, and so is a request with neither, so a script with an empty hostname never
+      # gets the fleet.
       LIST_PARAMETERS = %w[hostname include_retired after].freeze
+      FLEET_PARAMETERS = %w[all include_retired after limit].freeze
       CURSOR = /\A\d{1,18}\z/
       # Transaction-level advisory locks, taken only by pre-registration, in this order, after the credential's share
       # lock: the lineage's (so the pending-host cap is exact under concurrent requests), then the hostname's (so two
@@ -100,15 +105,17 @@ module OperatorApi
       end
 
       # GET /hosts?hostname=: the hosts with that hostname (normalised), by id, PAGE_SIZE at a time after the cursor.
-      # Never the fleet: hostname is required. Retired hosts only with include_retired=true.
+      # With all=true instead, every host, limit at a time. Retired hosts only with include_retired=true.
       def index
-        hostname, include_retired, after = list_parameters
-        scope = Host.where(hostname:)
+        fleet = request.query_parameters["all"] == "true"
+        hostname, include_retired, after = fleet ? fleet_parameters : list_parameters
+        page_size = fleet ? limit_parameter(request.query_parameters) : PAGE_SIZE
+        scope = fleet ? Host.all : Host.where(hostname:)
         scope = scope.in_fleet unless include_retired
         scope = scope.where(Host.arel_table[:id].gt(after)) if after
-        hosts = HostDistribution.scope(scope).order(:id).limit(PAGE_SIZE + 1).includes(:liveness).to_a
-        page = hosts.first(PAGE_SIZE)
-        render json: { hosts: page.map { |host| host_json(host, HostDistribution.of(host)) }, next_after: hosts.size > PAGE_SIZE ? page.last.id : nil }
+        hosts = HostDistribution.scope(scope).order(:id).limit(page_size + 1).includes(:liveness).to_a
+        page = hosts.first(page_size)
+        render json: { hosts: page.map { |host| host_json(host, HostDistribution.of(host)) }, next_after: hosts.size > page_size ? page.last.id : nil }
       end
 
       # GET /hosts/:id: any host, retired included.
@@ -203,19 +210,26 @@ module OperatorApi
         raise OperatorApi::InvalidRequest.new("Unknown query parameter: #{unknown.first.to_s.gsub(/[[:cntrl:]]/, '').truncate(64)}.") if unknown.any?
 
         hostname = Host.normalize_hostname(query["hostname"].is_a?(String) ? query["hostname"] : nil)
-        raise OperatorApi::InvalidRequest.new("The hostname query parameter is required: this endpoint never lists the fleet.") if hostname.blank?
+        raise OperatorApi::InvalidRequest.new("The hostname query parameter is required: send all=true instead to list every host.") if hostname.blank?
         # The model's rules, before any query: no host can have another hostname, and a NUL never reaches PostgreSQL.
         unless hostname.length <= 253 && hostname.match?(Host::HOSTNAME_FORMAT)
           raise AgentApi::ValidationFailed.new("hostname must be a hostname of RFC 1123 labels, at most 253 characters.")
         end
 
+        [ hostname, *place(query) ]
+      end
+
+      def fleet_parameters = [ nil, *place(list_query(*FLEET_PARAMETERS)) ]
+
+      # Whether retired hosts are listed, and the host id to go on after.
+      def place(query)
         include_retired = { nil => false, "false" => false, "true" => true }.fetch(query["include_retired"]) do
           raise AgentApi::ValidationFailed.new("include_retired must be true or false.")
         end
         after = query["after"]
         raise AgentApi::ValidationFailed.new("after must be a host id from next_after.") unless after.nil? || (after.is_a?(String) && after.match?(CURSOR))
 
-        [ hostname, include_retired, after&.to_i ]
+        [ include_retired, after&.to_i ]
       end
     end
   end

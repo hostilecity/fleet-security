@@ -1,7 +1,8 @@
 <% version = @rollout.agent_release.version %>
 <% content_for :title, "Resume the rollout to #{version}" %>
-<div class="dialog" role="dialog" aria-labelledby="dialog_title">
-  <h2 id="dialog_title">Resume the rollout to <%= version %>?</h2>
+<%= crumbs([ "Agents", agents_path ]) %>
+<section class="confirm" aria-labelledby="page_title">
+  <h1 id="page_title">Resume the rollout to <%= version %>?</h1>
   <% if @rollout.state == "halted" %>
     <div class="notice error" id="halt_reason"><strong>Why it halted: <%= @rollout.halt_reason %></strong><p><%= rollout_halted_by(@rollout) %>, <%= utc(@rollout.halted_at) %>.</p></div>
     <% if @problems.any? %>
@@ -19,4 +20,4 @@
   <% else %>
     <%= render "rollouts/not_now", rollout: @rollout %>
   <% end %>
-</div>
+</section>

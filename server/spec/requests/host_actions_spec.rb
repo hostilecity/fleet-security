@@ -68,7 +68,7 @@ RSpec.describe "Host actions", :signed_in, type: :request do
     it "asks first, then revokes so the agent's next request is refused (AC-1.5)" do
       get "/hosts/#{host.id}/revoke"
       expect(response).to have_http_status(:ok)
-      expect(page.at_css(".dialog h2").text).to eq("Revoke the credential for Media server?")
+      expect(page.at_css(".confirm h1").text).to eq("Revoke the credential for Media server?")
       expect(host.reload.enrollment_state).to eq("active") # the GET changed nothing
 
       post "/hosts/#{host.id}/revoke"
@@ -119,7 +119,7 @@ RSpec.describe "Host actions", :signed_in, type: :request do
       expect(response).to have_http_status(status)
       expect(response.headers["Cache-Control"]).to include("no-store")
       expect(page.at_css("#enrollment_token")).to be_nil
-      expect(page.at_css(".dialog h2").text).to eq("Re-enroll Media server") # the confirmation again, with why
+      expect(page.at_css(".confirm h1").text).to eq("Re-enroll Media server") # the confirmation again, with why
       expect(host.reload.enrollment_state).to eq("active")
       expect(host.enrollment_tokens.redeemable).to be_empty
       expect(reenroll_audits).to be_empty
@@ -128,7 +128,7 @@ RSpec.describe "Host actions", :signed_in, type: :request do
 
     it "explains both ways, asks for a code for an enrolled host, and issues a one-time token only on request" do
       get "/hosts/#{host.id}/reenroll"
-      expect(page.at_css(".dialog").text).to include("fleet-agent install --reenroll", "Issue a one-time token", "Whoever uses the token becomes Media server")
+      expect(page.at_css(".confirm").text).to include("fleet-agent install --reenroll", "Issue a one-time token", "Whoever uses the token becomes Media server")
       form = page.at_css("form[action='/hosts/#{host.id}/reenroll']")
       expect(form["data-turbo"]).to eq("false") # the token is in the POST response itself
       expect(form.at_css("input#second_factor_code[required][autocomplete='one-time-code']")).to be_present
@@ -189,7 +189,7 @@ RSpec.describe "Host actions", :signed_in, type: :request do
 
       4.times { post "/hosts/#{host.id}/reenroll", params: { second_factor_code: "000000" } }
       expect_nothing_done(:too_many_requests)
-      expect(page.at_css(".stepup.locked h3").text).to start_with("Second factor locked until")
+      expect(page.at_css(".stepup.locked h2").text).to start_with("Second factor locked until")
       post "/hosts/#{host.id}/reenroll", params: { second_factor_code: totp_code(secret) }
       expect_nothing_done(:too_many_requests)
     end

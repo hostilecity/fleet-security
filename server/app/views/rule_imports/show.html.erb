@@ -1,5 +1,5 @@
 <% content_for :title, "Preview: #{@preview.filename}" %>
-<p><%= link_to "← Import rules file", import_rules_path %></p>
+<%= crumbs([ "Rules", rules_path ], [ "Import rules file", import_rules_path ]) %>
 <div class="page-head"><div><h1>Preview: <span class="mono title-key"><%= @preview.filename %></span></h1>
   <p><%= human_bytes(@preview.body.bytesize) %>, format version <%= CisRules::FORMAT_VERSION %>, <%= pluralize(@plan.rule_count, "rule") %>. Checksum <span class="mono" title="SHA-256"><%= @preview.sha256.first(16).upcase %></span>. Nothing has been written yet.</p></div></div>
 <% if @restarted %>
@@ -11,7 +11,7 @@
 
 <div class="verdict-group"><h2>Added <span class="muted count"><%= @plan.added.size %></span></h2></div>
 <% if @plan.added.any? %>
-  <div class="table-wrap"><table id="import_added"><caption class="visually-hidden">Rules that would be added</caption>
+  <div class="table-wrap" tabindex="0" role="region" aria-label="Rules that would be added"><table id="import_added"><caption class="visually-hidden">Rules that would be added</caption>
     <thead><tr><th scope="col">Rule</th><th scope="col">Severity</th><th scope="col">Applies to</th><th scope="col">Fact and expected value</th><th scope="col">Enabled</th></tr></thead>
     <tbody>
       <% @plan.added.each do |added| %>

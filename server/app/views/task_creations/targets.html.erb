@@ -6,7 +6,7 @@
 <% restart = @entry.type == "restart_service" %>
 <% service = @parameters["service"] %>
 <% expiry = TaskSettings.limits.expiry(@entry.type) %>
-<p><%= link_to "← Parameters", new_task_parameters_path(type_query.merge(target: @target)) %></p>
+<%= crumbs([ "Tasks", tasks_path ], [ "Parameters", new_task_parameters_path(type_query.merge(target: @target)) ]) %>
 <div class="page-head"><div><h1>New task: <% if restart %>Restart <span class="mono"><%= service %></span><% else %><%= @entry.name %><% end %></h1>
   <p>Choose the hosts. Each host gets its own task, which succeeds or fails on its own.</p></div></div>
 <%= task_flow(3, 1 => new_task_path(task_request_query(type: @entry.type, target: @target)), 2 => new_task_parameters_path(type_query.merge(target: @target))) %>

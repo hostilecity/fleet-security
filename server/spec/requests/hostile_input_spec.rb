@@ -28,12 +28,18 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     # The Risk page's burn-down charts (VT-RISK-PAGE #263): drawn on the server from counts, with fixed text.
     chart = doc.css("svg.burndown")
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
-    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
+    # The navigation's icons (UX-SHELL): constant markup, only in the rail, each exactly one of the helper's.
+    icons = doc.css("header.rail svg.icon")
+    expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
+    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation on #{path}"
+    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"
     expect(doc.css("[autofocus]")).to be_empty, "autofocus attribute on #{path}"
-    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
+    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="icon" viewBox="0 0 20 20" aria-hidden="true")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
   end
+
+  def known_icons = NavigationHelper::ICONS.values.map { |icon| Nokogiri::HTML("<svg>#{icon}</svg>").at_css("svg").inner_html }
 
   # Text from the VM or operator appears as text, character for character (so nothing is silently rewritten and
   # nothing is interpreted).

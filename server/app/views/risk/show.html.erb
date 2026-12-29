@@ -1,10 +1,10 @@
-<% content_for :title, "Risk" %>
+<% content_for :title, "Findings" %>
 <%# VT-RISK-PAGE (#263, VT-D07): the approved mockup docs/mockups/vuln-triage/risk-overview.html, live as the fleet pages. %>
 <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
 <% risk = @risk %>
 <% totals = risk.totals %>
-<div class="page-head"><div><h1>Risk</h1>
+<div class="page-head"><div><h1>Findings</h1>
   <p>Open vulnerability findings on the <%= hosts_by_distribution(totals, risk.by_distribution) %>, by what can be done about them.
     <%= number_with_delimiter(totals.evaluated) %> of <%= number_with_delimiter(totals.hosts) %> evaluated now<% if totals.not_evaluated.positive? %>; <%= link_to "#{number_with_delimiter(totals.not_evaluated)} not evaluated", root_path(vulns: "not_evaluated"), id: "not_evaluated_link" %><% end %>.</p></div>
   <div class="actions"><%= link_to "Data sources", data_sources_path, class: "btn quiet", id: "data_sources_link" %></div></div>
@@ -13,7 +13,7 @@
 <% if totals.hosts.zero? %>
   <div class="sheet empty" id="no_active_hosts">
     <p><strong>No active hosts to show.</strong></p>
-    <p>The Risk page covers active hosts. Install the agent on a VM and approve it to see it here.</p>
+    <p>This page covers active hosts. Install the agent on a VM and approve it to see it here.</p>
     <%= link_to "Install an agent", agent_install_path, class: "btn" %>
   </div>
 <% else %>
@@ -39,7 +39,7 @@
       <% if totals.not_evaluated.positive? %><span class="muted">(<%= pluralize(number_with_delimiter(totals.not_evaluated), "host") %> not evaluated now <%= totals.not_evaluated == 1 ? "adds" : "add" %> only the findings kept from <%= totals.not_evaluated == 1 ? "its" : "their" %> last evaluation, so the counts may be lower than the truth)</span><% end %>
     <% end %>
   </p>
-  <p class="propbar-legend" id="fleet_buckets_note">Sums of each active host's precomputed bucket and severity counts, as on the fleet list: findings, so the buckets add up to the open count<% if totals.untriaged.positive? %>, less <%= number_with_delimiter(totals.untriaged) %> not triaged yet<% end %>; the severities add up to the open count. A host not evaluated now adds the findings kept from its last evaluation, and nothing to the work. Accepted risks stay in Needs attention.</p>
+  <p class="propbar-legend" id="fleet_buckets_note">Sums of each active host's precomputed bucket and severity counts, as on the host list: findings, so the buckets add up to the open count<% if totals.untriaged.positive? %>, less <%= number_with_delimiter(totals.untriaged) %> not triaged yet<% end %>; the severities add up to the open count. A host not evaluated now adds the findings kept from its last evaluation, and nothing to the work. Accepted risks stay in Needs attention.</p>
   <%# UB-DASH (#392, approved mockup ubuntu/risk.html): the strip's sums per distribution, from the same statement, with each one's own data date (honesty rule 8). No distribution filter: the fleet list has it. %>
   <section aria-labelledby="by_dist_h" id="by_distribution">
     <h2 class="section" id="by_dist_h">By distribution</h2>

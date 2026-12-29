@@ -363,17 +363,63 @@ fn only_what_a_stock_server_does_not_state_is_unreadable() {
 }
 
 #[test]
-fn the_servers_cis_spec_reads_the_facts_this_agent_reports() {
-    // spec/rules/ubuntu_2604_stock_host_spec.rb evaluates the Ubuntu rules over this file, so the two halves
-    // cannot drift: a reader that changes what a stock 26.04 server reports has to change it here first.
+fn kernel_settings_and_modules() {
     let facts = facts_of(&FakeHost::ubuntu2604());
-    let actual = serde_json::to_string_pretty(&facts).unwrap() + "\n";
-    let root = env!("CARGO_MANIFEST_DIR");
-    let committed =
-        format!("{root}/../server/spec/fixtures/cis_rules/ubuntu-26.04-stock-facts.json");
-    if std::fs::read_to_string(&committed).unwrap_or_default() != actual {
-        let written = format!("{root}/target/ubuntu-26.04-stock-facts.json");
-        std::fs::write(&written, actual).unwrap();
-        panic!("the facts changed: check them, then copy {written} to {committed}");
+    // apport sets this one when it starts; no sysctl.d file does, so it is no difference from them.
+    assert_eq!(ok(&facts, "sysctl.fs.suid_dumpable"), json!(2));
+    assert_eq!(ok(&facts, "sysctl_files.differences"), json!([]));
+    // Ubuntu's kernel has squashfs built in, for snaps, and no DCCP.
+    assert_eq!(ok(&facts, "kernel_module.squashfs"), json!("built_in"));
+    assert_eq!(ok(&facts, "kernel_module.dccp"), json!("not_in_kernel"));
+    assert_eq!(ok(&facts, "kernel_module.cramfs"), json!("not_blocked"));
+}
+
+#[test]
+fn mounts_of_a_stock_server() {
+    let facts = facts_of(&FakeHost::ubuntu2604());
+    // systemd mounts both in memory, and everything else is on the one partition.
+    for path in ["tmp", "dev_shm"] {
+        let words = ["partition", "nodev", "nosuid", "noexec"]
+            .map(|part| ok(&facts, &format!("mount.{path}.{part}")));
+        assert_eq!(
+            json!(words),
+            json!(["separate", "set", "set", "not_set"]),
+            "{path}"
+        );
+    }
+    assert_eq!(ok(&facts, "mount.home.partition"), json!("not_mounted"));
+    assert_eq!(ok(&facts, "mount.var_tmp.nosuid"), json!("not_mounted"));
+}
+
+#[test]
+fn the_servers_cis_specs_read_the_facts_this_agent_reports() {
+    // spec/rules/ubuntu_2604_stock_host_spec.rb and debian_13_stock_kernel_spec.rb evaluate the rules over these files, so
+    // the two halves cannot drift: a reader that changes what a stock server reports has to change it here first.
+    // Of Debian 13, only the kernel's facts and the mounts were captured from a real host.
+    let debian = |prefixes: &[&str]| {
+        collect(&FakeHost::debian13(), &server_manifest_parsed())
+            .into_iter()
+            .filter(|(key, _)| prefixes.iter().any(|prefix| key.starts_with(prefix)))
+            .collect()
+    };
+    for (name, facts) in [
+        (
+            "ubuntu-26.04-stock-facts.json",
+            facts_of(&FakeHost::ubuntu2604()),
+        ),
+        (
+            "debian-13-stock-kernel-facts.json",
+            debian(&["sysctl", "kernel_module."]),
+        ),
+        ("debian-13-stock-mount-facts.json", debian(&["mount."])),
+    ] {
+        let actual = serde_json::to_string_pretty(&facts).unwrap() + "\n";
+        let root = env!("CARGO_MANIFEST_DIR");
+        let committed = format!("{root}/../server/spec/fixtures/cis_rules/{name}");
+        if std::fs::read_to_string(&committed).unwrap_or_default() != actual {
+            let written = format!("{root}/target/{name}");
+            std::fs::write(&written, actual).unwrap();
+            panic!("the facts changed: check them, then copy {written} to {committed}");
+        }
     }
 }

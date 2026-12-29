@@ -65,10 +65,17 @@ RSpec.describe "Operator API contract (docs/api/operator)" do
     end
   end
 
+  it "names every reason a host has no SBOM, in the error schema and the documentation (#570)" do
+    schema = JSON.parse(root.join("schemas/v1/error.response.schema.json").read)
+    expect(schema.dig("properties", "error", "properties", "reason", "enum")).to eq(HostSbom::REASONS.keys)
+    readme = root.join("README.md").read
+    HostSbom::REASONS.each_key { |reason| expect(readme).to include("`#{reason}`") }
+  end
+
   it "documents every error code the operator API itself defines" do
     readme = root.join("README.md").read
     codes = [ OperatorApi::ScopeRequired, OperatorApi::InvalidRequest, OperatorApi::NotFound, OperatorApi::TooManyPendingHosts,
-              OperatorApi::HostExists, OperatorApi::HostEnrolled, OperatorApi::HostNotActive, OperatorApi::HostRetired, OperatorApi::HostnameMismatch,
+              OperatorApi::HostExists, OperatorApi::HostEnrolled, OperatorApi::HostNotActive, OperatorApi::HostRetired, OperatorApi::HostnameMismatch, OperatorApi::SbomUnavailable,
               AgentApi::Unauthorized, AgentApi::RateLimited, AgentApi::Overloaded, AgentApi::ValidationFailed, AgentApi::PayloadTooLarge ].map(&:code)
     codes.each { |code| expect(readme).to include("`#{code}`") }
   end

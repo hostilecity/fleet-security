@@ -72,6 +72,7 @@ class CisRule < ApplicationRecord
 
     after = versions.create!(version: before.version + 1, **self.class.version_attributes(definition))
     update!(current_version: after)
+    CisExceptions::Lifecycle.severity_raised!(self) # #550: none stays in force on a severity it was not made for
     changes = definition.fields.filter_map { |name, value| [ name, [ before.public_send(name), value ] ] unless before.public_send(name) == value }.to_h
     Audit.record(actor:, action: Audit::Actions::RULE_EDITED, target: self, changes: changes.merge("version" => [ before.version, after.version ], **self.class.source_change(source)))
     CisEvaluationJob.after_rule_change(id)

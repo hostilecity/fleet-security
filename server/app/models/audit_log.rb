@@ -59,7 +59,8 @@ class AuditLog
       request_ids = ids.("OnboardingRequest", :target)
       request_hosts = AuditLog.hosts_for_requests(request_ids)
       operator_ids = ids.("operator", :actor) | ids.("Operator", :target)
-      host_ids = ids.("host", :actor) | ids.("Host", :target) | request_hosts.values
+      excepted = entries.filter_map { |e| e.changeset["host_id"] if e.action.start_with?("rule.exception_") && e.changeset.is_a?(Hash) } # #550
+      host_ids = ids.("host", :actor) | ids.("Host", :target) | request_hosts.values | excepted
       setting_ids = ids.("Setting", :target)
       allowlist_ids = ids.("OperatorAllowlistEntry", :target)
       rule_ids = ids.("CisRule", :target)

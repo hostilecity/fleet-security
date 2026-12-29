@@ -59,6 +59,18 @@
           "description": "Only on 409 host_exists: the id of the host that is not retired and has the hostname.",
           "type": "integer",
           "minimum": 1
+        },
+        "reason": {
+          "description": "Only on 409 sbom_unavailable: why the server does not know what the host has installed.",
+          "type": "string",
+          "enum": [
+            "reenrolled",
+            "no_package_report",
+            "unsupported_package_manager",
+            "package_database_unreadable",
+            "no_packages_reported",
+            "distribution_unknown"
+          ]
         }
       }
     }

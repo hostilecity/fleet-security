@@ -2,6 +2,7 @@
 <%# no-store keeps the token out of the HTTP cache; this keeps it out of Turbo's snapshot cache, so Back never shows it again. %>
 <% turbo_exempts_page_from_cache %>
 <% server = "https://#{HostSeparation.agent_host}" %>
+<%= crumbs([ "Hosts", root_path ], [ @host.name, host_path(@host) ]) %>
 <div class="page-head"><div><h1><%= @created ? "#{@host.name} pre-registered" : "New one-time token for #{@host.name}" %></h1><p class="mono"><%= @host.hostname %></p></div></div>
 <div class="form token-once">
   <div class="notice" role="alert"><strong>Copy this token now. It is shown only once.</strong><p>Only a fingerprint is stored, so it cannot be shown again. If it is lost, re-enroll the host to get a new one.</p></div>

@@ -56,6 +56,7 @@ module Liveness
     Rollouts.restarts_seen!(host:, recent: updates[:agent_recent_restarts], now:) if restarted.positive?
     unless was == "online"
       HostStatusEvent.insert!({ host_id: host.id, from_status: was, to_status: "online", reason: "heartbeat", occurred_at: now })
+      Alerts.clear!(Alerts::HOST_OFFLINE, [ [ host.id, "" ] ], now:) if was == "offline"
     end
     # The row's "last seen" changes on every heartbeat; broadcast only status changes (P1-D05), a new agent
     # version, such as the one an update installed (P1-D09), entering or leaving recovery mode (#180), and a change in
@@ -215,7 +216,9 @@ module Liveness
       locked = true
       now ||= Time.current
       thresholds ||= Setting.liveness_thresholds
-      transition_all!(now, thresholds, changed, still_held)
+      clock = LivenessClock.tick!(now, stale: thresholds[:stale])
+      transition_all!(now, thresholds, changed, still_held, tell: !clock.holding?(now))
+      tell_held!(clock, still_held) if clock.held_since && !clock.holding?(now)
     end
     changed.size
   ensure
@@ -235,12 +238,12 @@ module Liveness
   # Every host whose status should change, in batches in id order, each batch's ids added to changed once it has
   # committed. Each batch starts after the last id of the one before, so the run reads host_liveness, not hosts,
   # once however many batches it takes, and a batch smaller than BATCH_SIZE is the last.
-  def transition_all!(now, thresholds, changed, still_held)
+  def transition_all!(now, thresholds, changed, still_held, tell:)
     target = target_sql(now, thresholds)
     after = 0
     loop do
       still_held.call
-      found, moved = transition_batch!(target, now, after:)
+      found, moved = transition_batch!(target, now, after:, tell:)
       changed.concat(moved)
       break if found.size < BATCH_SIZE
 
@@ -255,7 +258,8 @@ module Liveness
   # (FOR NO KEY UPDATE, which a heartbeat's lock waits for, and active checked again under it), skipping rows a
   # heartbeat holds, for the next run. The statuses are then read again under those locks, by a new statement
   # that sees every heartbeat committed before them, and moved. Returns [ids found, ids moved].
-  def transition_batch!(target, now, after:)
+  # tell: raise an alert for those that turned offline (LivenessClock).
+  def transition_batch!(target, now, after:, tell:)
     Host.transaction do
       connection = HostLiveness.connection
       found = connection.select_values(HostLiveness.sanitize_sql_array([ <<~SQL, { after:, limit: BATCH_SIZE } ]), "Liveness candidates")
@@ -272,8 +276,30 @@ module Liveness
         RETURNING l.host_id, t.was, t.target
       SQL
       HostStatusEvent.insert_all!(moved.map { |id, from, to| { host_id: id, from_status: from, to_status: to, reason: "evaluation", occurred_at: now } }) if moved.any?
+      Alerts.clear!(Alerts::HOST_OFFLINE, moved.filter_map { |id, from, _| [ id, "" ] if from == "offline" }, now:)
+      Alerts.record!(Alerts::HOST_OFFLINE, moved.filter_map { |id, _, to| { host_id: id } if to == "offline" }, now:) if tell
       [ found, moved.map(&:first) ]
     end
   end
   private_class_method :transition_batch!
+
+  # Raises the alerts held back after the server was away (LivenessClock), for the hosts that turned offline since and
+  # still are, then lifts the hold. Each page locks its hosts and reads their status again, so one that comes back
+  # meanwhile either is not raised or clears its event. Stopped half way, the next run does it again: an event is raised once.
+  def tell_held!(clock, still_held)
+    after = 0
+    loop do
+      still_held.call
+      page = HostStatusEvent.where(to_status: "offline", occurred_at: clock.held_since..).where("host_id > ?", after).distinct.order(:host_id).limit(BATCH_SIZE).pluck(:host_id)
+      Host.transaction do
+        locked = Host.where(id: page).active.order(:id).lock("FOR NO KEY UPDATE").pluck(:id)
+        Alerts.record!(Alerts::HOST_OFFLINE, HostLiveness.where(host_id: locked, liveness_status: "offline").order(:host_id).pluck(:host_id).map { |id| { host_id: id } })
+      end
+      break if page.size < BATCH_SIZE
+
+      after = page.last
+    end
+    clock.release!
+  end
+  private_class_method :tell_held!
 end

@@ -1,0 +1,97 @@
+# The demo's advisories. INVENTED: no entry describes a real vulnerability of the package it names. Their CVE ids are 7 digits long and start
+# with 99 (CVE-2026-9900001), far past any real CVE of the year, so none matches a real record.
+#
+#   n        the last digits of the CVE id
+#   day      how many days ago it was published (and imported that day)
+#   source   the source package it is about, on both distributions unless `only` names one
+#   cvss     a name from vectors, or left out: no vector, so its severity is "unknown"
+#   fix      how many days after that the distribution's fixed version was out; left out: no fix yet
+#   epss     its EPSS score (percentile follows from it); left out: none published
+#   kev      how many days ago it was added to the known exploited list
+#   pro      as fix, but only in Ubuntu Pro (esm-apps)
+#   debian, ubuntu   the distribution's own triage, where it says more than "open" or "fixed" (Demo::Advisories)
+vectors:
+  network_critical: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H"
+  network_high: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+  network_medium: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  network_low: "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N"
+  click_high: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:H/I:H/A:H"
+  click_medium: "CVSS:3.1/AV:N/AC:L/PR:N/UI:R/S:U/C:N/I:L/A:L"
+  login_high: "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H"
+  login_medium: "CVSS:3.1/AV:N/AC:L/PR:L/UI:N/S:U/C:L/I:N/A:L"
+  local_high: "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H"
+  local_medium: "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:N/I:N/A:H"
+  local_low: "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:L/I:N/A:N"
+
+# Kernel releases: the image a host installs when it is patched, and boots at its next restart. day: how many days ago it was out.
+kernels:
+  debian:
+    - { release: "6.12.90+deb13-amd64", version: "6.12.90-1", day: 120 }
+    - { release: "6.12.95+deb13-amd64", version: "6.12.95-1", day: 48 }
+    - { release: "6.12.99+deb13-amd64", version: "6.12.99-1", day: 17 }
+  ubuntu:
+    - { release: "7.0.0-38-generic", version: "7.0.0-38.38", day: 120 }
+    - { release: "7.0.0-41-generic", version: "7.0.0-41.41", day: 46 }
+    - { release: "7.0.0-44-generic", version: "7.0.0-44.44", day: 15 }
+
+advisories:
+  # Known before the first host was enrolled
+  - { n: 1, day: 90, source: openssl, cvss: network_high, fix: 2, epss: 0.041, summary: "A malformed certificate chain can crash a TLS server" }
+  - { n: 2, day: 88, source: curl, cvss: click_high, fix: 6, epss: 0.012, summary: "Cookies can be sent to the wrong site after a redirect" }
+  - { n: 3, day: 87, source: systemd, cvss: local_medium, fix: 9, epss: 0.0006, summary: "A local user can stop the journal from being written" }
+  - { n: 4, day: 85, source: postgresql-17, only: debian, cvss: login_high, fix: 3, epss: 0.021, summary: "A database user can run code as the server through an index expression" }
+  - { n: 5, day: 85, source: postgresql-18, only: ubuntu, cvss: login_high, fix: 3, epss: 0.021, summary: "A database user can run code as the server through an index expression" }
+  - { n: 6, day: 82, source: perl, cvss: click_medium, epss: 0.0021, debian: { no_dsa: postponed }, ubuntu: { status: deferred }, summary: "A crafted regular expression can use all memory" }
+  - { n: 7, day: 80, source: tar, epss: 0.0009, debian: { unimportant: true }, ubuntu: { status: needed, priority: Negligible }, summary: "Extracting an archive as root can restore set-user-id files" }
+  - { n: 8, day: 78, source: linux, cvss: local_high, fix: 30, epss: 0.0014, summary: "A race in the memory manager lets a local user gain root" }
+  - { n: 9, day: 77, source: glibc, cvss: network_medium, debian: { fixed: "0" }, ubuntu: { status: not_affected }, summary: "Name lookups can return stale memory on 32-bit systems" }
+  - { n: 10, day: 76, source: samba, only: debian, cvss: network_critical, fix: 4, epss: 0.47, summary: "A crafted request lets a remote attacker run code as root on a file server" }
+  - { n: 11, day: 75, source: vim, cvss: click_medium, epss: 0.0013, debian: { no_dsa: ignored }, ubuntu: { status: needs_triage }, summary: "Opening a crafted file can run code" }
+  - { n: 12, day: 74, source: cups, only: debian, cvss: network_high, fix: 8, epss: 0.063, summary: "A print job can crash the scheduler" }
+  - { n: 13, day: 72, source: sudo, cvss: local_high, fix: 1, epss: 0.0032, summary: "A rule with a host name can be used on other hosts" }
+  - { n: 14, day: 70, source: bind9, only: debian, cvss: network_high, fix: 1, epss: 0.028, summary: "A crafted answer can stop the resolver" }
+  - { n: 15, day: 68, source: nodejs, only: ubuntu, cvss: network_high, pro: 5, epss: 0.036, summary: "A crafted HTTP/2 stream can use all memory" }
+  - { n: 16, day: 66, source: python-urllib3, cvss: click_medium, only: debian, fix: 10, epss: 0.0018, summary: "A redirect can keep an authorization header it should drop" }
+  # The last sixty days
+  - { n: 17, day: 58, source: openssh, cvss: network_critical, fix: 0, epss: 0.38, summary: "A race while a login times out can let a remote attacker run code as root" }
+  - { n: 18, day: 57, source: apache2, only: debian, cvss: network_high, fix: 5, epss: 0.052, summary: "A long header can crash a worker process" }
+  - { n: 19, day: 55, source: expat, cvss: network_high, fix: 0, epss: 0.0087, summary: "Nested entities in a document can use all memory" }
+  - { n: 20, day: 53, source: linux, cvss: local_medium, fix: 6, epss: 0.0072, summary: "A malformed file system image can stop the host" }
+  - { n: 21, day: 52, source: imagemagick, only: ubuntu, cvss: network_critical, epss: 0.71, kev: 9, summary: "A crafted picture lets a remote attacker run code while it is resized" }
+  - { n: 22, day: 49, source: nginx, cvss: network_high, fix: 2, epss: 0.044, summary: "A crafted range request can crash a worker process" }
+  - { n: 23, day: 47, source: dovecot, only: debian, cvss: network_medium, fix: 3, epss: 0.0061, summary: "A mailbox name can be guessed from the time a login takes" }
+  - { n: 24, day: 45, source: libarchive, cvss: click_high, fix: 3, epss: 0.0034, summary: "Unpacking a crafted archive can run code" }
+  - { n: 25, day: 44, source: redis, only: debian, cvss: login_high, fix: 2, epss: 0.029, summary: "A client that is logged in can run code through a script" }
+  - { n: 26, day: 42, source: openjdk-25, only: ubuntu, cvss: network_medium, fix: 6, epss: 0.0044, summary: "A crafted certificate can skip a name check" }
+  - { n: 27, day: 41, source: sqlite3, epss: 0.0008, debian: { scope: local }, ubuntu: { status: needs_triage }, summary: "A crafted database file can read past the end of a page" }
+  - { n: 28, day: 39, source: rabbitmq-server, only: debian, cvss: network_high, epss: 0.017, summary: "The management page can be stopped without a login" }
+  - { n: 29, day: 38, source: systemd, cvss: local_high, fix: 4, epss: 0.0011, summary: "A local user can read another user's core dumps" }
+  - { n: 30, day: 36, source: openldap, cvss: network_high, fix: 0, epss: 0.013, summary: "A crafted search can stop the directory server" }
+  - { n: 31, day: 34, source: openvpn, only: debian, cvss: network_critical, fix: 1, epss: 0.22, kev: 6, summary: "A crafted handshake lets a remote attacker run code on the VPN server" }
+  - { n: 32, day: 33, source: gnutls28, cvss: network_medium, fix: 0, epss: 0.0052, summary: "A certificate with many names slows every connection" }
+  - { n: 33, day: 31, source: docker.io-app, only: ubuntu, cvss: local_high, fix: 5, epss: 0.0017, summary: "A container can write outside its own files on the host" }
+  - { n: 34, day: 30, source: postfix, only: debian, cvss: network_medium, epss: 0.0039, debian: { no_dsa: postponed }, summary: "A sender can slip a second message past the content filter" }
+  - { n: 35, day: 28, source: libxml2, only: debian, cvss: network_high, fix: 0, epss: 0.0098, summary: "A crafted document can crash the program reading it" }
+  - { n: 36, day: 27, source: git, only: ubuntu, cvss: click_high, fix: 2, epss: 0.019, summary: "Cloning a crafted repository can run code" }
+  - { n: 37, day: 25, source: linux, cvss: local_high, fix: 9, epss: 0.0023, summary: "A freed network buffer lets a local user gain root" }
+  - { n: 38, day: 24, source: ghostscript, only: debian, cvss: click_high, epss: 0.026, summary: "Printing a crafted document can run code" }
+  - { n: 39, day: 22, source: krb5, cvss: login_medium, fix: 6, epss: 0.0029, summary: "A user can keep a ticket after the account is locked" }
+  - { n: 40, day: 21, source: haproxy, only: debian, cvss: network_high, fix: 1, epss: 0.033, summary: "A crafted request can reach a backend that should be blocked" }
+  - { n: 41, day: 20, source: cloud-init, only: ubuntu, cvss: local_low, fix: 8, epss: 0.0004, summary: "First boot logs can hold a password hash" }
+  - { n: 42, day: 18, source: tomcat11, only: ubuntu, cvss: network_critical, pro: 3, epss: 0.14, summary: "An upload can be run as a page" }
+  - { n: 43, day: 16, source: openssl, cvss: network_critical, fix: 0, epss: 0.11, summary: "A crafted handshake lets a remote attacker run code in a TLS server" }
+  - { n: 44, day: 15, source: mosquitto, only: debian, cvss: network_high, epss: 0.0083, summary: "A crafted packet can stop the message broker" }
+  - { n: 45, day: 13, source: php8.4, only: debian, cvss: network_high, fix: 3, epss: 0.058, summary: "A crafted form upload can crash a worker" }
+  - { n: 46, day: 12, source: containerd-app, only: ubuntu, cvss: local_medium, fix: 6, epss: 0.0007, summary: "A stopped container can keep a mount open" }
+  - { n: 47, day: 11, source: rsync, only: debian, cvss: network_high, fix: 4, epss: 0.024, summary: "A client can read files outside the shared folder" }
+  - { n: 48, day: 10, source: libwebp, cvss: click_high, fix: 3, epss: 0.31, kev: 4, summary: "A crafted picture can run code when it is shown" }
+  - { n: 49, day: 8, source: python3.13, only: debian, cvss: click_medium, epss: 0.0031, summary: "A crafted address can skip a block list" }
+  - { n: 50, day: 8, source: python3.14, only: ubuntu, cvss: network_medium, fix: 0, epss: 0.0031, summary: "A crafted address can skip a block list" }
+  - { n: 51, day: 7, source: nginx, cvss: network_critical, fix: 1, epss: 0.19, summary: "A crafted HTTP/3 packet lets a remote attacker run code" }
+  - { n: 52, day: 6, source: nano, cvss: local_medium, debian: { no_dsa: postponed }, ubuntu: { status: needed, priority: Low }, summary: "A user can make another user's editor overwrite a file" }
+  - { n: 53, day: 5, source: postgresql-17, only: debian, cvss: login_medium, fix: 1, summary: "A role can read statistics of tables it may not read" }
+  - { n: 54, day: 5, source: postgresql-18, only: ubuntu, cvss: login_medium, fix: 1, summary: "A role can read statistics of tables it may not read" }
+  - { n: 55, day: 4, source: linux, cvss: local_medium, epss: 0.0005, summary: "Reading a sensor file can stop the host" }
+  - { n: 56, day: 3, source: curl, cvss: network_medium, fix: 0, summary: "A server can make a download never end" }
+  - { n: 57, day: 2, source: prometheus, only: ubuntu, cvss: network_high, summary: "A crafted query can use all memory" }
+  - { n: 58, day: 1, source: samba, only: debian, cvss: network_high, fix: 0, summary: "A guest can list the names of hidden shares" }

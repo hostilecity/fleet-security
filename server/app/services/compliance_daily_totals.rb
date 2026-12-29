@@ -4,6 +4,7 @@
 #
 # - the hosts evaluated and not evaluated, the passing, failing and not readable results, and the failures by severity,
 #   counted as the Compliance page counts them (FleetCompliance). Its summaries split only failures by severity.
+# - of those failures, the excepted ones by severity (#550, ADR 0044), as the exceptions stand when the rows are taken.
 # - every distribution the fleet views offer (FleetDistributions.values) has a row, one with no host too. So a day is
 #   either there for all of them or missing, and a missing day never has to be told from an empty fleet.
 # - rules_changed: whether a rule change can have reached the distribution's hosts since the previous rows' taken_at,
@@ -16,10 +17,13 @@
 # are deleted by the same run.
 module ComplianceDailyTotals
   SEVERITIES = FleetCompliance::CIS_SEVERITIES
-  COLUMNS = [ :hosts_evaluated, :hosts_not_evaluated, :passed, :failed, :not_readable, *SEVERITIES.map(&:to_sym) ].freeze
+  COLUMNS = [ :hosts_evaluated, :hosts_not_evaluated, :passed, :failed, :not_readable, *SEVERITIES.map(&:to_sym), *SEVERITIES.map { |severity| :"excepted_#{severity}" } ].freeze
   # In COLUMNS' order. A host is evaluated when a result passed, failed or could not be read, as in FleetCompliance.
   SUMS = [ "count(*) FILTER (WHERE cis_counted > 0)", "count(*) FILTER (WHERE cis_counted = 0)", "sum(cis_passed)", "sum(cis_failed)",
-           "sum(cis_not_readable)", *SEVERITIES.map { |severity| "sum(cis_#{severity})" } ].freeze
+           "sum(cis_not_readable)", *SEVERITIES.map { |severity| "sum(cis_#{severity})" }, *SEVERITIES.map { |severity| "sum(cis_excepted_#{severity})" } ].freeze
+  # Whether an exception's hosts are still being recounted (CisExceptions::Recount, 1,000 at a time), read with the sums:
+  # an exception not queued in that snapshot is counted on every host or on none.
+  RECOUNTING = "(SELECT EXISTS (SELECT 1 FROM cis_exception_recounts))".freeze
 
   module_function
 
@@ -38,12 +42,18 @@ module ComplianceDailyTotals
     written
   end
 
-  # The day's rows, or nil while some host's distribution is not known: its summary has not been copied since an upgrade
-  # (SummaryDistributionBackfill, minutes), and its results would be counted under the wrong distribution or under none.
-  # The next hourly run tries again.
+  # The day's rows, or nil while a count would be wrong, and a day is kept as it is written: some host's distribution is not
+  # known, since its summary has not been copied since an upgrade (SummaryDistributionBackfill, minutes), or an exception's
+  # hosts are half recounted (seconds). The next hourly run tries again.
   def rows(day, now)
     sums = HostComplianceSummary.where(enrollment_state: "active").group(:distribution)
-                                .pluck(:distribution, *SUMS.map { |sql| Arel.sql(sql) }).to_h { |distribution, *values| [ distribution, values.map(&:to_i) ] }
+                                .pluck(:distribution, *[ *SUMS, RECOUNTING ].map { |sql| Arel.sql(sql) })
+    if sums.any?(&:last)
+      Rails.logger.warn("[compliance_daily_totals] #{day.iso8601} not written yet: an exception's hosts are being recounted")
+      return
+    end
+
+    sums = sums.to_h { |distribution, *values, _recounting| [ distribution, values.map(&:to_i) ] }
     unknown = sums.keys - FleetDistributions.values.values
     if unknown.any?
       Rails.logger.warn("[compliance_daily_totals] #{day.iso8601} not written yet: active hosts whose distribution is not copied to their summary (#{unknown.join(', ')})")

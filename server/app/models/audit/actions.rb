@@ -37,6 +37,13 @@ module Audit
     RULE_EDITED = "rule.edited"
     RULE_ENABLED = "rule.enabled"
     RULE_DISABLED = "rule.disabled"
+    # Exceptions to a rule on a host or tag (CIS-EXCEPTIONS #550): made, changed and ended by an operator, or from the command
+    # line by the system; expired, suspended (the rule's severity rose) and ended with a retired host by the system.
+    RULE_EXCEPTION_RECORDED = "rule.exception_recorded"
+    RULE_EXCEPTION_CHANGED = "rule.exception_changed"
+    RULE_EXCEPTION_ENDED = "rule.exception_ended"
+    RULE_EXCEPTION_EXPIRED = "rule.exception_expired"
+    RULE_EXCEPTION_SUSPENDED = "rule.exception_suspended"
     ADVISORY_IMPORTED = "advisory.imported"
     ADVISORY_IMPORT_FAILED = "advisory.import_failed"
     ADVISORY_IMPORT_HELD_BACK = "advisory.import_held_back"
@@ -108,6 +115,18 @@ module Audit
     # credential is at its cap of never-enrolled pending hosts (409 too_many_pending_hosts), so probing hostnames leaves
     # a trace (owner, 2026-12-05, OP-HOSTS #347). Written after the refused request's transaction rolled back.
     SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED = "service_credential.preregistration_refused"
+
+    # Alert destinations and rules (FR-6.5, ADR 0042), changed with bin/rails alerts:* (by the system).
+    ALERT_DESTINATION_CREATED = "alert_destination.created"
+    ALERT_DESTINATION_SECRET_REPLACED = "alert_destination.secret_replaced"
+    ALERT_DESTINATION_PAUSED = "alert_destination.paused"
+    ALERT_DESTINATION_RESUMED = "alert_destination.resumed"
+    ALERT_DESTINATION_TESTED = "alert_destination.tested"
+    ALERT_DESTINATION_DELETED = "alert_destination.deleted"
+    ALERT_RULE_CREATED = "alert_rule.created"
+    ALERT_RULE_PAUSED = "alert_rule.paused"
+    ALERT_RULE_RESUMED = "alert_rule.resumed"
+    ALERT_RULE_DELETED = "alert_rule.deleted"
 
     # Load tests (FR-S.8, ADR 0039): started by an operator; stopped by an operator, or by the system for the reason given.
     LOAD_TEST_STARTED = "load_test.started"

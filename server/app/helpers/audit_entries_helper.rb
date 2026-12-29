@@ -38,6 +38,11 @@ module AuditEntriesHelper
     Audit::Actions::RULE_EDITED => "Rule edited",
     Audit::Actions::RULE_ENABLED => "Rule enabled",
     Audit::Actions::RULE_DISABLED => "Rule disabled",
+    Audit::Actions::RULE_EXCEPTION_RECORDED => "Exception recorded",
+    Audit::Actions::RULE_EXCEPTION_CHANGED => "Exception changed",
+    Audit::Actions::RULE_EXCEPTION_ENDED => "Exception ended",
+    Audit::Actions::RULE_EXCEPTION_EXPIRED => "Exception expired",
+    Audit::Actions::RULE_EXCEPTION_SUSPENDED => "Exception suspended (severity rose)",
     Audit::Actions::ADVISORY_IMPORTED => "Advisories imported",
     Audit::Actions::ADVISORY_IMPORT_FAILED => "Advisory import failed",
     Audit::Actions::ADVISORY_IMPORT_HELD_BACK => "Advisory import held back (would withdraw too many)",
@@ -96,13 +101,24 @@ module AuditEntriesHelper
     Audit::Actions::SERVICE_CREDENTIAL_REVOKED => "Service credential revoked",
     Audit::Actions::SERVICE_CREDENTIAL_REPLACED => "Service credential replaced",
     Audit::Actions::SERVICE_CREDENTIAL_PREREGISTRATION_REFUSED => "Pre-registration refused",
+    # Alerts (FR-6.5, ADR 0042).
+    Audit::Actions::ALERT_DESTINATION_CREATED => "Alert destination created",
+    Audit::Actions::ALERT_DESTINATION_SECRET_REPLACED => "Alert signing secret replaced",
+    Audit::Actions::ALERT_DESTINATION_PAUSED => "Alert destination paused",
+    Audit::Actions::ALERT_DESTINATION_RESUMED => "Alert destination resumed",
+    Audit::Actions::ALERT_DESTINATION_TESTED => "Test alert sent",
+    Audit::Actions::ALERT_DESTINATION_DELETED => "Alert destination deleted",
+    Audit::Actions::ALERT_RULE_CREATED => "Alert rule created",
+    Audit::Actions::ALERT_RULE_PAUSED => "Alert rule paused",
+    Audit::Actions::ALERT_RULE_RESUMED => "Alert rule resumed",
+    Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted",
     # Load tests (FR-S.8).
     Audit::Actions::LOAD_TEST_STARTED => "Load test started",
     Audit::Actions::LOAD_TEST_STOPPED => "Load test stopped"
   }.freeze
 
   # Groups for the action filter, by the part before the dot. Actions added later group themselves.
-  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "load_test" => "Load tests" }.freeze
+  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules", "load_test" => "Load tests" }.freeze
 
   SETTING_NAMES = { "liveness.online_threshold_minutes" => "Online threshold", "liveness.stale_threshold_minutes" => "Stale threshold" }.freeze
   INTERVAL_SETTING_NAMES = { "agent.heartbeat_seconds" => "Agent heartbeat interval", "agent.inventory_seconds" => "Agent inventory interval" }.freeze
@@ -130,7 +146,9 @@ module AuditEntriesHelper
     "state" => [ "State", true ],
     "reenroll" => [ "Re-enroll", true ],
     "report_types" => [ "Report types", true ],
+    "exception_id" => [ "Exception", true ],
     "host_id" => [ "Host", false ],
+    "tag" => [ "Tag", true ],
     "email" => [ "Email", false ],
     "version" => [ "Version", true ],
     "source" => [ "Source", false ],

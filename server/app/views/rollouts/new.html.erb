@@ -1,6 +1,7 @@
 <% content_for :title, "Start rolling out #{@release.version}" %>
-<div class="dialog" role="dialog" aria-labelledby="dialog_title">
-  <h2 id="dialog_title">Start rolling out <%= @release.version %>?</h2>
+<%= crumbs([ "Agents", agents_path ]) %>
+<section class="confirm" aria-labelledby="page_title">
+  <h1 id="page_title">Start rolling out <%= @release.version %>?</h1>
   <p><%= pluralize(@canaries.size, "canary host") %><% if @start[:canary_tag] %> (tag <span class="tag"><%= Host.normalize_tag(@start[:canary_tag]) %></span><%= " and the hosts chosen" if @start[:canary_host_ids].any? %>)<% end %> update first:</p>
   <ul id="canary_hosts">
     <% @canaries.each do |host| %>
@@ -15,4 +16,4 @@
     <%= hidden_field_tag :stages, @stage_percents.join(", "), id: nil %>
     <div class="actions"><button class="btn" type="submit">Start rollout</button><%= link_to "Cancel", agents_path, class: "btn quiet" %></div>
   <% end %>
-</div>
+</section>

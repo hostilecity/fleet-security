@@ -79,8 +79,8 @@ RSpec.describe "CIS results only for rules that can apply (UB-CIS-SKIP)", :signe
     end
 
     it "sizes chunks by the rules one platform can have, not by every rule, and counts the rows it wrote" do
-      expect(CisEvaluation.send(:rules_per_host, nil)).to eq(ubuntu_count) # 73 > 71, never 144
-      expect(CisEvaluation.send(:chunk_cap, CisEvaluation.send(:rules_per_host, nil))).to eq(13)
+      expect(CisEvaluation.send(:rules_per_host, nil)).to eq(ubuntu_count) # 145 > 143, never 288
+      expect(CisEvaluation.send(:chunk_cap, CisEvaluation.send(:rules_per_host, nil))).to eq(6)
       expect(CisEvaluation.send(:rules_per_host, CisRule.where(key: %w[ssh-root-login-off ubuntu-2604-ssh-root-login-off]).ids)).to eq(1)
       expect(CisEvaluation.send(:rules_per_host, [])).to eq(0)
       outcome = evaluate(fleet.values_at(:debian, :interim))

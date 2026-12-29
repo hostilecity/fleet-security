@@ -27,7 +27,7 @@ module LoadTest
     def web_processes = [ Puma.cli_config&.options&.fetch(:workers, 0).to_i, 1 ].max
 
     # Which of CHECKS fail now, by name.
-    def failing = CHECKS.reject { |_, check| HealthController.passes?(check) }.keys
+    def failing = CHECKS.reject { |_, check| HealthChecks.passes?(check) }.keys
 
     def online_hosts = HostLiveness.joins(:host).where(liveness_status: "online", hosts: { enrollment_state: "active" }).count
 

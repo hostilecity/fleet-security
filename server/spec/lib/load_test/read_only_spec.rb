@@ -69,7 +69,7 @@ RSpec.describe LoadTest::ReadOnly do
   it "shows them to the operator whom the fill made, the main part only" do
     answer = ask("#{root}/")
     expect(parsed(answer).at_css("body").element_children.map(&:name)).to eq([ "main" ])
-    expect(parsed(answer).at_css("h1").text).to eq("Fleet")
+    expect(parsed(answer).at_css("h1").text).to eq("Hosts")
     expect(answer.headers["content-length"]).to eq(answer.body.bytesize.to_s)
   end
 

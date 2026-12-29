@@ -48,6 +48,10 @@ module CisEvaluation
   # The results a host can drop out from: a row holding one keeps a change to not_applicable in the history when its
   # rule stops applying; any other row (not_applicable, not_evaluated) goes with no history row.
   REAL_RESULTS = %w[pass fail not_readable].freeze
+  # The results a new failure is alerted after (FR-6.5, ADR 0042). A rule's first result on a host, and its first since the
+  # rule was enabled, say nothing about what changed. Neither does "not readable", so a failure after it counts from the
+  # result before it (failed_since_readable).
+  ALERTED_FROM = %w[pass not_applicable].freeze
   NOT_RECORDED = "none".freeze
   RULE_DISABLED = "disabled".freeze
 
@@ -55,8 +59,8 @@ module CisEvaluation
 
   # The most hosts locked at once: a chunk is read, evaluated, and written while its rows are held.
   LOCK_CHUNK = 100
-  # The most host-and-rule evaluations in one chunk: 100 hosts for one rule, 14 for the 71 Debian 13 rules, 13 for the
-  # 73 Ubuntu 26.04 rules (with both files imported, too: a host is evaluated only against the rules that can apply).
+  # The most host-and-rule evaluations in one chunk: 100 hosts for one rule, 6 for the 143 Debian 13 rules or the
+  # 145 Ubuntu 26.04 rules (with both files imported, too: a host is evaluated only against the rules that can apply).
   EVALUATIONS_PER_CHUNK = 1_000
   # How long a chunk should hold its host rows, in seconds; the next chunk is sized from the last one's time.
   LOCK_TARGET = 0.2
@@ -145,6 +149,9 @@ module CisEvaluation
     stale = []
     changes = []
     shown_changed = []
+    failed = [] # what to alert on, and what is over (FR-6.5, ADR 0042)
+    passed = []
+    unread = [] # failures of rules that could not be read until now
     host_ids.each do |host_id|
       snapshot_id = snapshots[host_id]
       # A host with a snapshot whose facts were not read needs none of them: every rule is decided before a fact is.
@@ -162,6 +169,7 @@ module CisEvaluation
 
           # The rule stopped applying: its row goes, and only a real result leaves a change in the history.
           stale << before.id
+          passed << [ host_id, rule.id ]
           next unless REAL_RESULTS.include?(recorded)
 
           shown = true
@@ -179,6 +187,14 @@ module CisEvaluation
         shown ||= changed || (outcome.result == "fail" && before.cis_rule_version_id != version_id) || (evaluated && before.config_snapshot_id != used_snapshot)
         next if waiting || !change?(recorded, outcome.result)
 
+        case outcome.result
+        when "fail"
+          failure = { host_id:, subject: rule.id, severity: rule.current_version.severity }
+          if ALERTED_FROM.include?(recorded) then failed << failure
+          elsif recorded == "not_readable" then unread << failure
+          end
+        when "pass", "not_applicable" then passed << [ host_id, rule.id ] if recorded # nothing failed before a first result
+        end
         changes << { host_id:, cis_rule_id: rule.id, cis_rule_version_id: version_id, config_snapshot_id: used_snapshot, from_result: recorded,
                      to_result: outcome.result, observed: outcome.observed, reason: outcome.reason, occurred_at: now, after_reenrollment: }
       end
@@ -186,8 +202,25 @@ module CisEvaluation
     end
     CisResult.where(id: stale).delete_all if stale.any?
     CisResult.upsert_all(rows, unique_by: %i[host_id cis_rule_id], update_only: COLUMNS - %i[host_id cis_rule_id], record_timestamps: false) if rows.any?
+    failed.concat(failed_since_readable(unread)) # reads the history, so before this evaluation's own changes are in it
     CisResultChange.insert_all!(changes, record_timestamps: false) if changes.any?
+    Alerts.clear!(Alerts::CIS_FAILED, passed, now:)
+    Alerts.record!(Alerts::CIS_FAILED, Alerts::CisFailures.not_excepted(failed), now:)
     [ rows.size, changes.size, shown_changed ]
+  end
+
+  # Those of the failures whose rule had another result than a failure before it became unreadable: the result the
+  # history's newest change came from. None means that this is the rule's first readable result on the host, as when a
+  # rule is imported before the agents that report its fact, and "not_evaluated" that it is the first since the rule was
+  # enabled. A rule that was unreadable for longer than the history is kept counts as never read. One read of the hosts'
+  # changes, and only when an alert rule takes failures.
+  def failed_since_readable(failures)
+    return [] if failures.empty? || Alerts.threshold(Alerts::CIS_FAILED).nil?
+
+    before = CisResultChange.where(host_id: failures.pluck(:host_id).uniq, cis_rule_id: failures.pluck(:subject).uniq)
+                            .order(:host_id, :cis_rule_id, occurred_at: :desc, id: :desc)
+                            .pluck(Arel.sql("DISTINCT ON (host_id, cis_rule_id) host_id"), :cis_rule_id, :from_result).to_h { |host_id, rule_id, from| [ [ host_id, rule_id ], from ] }
+    failures.select { |failure| ALERTED_FROM.include?(before[failure.values_at(:host_id, :subject)]) }
   end
 
   # Whether any of the rules needs the host's facts: it is enabled and applies to the host's operating system.
@@ -243,5 +276,5 @@ module CisEvaluation
   # Whether going from the stored result (nil when there is none) to this one is a change, which is recorded.
   def change?(before, after) = before != after
 
-  private_class_method :chunk_cap, :rules_per_host, :next_chunk_size, :evaluate_hosts, :needs_facts?, :latest_snapshot_ids, :latest_facts, :kept?, :recorded_result, :keep
+  private_class_method :chunk_cap, :rules_per_host, :next_chunk_size, :evaluate_hosts, :needs_facts?, :latest_snapshot_ids, :latest_facts, :failed_since_readable, :kept?, :recorded_result, :keep
 end

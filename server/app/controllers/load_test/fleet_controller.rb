@@ -31,13 +31,13 @@ module LoadTest
     private
 
     # Written out here, so nothing of the usual policy's 'self' is left: that is the real dashboard as well. A path that ends
-    # in "/" allows what is under it.
+    # in "/" allows what is under it. The stylesheet's own shapes of the status marks are data: addresses, which load nothing.
     def protect_page
       request.content_security_policy = nil
       site = request.base_url
       fleet = "#{site}#{SimulatedPage::ROOT} #{site}#{SimulatedPage::ROOT}/"
       response.headers["content-security-policy"] = [
-        "default-src 'none'", "script-src #{site}#{helpers.asset_path('load_test_refresh.js')}", "style-src #{site}/assets/", "font-src #{site}/assets/", "img-src #{site}/favicon.ico",
+        "default-src 'none'", "script-src #{site}#{helpers.asset_path('load_test_refresh.js')}", "style-src #{site}/assets/", "font-src #{site}/assets/", "img-src #{site}/favicon.ico data:",
         "connect-src #{fleet}", "form-action #{fleet}", "frame-src 'none'", "child-src 'none'", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'none'"
       ].join("; ")
       response.headers["x-dns-prefetch-control"] = "off"

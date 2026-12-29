@@ -265,6 +265,13 @@ namespace :vulnerabilities do
     puts VulnerabilityQuickWins.build_index!
   end
 
+  # API-FINDINGS (ADR 0041): the index the operator API follows changes by, which 20261227553002 leaves for this task on a
+  # findings heap over 2 GB. CONCURRENTLY, as above.
+  desc "Build the index the operator API follows changes to findings by, concurrently, with the server up (after an upgrade left it for later)"
+  task index_changes: :environment do
+    puts FindingChanges.build_index!
+  end
+
   desc "Match every package chunk and host in the fleet against the advisory data again (normally done after each package report and import)"
   task match: :environment do
     outcome = VulnerabilityMatcher.match_again!

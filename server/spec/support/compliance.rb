@@ -90,5 +90,6 @@ RSpec.configure do |config|
     HostComplianceSummary.where.not(host_id: Host.select(:id)).delete_all
     ActiveRecord::Base.connection.execute("DELETE FROM host_compliance_recounts WHERE host_id NOT IN (SELECT id FROM hosts)")
     HostJobRequest.where.not(host_id: Host.select(:id)).delete_all # and what they asked for (#529)
+    FindingDeletion.delete_all # and what the deleted findings left (#553)
   end
 end

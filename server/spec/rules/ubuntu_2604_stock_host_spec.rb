@@ -1,7 +1,8 @@
 require "rails_helper"
 
 # The Ubuntu 26.04 LTS rules over what a real, stock 26.04 server reports (UB-FACTS, FR-S.7, FR-2.2): the facts the
-# agent's readers give for the fixtures UB-SPIKE captured from Ubuntu's own cloud image (not op-works' hardened image).
+# agent's readers give for the fixtures UB-SPIKE captured from Ubuntu's own cloud image (not op-works' hardened image), and the
+# kernel's and the mounts from the VM test's captures of the same image (CIS-KERNEL, CIS-MOUNTS).
 # The agent's facts/ubuntu_tests.rs writes and checks the file, so a reader and a rule cannot drift apart.
 RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   definitions = CisRules::RuleFile.parse(Rails.root.join("config/rules/ubuntu-26.04.yml").read).rules.map(&:definition)
@@ -18,6 +19,15 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
     ssh-x11-forwarding-off ssh-tcp-forwarding-off sshd-config-access password-max-age password-min-age
     inactive-account-lock firewall-enabled crontab-access cron-hourly-access cron-daily-access cron-weekly-access
     cron-monthly-access cron-d-access auditd-running
+    suid-core-dumps-off send-redirects-off-all-interfaces send-redirects-off-new-interfaces redirects-refused-all-interfaces
+    redirects-refused-new-interfaces gateway-redirects-refused-all-interfaces gateway-redirects-refused-new-interfaces
+    source-check-strict-all-interfaces source-check-strict-new-interfaces martians-logged-all-interfaces martians-logged-new-interfaces
+    ipv6-redirects-refused-all-interfaces ipv6-redirects-refused-new-interfaces ipv6-router-advertisements-ignored-all-interfaces
+    ipv6-router-advertisements-ignored-new-interfaces
+    cramfs-off freevxfs-off hfs-off hfsplus-off jffs2-off overlay-off squashfs-off udf-off usb-storage-off tipc-off rds-off sctp-off
+    tmp-noexec dev-shm-noexec home-partition home-nodev home-nosuid var-partition var-nodev var-nosuid
+    var-tmp-partition var-tmp-nodev var-tmp-nosuid var-tmp-noexec var-log-partition var-log-nodev var-log-nosuid var-log-noexec
+    var-log-audit-partition var-log-audit-nodev var-log-audit-nosuid var-log-audit-noexec
   KEYS
   # The host states nothing: login.defs has no UMASK line, and libpam-pwquality is not installed.
   not_readable = keys(<<~KEYS)
@@ -37,7 +47,7 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
   end
 
   it "passes the rest" do
-    expect(results.except(*failing, *not_readable).values.map(&:result).tally).to eq("pass" => 45)
+    expect(results.except(*failing, *not_readable).values.map(&:result).tally).to eq("pass" => 70)
   end
 
   it "passes the ufw service rule with ufw off, and the firewall rule beside it fails (cis-rules.md)" do
@@ -47,5 +57,9 @@ RSpec.describe "Ubuntu 26.04 LTS rules on a stock server" do
     # So it claims no more than it reads: the section, not the recommendation it does not meet.
     rule = definitions.find { |definition| definition.key == "ubuntu-2604-ufw-service" }
     expect(rule).to have_attributes(reference: "CIS Ubuntu Linux 26.04 LTS v1.0.0 4.1", title: end_with("(this does not show that ufw is on)"))
+  end
+  it "fails the squashfs rule because the kernel has it built in, and says that no setting changes that" do
+    expect(results["squashfs-off"]).to have_attributes(result: "fail", observed: "built_in")
+    expect(definitions.find { |rule| rule.key == "ubuntu-2604-squashfs-off" }.remediation).to include("built in", "no setting removes it", "make an exception for")
   end
 end

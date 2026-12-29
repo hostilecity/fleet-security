@@ -1,0 +1,47 @@
+{
+  "exceptions": [
+    {
+      "id": 12,
+      "rule": "nginx-not-in-use",
+      "host_id": null,
+      "tag": "web",
+      "reason": "nginx is what these hosts are for.",
+      "severity": "low",
+      "created_at": "2026-12-27T09:30:00Z",
+      "expires_on": "2027-06-30",
+      "state": "in_force",
+      "suspended_at": null,
+      "suspended_severity": null,
+      "excepted_hosts": 30
+    },
+    {
+      "id": 14,
+      "rule": "nfs-server-not-in-use",
+      "host_id": 1204,
+      "tag": null,
+      "reason": "Exports the backup store.",
+      "severity": "low",
+      "created_at": "2026-12-27T09:40:00Z",
+      "expires_on": "2027-01-01",
+      "state": "in_force",
+      "suspended_at": null,
+      "suspended_severity": null,
+      "excepted_hosts": null
+    },
+    {
+      "id": 15,
+      "rule": "ssh-password-login-off",
+      "host_id": null,
+      "tag": "lab",
+      "reason": "Lab hosts are rebuilt every week.",
+      "severity": "low",
+      "created_at": "2026-11-02T10:00:00Z",
+      "expires_on": "2027-06-30",
+      "state": "suspended",
+      "suspended_at": "2026-12-20T08:15:00Z",
+      "suspended_severity": "medium",
+      "excepted_hosts": 0
+    }
+  ],
+  "next_after": null
+}

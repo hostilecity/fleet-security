@@ -1,5 +1,6 @@
 <% content_for :title, "Load test" %>
 <% if @run.finished? %>
+  <%= crumbs([ "Load test", load_test_path ]) %>
   <div class="page-head"><div><h1>Load test of <%= pluralize(number_with_delimiter(@run.hosts), "host") %></h1><p><%= utc(@run.created_at) %></p></div>
     <div class="actions"><%= link_to "New test", load_test_path, class: "btn" %></div></div>
   <% if (notice = load_test_end_notice(@run)) %>

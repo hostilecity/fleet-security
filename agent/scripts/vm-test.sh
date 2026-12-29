@@ -26,9 +26,10 @@
 # and starts from the same fresh install, so CI runs them side by side, one VM each (agent-vm.yml).
 #
 #   all        every scenario below, in one VM, in the order below (the default)
-#   install    290, 291, 300, 309 to 313: the install refusals, the tools line waiting out apt's lists
+#   install    290, 291, 300, 309 to 315: the install refusals, the tools line waiting out apt's lists
 #              lock, the package report, what is in use, the config report, the inventory
-#              against the VM's own tools, the units' sandbox exposure, and (Ubuntu) AppArmor (fleet-agent-1.0.0)
+#              against the VM's own tools, the kernel settings, modules and mounts against them, the units' sandbox exposure, and
+#              (Ubuntu) AppArmor (fleet-agent-1.0.0)
 #   updates-a  301 to 304: the supervisor killed, a hard reset, a reboot after confirming (1.0.0, 1.0.1)
 #   updates-b  305, 306, 308: a reboot before the switch, a crash loop, the units refresh (1.0.0, 1.0.1)
 #   packages   370 to 373, 376, 377 (and 378 on Ubuntu): apply_package_updates, restart_service's refusals,
@@ -1527,6 +1528,325 @@ sandbox_exposure() {
     printf 'service %d.%d, recovery %d.%d' $((service / 10)) $((service % 10)) $((recovery / 10)) $((recovery % 10)) > "$tmp/last-result"
 }
 
+# --- Kernel settings and modules (CIS-KERNEL) ----------------------------------------------------
+
+KERNEL_MODULES="cramfs dccp freevxfs hfs hfsplus jffs2 overlay rds sctp squashfs tipc udf usb_storage"
+SYSCTL_TEST=/etc/sysctl.d/zz-vm-test.conf
+MODPROBE_TEST=/etc/modprobe.d/aa-vm-test.conf
+MODPROBE_LATER=/etc/modprobe.d/ab-vm-test.conf
+GRUB_TEST=/etc/default/grub.d/zz-vm-test.cfg
+# However the scenario ends: the stock files, the settings and modules as at boot, and no manifest for the other scenarios.
+kernel_cleanup() {
+    rm -f "$stub/config-manifest.json"
+    vm "rm -f $SYSCTL_TEST $MODPROBE_TEST $MODPROBE_LATER; [ ! -e $GRUB_TEST ] || { rm -f $GRUB_TEST; update-grub > /dev/null 2>&1; }" || true
+    reboot_vm soft || true
+}
+
+# What this VM's own tools say of each module, in the agent's words. The agent may not see /lib/modules; root here can.
+# shellcheck disable=SC2016 # expanded in the guest
+module_words='release=$(uname -r)
+for m in $modules; do
+    file=$(printf "%s" "$m" | tr _ -)
+    if lsmod | cut -d" " -f1 | grep -qx "$m"; then
+        modprobe --showconfig | grep -qE "^install $m /bin/(false|true)" && word=loaded_but_blocked || word=loaded
+    elif grep -qE "/($m|$file)\.ko$" "/lib/modules/$release/modules.builtin"; then word=built_in
+    elif ! find "/lib/modules/$release/" -name "$m.ko*" -o -name "$file.ko*" | grep -q .; then word=not_in_kernel
+    else
+        case $(modprobe -n -v "$m" 2>&1 | tail -n 1) in
+            "install /bin/false"* | "install /bin/true"*) word=blocked ;;
+            insmod*) modprobe --showconfig | grep -qx "blacklist $m" && word=blacklisted || word=not_blocked ;;
+            *) word=unclear ;;
+        esac
+    fi
+    echo "kernel_module.$m \"$word\""
+done'
+
+# kernel_facts_are WHAT: a new config report has the settings and modules this VM's own tools see.
+kernel_facts_are() {
+    local report=$stub/config.json key names seen want
+    rm -f "$report"
+    fresh_reports
+    wait_until "a config report ($1)" 120 config_since
+    names=$(jq -r '.facts | keys[] | select(startswith("sysctl."))' "$report")
+    want=$(vm "for key in $(printf '%s' "$names" | tr '\n' ' '); do echo \"\$key \$(sysctl -n \"\${key#sysctl.}\" 2> /dev/null || echo not_present)\"; done; modules='$KERNEL_MODULES'; $module_words" | tr -d '"' | sort)
+    seen=$(jq -r '.facts | to_entries[] | select(.key | test("^(sysctl|kernel_module)[.]")) | "\(.key) \(if .value.state == "ok" then .value.value else .value.state + ": " + .value.reason end)"' "$report" | sort)
+    echo "kernel facts, $1:"
+    printf '%s\n' "$seen" | sed 's/^/  /'
+    echo "  differences from the files: $(jq -c '.facts["sysctl_files.differences"]' "$report")"
+    [ "$seen" = "$want" ] || fail "the kernel facts ($1) are not what the VM's own tools say (<: tools, >: report): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$seen") | grep '^[<>]' | tr '\n' ';')"
+}
+
+# kernel_fact KEY JSON: that fact of the last report has this value.
+kernel_fact() {
+    local got
+    got=$(jq -c --arg key "$1" '.facts[$key] | if .state == "ok" then .value else . end' "$stub/config.json")
+    [ "$got" = "$2" ] || fail "$1 is $got, expected $2"
+}
+
+# 314: the kernel settings and modules the agent reports from inside its sandbox are the host's, by the host's own sysctl,
+# lsmod, modprobe and module files: stock, after changes at run time and in the files, and with IPv6 left out of the kernel.
+# The stock values, the kernel's configuration and the stock files are printed: the fixtures are taken from them.
+kernel_facts_match_host() {
+    reset
+    trap kernel_cleanup EXIT
+    python3 "$here/test-config-manifest.py" "$here/../../server/config" "$VENDOR_REPO" vendor stable main > "$stub/config-manifest.json"
+    echo "evidence: this system's kernel and files"
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'uname -r; dpkg-query -W "linux-image-$(uname -r)" kmod procps systemd linux-sysctl-defaults 2> /dev/null
+        stat -c "%a %U %s %n" "/boot/config-$(uname -r)"
+        grep -E "^(# )?CONFIG_(MODULES|CRAMFS|VXFS_FS|HFS_FS|HFSPLUS_FS|JFFS2_FS|OVERLAY_FS|SQUASHFS|UDF_FS|USB_STORAGE|IP_DCCP|TIPC|RDS|IP_SCTP|SECURITY_YAMA)[= ]|^# end of Kernel hacking" "/boot/config-$(uname -r)"
+        echo "/proc/filesystems:"; cat /proc/filesystems
+        echo "/proc/modules:"; cat /proc/modules
+        for f in /etc/sysctl.conf /etc/ufw/sysctl.conf /etc/sysctl.d/* /run/sysctl.d/* /usr/local/lib/sysctl.d/* /usr/lib/sysctl.d/* /etc/modprobe.d/* /run/modprobe.d/* /usr/local/lib/modprobe.d/* /usr/lib/modprobe.d/*; do
+            [ -e "$f" ] || continue
+            ls -l "$f"; grep -vE "^[[:space:]]*(#|;|$)" "$f" | head -n 40 | sed "s/^/    /"
+        done'
+    kernel_facts_are "stock"
+    kernel_fact sysctl_files.differences '[]'
+
+    # Running values that differ from the files, a module blocked by the first line that fits, one only blacklisted, one
+    # loaded and then blocked.
+    local loadable
+    # shellcheck disable=SC2016 # expanded in the guest
+    loadable=$(vm 'for m in hfs udf jffs2 sctp; do find "/lib/modules/$(uname -r)/" -name "$m.ko*" | grep -q . && printf "%s " $m; done')
+    echo "loadable here: $loadable"
+    vm "printf 'net.ipv4.conf.*.log_martians = 1\nnet.ipv4.ip_forward = 0\nkernel.dmesg_restrict=1\n' > $SYSCTL_TEST
+        /usr/lib/systemd/systemd-sysctl; sysctl -qw net.ipv4.ip_forward=1
+        printf 'install hfs /bin/false\nblacklist jffs2\ninstall sctp /bin/true # off\ninstall udf /bin/false\n' > $MODPROBE_TEST
+        printf 'install hfs /sbin/modprobe --ignore-install hfs\n' > $MODPROBE_LATER"
+    case " $loadable " in *" udf "*) vm "modprobe --ignore-install udf" ;; esac
+    kernel_facts_are "changed"
+    vm "rm -f $MODPROBE_LATER"
+    kernel_fact sysctl.net.ipv4.ip_forward 1
+    kernel_fact sysctl.net.ipv4.conf.default.log_martians 1
+    kernel_fact sysctl_files.differences "[\"net.ipv4.ip_forward: running 1, set to 0 in $SYSCTL_TEST\"]"
+    case " $loadable " in *" udf "*) kernel_fact kernel_module.udf '"loaded_but_blocked"' ;; esac
+    case " $loadable " in *" hfs "*) kernel_fact kernel_module.hfs '"blocked"'; ! vm_ok 'modprobe hfs' || fail "modprobe loads hfs, which the agent calls blocked" ;; esac
+    case " $loadable " in *" jffs2 "*) kernel_fact kernel_module.jffs2 '"blacklisted"'; vm 'modprobe jffs2 && modprobe -r jffs2' ;; esac
+
+    # A kernel without IPv6, and one whose configuration is not there: only a file system can still be judged.
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm "printf '%s\n' 'GRUB_CMDLINE_LINUX=\"\$GRUB_CMDLINE_LINUX ipv6.disable=1\"' > $GRUB_TEST; update-grub > /dev/null 2>&1; rm -f $SYSCTL_TEST"
+    reboot_vm soft
+    vm_ok 'grep -q ipv6.disable=1 /proc/cmdline' || fail "the VM did not boot with ipv6.disable=1"
+    kernel_facts_are "without IPv6"
+    kernel_fact sysctl.net.ipv6.conf.all.accept_ra '"not_present"'
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mv "/boot/config-$(uname -r)" /root/vm-test-kernel-config'
+    rm -f "$stub/config.json"
+    fresh_reports
+    wait_until "a config report without the kernel's configuration" 120 config_since
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'mv /root/vm-test-kernel-config "/boot/config-$(uname -r)"'
+    echo "without /boot/config: $(jq -c '[.facts | to_entries[] | select(.key | startswith("kernel_module.")) | {(.key): (.value.value // .value.reason)}] | add' "$stub/config.json")"
+    jq -e '.facts["kernel_module.tipc"] | .state == "unreadable" and (.reason | startswith("it may be built into the kernel: "))' "$stub/config.json" > /dev/null \
+        || fail "kernel_module.tipc without the kernel's configuration is $(jq -c '.facts["kernel_module.tipc"]' "$stub/config.json")"
+    agent_limits "config reports with the kernel facts"
+    printf '%s kernel facts match the host' "$(jq '[.facts | keys[] | select(test("^(sysctl|kernel_module)[.]"))] | length' "$stub/config.json")" > "$tmp/last-result"
+}
+
+# --- Mounts (CIS-MOUNTS) -------------------------------------------------------------------------
+
+MOUNT_AUTO=/run/systemd/system/var-log-audit
+MOUNT_DROPIN=/run/systemd/system/fleet-agent.service.d/vm-test-mounts.conf
+# However the scenario ends: the unit as installed, the stock mounts, and no manifest for the other scenarios. Nothing is written to fstab, so
+# the restart drops every mount.
+mounts_cleanup() {
+    rm -f "$stub/config-manifest.json"
+    vm "systemctl unmask --quiet tmp.mount; rm -f $MOUNT_DROPIN $MOUNT_AUTO.mount $MOUNT_AUTO.automount" || true
+    reboot_vm soft || true
+    vm 'rm -f /root/vm-test-home.img /root/vm-test-btrfs.img' || true
+}
+
+# What the kernel says of each path, in the agent's words, without a mount table: the mount an open directory is on
+# (its descriptor's mnt_id) and the one its parent is on, the file systems' device numbers, whether the directory is the top one of its
+# file system (its inode number, for the ones used here), and statvfs's flags. A btrfs subvolume has a device number of its own, so this
+# cannot judge one.
+kernel_mount_words=$(cat << 'PYTHON'
+import os, subprocess
+options = {"nosuid": 2, "nodev": 4, "noexec": 8}
+paths = {"/tmp": 3, "/dev/shm": 3, "/home": 2, "/var": 2, "/var/tmp": 3, "/var/log": 3, "/var/log/audit": 3}
+def on(path):
+    fd = os.open(path, os.O_PATH | os.O_NOFOLLOW)
+    try:
+        with open(f"/proc/self/fdinfo/{fd}") as info:
+            return next(line.split()[1] for line in info if line.startswith("mnt_id:"))
+    finally:
+        os.close(fd)
+top = {"ext2/ext3": 2, "tmpfs": 1}
+def is_top(path):
+    kind = subprocess.run(["stat", "-f", "-c", "%T", path], capture_output=True, text=True, check=True).stdout.strip()
+    return os.stat(path).st_ino == top[kind]
+is_mount = {path: os.path.isdir(path) and on(path) != on(os.path.dirname(path)) for path in paths}
+for path, count in paths.items():
+    key = "mount." + path[1:].replace("/", "_")
+    above = path
+    devices = set()
+    while above != "/":
+        above = os.path.dirname(above)
+        devices.add(os.stat(above).st_dev)
+    devices |= {os.stat(other).st_dev for other in paths if is_mount[other] and not f"{other}/".startswith(f"{path}/")}
+    mounted = is_mount[path]
+    if not mounted:
+        partition = "not_mounted"
+    elif os.stat(path).st_dev in devices or not is_top(path):
+        partition = "same_filesystem"
+    else:
+        partition = "separate"
+    print(f"{key}.partition {partition}")
+    for option in ["nodev", "nosuid", "noexec"][:count]:
+        flag = os.statvfs(path).f_flag & options[option] if mounted else 0
+        print(f"{key}.{option}", "not_mounted" if not mounted else "set" if flag else "not_set")
+PYTHON
+)
+
+# mount_words_of PATH_KEY: the last report's words for that path, partition first, then nodev, nosuid and noexec.
+mount_words_of() {
+    jq -r --arg key "mount.$1" '.facts as $f | ["partition", "nodev", "nosuid", "noexec"] | map($f["\($key).\(.)"] | select(.) | .value // .state) | join(" ")' "$stub/config.json"
+}
+
+# mount_report WHAT: a new config report; its mount facts are in $mount_facts, one "key value" a line.
+mount_report() {
+    local key
+    rm -f "$stub/config.json"
+    fresh_reports
+    wait_until "a config report ($1)" 120 config_since
+    mount_facts=$(jq -r '.facts | to_entries[] | select(.key | startswith("mount.")) | "\(.key) \(if .value.state == "ok" then .value.value else .value.state + ": " + .value.reason end)"' "$stub/config.json" | sort)
+    echo "mount facts, $1:"
+    for key in tmp dev_shm home var var_tmp var_log var_log_audit; do echo "  $key: $(mount_words_of $key)"; done
+    printf '%s\n' "$mount_facts" | sed -n 's/^[^ ]* unreadable: /  unreadable: /p' | sort | uniq -c
+}
+
+# mount_facts_are WHAT: a new report has what the kernel says of each path.
+mount_facts_are() {
+    local want
+    mount_report "$1"
+    want=$(vm "python3 -c $(printf '%q' "$kernel_mount_words")" | sort)
+    [ "$mount_facts" = "$want" ] || fail "the mount facts ($1) are not what the kernel says (<: kernel, >: report): $(diff <(printf '%s\n' "$want") <(printf '%s\n' "$mount_facts") | grep '^[<>]' | tr '\n' ';')"
+}
+
+# mounts_unreadable WHAT REASON: a new report has none of the mount facts, for that reason.
+mounts_unreadable() {
+    mount_report "$1"
+    [ "$(printf '%s\n' "$mount_facts" | cut -d' ' -f2- | sort -u)" = "unreadable: $2" ] || fail "with $1, not every mount fact is 'unreadable: $2'"
+}
+
+# mount_fact PATH_KEY WORDS: the last report's words for that path are these.
+mount_fact() {
+    local got
+    got=$(mount_words_of "$1")
+    [ "$got" = "$2" ] || fail "mount.$1 is '$got', expected '$2'"
+}
+
+# 315: the mounts the agent reports from inside its sandbox are process 1's, by the kernel's own answers for each path: stock, then with
+# a disk, a changed option, a mount over another, a bind mount, a btrfs subvolume and an automount. Its own namespace, which has other mounts at
+# the same paths, is never what it reports: not in the stock unit, and not where process 1 is hidden from it.
+mount_facts_match_host() {
+    reset
+    trap mounts_cleanup EXIT
+    python3 "$here/test-config-manifest.py" "$here/../../server/config" "$VENDOR_REPO" vendor stable main > "$stub/config-manifest.json"
+    echo "evidence: this system's mounts"
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'dpkg-query -W systemd util-linux; systemctl cat tmp.mount 2> /dev/null | grep -E "^(#|What|Options)" | tail -n 3; grep -vE "^(#|$)" /etc/fstab
+        ls -ld /tmp /dev/shm /home /var /var/tmp /var/log /var/log/audit
+        echo "/proc/1/mountinfo:"; cat /proc/1/mountinfo'
+    mount_facts_are "stock"
+    mount_fact home "not_mounted not_mounted not_mounted"
+    mount_fact var_tmp "not_mounted not_mounted not_mounted not_mounted"
+    mount_fact dev_shm "separate set set not_set"
+    # The same paths in the agent's own namespace, which would give another answer.
+    # shellcheck disable=SC2016 # expanded in the guest
+    vm 'pid=$(systemctl show fleet-agent -p MainPID --value); echo "the agent'"'"'s own mounts at these paths:"
+        grep -E " /(tmp|dev/shm|home|var|var/tmp|var/log|var/log/audit) " "/proc/$pid/mountinfo"
+        grep -q " /var/tmp " "/proc/$pid/mountinfo" && ! grep -q " /var/tmp " /proc/1/mountinfo' \
+        || fail "the agent's own namespace has no /var/tmp of its own, so this proves nothing"
+
+    # A disk for /home without nosuid, with the home directories on it so that SSH still works; an option added to /dev/shm; a
+    # second mount over /var/tmp that lacks options the first one has; a directory mounted on itself; a mount point the kernel escapes.
+    vm "set -e
+        truncate -s 64M /root/vm-test-home.img; mkfs.ext4 -q /root/vm-test-home.img
+        mount -o loop,nodev /root/vm-test-home.img /mnt; cp -a /home/. /mnt/; umount /mnt; mount -o loop,nodev /root/vm-test-home.img /home
+        mount -o remount,noexec /dev/shm
+        mount -t tmpfs -o nodev,nosuid,noexec first /var/tmp; mount -t tmpfs -o nodev,mode=1777 second /var/tmp
+        mkdir -p /var/log/audit; mount --bind /var/log/audit /var/log/audit; mount -o remount,bind,nodev,nosuid,noexec /var/log/audit
+        mkdir -p '/mnt/a b\\c'; mount -t tmpfs odd '/mnt/a b\\c'"
+    mount_facts_are "changed"
+    mount_fact home "separate set not_set"
+    mount_fact dev_shm "separate set set set"
+    mount_fact var_tmp "separate set not_set not_set"
+    mount_fact var_log_audit "same_filesystem set set set"
+
+    # A directory of a disk that is mounted nowhere else among these paths, then one of /home's disk: neither has its space to itself.
+    vm "mkdir '/mnt/a b\\c/log' /home/vm-test-log; mount --bind '/mnt/a b\\c/log' /var/log"
+    mount_facts_are "a directory of another disk"
+    mount_fact var_log "same_filesystem not_set not_set not_set"
+    mount_fact home "separate set not_set"
+    vm "umount --lazy /var/log; mount --bind /home/vm-test-log /var/log"
+    mount_facts_are "a directory of /home's disk"
+    mount_fact var_log "same_filesystem set not_set not_set"
+    mount_fact home "same_filesystem set not_set"
+    vm "umount --lazy /var/log"
+
+    # Two subvolumes of one btrfs file system, one below the other, first with the whole of it mounted elsewhere too.
+    if vm_ok 'command -v mkfs.btrfs && modprobe btrfs'; then
+        vm "set -e
+            umount /var/log/audit
+            truncate -s 256M /root/vm-test-btrfs.img; mkfs.btrfs -q /root/vm-test-btrfs.img
+            disk=\$(losetup --find --show /root/vm-test-btrfs.img); mkdir -p /mnt/btrfs; mount \$disk /mnt/btrfs
+            btrfs subvolume create /mnt/btrfs/log > /dev/null; btrfs subvolume create /mnt/btrfs/audit > /dev/null; mkdir /mnt/btrfs/log/audit
+            mount -o subvol=log,nosuid \$disk /var/log; mount -o subvol=audit,nodev \$disk /var/log/audit
+            grep btrfs /proc/1/mountinfo"
+        mount_report "btrfs subvolumes beside the whole file system"
+        mount_fact var_log "same_filesystem not_set set not_set"
+        vm 'umount /mnt/btrfs'
+        mount_report "btrfs subvolumes"
+        mount_fact var_log "separate not_set set not_set"
+        mount_fact var_log_audit "same_filesystem set not_set not_set"
+        vm 'umount /var/log/audit; umount --lazy /var/log'
+    else
+        [ "$distro" != ubuntu-26.04 ] || fail "no btrfs tools on Ubuntu's image, so nothing tests subvolumes"
+        echo "no btrfs tools on this image: subvolumes are not tested here"
+        vm 'umount /var/log/audit'
+    fi
+
+    # An automount: not known until something is mounted, and the agent does not cause that.
+    vm "set -e
+        printf '[Mount]\nWhat=tmpfs\nWhere=/var/log/audit\nType=tmpfs\nOptions=nodev\n' > $MOUNT_AUTO.mount
+        printf '[Automount]\nWhere=/var/log/audit\n' > $MOUNT_AUTO.automount
+        systemctl daemon-reload; systemctl start var-log-audit.automount"
+    mount_report "an automount"
+    mount_fact var_log_audit "unreadable unreadable unreadable unreadable"
+    printf '%s\n' "$mount_facts" | grep -qx 'mount.var_log_audit.nodev unreadable: /var/log/audit is an automount, and nothing is mounted there now' \
+        || fail "the automount's reason is another"
+    [ "$(vm 'systemctl is-active var-log-audit.mount || true')" = inactive ] || fail "the agent's report made the automount mount"
+    vm 'ls /var/log/audit; systemctl is-active var-log-audit.mount'
+    mount_report "the automount used"
+    mount_fact var_log_audit "separate set not_set not_set"
+
+    # Process 1 hidden from the agent, then an agent that is process 1 of a namespace of its own: unreadable, and never its own mounts.
+    vm "mkdir -p ${MOUNT_DROPIN%/*}; printf '[Service]\nProtectProc=ptraceable\n' > $MOUNT_DROPIN; systemctl daemon-reload"
+    mounts_unreadable "ProtectProc=ptraceable" "/proc/1/mountinfo does not exist"
+    vm "printf '[Service]\nPrivatePIDs=yes\n' > $MOUNT_DROPIN; systemctl daemon-reload"
+    mounts_unreadable "PrivatePIDs=yes" "the agent runs in a process namespace of its own, so the host's mounts cannot be seen"
+    vm "printf '[Service]\nProcSubset=pid\n' > $MOUNT_DROPIN; systemctl daemon-reload"
+    mount_report "ProcSubset=pid"
+    mount_fact home "separate set not_set"
+    vm "rm -f $MOUNT_DROPIN; systemctl daemon-reload"
+    mount_report "the unit as installed again"
+    agent_limits "config reports with the mount facts"
+
+    # /tmp switched off, and on again as the rule's remediation says. Each restart drops what was mounted above.
+    vm 'systemctl mask tmp.mount'
+    reboot_vm soft
+    mount_facts_are "tmp.mount masked"
+    mount_fact tmp "not_mounted not_mounted not_mounted not_mounted"
+    vm 'systemctl unmask tmp.mount'
+    reboot_vm soft
+    mount_facts_are "tmp.mount unmasked"
+    mount_fact tmp "separate set set not_set"
+    printf '%s mount facts match the host' "$(printf '%s\n' "$mount_facts" | wc -l)" > "$tmp/last-result"
+}
+
 AA_PROFILES=/etc/apparmor.d
 # label PID: the process's AppArmor label, as the kernel shows it.
 label() { vm "cat /proc/$1/attr/apparmor/current 2> /dev/null || cat /proc/$1/attr/current"; }
@@ -2279,6 +2599,8 @@ if in_group install; then
     scenario 310 "Inventory matches hostnamectl, os-release, uname, meminfo and findmnt (UB-AGENT-INSTALL)" inventory_matches_host
     scenario 311 "systemd-analyze security: service at most 1.9, recovery no higher (UB-AGENT-INSTALL)" sandbox_exposure
     scenario 313 "Config report before anyone has logged in: every fact, vendor packages from the allowed repository (UB-AGENT-EVIDENCE)" config_report_before_login
+    scenario 314 "Kernel settings and modules match sysctl, lsmod and modprobe, under the unit (CIS-KERNEL)" kernel_facts_match_host
+    scenario 315 "Mounts are process 1's, by the kernel's own answers, under the unit (CIS-MOUNTS)" mount_facts_match_host
     if [ "$distro" = ubuntu-26.04 ]; then
         scenario 312 "Ubuntu's AppArmor defaults: agent unconfined, confined listener scanned, denied scan reported (UB-AGENT-INSTALL)" apparmor_defaults
     fi

@@ -70,9 +70,9 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
       expect(words(page.at_css("#likely_terminated_widespread"))).to start_with(warning)
       expect(page.at_css("form#bulk_retire button[type=submit]")).to be_present
       get "/hosts/retire-likely-terminated", params: { host_ids: [ gone.id, also_gone.id ] }
-      expect(words(page.at_css(".dialog #likely_terminated_widespread"))).to start_with(warning)
+      expect(words(page.at_css(".confirm #likely_terminated_widespread"))).to start_with(warning)
       post "/hosts/retire-likely-terminated", params: { host_ids: [ gone.id, also_gone.id ], confirm_count: "1" }
-      expect(words(page.at_css(".dialog #likely_terminated_widespread"))).to start_with(warning)
+      expect(words(page.at_css(".confirm #likely_terminated_widespread"))).to start_with(warning)
 
       post "/hosts/retire-likely-terminated", params: { host_ids: [ gone.id ], confirm_count: "1" } # no extra gate
       expect(gone.reload.enrollment_state).to eq("retired")
@@ -128,15 +128,15 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
         get "/hosts/retire-likely-terminated", params: { host_ids: [ gone.id, also_gone.id, outage.id, "x" ] }
       end.not_to change(AuditEntry, :count)
       expect(response).to have_http_status(:ok)
-      expect(words(page.at_css("#dialog_title"))).to eq("Retire 2 hosts?")
+      expect(words(page.at_css("#page_title"))).to eq("Retire 2 hosts?")
       expect(page.css("#retire_names li strong").map(&:text)).to eq([ "Also gone", "Gone VM" ])
-      expect(words(page.at_css(".dialog"))).to include("only a guess that its VM is gone", "one audit entry is written for each host", "cannot be undone")
+      expect(words(page.at_css(".confirm"))).to include("only a guess that its VM is gone", "one audit entry is written for each host", "cannot be undone")
       expect(words(page.at_css("#not_flagged"))).to eq("Not included, because it is no longer likely terminated: Short outage.")
-      form = page.at_css(".dialog form")
+      form = page.at_css(".confirm form")
       expect([ form["action"], form["method"] ]).to eq([ "/hosts/retire-likely-terminated", "post" ])
       expect(form.css("input[name='host_ids[]']").map { |input| input["value"].to_i }.sort).to eq([ gone.id, also_gone.id ].sort)
       expect(page.at_css("label[for=confirm_count]").text).to eq("Type the number of hosts, 2, to confirm")
-      expect(page.at_css(".dialog a.btn")["href"]).to eq("/?terminated=likely")
+      expect(page.at_css(".confirm a.btn")["href"]).to eq("/?terminated=likely")
       expect([ gone, also_gone ].map { |host| host.reload.enrollment_state }).to eq(%w[active active])
     end
 
@@ -236,7 +236,7 @@ RSpec.describe "Likely terminated hosts", :signed_in, type: :request do
 
     it "changes nothing when cancelled" do
       get "/hosts/retire-likely-terminated", params: { host_ids: [ gone.id ] }
-      cancel = page.at_css(".dialog a.btn")["href"]
+      cancel = page.at_css(".confirm a.btn")["href"]
       expect { get cancel }.not_to change(AuditEntry, :count)
       expect(gone.reload.enrollment_state).to eq("active")
       expect(gone.agent_credentials.active).to be_present

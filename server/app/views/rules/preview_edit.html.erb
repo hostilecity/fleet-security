@@ -3,7 +3,7 @@
 <% counts = @preview.counts %>
 <% current = @rule.current_version %>
 <% fact_type = ConfigManifest.current.fact(rule["fact"])&.type %>
-<p><%= link_to "← #{@rule.key}", rule_path(@rule) %></p>
+<%= crumbs([ "Rules", rules_path ], [ @rule.key, rule_path(@rule) ]) %>
 <div class="page-head"><div><h1>Preview: <span class="mono title-key"><%= @rule.key %></span></h1>
   <p><%= @preview.next_version ? "Version #{@preview.next_version} would replace version #{@preview.current_version}." : "The definition is the same as version #{@preview.current_version}." %> Nothing has been saved yet.</p></div></div>
 <% if @unconfirmed %>

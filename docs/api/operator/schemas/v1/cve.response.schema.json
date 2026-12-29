@@ -1,0 +1,690 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One CVE across the fleet",
+  "description": "Body of GET /api/operator/v1/cves/:id (scope findings:read). answer is one of three. not_known is not proof of safety, and it is the answer for a CVE the advisory data does not name. It is about the packages of the distributions, never snaps, vendor repositories or software installed without apt.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cve_id",
+    "answer",
+    "not_known_because",
+    "counts",
+    "not_affected_besides",
+    "severity",
+    "known_exploited",
+    "kev",
+    "epss",
+    "advisories",
+    "advisories_truncated",
+    "data",
+    "caveats",
+    "hosts",
+    "next_cursor"
+  ],
+  "properties": {
+    "cve_id": {
+      "type": "string",
+      "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+    },
+    "answer": {
+      "enum": [
+        "affected",
+        "not_affected",
+        "not_known"
+      ],
+      "description": "affected: an active host has an open finding of it. not_known: none has, and for at least one active host that proves nothing, or there is no active host. not_affected: for every active host, every package it reported was compared with current advisories that name the CVE for its distribution, and none is affected. See not_affected_besides for what is never compared."
+    },
+    "not_known_because": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "hosts"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "not_evaluated",
+              "cve_not_in_data",
+              "advisory_data_stale",
+              "advisory_data_unreadable",
+              "matching_failed",
+              "matching_pending",
+              "package_report_old",
+              "package_report_pending",
+              "packages_not_checked",
+              "backport_not_compared"
+            ]
+          },
+          "hosts": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "description": "How many active hosts are not known, by the first reason that holds."
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "hosts",
+        "affected",
+        "not_affected",
+        "not_known",
+        "open_findings",
+        "resolved_findings"
+      ],
+      "properties": {
+        "hosts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active hosts. The next three add up to it."
+        },
+        "affected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_affected": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "not_known": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "open_findings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "On active hosts."
+        },
+        "resolved_findings": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "On active hosts, those still kept."
+        }
+      }
+    },
+    "not_affected_besides": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "hosts"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "snaps_installed",
+              "apt_sources_outside_baseline",
+              "vendor_packages_untracked",
+              "baseline_unknown"
+            ]
+          },
+          "hosts": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "description": "How many of the not affected hosts have software this answer says nothing about: snaps, packages from other apt sources, or a vendor repository's. A host can be in several. baseline_unknown: the server does not know whether it has any."
+    },
+    "severity": {
+      "enum": [
+        "critical",
+        "high",
+        "medium",
+        "low",
+        "unknown",
+        null
+      ],
+      "description": "The highest of the advisories in force; null when none names the CVE."
+    },
+    "known_exploited": {
+      "type": [
+        "boolean",
+        "null"
+      ],
+      "description": "Whether it is in CISA's Known Exploited Vulnerabilities catalog. null when the server has never imported the catalog."
+    },
+    "kev": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "date_added",
+            "due_date",
+            "known_ransomware"
+          ],
+          "properties": {
+            "date_added": {
+              "type": "string",
+              "format": "date"
+            },
+            "due_date": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "format": "date",
+              "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
+            },
+            "known_ransomware": {
+              "type": [
+                "boolean",
+                "null"
+              ],
+              "enum": [
+                true,
+                null
+              ],
+              "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
+            }
+          }
+        }
+      ]
+    },
+    "epss": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "score",
+            "percentile",
+            "score_date"
+          ],
+          "properties": {
+            "score": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "percentile": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "score_date": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        }
+      ]
+    },
+    "advisories": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "severity",
+          "published_at",
+          "modified_at",
+          "withdrawn_at",
+          "packages"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "severity": {
+            "enum": [
+              "critical",
+              "high",
+              "medium",
+              "low",
+              "unknown"
+            ]
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "modified_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withdrawn_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was withdrawn. A withdrawn advisory says nothing about the fleet any more."
+          },
+          "packages": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ecosystem",
+                "source_package",
+                "fixed_version",
+                "ubuntu_pro_pocket"
+              ],
+              "properties": {
+                "ecosystem": {
+                  "type": "string",
+                  "maxLength": 64
+                },
+                "source_package": {
+                  "type": "string",
+                  "maxLength": 128
+                },
+                "fixed_version": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "maxLength": 256,
+                  "description": "null when there is no fix."
+                },
+                "ubuntu_pro_pocket": {
+                  "enum": [
+                    "esm-infra",
+                    "esm-apps",
+                    "other",
+                    null
+                  ],
+                  "description": "The Ubuntu Pro service the fix is in, or null when it needs none."
+                }
+              }
+            }
+          }
+        }
+      },
+      "description": "Every stored advisory naming the CVE, those in force first."
+    },
+    "advisories_truncated": {
+      "type": "boolean",
+      "description": "There are more than 1,000 advisory packages; the rest are left out."
+    },
+    "data": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ecosystem",
+          "updated_at",
+          "stale",
+          "unreadable_records"
+        ],
+        "properties": {
+          "ecosystem": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "The last full import of its advisories; null when there was none."
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "unreadable_records": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Records of the last full import the server could not read. One of them could name this CVE, and then the distribution's hosts are not known. One whose id says that it is another CVE's own record is ruled out."
+          }
+        }
+      },
+      "description": "The advisory data the answer rests on, for each distribution."
+    },
+    "caveats": {
+      "type": "array",
+      "uniqueItems": true,
+      "description": "The fleet-wide caveats that hold for one of the distributions the active hosts run, with their meaning in the compliance read.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "scope"
+        ],
+        "properties": {
+          "code": {
+            "enum": [
+              "advisory_data_stale",
+              "tracker_data_stale",
+              "kev_data_stale",
+              "epss_data_stale",
+              "retriage_pending",
+              "retriage_failed"
+            ]
+          },
+          "scope": {
+            "const": "fleet"
+          }
+        }
+      }
+    },
+    "hosts": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "hostname",
+          "enrollment_state",
+          "last_evaluated_at",
+          "evaluated",
+          "evaluated_at",
+          "package_report_received_at",
+          "caveats",
+          "answer",
+          "not_known_because",
+          "open_findings",
+          "resolved_findings"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "hostname": {
+            "type": "string",
+            "maxLength": 253
+          },
+          "enrollment_state": {
+            "enum": [
+              "pending",
+              "active",
+              "revoked",
+              "retired"
+            ]
+          },
+          "last_evaluated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the evaluation these findings are from was made. The same as evaluated_at, or, while the host is not evaluated, the last one; null when there was none or the server did not record it."
+          },
+          "evaluated": {
+            "type": "boolean",
+            "description": "As vulnerabilities.evaluated of the compliance read. When false, the findings are kept from an earlier evaluation, or there are none and that says nothing."
+          },
+          "evaluated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the host's last matching run evaluated it."
+          },
+          "package_report_received_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the host's latest package report arrived, or null."
+          },
+          "caveats": {
+            "type": "array",
+            "uniqueItems": true,
+            "description": "The compliance read's vulnerability caveats for this host, with their meaning there. A tool must treat a code it does not recognise as not accepted.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "code",
+                "scope"
+              ],
+              "properties": {
+                "code": {
+                  "enum": [
+                    "not_evaluated",
+                    "distribution_not_in_profile",
+                    "kernel_not_matched",
+                    "snaps_installed",
+                    "apt_sources_outside_baseline",
+                    "security_source_missing",
+                    "vendor_packages_untracked",
+                    "pro_services_incomplete",
+                    "pro_contract_expired",
+                    "livepatch_active",
+                    "auto_updates_off",
+                    "needrestart_not_list",
+                    "kernel_track_hwe",
+                    "baseline_unknown",
+                    "not_triaged",
+                    "packages_not_checked",
+                    "control_lapsed",
+                    "listener_evidence_unknown",
+                    "package_report_old",
+                    "package_report_pending",
+                    "retriage_queued",
+                    "summary_recount_pending",
+                    "upgrade_recount_pending",
+                    "advisory_data_stale",
+                    "tracker_data_stale",
+                    "kev_data_stale",
+                    "epss_data_stale",
+                    "retriage_pending",
+                    "retriage_failed"
+                  ]
+                },
+                "scope": {
+                  "enum": [
+                    "host",
+                    "fleet"
+                  ]
+                }
+              }
+            }
+          },
+          "answer": {
+            "enum": [
+              "affected",
+              "not_affected",
+              "not_known"
+            ]
+          },
+          "not_known_because": {
+            "enum": [
+              "not_evaluated",
+              "cve_not_in_data",
+              "advisory_data_stale",
+              "advisory_data_unreadable",
+              "matching_failed",
+              "matching_pending",
+              "package_report_old",
+              "package_report_pending",
+              "packages_not_checked",
+              "backport_not_compared",
+              null
+            ]
+          },
+          "open_findings": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Open and reopened findings of this CVE."
+          },
+          "resolved_findings": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Resolved ones still kept."
+          }
+        },
+        "if": {
+          "properties": {
+            "evaluated": {
+              "const": false
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "evaluated_at": {
+              "type": "null"
+            }
+          },
+          "description": "Not evaluated: no evaluation time, and a caveat says so."
+        },
+        "else": {
+          "properties": {
+            "evaluated_at": {
+              "type": "string"
+            },
+            "last_evaluated_at": {
+              "type": "string"
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "answer": {
+                  "const": "not_known"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "not_known_because": {
+                  "type": "string"
+                },
+                "open_findings": {
+                  "const": 0
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "not_known_because": {
+                  "type": "null"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "answer": {
+                  "const": "affected"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "open_findings": {
+                  "minimum": 1
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "open_findings": {
+                  "const": 0
+                }
+              }
+            }
+          }
+        ]
+      },
+      "description": "The active hosts with the answer the answer= parameter asks for (affected by default), by id."
+    },
+    "next_cursor": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "minLength": 1,
+      "maxLength": 512,
+      "description": "Send the same request with cursor= set to this for the next page; null on the last."
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "answer": {
+            "const": "not_affected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "affected": {
+                "const": 0
+              },
+              "not_known": {
+                "const": 0
+              },
+              "hosts": {
+                "minimum": 1
+              }
+            }
+          },
+          "not_known_because": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answer": {
+            "const": "affected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "affected": {
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "counts": {
+            "properties": {
+              "affected": {
+                "const": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

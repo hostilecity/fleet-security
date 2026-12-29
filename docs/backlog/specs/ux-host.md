@@ -10,6 +10,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 - One header partial, from the host's summary row, on all tabs.
 - Actions sit in one menu, with destructive ones apart.
+- The confirmation of an update task, as drawn in `task-confirm.html` and `task-confirm-batch.html`: today's page (`task_creations/confirm`) in the new look. Its rules, its refusals and every fact it states stay; long ones may move behind its disclosure. The other steps of the task flow are not redrawn here.
 
 ## Rules and edge cases
 

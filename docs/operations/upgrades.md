@@ -4,6 +4,57 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## New layout, findings API, alerts, metrics, SBOM, exceptions, and kernel and mount checks (one deploy)
+
+**No step before it.** These changes are deployed together. The eight migrations run in the order of their numbers, before the server answers: six new tables for alerts, three for exceptions, `finding_deletions`, a column on the findings, eight on the summaries and daily totals, and three changes to one check. All columns have a constant default, so no row is rewritten. Only the index on the findings reads a large table: about 2 s for 3,000,000 findings, and it is left out over 2 GB. Each part is described in its section below.
+
+**If the deploy stops at a migration** because a lock was not granted within 3 s, run it again. What is done stays done.
+
+**After it, in this order:**
+
+1. Open the dashboard. The menu is at the side now, "Fleet" is "Hosts" and "Risk" is "Findings". Every address is as before.
+2. Look at `/health`. If `finding_changes` is a warning, build the index ([below](#findings-through-the-operator-api-553)).
+3. Make an agent release and roll it out to every host ([releases.md](../releases.md#making-a-release)). Agents up to 0.2.1 do not report kernel settings, kernel modules or mounts. An updated agent reports them up to 10 minutes after its restart, so wait that long after the last host.
+4. Then import both rules files again ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)). It brings 72 new Debian rules and 72 new Ubuntu rules, and new texts for 7 older rules in each. Pass rates drop: on a stock Debian 13 server from 43 of 71 checks to 72 of 143, on a stock Ubuntu 26.04 from 45 of 73 to 70 of 145. That is what the hosts were like before, only not checked.
+5. Make an exception where a check does not fit a host, from a shell on the server ([cis-rules.md](cis-rules.md#exceptions)). 25 rules in each file ask for one, and a server with one partition fails 18 of the mount checks.
+6. If you want them: credentials for other tools with the new scopes, Prometheus ([monitoring.md](monitoring.md)), and alerts ([alerts.md](alerts.md)). Nothing is sent or readable until you set it up. Add alert rules after step 5.
+
+**Steps 4 and 5 can wait** until the version that has pages for exceptions in the dashboard is deployed. Until step 4 the results, the history and the pass rates stay as they are, whichever agent a host runs: the server keeps the new facts and no rule reads them. If you import before the agents are updated, the new rules are "not readable" on those hosts, never passed.
+
+**Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Agents that were updated keep working with it. A credential with a new scope cannot be replaced there.
+
+**If step 4 was done,** the older code cannot evaluate the new rules: on a stored report the job fails, and at a host's next report they turn "not readable". So, on the older version, import its own two files with `DISABLE_MISSING=1`, which disables the 72 new rules of each and leaves the rest alone:
+
+```sh
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml DISABLE_MISSING=1
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml DISABLE_MISSING=1
+```
+
+This also disables rules of your own for the same system, so note them first and enable them again. After rolling forward, import both files again and enable the new rules on their pages: an import never enables a rule that was disabled.
+
+## Prometheus metrics (#580)
+
+**No step.** Migration `20261227580001` adds the scope `metrics:read` to the check on service credentials. Its lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, so make one for Prometheus ([monitoring.md](monitoring.md)).
+
+- **Rolling back.** The older code ignores it: leave it. It cannot replace a credential that has the scope.
+
+## Findings through the operator API (#553)
+
+**No step,** unless the findings table is over 2 GB (about 14 million findings). Migrations `20261227553001` to `3` add a column, two triggers, the small table `finding_deletions`, an index, and two scopes ([ADR 0041](../decisions/0041-operator-api-reads.md)). No row is rewritten, and each lock is given up after 3 s: if a deploy stops there, run it again. The index took 2 s to build for 3,000,000 findings.
+
+- **Over 2 GB** the migration leaves the index out and says so. The server works without it, but each `updated_since` request reads the whole table, a listing's `changes_waiting` is `null`, and `/health` shows `finding_changes` as `warning` until it is there. Build it with the server up:
+
+  ```sh
+  docker exec fleet-cmdb bin/rails vulnerabilities:index_changes
+  ```
+
+- **No existing credential gains a scope.** One with `hosts:read` can now also list the fleet (`GET /hosts?all=true`); it could already read each host by its id.
+- **Rolling back.** The older code ignores all of it: leave it. A credential with one of the new scopes keeps working for its other scopes, but the older code cannot replace it.
+
+## Alerts (#547)
+
+**No step.** Migration `20261227540001` adds six empty tables. Nothing is sent or recorded until you add a destination and a rule ([alerts.md](alerts.md)). **Rolling back:** the older code ignores the tables; what waits is sent after you roll forward, unless it is over 2 days old.
+
 ## The rename to Fleet Security (#500)
 
 **No step.** The server's folder moved from `cmdb/` to `server/`, and screens say "Fleet Security" ([ADR 0038](../decisions/0038-fleet-security.md)). No migration, no setting and no name on the server VM changes: the deploy replaces the same `fleet-cmdb` container on the same databases and volume, and backups carry on. Operators stay signed in and their second factors keep working. An authenticator app keeps showing "Fleet CMDB" for an account added before; one added later shows "Fleet Security".
@@ -55,6 +106,14 @@ The owner does this once, after the change above is deployed. **Never create a n
   docker volume rm fleet-cmdb_loadtest_app fleet-cmdb_loadtest_copy
   docker image rm $(docker images -q fleet-cmdb-loadtest)
   ```
+
+## Exceptions to CIS-aligned rules (#550)
+
+**No step.** Migrations `20261227550001` and `20261228550001` add three tables and eight columns with a constant default, and rewrite no row. If it gives up because a lock was not granted within 3 s, run the deploy again.
+
+- **Tools that validate the operator API's answers** against their own copy of the schemas need the new copies. The compliance read gains `excepted`, `excepted_rules` and `score_with_exceptions`, and the daily totals `excepted` and `excepted_by_severity`. A tool that ignores fields it does not know needs nothing.
+- **Import both rules files again** ([cis-rules.md](cis-rules.md)). 7 older rules in each said to disable a rule for one host, which cannot be done; they now say to make an exception. Each gets a new version with the same check, so every host is evaluated again on those rules once. No result changes, so no history is written and no alert is raised.
+- **Rolling back.** The older code ignores exceptions and shows every failure as before; the database keeps the counts. An exception past its last day, or for a rule whose severity rose, is not ended or suspended until the newer version runs again. It covers nothing meanwhile.
 
 ## Lost CIS and matching jobs come back by themselves (#529)
 
@@ -151,7 +210,7 @@ The owner does this once, after the change above is deployed. **Never create a n
 
 ## Each host's distribution in the summaries (#392)
 
-**No step.** The migration adds the summaries' distribution columns without rewriting a row, then copies each host's distribution for at most 5 seconds while the container starts. It copies first the hosts whose inventory names a release outside the fleet profile and that still read as evaluated, so none keeps a tier from before its upgrade, then the rest in host id order. `SummaryDistributionBackfillJob` copies what is left once the server is up: about 2 minutes at 1,000,000 hosts (8,000 hosts a second, measured on #437). Until a host's row is copied, the fleet list shows "Not known yet" in its Distribution cell, the Risk page counts it in a "Not known yet" row, Data sources says "Not known yet" with how many hosts are not counted yet, and it is in no distribution filter's list. Nothing reads as "Not reported" or as a distribution it does not have. A row not copied yet keeps its tier only while its host is in the fleet profile, where the tier is still true. The copy rewrites every summary row once, so the table and its indexes carry that many dead rows until autovacuum reclaims them; a `VACUUM (ANALYZE) host_compliance_summaries` afterwards speeds that up. If the job fails or is lost, a daily task (4:53) starts it again, and `bin/rails compliance_summaries:rebuild` copies the rest at once, since every sync writes the real values. To see how many rows are left: `bin/rails runner 'p HostComplianceSummary.where(distribution: "unsynced").count'`.
+**No step.** The migration adds the summaries' distribution columns without rewriting a row, then copies each host's distribution for at most 5 seconds while the container starts. It copies first the hosts whose inventory names a release outside the fleet profile and that still read as evaluated, so none keeps a tier from before its upgrade, then the rest in host id order. `SummaryDistributionBackfillJob` copies what is left once the server is up: about 2 minutes at 1,000,000 hosts (8,000 hosts a second, measured on #437). Until a host's row is copied, the fleet list shows "Not known yet" in its Distribution cell, the Findings page counts it in a "Not known yet" row, Data sources says "Not known yet" with how many hosts are not counted yet, and it is in no distribution filter's list. Nothing reads as "Not reported" or as a distribution it does not have. A row not copied yet keeps its tier only while its host is in the fleet profile, where the tier is still true. The copy rewrites every summary row once, so the table and its indexes carry that many dead rows until autovacuum reclaims them; a `VACUUM (ANALYZE) host_compliance_summaries` afterwards speeds that up. If the job fails or is lost, a daily task (4:53) starts it again, and `bin/rails compliance_summaries:rebuild` copies the rest at once, since every sync writes the real values. To see how many rows are left: `bin/rails runner 'p HostComplianceSummary.where(distribution: "unsynced").count'`.
 
 ## Per-rule fleet counts for the rules list (#415)
 
@@ -406,9 +465,9 @@ The upgrade adds each host's exposure tier, points, work items, and run times to
 - **The listener check:** on a `vulnerability_findings` heap over 2 GB the migration leaves `vulnerability_findings_listener_valid` NOT VALID and says so. Validate it with the server up, when convenient: `docker exec fleet-cmdb bin/rails vulnerabilities:validate_triage_checks`.
 - Rolling back: `bin/rails db:migrate:down:primary VERSION=20261123262002` then `VERSION=20261123262001` drop the indexes, the columns, and the triggers, and restore the earlier functions.
 
-## Kernels not running and the Risk page (#263)
+## Kernels not running and the Findings page (#263)
 
-The upgrade adds the Risk page's tables (`vulnerability_daily_totals`, `vulnerability_quick_wins`) and two counts to each host's summary (version 5 of the counts): its open findings on kernels that are not running (rule I1, `vuln_kernel_not_running`) and its suspended decisions due (`vuln_decisions_suspended`) (migrations `20261202263001` and `20261202263002`). On the hosts already there at the upgrade, both counts are NULL until the host is recounted. A host enrolled later starts at 0, its true count, since it has no finding yet. Meanwhile the Risk page says the kernels not running are "not counted yet" and leaves out the tidy-up row, and it counts the suspended decisions from the decisions themselves. It never shows a lower figure. The upgrade never stops for either step: the server starts, and the work below goes on with it up.
+The upgrade adds the Findings page's tables (`vulnerability_daily_totals`, `vulnerability_quick_wins`) and two counts to each host's summary (version 5 of the counts): its open findings on kernels that are not running (rule I1, `vuln_kernel_not_running`) and its suspended decisions due (`vuln_decisions_suspended`) (migrations `20261202263001` and `20261202263002`). On the hosts already there at the upgrade, both counts are NULL until the host is recounted. A host enrolled later starts at 0, its true count, since it has no finding yet. Meanwhile the Findings page says the kernels not running are "not counted yet" and leaves out the tidy-up row, and it counts the suspended decisions from the decisions themselves. It never shows a lower figure. The upgrade never stops for either step: the server starts, and the work below goes on with it up.
 
 - **Indexes.** The second migration builds four small indexes concurrently: the suspended decisions by host and newest first, the hosts' runs, and the hosts with a suspended decision due. It also builds the quick wins' partial index on the open Fix available findings, but only when `vulnerability_findings` is at most 2 GB of heap (as the triage checks' validation). That build reads the whole table while the container is not serving yet. Above 2 GB it says so and skips it. Then, with the server up, run:
 
@@ -416,9 +475,9 @@ The upgrade adds the Risk page's tables (`vulnerability_daily_totals`, `vulnerab
   docker exec fleet-cmdb bin/rails vulnerabilities:index_quick_wins
   ```
 
-  It builds the index `CONCURRENTLY`, so reports and pages go on meanwhile. An invalid index left by a stopped build is dropped and built again. Until the index is built, `VulnerabilityQuickWinsJob` builds nothing and logs why, and the Risk page says the quick wins need this index and names this command. The job runs hourly and builds at its next run after the index is built.
+  It builds the index `CONCURRENTLY`, so reports and pages go on meanwhile. An invalid index left by a stopped build is dropped and built again. Until the index is built, `VulnerabilityQuickWinsJob` builds nothing and logs why, and the Findings page says the quick wins need this index and names this command. The job runs hourly and builds at its next run after the index is built.
 - **The recount.** It runs inline at container start when its estimate is at most 90 s, at the exposure scores' rates (0.5 ms a host and 20 microseconds an open finding). Measured: 45 s for 100,001 hosts, 1,501 of them with 3,560 open findings each. Above that the migration finishes anyway, and `ComplianceKernelRecountJob` recounts online. It runs hourly, for at most 50 minutes each time, from the last batch committed (`compliance_kernel_recounts`), and drops its progress table when every host is done. Each batch locks its 100 summary rows in host order in one statement, as a summary flush does, so it runs beside the server. To do it all at once, with the server up: `docker exec fleet-cmdb bin/rails compliance_summaries:recount_kernels` (resumable). The task and the job hold the same advisory lock while they recount. If the job is recounting when you run the task, the task says so and does nothing; run it again later, or let the job carry on. If the task is running, the job's hourly run does nothing.
-- **Size.** The partial index takes about 68 bytes an entry, so about 5.3 GB at a million hosts with 78 Fix available findings each. Its write cost: every update that moves a finding between buckets is no longer a HOT update, and neither is a rule change inside Fix available (for example K2 to K1 after a kernel install), since the index includes the rule (measured in [benchmark.md](benchmark.md#risk-page-263-vt-risk-page)).
+- **Size.** The partial index takes about 68 bytes an entry, so about 5.3 GB at a million hosts with 78 Fix available findings each. Its write cost: every update that moves a finding between buckets is no longer a HOT update, and neither is a rule change inside Fix available (for example K2 to K1 after a kernel install), since the index includes the rule (measured in [benchmark.md](benchmark.md#findings-page-263-vt-risk-page)).
 - **Rolling back:** `bin/rails db:migrate:down:primary VERSION=20261202263002` then `VERSION=20261202263001` drop the indexes, the tables, and the columns, and restore version 4 of the functions.
 
 ## The decisions due list (#329)

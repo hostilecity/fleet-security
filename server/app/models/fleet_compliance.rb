@@ -123,7 +123,8 @@ class FleetCompliance
 
   # The Compliance page's: the CIS part of Totals, and by_distribution: { summary distribution => [active hosts, CIS
   # evaluated] } for the distributions with an active host (UB-DASH), from the same statement.
-  CisTotals = Data.define(:hosts, :cis_evaluated, :cis_passed, :cis_counted, :cis, :cis_pending, :cis_pending_more, :by_distribution) do
+  # excepted: the failures an exception covers, by severity, a part of cis (#550, ADR 0044).
+  CisTotals = Data.define(:hosts, :cis_evaluated, :cis_passed, :cis_counted, :cis, :cis_pending, :cis_pending_more, :by_distribution, :excepted) do
     def pass_rate = cis_counted.positive? ? cis_passed.fdiv(cis_counted) : nil
 
     # [[distribution, hosts, evaluated]] in the fleet views' order: the profile's distributions, other, not reported.
@@ -181,6 +182,7 @@ class FleetCompliance
   end
 
   CIS_SUMS = [ "count(*)", "count(*) FILTER (WHERE cis_counted > 0)", "sum(cis_passed)", "sum(cis_counted)", *CIS_SEVERITIES.map { |s| "sum(cis_#{s})" } ].freeze
+  EXCEPTED_SUMS = CIS_SEVERITIES.map { |severity| "sum(cis_excepted_#{severity})" }.freeze
 
   # The evaluated active hosts with a config report that waits (#529), read from the CIS evaluations asked for and not done
   # (HostJobRequest), a few rows, never from every host. The test costs about 0.1 ms a host, so at most PENDING_LIMIT of
@@ -206,7 +208,7 @@ class FleetCompliance
     vulns = VULN_SEVERITIES.zip(values.shift(VULN_SEVERITIES.size)).to_h
     buckets = BUCKETS.keys.zip(values.shift(BUCKETS.size)).to_h
     work_items, hosts_scored, reboot_unknown_hosts, off_profile_hosts, off_profile_kept = values
-    Totals.new(**cis.to_h.except(:by_distribution), vulns_evaluated:, vulns:, buckets:, work_items:, hosts_scored:, reboot_unknown_hosts:, off_profile_hosts:, off_profile_kept:)
+    Totals.new(**cis.to_h.except(:by_distribution, :excepted), vulns_evaluated:, vulns:, buckets:, work_items:, hosts_scored:, reboot_unknown_hosts:, off_profile_hosts:, off_profile_kept:)
   end
 
   OFF_PROFILE = "distribution = '#{Ecosystems::DISTRIBUTION_OTHER}'".freeze
@@ -216,11 +218,12 @@ class FleetCompliance
   # groups' sums (a plain GROUP BY, which can scan in parallel as the ungrouped sum did).
   def self.cis_totals
     groups = HostComplianceSummary.where(enrollment_state: "active").group(:distribution)
-                                  .pluck(:distribution, *[ *PENDING_SUMS, *CIS_SUMS ].map { |sql| Arel.sql("COALESCE(#{sql}, 0)") })
+                                  .pluck(:distribution, *[ *PENDING_SUMS, *CIS_SUMS, *EXCEPTED_SUMS ].map { |sql| Arel.sql("COALESCE(#{sql}, 0)") })
                                   .to_h { |distribution, *values| [ distribution, values.map(&:to_i) ] }
     pending, more = groups.values.map { |values| values.shift(PENDING_SUMS.size) }.first # the fleet's, the same in each group
-    totals = groups.values.transpose.map(&:sum).presence || Array.new(CIS_SUMS.size, 0)
-    cis_totals_from(totals, pending: pending.to_i, more: more.to_i, by_distribution: groups.transform_values { |hosts, evaluated| [ hosts, evaluated ] })
+    totals = groups.values.transpose.map(&:sum).presence || Array.new(CIS_SUMS.size + EXCEPTED_SUMS.size, 0)
+    excepted = CIS_SEVERITIES.zip(totals.pop(EXCEPTED_SUMS.size)).to_h
+    cis_totals_from(totals, excepted:, pending: pending.to_i, more: more.to_i, by_distribution: groups.transform_values { |hosts, evaluated| [ hosts, evaluated ] })
   end
 
   # The order of the fleet views' distributions: the profile's (Ecosystems.supported), then other, then not reported.
@@ -234,10 +237,10 @@ class FleetCompliance
     HostComplianceSummary.where(enrollment_state: "active").pick(*sums.map { |sql| Arel.sql("COALESCE(#{sql}, 0)") }).map(&:to_i)
   end
 
-  def self.cis_totals_from(values, pending:, more:, by_distribution: {})
+  def self.cis_totals_from(values, pending:, more:, by_distribution: {}, excepted: {})
     hosts, cis_evaluated, cis_passed, cis_counted = values.shift(4)
     CisTotals.new(hosts:, cis_evaluated:, cis_passed:, cis_counted:, cis: CIS_SEVERITIES.zip(values.shift(CIS_SEVERITIES.size)).to_h,
-                  cis_pending: pending, cis_pending_more: more.positive?, by_distribution:)
+                  cis_pending: pending, cis_pending_more: more.positive?, by_distribution:, excepted:)
   end
   private_class_method :active_sums, :cis_totals_from
 

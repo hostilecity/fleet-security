@@ -30,6 +30,24 @@ RSpec.describe "Host-based separation", type: :request do
     end
   end
 
+  # ADR 0045 (OPS-METRICS #580): served exactly where the operator API is.
+  describe "/metrics" do
+    it "answers on the agent host only, and asks for a credential there" do
+      request_as(:get, "/metrics", host: agent_host)
+      expect(response).to have_http_status(:unauthorized)
+      [ dashboard_host, "localhost", "unknown.example.lan" ].each do |name|
+        request_as(:get, "/metrics", host: name)
+        expect_empty_404
+      end
+      request_as(:get, "/metrics", host: dashboard_host, forwarded_host: agent_host)
+      expect_empty_404
+      %w[/metrics/ /metrics/hosts /metrics.json /metricsx].each do |path|
+        request_as(:get, path, host: agent_host)
+        expect_empty_404
+      end
+    end
+  end
+
   describe "the dashboard" do
     it "answers on the dashboard host" do
       request_as(:get, "/sign_in", host: dashboard_host)
@@ -86,6 +104,8 @@ RSpec.describe "Host-based separation", type: :request do
         request_as(:post, path, host: agent_host)
         expect_empty_404
       end
+      request_as(:get, "/metrics", host: agent_host)
+      expect_empty_404
     end
   end
 

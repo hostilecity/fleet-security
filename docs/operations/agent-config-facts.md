@@ -36,6 +36,10 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 | `needrestart.mode` | `/etc/needrestart/needrestart.conf`, its `conf.d`, `/etc/apt/apt.conf.d/99needrestart` | Ubuntu only. The mode that is in effect after an apt upgrade: `a`, `i` or `l` where it is set, else `ubuntu_auto` when the apt hook passes `-m u`, else `i`; `absent` without needrestart. The files are Perl: a line about the restart mode that is not a plain `$nrconf{restart} = 'l';` makes it `unreadable`. |
 | `kernel.metapackage` | The `dpkg-query` listing | Ubuntu only. The packages of source `linux-meta` that pull in a kernel (`linux-generic`, `linux-generic-hwe-26.04`). |
 | `services.telnet_rsh_servers` | The `dpkg-query` listing; `systemctl show` | Which of the packages `inetutils-telnetd`, `rsh-redone-server`, `rsh-server`, `telnetd` and `telnetd-ssl` dpkg has, in any state but removed, and which of `telnet.socket` and `rsh.socket` is active or enabled. An empty list means none of them. When either half cannot be read, or the listing is empty or has a package the agent cannot name, the fact is `unreadable`. |
+| `sysctl.*` (33) | `/proc/sys` | The running value, a number. An IPv6 setting is a string, and `not_present` when the kernel has no IPv6. See "Kernel settings and modules" below. |
+| `sysctl_files.differences` | `*.conf` in `/etc/sysctl.d`, `/run/sysctl.d`, `/usr/local/lib/sysctl.d` and `/usr/lib/sysctl.d` | The settings above that run with another value than these files give them, each with both values and the file. |
+| `kernel_module.*` (13) | `/proc/modules`, `/proc/filesystems`, `/boot/config-<release>`; `*.conf` in `/etc/modprobe.d`, `/run/modprobe.d`, `/usr/local/lib/modprobe.d` and `/usr/lib/modprobe.d` | One word, explained below. `modprobe` is not run. |
+| `mount.*` (26) | `/proc/1/mountinfo` | For `/tmp`, `/dev/shm`, `/home`, `/var`, `/var/tmp`, `/var/log` and `/var/log/audit`: whether the path is a file system of its own, and whether `nodev`, `nosuid` and `noexec` are set there. See "Mounts" below. |
 | `file:<path>` | `stat` only | `{mode, owner, group}`; `null` for a file that does not exist. `/etc/shadow`, `/etc/gshadow`, and other secret paths are never opened, and the test suite asserts it. Paths that are not canonical absolute paths are `unsupported`. |
 | `service:<unit>` | `systemctl show` | `{active, enabled}`; `null` for a unit that does not exist. Unit names are validated before use and passed after `--`. |
 
@@ -68,6 +72,63 @@ The agent never runs anything the manifest names. The manifest lists keys, file 
 
 **How much it stores.** A stock Ubuntu host's config snapshot grows from 3.6 to 4.0 KB as PostgreSQL stores it, to 4.1 KB with 4 vendor packages and to 8.5 KB with 512, the most the manifest allows. A vendor package upgrade is a change, so it writes a snapshot. Docker's packages are usually upgraded together, so a host with its repository writes about one more snapshot per Docker release: an estimate of one to three a month, not a measurement.
 
+## Kernel settings and modules
+
+**A module's word** (`kernel_module.*`):
+
+| Word | Meaning |
+|---|---|
+| `blocked` | Not loaded, and an `install` line of `false` or `true` stops `modprobe` |
+| `not_in_kernel` | The running kernel was built without it |
+| `not_blocked` | Not loaded, and nothing stops it |
+| `blacklisted` | Not loaded, and only a `blacklist` line: `modprobe` still loads it when asked by name |
+| `loaded` | Loaded now |
+| `loaded_but_blocked` | Loaded now, and not again after it is removed or the host restarts |
+| `built_in` | Part of the running kernel: no setting removes it |
+
+**What makes one `unreadable`:**
+
+- `/boot/config-<release>` is missing or cut short, and the module is not loaded. It may be built in. Only a file system can then still be judged, from `/proc/filesystems`.
+- An `install` line runs a command of its own, or names modules with a `[`. The agent does not judge it.
+- A file of the `modprobe.d` directories cannot be read, or they hold more than 512 KiB together. It could change the answer. (The same goes for the `sysctl.d` directories and `sysctl_files.differences`.)
+
+**What the sandbox hides.** The unit's `ProtectKernelModules=yes` hides `/usr/lib/modules`, so whether a module's file is on the disk is not known. `not_in_kernel` is about the kernel's build; a module from elsewhere (DKMS) with such a name is seen only once it is loaded. A module that the kernel's configuration names and whose package is not installed reads `not_blocked`. `/proc/sys`, `/proc/modules`, `/boot` and the network settings are the host's own: the VM test compares every one with `sysctl`, `lsmod` and `modprobe` on both systems.
+
+**Check one by hand:** `sysctl net.ipv4.ip_forward`; `lsmod | grep cramfs`; `modprobe -n -v cramfs` (its last line says `install /bin/false` when it is blocked).
+
+## Mounts
+
+Each path has a `mount.<path>.partition` fact and one for each option the benchmarks ask for there. The path is written with `_`: `mount.var_log_audit.nodev`.
+
+| Fact | Word | Meaning |
+|---|---|---|
+| `.partition` | `separate` | A mount of a file system that holds nothing outside the path, as far as the mounts show |
+| | `same_filesystem` | A mount whose file system also holds something outside the path: a directory above it, another of the seven paths, or the rest of a disk of which only one directory is mounted here. A btrfs subvolume counts so when another part of the same file system is mounted outside the path. The mount can have options of its own, but shares the space |
+| | `not_mounted` | An ordinary directory, or no directory at all |
+| `.nodev`, `.nosuid`, `.noexec` | `set`, `not_set` | Whether the mount in effect at the path has the option |
+| | `not_mounted` | The path is not a mount, so it has no options of its own |
+
+**What makes them `unreadable`:**
+
+- The path, or a directory above it, is an automount (`x-systemd.automount`, autofs) with nothing mounted now. The agent does not look inside, since that would mount it. Two kinds behave differently:
+  - One that is unmounted when idle goes in and out of `unreadable`, by what a report happens to find. Each time, the checks change their result and the history gets a line for each.
+  - With an indirect autofs map, where only `/home/<user>` is mounted, `/home` itself never is. Its facts stay `unreadable`: disable the three `home-…` rules there.
+- The path, or a directory above it, is a symbolic link. The agent does not follow it.
+- Process 1 is hidden from the agent, or the agent has a process namespace of its own. A drop-in with `ProtectProc=ptraceable` or `PrivatePIDs=yes` does that. All 26 are then `unreadable`.
+
+**Whose mounts.** The unit gives the agent mounts of its own: `/tmp` and `/var/tmp` are private, and `/var/tmp` has `nosuid` there even where the host's has not. So the agent reads process 1's table and never its own. With the unit as installed, `ProtectProc=invisible` does not hide it: the agent is in the root group, which that setting does not apply to. The VM test compares every answer with the kernel's own for each path (`statvfs`, device numbers, mount ids) on both systems.
+
+**Mounted more than once.** The last mount at a path counts, and a mount that another one covers does not. `findmnt` lists both.
+
+**Not seen:**
+
+- **Mounts below a path.** A mount inside it has options of its own. With `/home` mounted `nodev,nosuid`, another disk at `/home/alice` without them runs set-user-ID programs. So does the root file system of a container below `/var/lib/docker`, whatever `/var` has.
+- **The same disk mounted a second time elsewhere** without the option.
+- **A shared pool:** separate ZFS datasets or thin logical volumes that take their space from one.
+- **What `/etc/fstab` would change** at the next start.
+
+**Check one by hand:** `findmnt -o TARGET,SOURCE,FSTYPE,OPTIONS --mountpoint /home` (nothing printed: `not_mounted`; two lines: the last counts).
+
 ## The three states
 
 - `ok`: the agent read the value, and it satisfies the manifest's type and limits.
@@ -81,7 +142,7 @@ No fact is ever left out. A report that is over the server's size limit turns th
 Server side: the server stores each report as the host's configuration snapshot ([P2-S02](../backlog/specs/p2-config-reports.md)), with every fact's state and reason. Agent side, `journalctl -u fleet-agent` shows one line per report with the reason it was sent, the manifest version, the number of facts, and how many were `unreadable` or `unsupported` (for example):
 
 ```
-collected the configuration facts reason=startup manifest_version=3 facts=99 unreadable=2 unsupported=0 shrunk=0
+collected the configuration facts reason=startup manifest_version=5 facts=172 unreadable=2 unsupported=0 shrunk=0
 config report sent reason=startup attempt=1 request_id=... duplicate=false
 ```
 
@@ -91,7 +152,7 @@ The agent's unit grants only `CAP_DAC_READ_SEARCH`, so it cannot run `ufw status
 
 ## Checking a reader on a real host
 
-The readers are tested over both systems. The Debian 13 fixtures (`agent/tests/fixtures/facts/debian13/`) are modelled on its file formats and command output; they were not captured from a running host. The Ubuntu 26.04 LTS ones (`agent/tests/fixtures/ubuntu/facts/`) were captured from a VM running Ubuntu's stock server cloud image, which is not op-works' hardened image ([UB-SPIKE's results](ub-spike-results.md)).
+The readers are tested over both systems. The Debian 13 fixtures (`agent/tests/fixtures/facts/debian13/`) are modelled on its file formats and command output; they were not captured from a running host, except `kernel/` and `mountinfo`, from its stock cloud image. The Ubuntu 26.04 LTS ones (`agent/tests/fixtures/ubuntu/facts/`) were captured from a VM running Ubuntu's stock server cloud image, which is not op-works' hardened image ([UB-SPIKE's results](ub-spike-results.md)).
 
 On that stock image nine facts are `unreadable`, because the host states nothing, not because they cannot be read: `login_defs.umask` (26.04's `login.defs` has no `UMASK` line) and the eight `pwquality.*` facts (`libpam-pwquality` is not installed). Setting `UMASK` and installing and configuring pwquality makes them readable.
 

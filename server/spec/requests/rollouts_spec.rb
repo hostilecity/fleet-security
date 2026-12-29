@@ -82,11 +82,11 @@ RSpec.describe "Rollouts", :signed_in, type: :request do
       expect(response).to have_http_status(:ok)
       expect(Rollout.count).to eq(0)
       expect(page.at_css("nav a[aria-current='page']").text).to eq("Agents")
-      expect(page.at_css("#dialog_title").text).to eq("Start rolling out 0.3.0?")
-      expect(page.at_css(".dialog p").then { words(_1) }).to eq("2 canary hosts (tag canary and the hosts chosen) update first:")
+      expect(page.at_css("#page_title").text).to eq("Start rolling out 0.3.0?")
+      expect(page.at_css(".confirm p").then { words(_1) }).to eq("2 canary hosts (tag canary and the hosts chosen) update first:")
       expect(page.css("#canary_hosts li").map { |li| li.then { words(_1) } }).to eq([ "Media server vm-01.example.lan , on 0.2.0", "Web A vm-02.example.lan , on 0.2.0" ])
-      expect(page.css(".dialog p")[1].text).to start_with("Then 25% of the hosts on an older version and everyone else.")
-      form = page.at_css(".dialog form")
+      expect(page.css(".confirm p")[1].text).to start_with("Then 25% of the hosts on an older version and everyone else.")
+      form = page.at_css(".confirm form")
       expect(form["action"]).to eq("/agents/rollouts")
       expect(form.css("input[type=hidden]").to_h { |i| [ i["name"], i["value"] ] }).to include("release" => "0.3.0", "canary_tag" => "canary", "canary_host_ids[]" => other.first.id.to_s, "stages" => "25, 100")
 
@@ -178,9 +178,9 @@ RSpec.describe "Rollouts", :signed_in, type: :request do
     it "asks first, then halts with the operator as actor and shows the halt prominently" do
       rollout = started
       get "/agents/rollouts/#{rollout.id}/halt"
-      expect(page.at_css("#dialog_title").text).to eq("Halt the rollout to 0.3.0?")
-      expect(page.at_css(".dialog p").text).to start_with("No more hosts are offered 0.3.0.")
-      expect(page.at_css(".dialog form")["action"]).to eq("/agents/rollouts/#{rollout.id}/halt")
+      expect(page.at_css("#page_title").text).to eq("Halt the rollout to 0.3.0?")
+      expect(page.at_css(".confirm p").text).to start_with("No more hosts are offered 0.3.0.")
+      expect(page.at_css(".confirm form")["action"]).to eq("/agents/rollouts/#{rollout.id}/halt")
       expect(rollout.reload.state).to eq("running")
 
       post "/agents/rollouts/#{rollout.id}/halt"
@@ -210,7 +210,7 @@ RSpec.describe "Rollouts", :signed_in, type: :request do
 
       get "/agents/rollouts/#{rollout.id}/halt"
       expect(page.at_css("#not_now").text).to eq("The rollout is halted now, so there is nothing to do here.")
-      expect(page.at_css(".dialog form")).to be_nil
+      expect(page.at_css(".confirm form")).to be_nil
     end
   end
 
@@ -251,7 +251,7 @@ RSpec.describe "Rollouts", :signed_in, type: :request do
     it "opens the next stage on confirmation, and offers no advance from the final stage" do
       rollout = started(stage_percents: [ 50, 100 ])
       get "/agents/rollouts/#{rollout.id}/advance"
-      expect(page.at_css("#dialog_title").text).to eq("Open stage 2 (50% of hosts) now?")
+      expect(page.at_css("#page_title").text).to eq("Open stage 2 (50% of hosts) now?")
 
       expect(page.at_css("form[action='/agents/rollouts/#{rollout.id}/advance'] input[name=stage]")["value"]).to eq("0")
       post "/agents/rollouts/#{rollout.id}/advance", params: { stage: 0 }
@@ -305,7 +305,7 @@ RSpec.describe "Rollouts", :signed_in, type: :request do
     it "asks first, then cancels, and the finished rollout stays on the page" do
       rollout = started
       get "/agents/rollouts/#{rollout.id}/cancel"
-      expect(page.at_css("#dialog_title").text).to eq("Cancel the rollout to 0.3.0?")
+      expect(page.at_css("#page_title").text).to eq("Cancel the rollout to 0.3.0?")
       post "/agents/rollouts/#{rollout.id}/cancel"
       expect(rollout.reload.state).to eq("cancelled")
       expect(AuditEntry.find_by!(action: Audit::Actions::ROLLOUT_CANCELLED)).to have_attributes(actor_type: "operator", actor_id: operator.id)

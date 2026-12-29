@@ -18,6 +18,8 @@ class SignalImport < ApplicationRecord
   scope :kev, -> { where(signal: "kev") }
   scope :epss, -> { where(signal: "epss") }
   scope :succeeded, -> { where(state: "succeeded") }
+  # Those that stored data: every succeeded one but a "not modified" answer (as AdvisoryImport.stamping).
+  scope :stamping, -> { succeeded.where.not("counts ? 'not_modified'") }
 
   def not_modified? = counts["not_modified"] == true
 end

@@ -13,6 +13,9 @@
       "ssh-max-auth-tries",
       "tmp-noexec"
     ],
+    "excepted": 0,
+    "excepted_rules": [],
+    "score_with_exceptions": 0.9354838709677419,
     "evaluated_at": "2026-12-05T08:00:04Z",
     "config_report_received_at": "2026-12-05T08:00:01Z",
     "caveats": []

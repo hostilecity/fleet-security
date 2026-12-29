@@ -1,0 +1,61 @@
+# /etc/sysctl.d/README.sysctl
+Files located in this directory can set kernel parameters using the
+sysctl(8) or systemd-sysctl(8) tool which is typically run with a
+unit/init file started during the boot sequence.
+For details regarding the configuration files refer to
+sysctl.d(5) or sysctl.conf(5)
+# /usr/lib/sysctl.d/10-coredump-debian.conf
+kernel.core_pattern=core
+# /usr/lib/sysctl.d/50-default.conf
+kernel.sysrq = 0x01b6
+kernel.core_uses_pid = 1
+net.ipv4.conf.default.rp_filter = 2
+net.ipv4.conf.*.rp_filter = 2
+-net.ipv4.conf.all.rp_filter
+net.ipv4.conf.default.accept_source_route = 0
+net.ipv4.conf.*.accept_source_route = 0
+-net.ipv4.conf.all.accept_source_route
+net.ipv4.conf.default.promote_secondaries = 1
+net.ipv4.conf.*.promote_secondaries = 1
+-net.ipv4.conf.all.promote_secondaries
+-net.ipv4.ping_group_range = 0 2147483647
+-net.core.default_qdisc = fq_codel
+fs.protected_hardlinks = 1
+fs.protected_symlinks = 1
+fs.protected_regular = 2
+fs.protected_fifos = 1
+vm.max_map_count = 1048576
+# /usr/lib/sysctl.d/50-pid-max.conf
+kernel.pid_max = 4194304
+# /etc/modprobe.d/blacklist.conf
+blacklist pcspkr
+blacklist floppy
+# /usr/lib/modprobe.d/aliases.conf
+options snd-pcsp index=-2
+options cx88_alsa index=-2
+options snd-atiixp-modem index=-2
+options snd-intel8x0m index=-2
+options snd-via82xx-modem index=-2
+# /usr/lib/modprobe.d/fbdev-blacklist.conf
+blacklist arkfb
+blacklist aty128fb
+blacklist atyfb
+blacklist radeonfb
+blacklist cirrusfb
+blacklist cyber2000fb
+blacklist kyrofb
+blacklist matroxfb_base
+blacklist mb862xxfb
+blacklist neofb
+blacklist pm2fb
+blacklist pm3fb
+blacklist s3fb
+blacklist savagefb
+blacklist sisfb
+blacklist tdfxfb
+blacklist tridentfb
+blacklist vt8623fb
+# /usr/lib/modprobe.d/systemd.conf
+options bonding max_bonds=0
+options dummy numdummies=0
+options ifb numifbs=0

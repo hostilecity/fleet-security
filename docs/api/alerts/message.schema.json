@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://fleet-security.invalid/schemas/alerts/message.schema.json",
+  "title": "Alert message",
+  "description": "The body of a webhook delivery (FR-6.5, ADR 0042). schema_version changes only when a field is removed or changes its meaning; new fields can appear at any time, so ignore the ones you do not know.",
+  "type": "object",
+  "required": ["schema_version", "id", "kind", "severity", "created_at", "rule", "url", "first_event_at", "last_event_at", "event_count", "cleared_count", "host_count", "hosts", "subject_count", "subjects"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "id": { "type": "string", "format": "uuid", "description": "The delivery's id, the same on every try: keep it to handle a message once." },
+    "kind": { "enum": ["vulnerability.known_exploited", "host.offline", "cis.failed", "advisory_data.stale", "rollout.halted", "job.failed", "test"] },
+    "severity": { "$ref": "#/$defs/severity", "description": "The highest of its events." },
+    "created_at": { "type": "string", "format": "date-time", "description": "When the message was made. The X-Fleet-Timestamp header says when this try was sent." },
+    "rule": {
+      "description": "The rule that sent it; null for a test.",
+      "type": ["object", "null"],
+      "required": ["id", "name"],
+      "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
+    },
+    "url": { "type": "string", "format": "uri", "description": "The dashboard page about this kind of event." },
+    "first_event_at": { "type": ["string", "null"], "format": "date-time" },
+    "last_event_at": { "type": ["string", "null"], "format": "date-time" },
+    "event_count": { "type": "integer", "minimum": 0, "description": "Every event the message is about, also those not in the lists." },
+    "cleared_count": { "type": "integer", "minimum": 0, "description": "How many of them were already over when the message was made." },
+    "host_count": { "type": "integer", "minimum": 0, "description": "How many hosts they are about; 0 for a kind that is about none." },
+    "hosts": {
+      "description": "At most the first 20 hosts; host_count says how many there are.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "url", "event_count", "cleared", "subjects"],
+        "properties": {
+          "id": { "type": "integer" },
+          "name": { "type": "string", "description": "Untrusted text: escape it before you show it." },
+          "url": { "type": "string", "format": "uri" },
+          "event_count": { "type": "integer", "minimum": 1 },
+          "cleared": { "type": "boolean", "description": "All of the host's events here were over when the message was made." },
+          "subjects": { "type": "array", "maxItems": 5, "items": { "type": "string" }, "description": "The ids of the host's first subjects, as in subjects." },
+          "last_seen_at": { "type": "string", "format": "date-time", "description": "host.offline only: the host's last heartbeat." }
+        }
+      }
+    },
+    "subject_count": { "type": "integer", "minimum": 0 },
+    "subjects": {
+      "description": "What the events are about besides hosts: at most the first 20, the most severe and most widespread first. Empty for host.offline.",
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["id", "severity", "event_count"],
+        "properties": {
+          "id": { "type": "string", "description": "An advisory's id, a CIS rule's key, a data source, a rollout's number, or a job's class." },
+          "severity": { "$ref": "#/$defs/severity" },
+          "event_count": { "type": "integer", "minimum": 1 },
+          "advisory_severity": { "type": "string", "description": "vulnerability.known_exploited: the advisory's own severity." },
+          "cves": { "type": "array", "maxItems": 20, "items": { "type": "string", "pattern": "^CVE-\\d{4}-\\d{4,19}$" }, "description": "vulnerability.known_exploited: the advisory's CVEs that CISA lists as exploited." },
+          "title": { "type": "string", "description": "cis.failed: the rule's title." },
+          "exception_ended_count": { "type": "integer", "minimum": 1, "description": "cis.failed: how many of its events came because an exception to the rule ended, passed its last day or was suspended. The check failed before, so nothing broke. Absent when none did." },
+          "url": { "type": "string", "format": "uri", "description": "cis.failed: the rule's page." },
+          "updated_at": { "type": ["string", "null"], "format": "date-time", "description": "advisory_data.stale: the last successful refresh; null when there never was one." },
+          "cause": { "enum": ["update_failed", "restart_loop", "not_confirmed", "stopped"], "description": "rollout.halted: why. stopped: an operator halted it." },
+          "version": { "type": "string", "description": "rollout.halted: the agent version it installs." },
+          "failed_at": { "type": "string", "format": "date-time", "description": "job.failed." },
+          "error_class": { "type": ["string", "null"], "description": "job.failed: the kind of error. Its message is on the failed-jobs page." }
+        }
+      }
+    }
+  },
+  "$defs": { "severity": { "enum": ["low", "medium", "high", "critical"] } }
+}

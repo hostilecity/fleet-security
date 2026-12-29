@@ -12,6 +12,7 @@ RSpec.describe "Concurrent liveness evaluation" do
     AgentCredential.where(host_id: @hosts.map(&:id)).delete_all
     EnrollmentToken.where(host_id: @hosts.map(&:id)).delete_all
     Host.where(id: @hosts.map(&:id)).delete_all
+    LivenessClock.delete_all
   ensure
     ActiveRecord::Base.connection.execute("SET session_replication_role = DEFAULT")
   end

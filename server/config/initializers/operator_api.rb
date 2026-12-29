@@ -16,6 +16,8 @@ Rails.application.configure do
   # Per service credential, per process: reads, and the separate, lower limit on writes (OP-S02).
   api.rate_limit ||= { to: setting.("FLEET_OPERATOR_API_RATE_LIMIT_PER_MINUTE", 120), within: 1.minute }
   api.write_rate_limit ||= { to: setting.("FLEET_OPERATOR_API_WRITE_LIMIT_PER_MINUTE", 10), within: 1.minute }
+  # SBOMs, apart from the other reads: one of 20,000 packages takes about a second of a process (SBOM-EXPORT #570).
+  api.sbom_rate_limit ||= { to: setting.("FLEET_OPERATOR_API_SBOM_LIMIT_PER_MINUTE", 30), within: 1.minute }
   # The most never-enrolled pending hosts one credential may have pre-registered (409 too_many_pending_hosts).
   api.max_pending_hosts ||= setting.("FLEET_OPERATOR_API_MAX_PENDING_HOSTS", 25)
 

@@ -5,7 +5,7 @@
 # Rake files load before the app, so the descriptions name the scopes and expiries as text; the tasks check them against
 # ServiceCredential::SCOPES and ::EXPIRIES.
 namespace :service_credentials do
-  desc "Create a service credential and print its secret once: NAME=... SCOPES=hosts:preregister,hosts:read,compliance:read,hosts:reenroll,hosts:retire EXPIRES_IN=90d|1y|never (default 90d)"
+  desc "Create a service credential and print its secret once: NAME=... SCOPES=hosts:preregister,hosts:read,compliance:read,findings:read,packages:read,sbom:read,metrics:read,hosts:reenroll,hosts:retire EXPIRES_IN=90d|1y|never (default 90d)"
   task create: :environment do
     scopes_list = ServiceCredential::SCOPES.join(",")
     expiries = ServiceCredentialsTask.expiries

@@ -57,6 +57,11 @@ module OperatorApi
   HostnameMismatch = AgentApi.error(:unprocessable_content, "hostname_mismatch",
                                     "The hostname in the body is not this host's. Check the host id. Nothing was done.")
 
+  # API-FINDINGS (ADR 0041): a position in a list that means nothing any more, because the database was restored, it is too
+  # old, or the host sent another package list. Going on from it could miss something, so the client starts again.
+  ResyncRequired = AgentApi.error(:conflict, "resync_required",
+                                  "This position cannot be followed any more. Start again without cursor and updated_since, and replace what you kept.")
+
   # 409 host_exists: a host that is not retired has the hostname (one host per hostname, for the API; owner, 2026-12-04).
   # The body names that host's id (error.host_id), so a client whose request timed out can find its host and, if it is
   # its own and never enrolled, ask for a new token.
@@ -70,6 +75,21 @@ module OperatorApi
     def initialize(host_id)
       super()
       @host_id = host_id
+    end
+  end
+
+  # 409 sbom_unavailable (SBOM-EXPORT #570): the server does not know what the host's current machine has installed, so there
+  # is no SBOM, and never an empty one. The body says why in error.reason, a key of HostSbom::REASONS.
+  class SbomUnavailable < AgentApi::Error
+    self.status = :conflict
+    self.code = "sbom_unavailable"
+    self.default_message = "There is no SBOM for this host now."
+
+    attr_reader :reason
+
+    def initialize(reason)
+      super("There is no SBOM for this host now. #{HostSbom::REASONS.fetch(reason)}")
+      @reason = reason
     end
   end
 end

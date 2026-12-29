@@ -1,0 +1,8 @@
+{
+  "error": {
+    "code": "sbom_unavailable",
+    "message": "There is no SBOM for this host now. The host's latest package report could not read the package database, so its packages are not known now.",
+    "request_id": "00000000-0000-4000-8000-000000000010",
+    "reason": "package_database_unreadable"
+  }
+}

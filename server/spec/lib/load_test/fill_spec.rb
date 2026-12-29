@@ -105,8 +105,8 @@ RSpec.describe LoadTest::Fill, type: :request do
       expect(HostVulnerabilityEvaluation.joins("JOIN host_package_sets p USING (host_id)").where("p.package_set_id IS DISTINCT FROM host_vulnerability_evaluations.package_set_id").count).to eq(0)
       results = CisResult.where.not(result: "not_applicable").group(:host_id, :result).count
       debian, ubuntu = [ 1, 2 ].map { |number| results.filter_map { |(id, result), count| [ result, count ] if id == Host.find_by!(name: format("sim-%07d", number)).id }.to_h }
-      expect(debian).to eq("pass" => 43, "fail" => 20, "not_readable" => 8)
-      expect(ubuntu).to eq("pass" => 45, "fail" => 20, "not_readable" => 8)
+      expect(debian).to eq("pass" => 72, "fail" => 63, "not_readable" => 8)
+      expect(ubuntu).to eq("pass" => 70, "fail" => 67, "not_readable" => 8)
     end
 
     it "is as the newest released agent reports it" do

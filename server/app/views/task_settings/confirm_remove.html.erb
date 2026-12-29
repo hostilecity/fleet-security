@@ -2,7 +2,7 @@
 <% turbo_exempts_page_from_cache %>
 <div class="page-head"><div><h1>Settings</h1><p>Server-wide rules for tasks.</p></div></div>
 <%= render "settings/tabs" %>
-<%= form_with url: remove_task_setting_service_path(@entry), method: :post, class: "dialog", "aria-labelledby": "remove_title" do %>
+<%= form_with url: remove_task_setting_service_path(@entry), method: :post, class: "confirm", "aria-labelledby": "remove_title" do %>
   <h2 id="remove_title">Remove <span class="mono"><%= @entry.service %></span> from the allowlist<%= " for hosts tagged #{@entry.tag}" if @entry.tag %>?</h2>
   <p>It can no longer be chosen for a new task<%= " on hosts tagged #{@entry.tag}" if @entry.tag %>.
     <% if @refused.any? %>

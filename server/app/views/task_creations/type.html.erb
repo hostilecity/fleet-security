@@ -1,7 +1,7 @@
 <% content_for :title, "New task: task type" %>
 <%# Step 1 (mockup create-type.html, Q3, Q4): the catalog's own names and descriptions, so the dashboard never says
     something the agent does not do. A type nobody can run now is drawn unavailable with why. %>
-<p><%= link_to "← Tasks", tasks_path %></p>
+<%= crumbs([ "Tasks", tasks_path ]) %>
 <div class="page-head"><div><h1>New task</h1><p>Tasks come only from this catalog, which is built into the agent. The dashboard cannot send a command, a script, or a program name, and no step of this form has a field for one.</p></div></div>
 <%= task_flow(1) %>
 <% unless TaskCreation.any_agent_runs_tasks? %>

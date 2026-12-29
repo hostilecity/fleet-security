@@ -2,7 +2,7 @@ import { Controller } from "@hotwired/stimulus"
 import { Turbo } from "@hotwired/turbo-rails"
 
 // Shows whether live updates are flowing (P1-D05). Watches the page's <turbo-cable-stream-source>, which
-// carries a `connected` attribute while its subscription is up. While it is down the top bar reads
+// carries a `connected` attribute while its subscription is up. While it is down the foot of the navigation reads
 // "Reconnecting" and a banner warns that statuses may be out of date; when it returns the page is refreshed
 // once so anything missed is caught up. If the connection stays down (for example the session ended), the
 // page is checked every 30 seconds and a sign-in redirect is followed.

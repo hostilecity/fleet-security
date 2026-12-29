@@ -10,12 +10,12 @@ There is one file per distribution and release, and each carries `platforms` (se
 
 | File | For | Rules | Keys | References |
 |---|---|---|---|---|
-| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 71 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
-| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 73 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
+| `server/config/rules/debian-13.yml` | Debian 13 (DEC-01) | 143 | as below, such as `ssh-root-login-off` | CIS Debian Linux 13 Benchmark v1.0.0 |
+| `server/config/rules/ubuntu-26.04.yml` | Ubuntu 26.04 LTS (DEC-36) | 145 | `ubuntu-2604-` and the Debian key, such as `ubuntu-2604-ssh-root-login-off` | CIS Ubuntu Linux 26.04 LTS Benchmark v1.0.0 |
 
 Each rule applies to its own release only, so a Debian host shows every Ubuntu rule as not applicable, and the reverse; not applicable rules are left out of the pass rate, which therefore does not change when the other file is imported.
 
-`debian-13.yml`'s 71 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
+`debian-13.yml`'s 143 rules for Debian 13 (DEC-01). They cover the fact areas in the fact manifest:
 
 - **SSH server**: root login, empty and password logins, host-based trust, `.rhosts`, user environment, PAM, attempt and session limits, login grace time, log level, banner, keep-alives, weak ciphers, key exchange methods, and MACs, forwarding, and access to `sshd_config`.
 - **Login and password policy**: password age limits and warning, the hashing method in `login.defs`, locking inactive accounts, default umask, and `pwquality` length, credits, character classes, and repeats.
@@ -23,6 +23,9 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 - **Firewall and automatic updates**: a host firewall is enabled, and security updates install automatically.
 - **File permissions**: `passwd`, `group`, `shadow`, and `gshadow` and their backups, `sudoers`, `grub.cfg`, `crontab` and the cron directories, and the login banners.
 - **Services**: cron, auditd, AppArmor, and the journal run; mDNS, printing, SNMP, DHCP, NFS, rpcbind, Samba, FTP, web servers, telnet, and rsh do not.
+- **Kernel settings**: 33 `sysctl` values for processes, IPv4 and IPv6 ([below](#kernel-settings-and-modules)).
+- **Kernel modules**: 13 file systems, network protocols and USB storage that most servers do not need are switched off.
+- **Mounts**: seven directories are file systems of their own, with `nodev`, `nosuid` and `noexec` where the benchmark asks for them ([below](#partitions-and-mount-options)).
 
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
@@ -35,9 +38,9 @@ bin/rails rules:list
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:
 
 - no `cis_results` or `cis_result_changes` rows, and no evaluation work beyond reading the host's os;
-- a chunk is sized by the rules one platform can have (73 with both starter files, so 13 hosts a chunk), not by every rule.
+- a chunk is sized by the rules one platform can have (145 with both starter files, so 6 hosts a chunk), not by every rule.
 
-On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 73 rules for other systems"), and a filter that only they match offers them.
+On a Debian host's Configuration tab, the rules for other systems are neither counted in the result chips nor listed unless asked for: the note beside the chips says how many there are, with a link to show them ("Show the 145 rules for other systems"), and a filter that only they match offers them.
 
 On the rules list, a rule's hosts are counted from their platform: Not applicable only where the host's os cannot match the rule. A host the rule can apply to that has not been evaluated for it yet (a new rule, a widened `applies_to`, a run not finished or failed) is "Not evaluated yet", and while any are left the list never says the rule passes on all hosts.
 
@@ -76,7 +79,117 @@ The two units still count because somebody can have made one for a server from e
 
 The import gives these rules a new version under the same keys, so a disabled rule stays disabled and history is kept. The hosts are evaluated again at once. A host whose last report does not have the fact goes from pass to **not readable**, which lowers its pass rate, until its updated agent reports (at startup, then every 6 hours). Then the rule passes or fails.
 
-Some rules depend on what a host is for. A web server runs Apache or nginx, and a file server runs NFS or Samba. On such hosts, disable the rule rather than editing it to pass. (Disabling one rule for some hosts only is not supported yet; disabling is fleet-wide.)
+### Kernel settings and modules
+
+46 rules in each file read the kernel (#562, FR-6.9): one for each `sysctl.*` and `kernel_module.*` fact. What the agent reads, and what each word means, is in [agent-config-facts.md](agent-config-facts.md#kernel-settings-and-modules).
+
+**Hosts that need what a rule switches off.** Make an [exception](#exceptions) for the host or its tag rather than editing the rule to pass:
+
+| Host | Rules it fails |
+|---|---|
+| Runs Docker, Podman, containerd or Kubernetes | `ip-forwarding-off`, `ip-forwarding-off-all-interfaces`, `ip-forwarding-off-new-interfaces`, `overlay-off`; with IPv6 in containers, the two `ipv6-forwarding-off-…` |
+| Is a router or a VPN server | The same forwarding rules; perhaps `send-redirects-off-…` |
+| Sends replies by another interface than the request came in on | `source-check-strict-…` |
+| Gets its IPv6 address from a router through the kernel | `ipv6-router-advertisements-ignored-…` |
+| Has snaps | `squashfs-off` |
+| Runs Ubuntu's own kernel | `ubuntu-2604-squashfs-off`: squashfs is built in, and no setting removes it |
+| Uses USB disks | `usb-storage-off` |
+
+Do not fight Docker by setting `net.ipv4.ip_forward = 0`: its containers lose their network until Docker sets it again.
+
+**A pass is about the setting in the title, not about every interface.** Each interface has a value of its own, which these rules do not read. An interface can forward packets while all three IPv4 forwarding rules pass: systemd-networkd's `IPv4Forwarding=` does just that. What the kernel goes by:
+
+| Setting | The kernel goes by |
+|---|---|
+| IPv4 `forwarding` | The interface's own value. Changing `ip_forward` or `all` sets every interface. Writing the value it already has does not, so an interface switched on alone stays on: `net.ipv4.conf.*.forwarding = 0` switches it off |
+| IPv4 `rp_filter` | The higher of `all` and the interface's |
+| IPv4 `accept_source_route` | On only if both are |
+| IPv4 `accept_redirects` | On if either is; where the interface forwards, only if both are |
+| IPv4 `secure_redirects`, `send_redirects`, `log_martians` | On if either is |
+| IPv6 `forwarding` | `all`; in Ubuntu 26.04's kernel also the interface's `force_forwarding` |
+| IPv6 `accept_ra`, `accept_redirects` | The interface's own value only |
+| IPv6 `accept_source_route` | The lower of the two |
+
+(From the source of Linux 7.0, which Ubuntu 26.04 has. IPv4 forwarding and `rp_filter` were also measured.) systemd-networkd handles IPv6 router advertisements itself on its interfaces, whatever `accept_ra` says. To see every interface: `sysctl -a -r 'net.ipv[46].conf'`. A fact that lists the interfaces that differ is planned ([CIS-KERNEL-IFACES](../backlog/specs/cis-kernel-ifaces.md)).
+
+**To meet the settings,** put them in one file, `/etc/sysctl.d/99-local.conf`, and run `sudo sysctl --system`. Set the interfaces too, with a pattern, and put `ip_forward` first: when it goes from 1 to 0, the kernel sets `net.ipv4.conf.all.accept_redirects` back to 1.
+
+**On a container host, a VPN server or a router, leave out the first two lines:** they cut off its containers or networks.
+
+```
+net.ipv4.ip_forward = 0
+net.ipv4.conf.*.forwarding = 0
+net.ipv4.conf.all.accept_redirects = 0
+net.ipv4.conf.default.accept_redirects = 0
+net.ipv4.conf.*.accept_redirects = 0
+```
+
+- **ufw** applies `/etc/ufw/sysctl.conf` when it starts, after these files. As shipped it switches the logging of packets with impossible addresses off, so change it there too.
+- **apport** on Ubuntu sets `fs.suid_dumpable` to 2 each time it starts, so a stock Ubuntu server fails `ubuntu-2604-suid-core-dumps-off`.
+- **IPv6 switched off** with `net.ipv6.conf.all.disable_ipv6` still has its settings, and the rules judge them. Only a kernel without IPv6 (`ipv6.disable=1` at boot) passes them as `not_present`.
+- `sysctl_files.differences` on the Configuration tab lists each setting that runs with another value than the files give it, with the file. No rule reads it.
+
+**To switch a module off,** write `install cramfs /bin/false` in a file in `/etc/modprobe.d`. `modprobe` uses the **first** `install` line for a module, in order of file name. A `blacklist` line stops only an automatic load, so it does not pass. If the initial RAM disk loads the module, also run `sudo update-initramfs -u`.
+
+**On stock servers** (each system's cloud image, checked in `spec/rules/`), 23 of the 46 pass on Debian 13 and 19 on Ubuntu 26.04 LTS; the rest fail. Expect the pass rate to drop when you import them. Debian's cloud kernel is built without six of the drivers, and those rules pass with nothing done. Debian's other kernels and the op-works image were not measured.
+
+**To apply the new rules,** in this order:
+
+1. Deploy the server.
+2. Update **every** agent, and wait until no host shows an older version. Then wait 10 minutes more: an agent's first configuration report comes up to that long after its restart.
+3. Import both files again. The import adds these rules. 7 older ones in each get a new text, with the same check.
+
+Until a host's updated agent reports, the rules are **not readable** on it, never passed. So if you import first, each rule changes twice on each host: to not readable, then to pass or fail. That writes the history twice: in the review of #599, about 460,000 rows more for 10,001 hosts. A host that was offline during the update does the same when it comes back. It raises no alert: a check's first readable result on a host never does.
+
+**Not seen:**
+
+- an interface's own values;
+- a module from elsewhere, such as DKMS or a vendor's package, with the name of one the kernel was built without: the rule passes (`not_in_kernel`) until that module is loaded;
+- the kernel's command line (`module_blacklist=`);
+- a module that somebody loads with `insmod` later.
+
+**References.** 12 Debian rules name a recommendation; the other kernel rules name the section, because its number could not be confirmed.
+
+### Partitions and mount options
+
+26 rules in each file read the mounts (#563, FR-6.9): one for each `mount.*` fact. What each word means is in [agent-config-facts.md](agent-config-facts.md#mounts).
+
+- **A missing partition and a missing option are told apart.** An option's rule fails as `not_mounted` when the path has no mount of its own, and as `not_set` when it has one without the option.
+- **An option's rule fails without the partition too.** The option can still be in effect: with `/var` mounted `nosuid`, it counts for an ordinary `/var/tmp` as well. The rule does not count that, because it goes away when `/var/tmp` gets a mount of its own. So one missing partition fails three or four rules.
+- **A pass is about the mount in the title.** A mount inside the directory has options of its own, and `noexec` stops no script that is given to an interpreter. [What is not seen](agent-config-facts.md#mounts).
+- **A mount that shares its space fails the partition rule** as `same_filesystem`, though it can pass the option rules: a bind mount, a directory of a disk that holds others, a btrfs subvolume beside others. If two of the seven directories share one disk, both fail. A check with `findmnt` alone would accept it, so this is stricter.
+
+**A server with one partition,** as most virtual machines have, fails 18 of the 26. If only some servers have one on purpose, give them a tag and make an [exception](#exceptions) for it on each of these rules. If the whole fleet does, disable them on their rule pages instead. For Ubuntu, put `ubuntu-2604-` in front. Keep the eight for `/tmp` and `/dev/shm`: both can be in memory, and need no partition.
+
+One partition for everything:
+
+```
+home-partition home-nodev home-nosuid
+var-partition var-nodev var-nosuid
+var-tmp-partition var-tmp-nodev var-tmp-nosuid var-tmp-noexec
+var-log-partition var-log-nodev var-log-nosuid var-log-noexec
+var-log-audit-partition var-log-audit-nodev var-log-audit-nosuid var-log-audit-noexec
+```
+
+**Severity.** All are low except four:
+
+| Rules | Severity | Why |
+|---|---|---|
+| A partition of its own | Low | It limits what a full disk stops, and makes the options possible. It keeps nobody out |
+| `nosuid` on `/tmp`, `/dev/shm`, `/home`, `/var/tmp` | Medium | Users can write there, so a program left there with another user's rights would work, unless a mount above has the option |
+| `nosuid` on `/var`, `/var/log`, `/var/log/audit` | Low | Only system accounts write there |
+| `nodev` | Low | Only an administrator can make a device file |
+| `noexec` | Low | It stops a program, not a script given to an interpreter |
+
+**What the options break:** `noexec` on `/tmp` or `/var/tmp` stops installers and package scripts that start programs from there. `nodev` on `/var` stops tools that build a system there, such as `debootstrap`.
+
+**On stock servers** (each system's cloud image, checked in `spec/rules/mount_rules_spec.rb`), 6 of the 26 pass on both: systemd mounts `/tmp` and `/dev/shm` in memory with `nodev` and `nosuid`. The 18 above and `noexec` on those two fail. The op-works image was not measured.
+
+**To apply the new rules,** follow the three steps [above](#kernel-settings-and-modules): the server, then every agent, then the import. They are the same import as the kernel rules'. If you import first, each host writes 26 lines of history more. Until a host's updated agent reports, the rules are **not readable** on it, never passed.
+
+**References.** 7 Debian rules name a recommendation that Tenable's public audit index shows. The others, and all of Ubuntu's, name the section. That index has the partitions of `/home`, `/var` and `/var/log/audit` at Level 2 Server.
+
+Some rules depend on what a host is for. A web server runs Apache or nginx, a file server runs NFS or Samba, a container host forwards packets and loads `overlay`, and a small virtual machine has one partition. On such hosts, make an [exception](#exceptions) rather than editing the rule to pass. Disabling a rule is fleet-wide.
 
 Two areas have no rule yet, because a rule inspects one fact and these need two:
 
@@ -97,12 +210,12 @@ Two areas have no rule yet, because a rule inspects one fact and these need two:
 - **Wording that names a unit.** The DHCP rule says exactly what it reads (the ISC server's unit), because a Kea server is not seen. It therefore cites section 2.1, not the recommendation for Kea, whose check it does not make. The telnet rule cited 2.1 for the same reason until it read packages (#496); it now cites 2.1.16. It is stricter than that recommendation, which lets the package stay where another one needs it.
 - **Password complexity.** `ubuntu-2604-password-complexity` requires `minclass` 4, as the Debian set does. The benchmark leaves the number of character classes to site policy, so this rule is stricter than it.
 
-**On a stock server** (Ubuntu's cloud image, measured by UB-SPIKE and checked in `spec/rules/ubuntu_2604_stock_host_spec.rb`), 45 rules pass, 20 fail and 8 are not readable. Two results need reading with care:
+**On a stock server** (Ubuntu's cloud image, measured by UB-SPIKE and checked in `spec/rules/ubuntu_2604_stock_host_spec.rb`), 70 rules pass, 67 fail and 8 are not readable (45, 20 and 8 of them without the kernel and mount rules). Two results need reading with care:
 
 - `ubuntu-2604-ufw-service` **passes while ufw is off**: 26.04 enables `ufw.service` whether or not ufw is. `ubuntu-2604-firewall-enabled` reads ufw's own setting and fails on the same host, so keep both on. The rule's title says so, and it counts as partial (below).
 - `ubuntu-2604-default-umask` and the seven `pwquality` rules are **not readable** until the image sets `UMASK` in `/etc/login.defs` and installs and configures `libpam-pwquality`: the stock system states neither.
 
-**Profile.** 64 of the 73 rules map to a Level 1 Server recommendation, `ubuntu-2604-firewall-ufw` among them. The other nine are marked with a comment in the file:
+**Profile.** Of the 73 rules besides the kernel and mount ones, whose levels are not stated, 64 map to a Level 1 Server recommendation, `ubuntu-2604-firewall-ufw` among them. The other nine are marked with a comment in the file:
 
 - **Level 2 Server:** `ubuntu-2604-auditd-running` and `ubuntu-2604-password-min-age`.
 - **Ours, beyond the benchmark:** `ubuntu-2604-ssh-password-login-off`, `ubuntu-2604-firewall-enabled`, `ubuntu-2604-automatic-updates`, `ubuntu-2604-sudoers-access`, and `ubuntu-2604-rsh-not-in-use`. No recommendation makes these checks, so each cites the section it belongs to (5.1, 4, 1.2.2, 5.2, 2.1). They are our requirements, not CIS's.
@@ -111,6 +224,28 @@ Two areas have no rule yet, because a rule inspects one fact and these need two:
 The Level 2 and our own rules are kept because `debian-13.yml` has the same rules. Disable them for a set limited to the benchmark's Level 1 Server recommendations.
 
 **Not yet covered.** Recommendations that need a fact the manifest does not have are listed in the pull request that added the file (#390's), as candidates for new facts ([config-facts.md](config-facts.md)).
+
+## Exceptions
+
+An exception says that a rule does not fit one host, or every host with a tag, until a day, and why ([ADR 0044](../decisions/0044-cis-exceptions.md)). The check still shows as failing there and still lowers the pass rate. It is counted as excepted beside.
+
+Until the dashboard has its pages, exceptions are kept from a shell on the server:
+
+```sh
+bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
+bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
+bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
+bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
+bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
+bin/rails cis_exceptions:end ID=12
+```
+
+- **A tag's exception follows the tag.** Hosts gain and lose it as their tags change, new hosts included.
+- **It ends after its last day (UTC)**, at most 365 days from the day it was made (`FLEET_CIS_EXCEPTION_MAX_DAYS`, [configuration.md](configuration.md)). To go on for longer, `replace` it.
+- **`SUSPENDED`** in the list: the rule was edited or imported with a higher severity, so its failures count in full again. `replace` accepts the new severity. `end` drops the exception.
+- **Only failures are excepted.** A check that is not readable stays not readable.
+- **An excepted failure raises no alert.** When its exception ends or is suspended and the check still fails, the alert comes then ([alerts.md](alerts.md)).
+- Each change is in the audit log under the rule, by "System" when made from the shell. `GET /api/operator/v1/cis-exceptions` lists them for other tools ([operator API](../api/operator/README.md#cis-exceptions-get-cis-exceptions)).
 
 ## Adding a rule
 

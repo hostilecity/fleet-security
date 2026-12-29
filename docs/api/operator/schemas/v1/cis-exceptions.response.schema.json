@@ -1,0 +1,174 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CIS exceptions",
+  "description": "Body of GET /api/operator/v1/cis-exceptions (scope compliance:read): the exceptions to CIS-aligned rules that have not ended or passed their last day, by id, at most 50. Pass next_after as after= for the next page; null on the last.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "exceptions",
+    "next_after"
+  ],
+  "properties": {
+    "exceptions": {
+      "type": "array",
+      "maxItems": 50,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "rule",
+          "host_id",
+          "tag",
+          "reason",
+          "severity",
+          "created_at",
+          "expires_on",
+          "state",
+          "suspended_at",
+          "suspended_severity",
+          "excepted_hosts"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "rule": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "The key of the excepted rule. Never rule text."
+          },
+          "host_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "The one host it is for, or null when it is for a tag. Its name needs hosts:read."
+          },
+          "tag": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32,
+            "description": "It is for every host that has this tag now, or null when it is for one host."
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 1000,
+            "description": "The operator's own words."
+          },
+          "severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical"
+            ],
+            "description": "The rule's severity when the exception was made. It covers no failure of a higher one."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_on": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day it applies (UTC)."
+          },
+          "state": {
+            "enum": [
+              "in_force",
+              "suspended"
+            ],
+            "description": "suspended: the rule was edited to a higher severity, so it covers nothing until an operator replaces it."
+          },
+          "suspended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "suspended_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              "critical",
+              null
+            ],
+            "description": "The severity that suspended it, or null."
+          },
+          "excepted_hosts": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "description": "The hosts in the fleet on which it covers a failure now. null while they are counted after a change of the exception, never 0 for not known."
+          }
+        },
+        "if": {
+          "properties": {
+            "state": {
+              "const": "suspended"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "suspended_at": {
+              "type": "string"
+            },
+            "suspended_severity": {
+              "type": "string"
+            }
+          }
+        },
+        "else": {
+          "properties": {
+            "suspended_at": {
+              "type": "null"
+            },
+            "suspended_severity": {
+              "type": "null"
+            }
+          }
+        },
+        "oneOf": [
+          {
+            "properties": {
+              "host_id": {
+                "type": "integer"
+              },
+              "tag": {
+                "type": "null"
+              }
+            }
+          },
+          {
+            "properties": {
+              "host_id": {
+                "type": "null"
+              },
+              "tag": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "next_after": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1
+    }
+  }
+}

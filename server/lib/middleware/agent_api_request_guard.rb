@@ -1,4 +1,4 @@
-# Guards every /api/ request before Rails sees its body (P1-S06, NFR-1):
+# Guards every /api/ request, and /metrics (ADR 0045), before Rails sees its body (P1-S06, NFR-1):
 #
 # - Bodies over MAX_BODY_BYTES get 413 with the JSON error envelope without being read further or parsed.
 #   Controllers apply tighter per-endpoint limits (Api::V1::BaseController.max_body_bytes).
@@ -7,13 +7,14 @@
 #   is still held to MAX_BODY_BYTES on the wire; the controller limits what it expands to.
 # - Rails is told the body has no form parameters, so it never parses agent JSON itself and never writes
 #   agent payloads to the log ("Parameters:"). Api::V1::BaseController reads and validates the raw body.
-# - On the operator API, a query string Rails cannot parse (invalid %-encoding or UTF-8, or one name used both as a
+# - On the operator API and /metrics, a query string Rails cannot parse (invalid %-encoding or UTF-8, or one name used both as a
 #   value and a list) gets 400 validation_failed in the JSON envelope, not Rails' HTML error page (review of #357, N7).
 #
 # Lives outside the autoloaded lib/agent_api because middleware is not reloadable.
 class AgentApiRequestGuard
   PATH_PREFIX = "/api/"
   OPERATOR_PATH_PREFIX = "/api/operator/"
+  METRICS_PATH = "/metrics"
   MALFORMED_QUERY = "The query string is malformed.".freeze
   MAX_BODY_BYTES = 1.megabyte
   # Must match the controller's max_body_bytes for the path (spec/requests/api/request_guard_spec.rb checks).
@@ -26,10 +27,11 @@ class AgentApiRequestGuard
   end
 
   def call(env)
-    return @app.call(env) unless env["PATH_INFO"].to_s.start_with?(PATH_PREFIX)
+    path = env["PATH_INFO"].to_s
+    return @app.call(env) unless path.start_with?(PATH_PREFIX) || path == METRICS_PATH
 
     env["action_dispatch.request.request_parameters"] = {}
-    return malformed_query(env) if env["PATH_INFO"].start_with?(OPERATOR_PATH_PREFIX) && !query_parses?(env)
+    return malformed_query(env) if (path.start_with?(OPERATOR_PATH_PREFIX) || path == METRICS_PATH) && !query_parses?(env)
 
     limit = limit_for(env)
     return too_large(env) if env["CONTENT_LENGTH"].to_i > limit

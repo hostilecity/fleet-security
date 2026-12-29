@@ -333,7 +333,7 @@ RSpec.describe LoadTest::Exchange do
 
     it "ends a test when a check fails that did not at the start" do
       LoadTest::RealServer::CHECKS.each do |reason, check|
-        allow(HealthController).to receive(:passes?) { |name| name != check }
+        allow(HealthChecks).to receive(:passes?) { |name| name != check }
         before = load_test_run(failing_at_start: [ reason ])
         exchange(before)
         expect(before.reload.end_reason).to be_nil

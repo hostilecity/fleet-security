@@ -38,9 +38,9 @@ RSpec.describe "Decisions due list", :signed_in, type: :request do
 
     get "/risk/decisions"
     expect(response).to have_http_status(:ok)
-    expect(page.at_css("nav a[aria-current=page]").text).to eq("Risk")
+    expect(page.at_css("nav a[aria-current=page]").text).to eq("Decisions")
     expect(page.at_css("main a")["href"]).to eq("/risk#decisions")
-    expect(words(page.at_css("#decisions_total"))).to eq("4 decisions due on the active hosts, as on the Risk page: 1 without a decision, 1 suspended, 1 past its last day, 1 ending within 7 days.")
+    expect(words(page.at_css("#decisions_total"))).to eq("4 decisions due on the active hosts, as on the Findings page: 1 without a decision, 1 suspended, 1 past its last day, 1 ending within 7 days.")
     expect(words(page.at_css("#decisions_undecided"))).to eq("1 Needs attention advisory, counted once per host, has no decision yet (accepted risks are not due). " \
                                                             "They are not listed here: each host's Vulnerabilities tab lists its own. Show the hosts")
     expect(page.at_css("#decisions_undecided a")["href"]).to eq("/?sort=exposure&vulns=attention")

@@ -1,7 +1,7 @@
 <% content_for :title, "Rule #{@rule.key}, version #{@version.version}" %>
 <% current = @version.id == @current.id %>
 <% differs = ->(field) { !current && @version.public_send(field) != @current.public_send(field) } %>
-<p><%= link_to "← #{@rule.key}, versions", rule_path(@rule, anchor: "versions") %></p>
+<%= crumbs([ "Rules", rules_path ], [ @rule.key, rule_path(@rule, anchor: "versions") ]) %>
 <div class="host-head">
   <div>
     <h1><%= @version.title %></h1>

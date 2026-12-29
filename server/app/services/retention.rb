@@ -214,6 +214,11 @@ module Retention
   # When each advisory feed refresh started (P2-S15): only the newest matters, for the cool-down, and it is kept
   # however old, since the cool-down has no upper bound (review of #125).
   register AdvisoryRefreshAttempt, time_column: :started_at, keep_newest: :feed
+  # Alerts (FR-6.5, ADR 0042): events once they are over and were told, deliveries once they are done, and then the batches
+  # nothing refers to. An event that is not over is kept however old, so its condition is not raised again.
+  register AlertEvent, time_column: :cleared_at, only: "alert_events.alert_batch_id IS NOT NULL"
+  register AlertDelivery, time_column: :created_at, only: { state: AlertDelivery::FINISHED }
+  register AlertBatch, time_column: :closed_at, only: AlertBatch::UNUSED
   # Resolved vulnerability findings (P2-S12), by when they were resolved. Open and reopened findings are current state
   # and never pruned. If the same package and advisory match again after a resolved finding was pruned, the matcher
   # opens a new finding rather than reopening the old one. #320: findings of removed packages have their own period

@@ -13,7 +13,7 @@ RSpec.describe "GET /health", type: :request do
 
   let(:all_ok) do
     { "database" => "ok", "releases" => "ok", "backup" => "ok", "failed_jobs" => "ok", "job_liveness" => "ok", "live_updates" => "ok",
-      "partitions" => "ok", "audit_guard" => "ok" }
+      "partitions" => "ok", "audit_guard" => "ok", "finding_changes" => "ok" }
   end
 
   # ADR 0027, #195: a warning is shown but does not make the server unhealthy.
@@ -24,6 +24,14 @@ RSpec.describe "GET /health", type: :request do
 
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body).to eq("status" => "ok", "checks" => all_ok.merge("audit_guard" => "warning"))
+  end
+
+  # API-FINDINGS #553 (review of #596, S7): an upgrade of a large server leaves the index for a task.
+  it "warns while the index that the operator API follows changes by is not built" do
+    ActiveRecord::Base.connection.execute("DROP INDEX #{FindingChanges::INDEX}")
+    get "/health"
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body).to eq("status" => "ok", "checks" => all_ok.merge("finding_changes" => "warning"))
   end
 
   it "warns about the partitions, and is unhealthy when the audit log has fewer than two months ahead" do

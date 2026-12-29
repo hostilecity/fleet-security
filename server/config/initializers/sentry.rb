@@ -17,6 +17,7 @@ if ENV["SENTRY_DSN"].present?
     config.include_local_variables = false
     config.data_collection.frame_context_lines = nil # no source lines either: file, line and method only
     config.traces_sample_rate = nil
+    config.propagate_traces = false # nothing of Sentry's in the headers of requests this server makes (ADR 0042)
     config.auto_session_tracking = false # no counts of requests either: something is sent only when something fails (#433)
     config.rails.register_error_subscriber = true
     config.before_send = lambda do |event, hint|

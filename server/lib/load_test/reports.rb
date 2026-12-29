@@ -3,8 +3,8 @@ require Rails.root.join("script/benchmark/fleet_benchmark").to_s
 module LoadTest
   # What a simulated host reports (FR-S.8, docs/backlog/specs/lt-fill.md): what the newest released agent sends from a
   # server as it is after its installation. The configuration facts are in facts.json: Ubuntu's are those the agent's own
-  # readers give for a stock Ubuntu 26.04 (spec/fixtures/cis_rules), Debian's the same with what differs there. So about 43
-  # of the CIS rules pass, 20 fail and 8 cannot be read.
+  # readers give for a stock Ubuntu 26.04 (spec/fixtures/cis_rules), Debian's the same with what differs there and, of a stock
+  # Debian 13, its kernel and its mounts. So about half of the CIS rules pass, and 8 cannot be read.
   class Reports < FleetBenchmark::Payloads
     AGENT_VERSION = "0.2.1".freeze # raise it with each agent release (docs/releases.md)
     FACTS = JSON.parse(File.read(File.expand_path("facts.json", __dir__))).freeze

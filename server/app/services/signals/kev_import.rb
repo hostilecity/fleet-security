@@ -35,6 +35,7 @@ module Signals
         held = Signals.too_many_dropped?(dropped: removed.size, stored: stored.size, allowed: @allowed_drops)
         unless held
           replace(catalog.entries)
+          Alerts::KnownExploited.end_unlisted!(now: Time.current) if stored.empty? # loaded again after a clear (ADR 0042)
           TriageSignalChange.record!(:kev, cve_ids: added + removed)
           TriageSignalChange.record!(:kev_all) if stored.empty?
           # KEV changes are re-triaged at once (VT-S05), by a run started once this commits.

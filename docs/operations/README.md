@@ -14,6 +14,8 @@ For whoever installs and runs a Fleet Security server. Read them in this order t
 | [fleet-operations.md](fleet-operations.md) | Revoke, re-enroll, retire, lost credentials, liveness thresholds, operators; remote tasks: turning task types on for a VM, the server's allowlist and limits, the second-factor step-up, running and cancelling a task, and what each result and reason means; the audit log |
 | [compliance-summaries.md](compliance-summaries.md) | The per-host summaries behind the fleet list and the compliance page: what keeps them right, checking, and rebuilding |
 | [health-and-jobs.md](health-and-jobs.md) | `/health`, failed jobs, the server log format, data retention, advisory data, and how Debian triage and Ubuntu triage work |
+| [alerts.md](alerts.md) | Alerts through signed webhooks: setting them up, what raises one, rules, retries, and what to check when nothing arrives |
+| [monitoring.md](monitoring.md) | Prometheus: the credential, the scrape job, every metric, example alerts and a Grafana dashboard |
 | [cis-rules.md](cis-rules.md) | The starter CIS-aligned rules, adding and tuning a rule, and the licensing rules for rule text |
 | [config-facts.md](config-facts.md) | The configuration fact manifest and how to add a fact |
 | [agent-config-facts.md](agent-config-facts.md) | What the agent reads for each configuration fact, and how to check a report |
@@ -21,6 +23,6 @@ For whoever installs and runs a Fleet Security server. Read them in this order t
 | [agent-packages.md](agent-packages.md) | Where the agent's package list comes from, `skipped`, `unsupported`, `unreadable`, and checking it against a host (AC-2.3) |
 | [troubleshooting.md](troubleshooting.md) | A failed deploy, refused release imports, certificate errors, `401`, clock skew, offline hosts, expired onboarding, halted rollouts, rolled-back updates, hosts without recovery mode or where it could not be checked, missing security updates, a package database left half-configured by an interrupted package update |
 
-For development and testing: [running-locally.md](running-locally.md), [fleet-simulator.md](fleet-simulator.md), [benchmark.md](benchmark.md) (the scale benchmark), and [agent-soak.md](agent-soak.md). Phase 3 acceptance on a disposable VM: [phase-3-acceptance.md](phase-3-acceptance.md). Turning on Ubuntu 26.04 LTS and checking it: [ubuntu-acceptance.md](ubuntu-acceptance.md).
+For development and testing: [demo.md](demo.md) (a server with an example fleet), [running-locally.md](running-locally.md), [fleet-simulator.md](fleet-simulator.md), [benchmark.md](benchmark.md) (the scale benchmark), and [agent-soak.md](agent-soak.md). Phase 3 acceptance on a disposable VM: [phase-3-acceptance.md](phase-3-acceptance.md). Turning on Ubuntu 26.04 LTS and checking it: [ubuntu-acceptance.md](ubuntu-acceptance.md).
 
 Agent internals (options, files, exit codes, the update mechanism): [agent/README.md](../../agent/README.md). Releases and the release keys: [docs/releases.md](../releases.md).
