@@ -33,10 +33,16 @@ module Exports
     EXPLOITED = [ FleetList::EXPLOITED, "act_first" ].freeze
     def unknown? = (EXPLOITED.include?(params[:exposure]) || params[:fix] == FleetList::EXPLOITED) && never_imported?(Signals::KEV)
 
-    # left_out: hosts that are not evaluated, or not triaged yet, and so in none of the lists a filter of findings makes.
+    # What a filter of findings leaves out and cannot tell (reviews of #639, R7 and R8): hosts that are not evaluated, those not triaged
+    # yet, and those it judged by what was last known of them, silent or with an old package report.
     def gaps
       hosts = ids_of(FleetList.new(params).scope)
-      host_gaps(**last_known_gaps(hosts), left_out: findings_filter? ? unscored.where.not(id: hosts) : Host.none)
+      gaps = last_known_gaps(hosts)
+      return host_gaps(**gaps) unless findings_filter?
+
+      others = Evidence.active(ids_of(FleetList.new(params.except(*ABOUT_FINDINGS)).scope)).where.not(id: hosts)
+      host_gaps(**gaps, left_out: others.where("s.exposure_tier IS NULL").where(Evidence::NOT_EVALUATED), not_triaged: others.where("s.exposure_tier IS NULL AND s.vuln_evaluated"),
+                left_out_old: Evidence.last_known(others.where("s.exposure_tier IS NOT NULL")))
     end
 
     def expected_rows(_batch) = FleetList.new(params).total
@@ -59,7 +65,6 @@ module Exports
     ABOUT_FINDINGS = %i[exposure findings work fix].freeze
 
     def findings_filter? = params.slice(*ABOUT_FINDINGS).values.any? { |value| ABOUT_THE_UNKNOWN.exclude?(value) }
-    def unscored = Evidence.active(ids_of(FleetList.new(params.except(*ABOUT_FINDINGS)).scope)).where("s.exposure_tier IS NULL")
 
     def row(host, facts, evidence, checked_at)
       known = facts.vulns_evaluated? || facts.vulns_open.positive?

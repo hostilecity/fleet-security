@@ -66,6 +66,26 @@ RSpec.describe Exports::Source do
       expect(gap(export!("hosts", { exposure: "no_exposure", work: "reboot" }), "left_out")).to eq(%w[Bare])
     end
 
+    # R7 and R8 of the reviews of #639.
+    it "names the hosts a filter of findings left out by what was last known of them, and those not triaged yet, each for its reason" do
+      now, clean, quiet, dated, untriaged, bare = %w[Now Clean Quiet Dated Untriaged Bare].map { |name| host!(name) }
+      (all = [ now, clean, quiet, dated ]).each { |host| vulns_evaluated!(host) }
+      findings!(now, "critical", rule: "F1")
+      all.drop(1).each { |host| findings!(host, "low", rule: "N4") }
+      vulns_evaluated!(untriaged) && findings!(untriaged, "critical")
+      heard!(now, clean, dated, untriaged, bare)
+      heard!(quiet, at: 9.days.ago)
+      HostPackageSet.where(host: dated).update_all(received_at: 4.days.ago)
+      export = export!("hosts", { exposure: "fixes_waiting" })
+      expect(export.gaps.transform_values { |gap| gap["names"] }).to include("left_out" => %w[Bare], "not_triaged" => %w[Untriaged], "left_out_old" => %w[Dated Quiet])
+      expect(export).to be_incomplete
+      expect(ApplicationController.helpers.export_gaps(export)).to include(
+        "Bare is not in it: it is not evaluated, so whether it matches is not known.", "Untriaged is not in it: its findings are not triaged yet, so whether it matches is not known.",
+        "Dated and Quiet are not in it, as last known: they are silent or their package reports are old, so whether they match now is not known."
+      )
+      expect(export!("hosts", { tag: "none", findings: "critical" }).gaps).to eq({}) # another filter left them out
+    end
+
     # R2 of the re-check of #639: the CVE page's rule, whether or not the host is heard from.
     it "names a host that is heard from with an old package report" do
       now, dated = host!("Now"), host!("Dated")
