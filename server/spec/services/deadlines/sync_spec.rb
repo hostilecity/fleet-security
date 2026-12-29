@@ -393,6 +393,7 @@ RSpec.describe Deadlines do
     it "lets a triage run in progress leave a deadline due, and a fix met" do
       at(start) { advisory(severity: :critical) }
       EvaluationRun.create!(kind: "triage", scope: { "reason" => "daily" }, state: "queued")
+      described_class.queue_fleet! # a routine look
       expect(state.state).to eq("due")
       at(start + 10.days) do
         SignalImport.update_all(finished_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
