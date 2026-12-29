@@ -227,7 +227,7 @@ RSpec.describe "GET /metrics", type: :request do
     end
 
     it "answers from memory for 15 seconds, with only the credential's statements" do
-      clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      clock = Process.clock_gettime(Process::CLOCK_MONOTONIC).floor
       later = 0 # the clock moves only here, however slow the machine
       allow(Process).to receive(:clock_gettime).and_call_original
       allow(Process).to receive(:clock_gettime).with(Process::CLOCK_MONOTONIC) { clock + later }
@@ -281,7 +281,7 @@ RSpec.describe "GET /metrics", type: :request do
       end
 
       it "gives the others the last answer for 90 seconds, then refuses them" do
-        clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        clock = Process.clock_gettime(Process::CLOCK_MONOTONIC).floor
         later = 0
         allow(FleetMetrics).to receive(:clock) { clock + later }
         while_building { nil }

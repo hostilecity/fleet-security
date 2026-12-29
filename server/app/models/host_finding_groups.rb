@@ -2,8 +2,9 @@
 # request to make the Vulnerabilities tab actionable). The tab shows one row per package with its findings collapsed
 # under it.
 #
-# - Order. The open and reopened list (rank: :offenders) puts the biggest offenders first: the most critical findings,
-#   then the most high, medium, low, and unknown ones (a severity vector compared in that order, so one critical
+# - Order. The open and reopened list (rank: :offenders) puts what is likeliest to be exploited first (HostExploitRank, #651,
+#   owner decision 2026-12-28): the packages with a known exploited finding, then those with one in the high EPSS band,
+#   then the biggest offenders: the most critical findings, then the most high, medium, low, and unknown ones (a severity vector compared in that order, so one critical
 #   outranks any number of high), then the most with a fix available, then the package name and architecture
 #   (bytewise, "C" collation). The resolved list (rank: :severity) keeps the tab's earlier order, worst severity then
 #   the earliest first seen, since a resolved finding is not something to act on (review of #253, S3). Counts are of
@@ -21,31 +22,37 @@
 #   (VulnerabilityFinding.with_details_of: looked up for those findings only, #302), in one more query. A package whose findings
 #   left the list between the two (a matching run committing, or a replica replaying) is left off the page rather
 #   than failing it, and the page's rows count the findings loaded (S2).
-# - Findings loaded (#318): at most load_max a row (the drawn_max the tab draws, and one more to tell that the row has
-#   more: HostTriageSections::NESTED_MAX, or RESOLVED_NESTED_MAX on the resolved list, #319), the first in the order
-#   the row draws them (worst severity, first seen, advisory id in "C" collation: the package page's key), by a window
+# - Findings loaded (#318, #651): at most load_max a row, the drawn_max drawn under it and one more. A closed row draws
+#   none (drawn_max: 0), so it loads the one its own cells read (its source and installed version); its advisories are
+#   loaded when it is opened (row:), or with the page when a text search opens it: HostTriageSections::NESTED_MAX, or
+#   RESOLVED_NESTED_MAX on the resolved list (#319). They are the first in the order
+#   the row draws them (the exploit rank, worst severity, first seen, advisory id in "C" collation: the package page's key), by a window
 #   over the page's rows in the same query. The row's figures (total, severities, fixes, states, resolutions, first
 #   seen) are window aggregates over every finding of the row in that same query, so a row counts exactly the
 #   findings its load saw, as S2 requires, whatever commits between the two queries (review of #321, S1).
 # - Witnesses: findings past the first load_max that a row's action needs, loaded but not drawn. :fixes (the package
 #   rows of Fix available): one finding of each fixed version and every finding with none, for "Upgrade to" (re-check
 #   of #281, N3): the highest fix is a stored fixed version or F2's, read from Debian's tracker for the findings with
-#   none. :steps (the kernel's rows): one finding of each rule, so the action names every step the row needs (#508).
+#   none. :steps (the kernel's rows): one finding of each rule and fixed version, so the action names every step the row
+#   needs (#508) and says so when any of them no longer follows from today's data (the step depends on the fix alone; #651).
+# - row: [package, architecture], one row alone, with no page around it: what opening a row loads (#651).
 class HostFindingGroups
-  PER_PAGE = 50
+  PER_PAGE = 10 # owner decision 2026-12-28 (#651); 50 before
   CURSOR_MAX = 300
   NAME = /\A[^,\s[:cntrl:]]{1,128}\z/
 
   # One package's row: its first findings in display order (at most load_max), its counts over all of them (total,
   # per severity, with a fix, per state and resolution), its first seen, its witnesses (see above; none outside Fix
   # available), and the most findings the tab draws under it (drawn_max).
-  Group = Data.define(:package, :architecture, :counts, :fixable, :findings, :total, :first_seen_at, :states, :resolutions, :witnesses, :drawn_max) do
+  Group = Data.define(:package, :architecture, :counts, :fixable, :findings, :total, :first_seen_at, :states, :resolutions, :updated_at, :witnesses, :drawn_max) do
     def worst = Advisory::SEVERITIES.find { |severity| counts.fetch(severity, 0).positive? }
     # The findings drawn under the row, worst severity first; past them, its "N more" link opens the package page.
     def shown = findings.first(drawn_max)
     def more = [ total - drawn_max, 0 ].max
     def installed_version = findings.first.installed_version
     def key(name = package) = "#{name}:#{architecture}"
+    # What names the row in the list, whatever it holds: the row: of the request that opens it.
+    def row_key = [ package, architecture ]
     def merged? = false # one package; HostKernelGroups' rows can hold several
     def companions = [] # its packages that are a kernel image's companions; HostKernelGroups knows them
     # Every finding loaded: the ones drawn first, then the witnesses.
@@ -56,25 +63,25 @@ class HostFindingGroups
   # at each load), and one more.
   def self.load_max(drawn_max = HostTriageSections::NESTED_MAX) = drawn_max + 1
 
-  # The order a row draws its findings in, SQL over the findings joined to advisories (the package page's ROW_KEY
+  # The order a row draws its findings in after their exploit rank, SQL over the findings joined to advisories (the package page's ROW_KEY
   # without the id: a row's findings are of distinct advisories, index_vulnerability_findings_unique).
   ROW_ORDER = "#{HostPackageFindings::RANK_SQL}, vulnerability_findings.first_seen_at, advisories.advisory_id COLLATE \"C\"".freeze
   ROW = "vulnerability_findings.package, vulnerability_findings.architecture".freeze
 
   # Whether a finding is a witness (see above), SQL: for :fixes, the first (by id) of its row and fixed version, or one with
-  # no fixed version; for :steps, the first of its row and rule.
+  # no fixed version; for :steps, the first of its row, rule and fixed version.
   FIX_WITNESS = "vulnerability_findings.last_fixed_version IS NULL OR " \
                 "row_number() OVER (PARTITION BY #{ROW}, vulnerability_findings.last_fixed_version ORDER BY vulnerability_findings.id) = 1".freeze
-  STEP_WITNESS = "row_number() OVER (PARTITION BY #{ROW}, vulnerability_findings.bucket_rule ORDER BY vulnerability_findings.id) = 1".freeze
+  STEP_WITNESS = "row_number() OVER (PARTITION BY #{ROW}, vulnerability_findings.bucket_rule, vulnerability_findings.last_fixed_version ORDER BY vulnerability_findings.id) = 1".freeze
 
   # The sort key of each rank, SQL over the aggregated groups (g), every part ascending, so a page boundary is one row
   # comparison; and the cursor's values in the same shape.
   KEYS = {
-    offenders: '-g.critical, -g.high, -g.medium, -g.low, -g.unknown, -g.fixable, g.package COLLATE "C", g.architecture COLLATE "C"',
+    offenders: 'g.exploit_rank, -g.critical, -g.high, -g.medium, -g.low, -g.unknown, -g.fixable, g.package COLLATE "C", g.architecture COLLATE "C"',
     severity: 'g.worst_rank, g.first_seen_at, g.package COLLATE "C", g.architecture COLLATE "C"'
   }.freeze
   CURSOR_KEYS = {
-    offenders: '(-(?::bigint), -(?::bigint), -(?::bigint), -(?::bigint), -(?::bigint), -(?::bigint), ? COLLATE "C", ? COLLATE "C")',
+    offenders: '(?::integer, -(?::bigint), -(?::bigint), -(?::bigint), -(?::bigint), -(?::bigint), -(?::bigint), ? COLLATE "C", ? COLLATE "C")',
     severity: '(?::integer, ?::timestamp, ? COLLATE "C", ? COLLATE "C")'
   }.freeze
   TOTALS = "count(*) OVER () AS packages, sum(g.critical) OVER () AS total_critical, sum(g.high) OVER () AS total_high, " \
@@ -83,7 +90,8 @@ class HostFindingGroups
   attr_reader :rank, :groups, :previous, :next, :package_count, :severity_counts, :notice
 
   # The cursor named by a parameter for a rank: nil when there is none, :invalid when it does not parse, else its
-  # values (the counts, or the worst severity's rank and the first seen time, then the package and architecture).
+  # values (the exploit rank and the counts, or the worst severity's rank and the first seen time, then the package and
+  # architecture). A cursor from before #651 has no exploit rank, so it is :invalid.
   def self.cursor(value, rank)
     value = value.to_s
     return nil if value.empty?
@@ -96,7 +104,11 @@ class HostFindingGroups
     values ? [ *values, package, architecture ] : :invalid
   end
 
-  def self.counts_key(keys) = keys.size == 6 && keys.all?(/\A\d{1,9}\z/) ? keys.map(&:to_i) : nil
+  def self.counts_key(keys)
+    exploit, *counts = keys
+    rank = HostExploitRank.parse(exploit)
+    [ rank, *counts.map(&:to_i) ] if rank && counts.size == 6 && counts.all?(/\A\d{1,9}\z/)
+  end
 
   def self.severity_key(keys)
     return nil unless keys.size == 2 && keys.first.match?(/\A[1-5]\z/)
@@ -110,14 +122,19 @@ class HostFindingGroups
   # filter reads one (VulnerabilityFinding.with_host_details). host_id: the host they are of. after, before:
   # cursors from HostFindingGroups.cursor for this rank (before wins).
   # witnesses: the witnesses each row loads, :fixes or :steps, or nil for none. drawn_max: the most findings the tab draws
-  # under a row (HostTriageSections::NESTED_MAX, or RESOLVED_NESTED_MAX for the resolved list, #319).
-  def initialize(scope, host_id:, rank: :offenders, after: nil, before: nil, per_page: PER_PAGE, witnesses: nil, drawn_max: HostTriageSections::NESTED_MAX)
+  # under a row (HostTriageSections::NESTED_MAX, RESOLVED_NESTED_MAX for the resolved list, #319, or 0 for closed rows).
+  # exploits: the host's HostExploitRank, which the open list's order needs and the resolved list's does not. row: load only
+  # this row (see above).
+  def initialize(scope, host_id:, exploits: nil, row: nil, rank: :offenders, after: nil, before: nil, per_page: PER_PAGE, witnesses: nil, drawn_max: HostTriageSections::NESTED_MAX)
     @scope = scope
     @host_id = host_id
     @witnesses = witnesses
     @drawn_max = drawn_max
     @rank = rank
+    @exploits = exploits
     @per_page = per_page
+    return @groups = build([ { "package" => row.first, "architecture" => row.last } ]) if row
+
     cursor = before || after
     @notice = :invalid if cursor == :invalid
     cursor = nil if cursor == :invalid
@@ -149,7 +166,7 @@ class HostFindingGroups
 
   # A row's cursor: its whole sort key, as the database computed it.
   def cursor_of(row)
-    keys = rank == :offenders ? [ *Advisory::SEVERITIES.map { |severity| row[severity] }, row["fixable"] ] : [ row["worst_rank"], row["first_seen_at"].utc.iso8601(6) ]
+    keys = rank == :offenders ? [ "e#{row['exploit_rank']}", *Advisory::SEVERITIES.map { |severity| row[severity] }, row["fixable"] ] : [ row["worst_rank"], row["first_seen_at"].utc.iso8601(6) ]
     [ *keys, row["package"], row["architecture"] ].join(",")
   end
 
@@ -169,11 +186,15 @@ class HostFindingGroups
   def row_columns = [ "vulnerability_findings.package", "vulnerability_findings.architecture" ]
   def totals = TOTALS
 
+  # HostExploitRank::SQL's bind.
+  def high = @exploits ? @exploits.high : HostExploitRank::NONE
+  def with_high(sql) = Arel.sql(VulnerabilityFinding.sanitize_sql([ sql, high ]))
+
   def aggregates
     Advisory::SEVERITIES.map { |severity| Arel.sql(VulnerabilityFinding.sanitize_sql([ "count(*) FILTER (WHERE advisories.severity = ?) AS #{severity}", severity ])) } +
       [ Arel.sql("count(*) FILTER (WHERE #{VulnerabilityFinding::FIX_SQL}) AS fixable"),
         Arel.sql("min(array_position(ARRAY['critical', 'high', 'medium', 'low', 'unknown']::varchar[], advisories.severity)) AS worst_rank"),
-        Arel.sql("min(vulnerability_findings.first_seen_at) AS first_seen_at"),
+        Arel.sql("min(vulnerability_findings.first_seen_at) AS first_seen_at"), with_high("min(#{HostExploitRank::SQL}) AS exploit_rank"),
         Arel.sql("vulnerability_findings.package"), Arel.sql("vulnerability_findings.architecture") ]
   end
 
@@ -189,7 +210,7 @@ class HostFindingGroups
     rows.filter_map do |row|
       list = by_row[[ row["package"], row["architecture"] ]] or next
 
-      list = list.sort_by { |f| [ Advisory::SEVERITIES.index(f.advisory.severity), f.first_seen_at, f.advisory.advisory_id ] }
+      list = list.sort_by { |finding| finding["row_rank"] }
       Group.new(package: row["package"], architecture: row["architecture"], findings: list.first(limit), witnesses: list.drop(limit), drawn_max: @drawn_max,
                 **figures(list.first))
     end
@@ -208,21 +229,22 @@ class HostFindingGroups
     pairs = rows.map { |row| Arel::Nodes::Grouping.new([ Arel::Nodes.build_quoted(row["package"]), Arel::Nodes.build_quoted(row["architecture"]) ]) }
     page = @scope.where(Arel::Nodes::In.new(Arel::Nodes::Grouping.new([ table[:package], table[:architecture] ]), pairs)).except(:order, :preload, :includes)
     whole = "OVER (PARTITION BY #{ROW})"
-    ranks = [ Arel.sql("vulnerability_findings.id"), Arel.sql("row_number() OVER (PARTITION BY #{ROW} ORDER BY #{ROW_ORDER}) AS row_rank"),
+    ranks = [ Arel.sql("vulnerability_findings.id"), with_high("row_number() OVER (PARTITION BY #{ROW} ORDER BY #{HostExploitRank::SQL}, #{ROW_ORDER}) AS row_rank"),
+              with_high("#{HostExploitRank::SQL} AS exploit_rank"), Arel.sql("max(vulnerability_findings.updated_at) #{whole} AS row_updated_at"),
               Arel.sql("min(vulnerability_findings.first_seen_at) #{whole} AS row_first_seen_at"),
               *FIGURES.map { |name, condition| Arel.sql(VulnerabilityFinding.sanitize_sql([ "count(*) FILTER (WHERE #{condition.first}) #{whole} AS #{name}", *condition.drop(1) ])) } ]
     ranks << Arel.sql("#{FIX_WITNESS} AS witness") if @witnesses == :fixes
     ranks << Arel.sql("#{STEP_WITNESS} AS witness") if @witnesses == :steps
     ranked = VulnerabilityFinding.unscoped.from(page.select(*ranks), :vulnerability_findings)
     kept = @witnesses ? ranked.where("vulnerability_findings.row_rank <= ? OR vulnerability_findings.witness", limit) : ranked.where("vulnerability_findings.row_rank <= ?", limit)
-    VulnerabilityFinding.with_details_of(kept, host_id: @host_id, carry: [ "row_first_seen_at", *FIGURES.keys ]).preload(:advisory).to_a
+    VulnerabilityFinding.with_details_of(kept, host_id: @host_id, carry: [ "row_rank", "exploit_rank", "row_first_seen_at", "row_updated_at", *FIGURES.keys ]).preload(:advisory).to_a
   end
 
   # A row's figures, from the window aggregates one of its findings carries.
   def figures(finding)
     positive = ->(names, prefix) { names.to_h { |name| [ name, finding["#{prefix}#{name}"] ] }.select { |_, count| count.positive? } }
     counts = Advisory::SEVERITIES.to_h { |severity| [ severity, finding["row_#{severity}"] ] }
-    { total: counts.values.sum, fixable: finding["row_fixable"], first_seen_at: finding["row_first_seen_at"], counts:,
+    { total: counts.values.sum, fixable: finding["row_fixable"], first_seen_at: finding["row_first_seen_at"], updated_at: finding["row_updated_at"], counts:,
       states: positive.(VulnerabilityFinding::STATES, "row_state_"), resolutions: positive.(VulnerabilityFinding::RESOLUTIONS, "row_resolution_") }
   end
 end

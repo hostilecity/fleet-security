@@ -201,6 +201,13 @@ RSpec.describe Alerts::Email do
     expect(log).not_to include("ops@example.com")
   end
 
+  it "says when no connection was made in time, and hides no fault of its own" do
+    allow_any_instance_of(described_class::Connection).to receive(:tcp_socket).and_raise(Net::OpenTimeout)
+    expect(post).to have_attributes(error: "could not connect in time", unreachable: true)
+    allow_any_instance_of(described_class::Connection).to receive(:tcp_socket).and_raise(NoMethodError, "a bug") # Deliver reports it
+    expect { post }.to raise_error(NoMethodError)
+  end
+
   it "says so when no mail server is set up any more" do
     allow(Alerts).to receive(:config).and_return(ActiveSupport::OrderedOptions[smtp: nil])
     expect(post.error).to eq("no mail server is set up")

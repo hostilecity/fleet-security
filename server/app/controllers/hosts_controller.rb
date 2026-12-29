@@ -93,11 +93,14 @@ class HostsController < ApplicationController
   # Why the host has its tier and what changed (UX-HOST #543), for a host in any state, and Do next for an active one: nothing can be done from here on another.
   def load_next_actions
     @activity = HostActivity.new(@host, summary: @summary)
-    @exposure = HostExposure.new(@host.id) if @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
-    return unless @host.enrollment_state == "active"
+    scored = @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
+    active = @host.enrollment_state == "active"
+    open = HostOpenFindings.new(@host.id, high: false) if scored || active # read once for both, as on the Vulnerabilities tab
+    @exposure = HostExposure.new(@host.id, open:) if scored
+    return unless active
 
     @decisions = HostDecisions.new(@host.id)
-    @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions),
+    @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions, open:),
                                           profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff))
   end
 

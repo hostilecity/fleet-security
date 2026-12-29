@@ -109,6 +109,15 @@ RSpec.describe Alerts::Digests do
     expect(Alerts::Dispatch.run!).to eq(1)
   end
 
+  it "is not made by a run that lost its lock" do
+    digest_rule
+    record(Alerts::HOST_OFFLINE, { host_id: create(:host).id })
+    run_at(Time.utc(2026, 12, 28, 10, 6))
+    allow(SessionLock).to receive(:hold) { |_key, &block| block.call(-> { raise SessionLock::Lost }) }
+    expect { run_at(Time.utc(2026, 12, 29, 7)) }.to raise_error(SessionLock::Lost)
+    expect([ AlertDelivery.count, AlertDigestEntry.count ]).to eq([ 0, 1 ])
+  end
+
   it "goes with its rule, and keeps its batches from the cleanup" do
     rule = digest_rule
     record(Alerts::HOST_OFFLINE, { host_id: create(:host).id })

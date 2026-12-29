@@ -19,8 +19,10 @@ RSpec.describe "A re-enrolled host's pages", :signed_in, type: :request do
     row = -> { get(hosts_path) && Nokogiri::HTML(response.body).at_css("#row_host_#{host.id}").text }
 
     get vulnerabilities_host_path(host)
-    expect(response.body).to include("Not evaluated now. The open findings below are from an earlier evaluation.", HostEvidence::DETAIL, "DEBIAN-CVE-2026-94001")
+    expect(response.body).to include("Not evaluated now. The open findings below are from an earlier evaluation.", HostEvidence::DETAIL)
     doc = Nokogiri::HTML(response.body)
+    get_opened vulnerabilities_host_path(host)
+    expect(page.text).to include("DEBIAN-CVE-2026-94001")
     expect(doc.at_css("#glance_cis").text).to include("Not evaluated", CisEvaluation::REENROLLED)
     expect(doc.at_css("#glance_exposure").text).to include("Not evaluated", HostEvidence::DETAIL)
     get config_host_path(host, result: "all")

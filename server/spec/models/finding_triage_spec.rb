@@ -131,4 +131,59 @@ RSpec.describe FindingTriage do
     expect(queries.call(one)).to eq(4) # advisory, inventories, freshness, entries
     expect(queries.call(many)).to eq(3) # advisories already loaded
   end
+
+  # The chip "Debian: no security update planned" (T3), in SQL. Every
+  # finding once read all of its source's entries, thousands for the kernel: 1.7 s of a page of 3.2 s.
+  describe ".no_dsa" do
+    let(:packages) { [ [ "linux-image-6.12.48+deb13-amd64", "6.12.48-1", "linux-signed-amd64" ], [ "bash", "5.2.37-2", "bash" ], [ "curl", "8.14.1-2~bpo13+1", "curl" ] ] }
+    let(:host) { debian_host(packages:) }
+    let(:active) { VulnerabilityFinding.with_host_details(host.id).active.joins(:advisory) }
+    let(:status) { DebianTriage::Freshness.statuses.find { |s| s.tracker == "debian" && s.release == "trixie" } }
+
+    def advisory(id, package, *aliases) = osv_record(id:, package:, fixed: nil, aliases:)
+    def note(*cves, **values) = cves.to_h { |cve| [ cve, { "trixie" => tracker_release("nodsa" => "Minor issue", **values) } ] }
+    def ids(scope) = scope.pluck("advisories.advisory_id").sort
+
+    it "keeps exactly the findings whose source has such a note for one of the advisory's CVEs, however the advisory names it" do
+      import_advisories(advisory("DEBIAN-CVE-2026-1001", "bash"), advisory("DSA-9001-1", "bash", "CVE-2026-1900", "CVE-2026-1002"), advisory("DLA-9002-1", "bash", "DEBIAN-CVE-2026-1003"),
+                        advisory("DEBIAN-CVE-2026-1004", "bash"), advisory("DEBIAN-CVE-2026-1005", "bash"), advisory("DEBIAN-CVE-2026-1006", "bash"), advisory("DSA-9003-1", "bash"),
+                        advisory("DEBIAN-CVE-2026-1007", "linux"), advisory("DEBIAN-CVE-2026-1008", "curl"), full: true)
+      match(host)
+      import_triage(tracker_document(
+        "bash" => note("CVE-2026-1001", "CVE-2026-1002", "CVE-2026-1003").merge(note("CVE-2026-1004", status: "resolved", fixed_version: "5.2.37-3")).merge("CVE-2026-1005" => { "trixie" => tracker_release }),
+        "other" => note("CVE-2026-1006"), "linux" => note("CVE-2026-1007", nodsa_reason: "ignored"), "curl" => note("CVE-2026-1008") # curl here is a backport
+      ))
+      kept = described_class.no_dsa(active, release: "trixie", status:)
+      expect(ids(kept)).to eq(%w[DEBIAN-CVE-2026-1001 DEBIAN-CVE-2026-1007 DLA-9002-1 DSA-9001-1])
+      # The same as the rule read in Ruby for each finding, and as joined on advisory_cve_ids.
+      loaded = active.preload(:advisory).to_a
+      triage = described_class.load(loaded)
+      expect(kept.pluck("vulnerability_findings.id")).to match_array(loaded.select { |finding| ApplicationController.helpers.triage_no_dsa?(triage[finding]) }.map(&:id))
+      joined = "EXISTS (SELECT 1 FROM triage_entries t WHERE t.tracker = 'debian' AND t.release = 'trixie' AND t.package = vulnerability_findings.source " \
+               "AND t.no_dsa AND t.status <> 'resolved' AND t.cve_id = ANY (#{AdvisoryCves::ADVISORIES_SQL}))"
+      expect(ids(kept)).to eq(ids(active.where(joined).where(described_class::NOT_BACKPORT)))
+    end
+
+    # Every row a statement read from a table, with those a filter threw away.
+    def rows_read(relation, table)
+      plan = JSON.parse(ApplicationRecord.connection.select_value("EXPLAIN (ANALYZE, FORMAT JSON) #{relation.to_sql}"))
+      nodes = ->(node) { [ node, *node["Plans"].to_a.flat_map(&nodes) ] }
+      nodes.call(plan.first["Plan"]).select { |node| node["Relation Name"] == table }
+           .sum { |node| node["Actual Loops"] * (node["Actual Rows"] + node["Rows Removed by Filter"].to_i + node["Rows Removed by Index Recheck"].to_i) }
+    end
+
+    it "reads at most one tracker entry for each of a finding's CVEs, however many its source has" do
+      import_advisories(*(1..40).map { |i| advisory("DEBIAN-CVE-2026-#{3000 + i}", "linux") }, full: true)
+      match(host)
+      # As the real tracker is: most sources have a few entries and the kernel thousands, so that by the averages the planner
+      # knows, reading all of a source's entries looks cheap.
+      others = (1..1_500).to_h { |i| [ "other#{i}", note(*(1..3).map { |j| "CVE-2025-#{10_000 + (i * 3) + j}" }) ] }
+      import_triage(tracker_document("linux" => note(*(1..2_000).map { |i| "CVE-2026-#{3000 + i}" }), **others))
+      ApplicationRecord.connection.execute("ANALYZE triage_entries")
+      kept = described_class.no_dsa(active, release: "trixie", status:)
+      expect(kept.count).to eq(40)
+      expect(rows_read(kept, "triage_entries")).to eq(40)
+      expect(rows_read(kept.reselect(Arel.sql("count(*)")), "triage_entries")).to eq(40)
+    end
+  end
 end

@@ -11,8 +11,7 @@ module LoadTest
 
       begin
         report = CheckInReport.parse(request.raw_post) or return head(:unprocessable_content)
-        LoadTestCheckIn.record!(report)
-        render json: { command: "wait", server: RealServer.settings } # nothing can be started yet (LT-FILL)
+        render json: Exchange.call(report).merge(server: RealServer.settings)
       ensure
         GATE.unlock
       end

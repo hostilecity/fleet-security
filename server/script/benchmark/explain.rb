@@ -28,6 +28,7 @@ module FleetBenchmark
 
     def sample_host = @sample_host ||= Host.where("name LIKE 'bench-%'").where.not(name: "bench-0000000").order(:id).first
     def package_host = @package_host ||= Host.where(id: VulnerabilityFinding.select(:host_id)).where.not(name: "bench-0000000").order(:id).first
+    def exploits = HostExploitRank.new(VulnerabilityFinding.where(host_id: package_host.id).active)
 
     # A busy host's "Listening on the network" packages (#280): 200 of the package host's packages with findings, read
     # once before the probes, as the controller reads them from the host's row.
@@ -144,19 +145,19 @@ module FleetBenchmark
         "vulnerabilities tab /hosts/:id/vulnerabilities (state and bucket counts, bucket sections, work, one page)" => lambda {
           VulnerabilityFinding.where(host_id: package_host.id).group(:state, :bucket).count # the state counts and the bucket strip (#260)
           open = VulnerabilityFinding.where(host_id: package_host.id).joins(:advisory).preload(:advisory).where(state: %w[open reopened]) # the plain table, as the tab (#302)
-          HostTriageSections.new(open, host_id: package_host.id, untriaged: 0) # Fix available, Needs attention, the rule rows, their triage inputs
+          HostTriageSections.new(open, host_id: package_host.id, exploits:, untriaged: 0) # Fix available, Needs attention, the rule rows, their triage inputs
           HostVulnerabilityWork.new(package_host.id) # work remaining and 30-day progress
         },
         "vulnerabilities tab ?rule=I2 and ?signal=network (VT-HOST-TAB, one page each)" => lambda {
           open = VulnerabilityFinding.where(host_id: package_host.id).joins(:advisory).preload(:advisory).where(state: %w[open reopened])
-          HostTriageSections.new(open, host_id: package_host.id, rule: "I2", untriaged: 0)
-          HostTriageSections.new(open.where(advisories: { cvss_av: "N", cvss_pr: "N", cvss_ui: "N" }), host_id: package_host.id, untriaged: 0)
+          HostTriageSections.new(open, host_id: package_host.id, exploits:, rule: "I2", untriaged: 0)
+          HostTriageSections.new(open.where(advisories: { cvss_av: "N", cvss_pr: "N", cvss_ui: "N" }), host_id: package_host.id, exploits:, untriaged: 0)
         },
         "vulnerabilities tab ?signal=listening (#280: the host's listener evidence, then one page)" => lambda {
           VulnerabilityTriage::HostFacts.listener_evidence(package_host.id) # one read of host_applicability by its key
           open = VulnerabilityFinding.where(host_id: package_host.id).joins(:advisory).preload(:advisory).where(state: %w[open reopened])
           listening = open.where("vulnerability_findings.package = ANY (?::varchar[])", PG::TextEncoder::Array.new.encode(listening_packages))
-          HostTriageSections.new(listening, host_id: package_host.id, untriaged: 0)
+          HostTriageSections.new(listening, host_id: package_host.id, exploits:, untriaged: 0)
         },
         "CIS evaluation of one host (after a config snapshot)" => -> { CisEvaluation.evaluate!([ sample_host.id ]) },
         "vulnerability matching of one host (after a package snapshot)" => -> { VulnerabilityMatcher.match!([ package_host.id ]) },

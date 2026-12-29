@@ -104,7 +104,7 @@
     <% end %>
   </tbody></table></div>
   <% end %>
-  <% order = "Worst severity first, then the earliest first seen." %>
+  <% order = "Known exploited first, then a high EPSS score, then worst severity, then the earliest first seen." %>
   <% if listening_unknown %><%# no count: see the notice above %>
   <% elsif @page.paged? %>
     <nav class="pager" aria-label="Pages of findings for <%= @package %>" id="package_findings_pager">

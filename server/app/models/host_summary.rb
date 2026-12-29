@@ -22,7 +22,8 @@ class HostSummary
   attr_reader :cis, :cis_excepted, :package_set, :vulnerability_evaluation, :open_by_severity, :open_by_bucket, :received, :open_tasks,
               :intervals, :now, :scores, :work_done, :work_cleared, :badges, :pro_fix_count, :baseline
 
-  def initialize(host, now: Time.current)
+  # open: the host's HostOpenFindings, on the page that reads them (its Vulnerabilities tab).
+  def initialize(host, open: nil, now: Time.current)
     @now = now
     @host_id = host.id
     @liveness = host.liveness_status
@@ -35,7 +36,7 @@ class HostSummary
     @package_set = HostPackageSet.find_by(host_id: host.id)
     @vulnerability_evaluation = HostVulnerabilityEvaluation.find_by(host_id: host.id)
     # By severity and triage bucket in one query (VT-HOST-TAB #260: the tab bar's "N to act on").
-    by_bucket = VulnerabilityFinding.active.where(host_id: host.id).joins(:advisory).group("advisories.severity", :bucket).count
+    by_bucket = open&.by_severity_and_bucket || VulnerabilityFinding.active.where(host_id: host.id).joins(:advisory).group("advisories.severity", :bucket).count
     @open_by_severity = by_bucket.group_by { |(severity, _), _| severity }.transform_values { |rows| rows.sum(&:last) }
     @open_by_bucket = by_bucket.group_by { |(_, bucket), _| VulnerabilityTriage.bucket_for(bucket) }.transform_values { |rows| rows.sum(&:last) }
     inventory_at, @inventory_distribution, kernel_not_matched, inventoried, @reboot_unknown_reason, *@inventory_os, @reenrolled = HostInventory.where(host_id: host.id)

@@ -6,7 +6,8 @@
     finding in Needs attention), ecosystem (the profile the words follow, words_profile: the distribution's
     name, the controls and the kernel fix note), pro_counted (the Pro-only
     fix line is drawn above), update (HostNextActions' package update, or nil), untriaged_only (no finding has a bucket yet),
-    listed (false while a filter cannot be applied, so nothing is listed). %>
+    listed (false while a filter cannot be applied, so nothing is listed). A closed Low risk or Ignorable has its counts here, and loads
+    its rows when it is opened (#651). %>
 <% listed = local_assigns.fetch(:listed, true) %>
 <% ecosystem = local_assigns[:ecosystem] %>
 <% distribution = Ecosystems.family(ecosystem) || "Debian" %>
@@ -75,7 +76,7 @@
         <% if attention.paged? %>
           <nav class="pager" aria-label="Needs attention pages" id="attention_list_pager">
             <% if attention.previous %><%= link_to "Previous", vulnerabilities_host_path(host, link_params.merge(attention_before: attention.previous, anchor: "attn")), rel: "prev" %><% else %><span class="off" aria-disabled="true">Previous</span><% end %>
-            <span class="muted"><%= pluralize(attention.groups.size, "advisory", plural: "advisories") %> shown of <%= number_with_delimiter(attention.advisory_count) %>. Worst severity first, then known exploited.</span>
+            <span class="muted"><%= pluralize(attention.groups.size, "advisory", plural: "advisories") %> shown of <%= number_with_delimiter(attention.advisory_count) %>. <%= HostVulnerabilitiesHelper::ADVISORY_ORDER %></span>
             <% if attention.next %><%= link_to "Next", vulnerabilities_host_path(host, link_params.merge(attention_after: attention.next, anchor: "attn")), rel: "next" %><% else %><span class="off" aria-disabled="true">Next</span><% end %>
           </nav>
         <% end %>
@@ -124,22 +125,18 @@
       <% if rows.empty? %>
         <p class="muted" id="<%= anchor %>_none"><%= filtered ? "No findings in #{bucket_name(name)} match." : "Nothing here." %></p>
       <% else %>
-        <div class="table-wrap"><table id="<%= anchor %>_rules"><caption class="visually-hidden"><%= bucket_name(name) %>, by reason</caption>
-          <thead><tr><th scope="col">Reason</th><th scope="col" class="num">Findings</th><th scope="col">Largest package</th><% if name == "ignorable" %><th scope="col">What you can do</th><% end %></tr></thead><tbody>
-          <% rows.each do |row| %>
-            <tr<%= ' aria-current="true"'.html_safe if sections.rule == row.rule %>><td><%= link_to rule_summary(row.rule, signals, ecosystem), vulnerabilities_host_path(host, link_params.except(:rule).merge(rule: (row.rule unless sections.rule == row.rule)).compact.merge(anchor:)) %></td>
-              <td class="num"><%= number_with_delimiter(row.count) %><% if row.kev.positive? %> <span class="sig kev"><%= number_with_delimiter(row.kev) %> known exploited</span><% end %></td><td class="mono"><%= row.package %> (<%= number_with_delimiter(row.package_count) %>)</td>
-              <% if name == "ignorable" %><td><%= HostVulnerabilitiesHelper::IGNORABLE_NEXT.fetch(row.rule, "Nothing.") %></td><% end %></tr>
-          <% end %>
-          </tbody></table></div>
+        <% if chosen || sections.bucket == name %>
+          <%= render "host_vulnerabilities/rule_rows", host:, name:, rows:, chosen: (sections.rule if chosen), signals:, ecosystem:, link_params:, listeners: %>
+        <% else %>
+          <%= render "host_vulnerabilities/on_demand", id: "#{anchor}_section", src: rules_vulnerabilities_host_path(host, link_params.except(:rule).merge(bucket: name, v: section_version(rows))), what: "reasons",
+                                                       link: link_to("Show #{bucket_name(name)}", vulnerabilities_host_path(host, link_params.except(:rule).merge(bucket: name, anchor:))) %>
+        <% end %>
         <% if chosen %>
           <h3 id="rule_heading">Rule <span class="mono"><%= sections.rule %></span>: <%= pluralize(number_with_delimiter(sections.rule_groups.finding_count), "finding") %> by package</h3>
           <%= render "host_vulnerabilities/page_notice", groups: sections.rule_groups, id: "rule_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
           <% if sections.rule_groups.package_count.positive? %>
             <%= render "host_vulnerabilities/bucket_groups", **common, groups: sections.rule_groups, id: "rule_list", caption: "Rule #{sections.rule}, by package", action: :none, cursor: "rule", pager_label: "Rule #{sections.rule} pages", anchor: %>
           <% end %>
-        <% else %>
-          <p class="state-note">Each reason opens its package rows.<%= " Low risk is not \"safe\": a finding moves to Needs attention by itself if a signal appears (a KEV listing, EPSS at 10% or more#{', or a listening process loading the package' if listeners == :known})." if name == "low_risk" %></p>
         <% end %>
       <% end %>
     </div>

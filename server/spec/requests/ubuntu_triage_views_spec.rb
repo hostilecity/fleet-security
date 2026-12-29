@@ -49,10 +49,10 @@ RSpec.describe "Ubuntu's triage in the dashboard", :signed_in, type: :request do
   end
 
   it "shows Ubuntu's status, priority, reason and Pro note beside each finding, and changes no count" do
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     before = [ page.at_css("#state_filters").text.squish, VulnerabilityFinding.where(host:).pluck(:state, :bucket).sort_by(&:to_s) ]
     import_ubuntu_triage(vex_archive(vex_fixture_entries))
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(tab_lines).to eq(
       "dokuwiki" => [ [ "Ubuntu: needed · priority low", nil ] ],
       "libjava-xmlbuilder-java" => [ [ "Ubuntu: needs triage · priority medium", nil ] ],
@@ -71,39 +71,44 @@ RSpec.describe "Ubuntu's triage in the dashboard", :signed_in, type: :request do
     # No status but a released fix of a pocket the host does not read is shown (review of #460): ignored and dne neither.
     %w[ignored dne].each do |status|
       TriageEntry.where(tracker: "ubuntu", package: "node-postcss").update_all(status:)
-      get "/hosts/#{host.id}/vulnerabilities"
+      get_opened "/hosts/#{host.id}/vulnerabilities"
       expect(tab_lines["node-postcss"]).to eq([ [ "Ubuntu triage not available", "Ubuntu's triage has no entry for CVE-2023-44270 in resolute." ] ]), status
     end
 
     # The chip: deferred and ignored, read from the host's own pockets, counted and filtering as Debian's does. An ESM
     # pocket's row never counts on a host without Pro.
     TriageEntry.where(tracker: "ubuntu", package: "node-postcss").update_all(status: "ignored")
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(words(page.at_css("#triage_filter"))).to eq("Ubuntu: fix deferred or not planned 2")
 
     # On a Pro host the esm-apps row is its own, and is named by its pocket (review of #460).
     VulnerabilityFinding.where(host:).update_all(last_ecosystem: "Ubuntu:26.04:LTS+pro")
     HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS+pro")
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(tab_lines["node-postcss"]).to eq([ [ "Ubuntu: ignored, will not fix in esm-apps/resolute (Ubuntu Pro)", nil ] ])
     expect(words(page.at_css("#triage_filter"))).to eq("Ubuntu: fix deferred or not planned 3")
     TriageEntry.where(tracker: "ubuntu", package: "node-postcss").update_all(status: "needs_triage", priority: "medium")
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(tab_lines["node-postcss"]).to eq([ [ "Ubuntu: needs triage in esm-apps/resolute (Ubuntu Pro) · priority medium", nil ] ])
     VulnerabilityFinding.where(host:).update_all(last_ecosystem: "Ubuntu:26.04:LTS")
     HostVulnerabilityEvaluation.where(host:).update_all(ecosystem: "Ubuntu:26.04:LTS")
     TriageEntry.where(tracker: "ubuntu", package: "node-postcss").update_all(status: "ignored", priority: nil)
-    get "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
+    conditions = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { conditions << payload[:name] if payload[:sql].include?("IN ('deferred', 'ignored')") }, "sql.active_record") do
+      get "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
+    end
+    expect(conditions).to eq([ "HostOpenFindings" ]) # looked up once for the page
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
     expect(tab_lines.keys).to eq(%w[libphp-adodb matanza])
     expect(page.at_css("#triage_filter a")["aria-current"]).to eq("true")
     expect(page.at_css("#finding_filters input[name=triage]")["value"]).to eq("deferred_or_ignored")
-    get "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa" } # Debian's filter does nothing on a Ubuntu host
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { debian: "no_dsa" } # Debian's filter does nothing on a Ubuntu host
     expect(tab_lines.size).to eq(7)
 
     # A fixed number of statements: the lines are one query for the page and the chip one count, whatever the rows.
-    fresh = count_queries { get "/hosts/#{host.id}/vulnerabilities" }
+    fresh = count_queries { get_opened "/hosts/#{host.id}/vulnerabilities" }
     TriageEntry.where(tracker: "ubuntu").where.not(package: "tar").delete_all
-    expect(count_queries { get "/hosts/#{host.id}/vulnerabilities" }).to eq(fresh)
+    expect(count_queries { get_opened "/hosts/#{host.id}/vulnerabilities" }).to eq(fresh)
   end
 
   it "shows a fix in an ESM pocket with its Pro note and Ubuntu's CVE page on the package page" do
@@ -186,14 +191,14 @@ RSpec.describe "Ubuntu's triage in the dashboard", :signed_in, type: :request do
   it "says a stale Ubuntu triage is out of date on the tab, Data sources and the Risk page alike" do
     import_ubuntu_triage(vex_archive(vex_fixture_entries))
     TriageImport.where(tracker: "ubuntu").update_all(finished_at: Time.utc(2026, 11, 2, 9))
-    get "/hosts/#{host.id}/vulnerabilities"
+    get_opened "/hosts/#{host.id}/vulnerabilities"
     expect(words(page.at_css("#triage_stale"))).to start_with("Ubuntu's triage is out of date, so it is not shown.")
     expect(page.at_css("#triage_filter")).to be_nil # no chip from data that is out of date
     expect(page.text).not_to include("no triage source")
     expect(page.at_css(".triage.na .why").text.squish).to eq("Ubuntu's triage data is older than 48 hours (last imported 2026-11-02 09:00 UTC).")
     # The chip's filter, from a bookmark made while the data was current, is ignored while the chip is hidden (review of
     # #460): every open finding is listed, and the form does not carry the filter on.
-    get "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
+    get_opened "/hosts/#{host.id}/vulnerabilities", params: { triage: "deferred_or_ignored" }
     expect(page.css("#untriaged_list > tbody").size).to eq(7)
     expect(page.at_css("#finding_filters input[name=triage]")).to be_nil
     get "/data-sources"

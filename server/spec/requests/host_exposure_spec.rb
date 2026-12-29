@@ -362,8 +362,11 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     quiet = statements.()
     # As on main before #364 (the marker is read from the evaluation row HostSummary loads). UB-OSV adds the refused records'
     # read to Advisories::Freshness.statuses, which the tier qualifier reuses (honesty rule 9), and fetches the held-back
-    # refreshes in one statement instead of two. +1: the exceptions due, in the navigation (#550).
-    expect(quiet.first).to eq(47)
+    # refreshes in one statement instead of two.
+    # +1: the advisories in the high EPSS band, for the order (#651). 44 since the open findings are read once for the header,
+    # the counts, the chip, the band, the work and the exposure (HostOpenFindings).
+    # +1: the exceptions due, in the navigation (#550).
+    expect(quiet.first).to eq(45)
 
     allow(VulnerabilityMatchJob).to receive(:perform_later)
     HostVulnerabilityEvaluation.transaction { VulnerabilityTriage::HostFacts.changed!(host.id) }

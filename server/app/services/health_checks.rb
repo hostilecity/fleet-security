@@ -1,5 +1,5 @@
 # The checks behind GET /health (P1-S11, P1-O01, HealthController) and the health series of GET /metrics (OPS-METRICS #580,
-# FleetMetrics). Each is ok, warning (something to fix that has not stopped anything yet) or failing.
+# FleetMetrics), and those that end a load test (LoadTest::RealServer). Each is ok, warning (something to fix that has not stopped anything yet) or failing.
 #
 # - database: a query succeeds.
 # - releases: the binaries of the newest release and of a running rollout's target are on disk with the
@@ -44,6 +44,9 @@ module HealthChecks
     check = CHECKS.fetch(name)
     STATES.fetch(state(around ? -> { around.call(check) } : check))
   end
+
+  # Whether one check passes, for the load test's automatic stop (LoadTest::RealServer). A warning passes.
+  def passes?(name) = result(name) != "failing"
 
   # true, :warning, or false (anything else a check returns counts as true or false).
   def state(check)

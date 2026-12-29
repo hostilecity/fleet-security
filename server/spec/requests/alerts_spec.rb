@@ -467,6 +467,25 @@ RSpec.describe "Alerts", :signed_in, type: :request do
         expect(response.body).not_to include("sm7psecret")
       end
 
+      it "says of Teams that it took a message, and of a mail server that is gone what is wrong" do
+        teams = AlertDestination.create!(name: "Desk", channel: "teams", url:, address: "hooks.example.com:443")
+        stub_request(:post, url).to_return(status: 202)
+        post "/alerts/destinations/#{teams.id}/test"
+        follow_redirect!
+        expect(flash_words).to eq("Teams took the test message for Desk. Look whether it arrives.")
+        get "/alerts/deliveries"
+        expect(cells(AlertDelivery.sole)[3]).to match(/\ASentTeams took it in \d+\.\d s\z/)
+        email = AlertDestination.create!(name: "Ops", channel: "email", address: "ops@example.com")
+        allow(Rails.configuration.x.alerts).to receive(:smtp).and_return(nil)
+        post "/alerts/destinations/#{email.id}/test"
+        follow_redirect!
+        expect(flash_words).to eq("The test message did not reach Ops. No mail server is set up on this server.")
+        allow(Alerts::Email).to receive(:post).and_return(Alerts::Webhook::Result.new(code: nil, error: "the mail server offers no encryption (STARTTLS)", unreachable: true))
+        post "/alerts/destinations/#{email.id}/test"
+        follow_redirect!
+        expect(flash_words).to eq("The test message did not reach Ops. The mail server offers no encryption, so nothing was sent.")
+      end
+
       it "offers email only with a mail server, and says why not" do
         get "/alerts/destinations/new"
         expect(page.css("#channel option").map(&:text)).to eq([ "Slack", "Microsoft Teams", "Email", "Webhook" ])
