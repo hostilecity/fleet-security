@@ -35,12 +35,24 @@ RSpec.describe "Privacy page", type: :request do
       "and of the page you came from, and your browser's type, language and operating system. It does not receive your network address, your cookies, your sign-in details, or anything you typed (Sentry's privacy policy)."
     )
     expect(page.at_css("#error_reports a")["href"]).to eq("https://sentry.io/privacy/")
-    expect(page.at_css("article.privacy > p.muted").text).to eq("Last updated 28 December 2026")
+    expect(page.at_css("article.privacy > p.muted").text).to eq("Last updated 29 December 2026")
   end
 
   it "says that alerts about the machines go where the administrator chose (#548)" do
     get privacy_path
     expect(page.at_css("#alerts").text).to include("the addresses the administrator chose", "Nothing about you is in them")
+  end
+
+  # FR-6.15: what the review of the security documents (#645) and the views, exports and alerts since then left out.
+  it "names what is kept of a person's choices and exports, of the machines, and of alerts" do
+    get privacy_path
+    said = page.at_css("article.privacy").text.squish
+    expect(page.at_css("#second_factor").text).to include("its key, encrypted", "cannot be read back")
+    expect(page.at_css("#list_choices").text).to include("row height and columns", "views you saved", "Only you see your views")
+    expect(page.at_css("#exports").text).to include("Only you can download them", "deleted after #{Export::KEPT_FOR.in_hours.to_i} hours")
+    expect(said).to include("network addresses", "account numbers, home directories and login shells (never passwords)")
+    expect(page.at_css("#task_output").text).to include("keeps what the task printed", "kept permanently")
+    expect(page.at_css("#alerts").text).to include("stores the addresses encrypted", "90 days by default")
   end
 
   it "is not served on the agent hostname" do
