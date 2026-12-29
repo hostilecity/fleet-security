@@ -15,6 +15,10 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **No step.** Migrations `20261228542001` and `2` add the small table `saved_views` and a column on `operators`. **What changes:** the list opens with the highest exposure first rather than by name, and shows 25 hosts a page. Old links and bookmarks keep their filters, `vulns=` included. The counts by status and the compliance sentence are on the overview. **Rolling back:** the older code ignores both.
 
+## Exports (#556)
+
+**No step.** Migration `20261228556001` adds two empty tables, `exports` and `export_chunks`. Backups leave out what is in the second ([exports.md](exports.md)). **Rolling back:** the older code ignores both, but deletes nothing: files made before stay in the database until you roll forward.
+
 ## The CVEs page (#554)
 
 **No step.** Migrations `20261227554002` and `20261227554003` add the small table `exposed_cves`. "In this fleet" on the CVEs page is empty until the job has counted, within 10 minutes; the search works at once. **Rolling back:** the older code ignores the table.

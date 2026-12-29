@@ -51,5 +51,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0043](0043-one-fact-per-kernel-setting.md) | One fact per kernel setting and per module, a module's state as one word, and built-in drivers told from the kernel's own configuration (proposed) | #562 |
 | [0044](0044-cis-exceptions.md) | Exceptions to CIS-aligned rules for a host or a tag: a failure stays a failure and is counted as excepted beside, a higher severity suspends the exception, the counts are kept by the database (proposed) | #550 |
 | [0045](0045-metrics-and-openapi.md) | Prometheus metrics at `/metrics` on the private hostname, for a service credential with `metrics:read`; an OpenAPI document generated from the operator API (proposed; extends 0033) | #580 |
+| [0047](0047-exports-in-the-database.md) | Exports are made by a job and kept in the database for a day, as slices of one gzip file, for the operator who asked (proposed) | #556 |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.

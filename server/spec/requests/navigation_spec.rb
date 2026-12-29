@@ -7,7 +7,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
   pages_outside = {
     "sessions#new" => "the sign-in page", "sessions#create" => "Google's answer", "sessions#failure" => "Google's answer",
     "pages#privacy" => "public, linked from the sign-in page", "tasks#output" => "a text file",
-    "evaluation_runs#progress" => "a fragment of other pages", "load_test/fleet#show" => "the simulated fleet, with a menu of its own"
+    "evaluation_runs#progress" => "a fragment of other pages", "exports#progress" => "a fragment of Exports", "load_test/fleet#show" => "the simulated fleet, with a menu of its own"
   }.freeze
   let(:outside) { pages_outside }
 

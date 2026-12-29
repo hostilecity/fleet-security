@@ -3,7 +3,7 @@
     what changes the meaning of its figures; the rest is on the overview, in the chips, or under the list. %>
 <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
 <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
-<div class="page-head"><div><h1>Hosts</h1></div><div class="actions"><%= link_to safe_join([ icon(:plus), "Add host" ]), new_host_path, class: "btn" %></div></div>
+<div class="page-head"><div><h1>Hosts</h1></div><div class="actions"><%= render "exports/button", kind: "hosts", filters: @fleet.list_params if @total.positive? %><%= link_to safe_join([ icon(:plus), "Add host" ]), new_host_path, class: "btn" %></div></div>
 <%= render "hosts/awaiting_approval", count: @awaiting_approval %>
 <% if (stale = fleet_stale_data(@advisory_freshness)).any? %>
   <div class="notice" role="status" id="advisory_freshness"><strong>Findings may be missing.</strong>

@@ -16,7 +16,7 @@ module LoadTest
       agent_releases#index audit_entries#index
     ].freeze
     # What asks an operator to set this server up, or is empty without its form. Here it would be taken for the real server's.
-    SETTING_UP = %w[advisory_freshness advisory_freshness_off triage_freshness signal_freshness no_second_factor no_release_key upload up report_requests save_view].freeze
+    SETTING_UP = %w[advisory_freshness advisory_freshness_off triage_freshness signal_freshness no_second_factor no_release_key upload up report_requests save_view export].freeze
     VIEWER = "load_test.viewer".freeze # a key of the Rack environment, which no header can set
 
     # For the dashboard's controllers: the operator whom the fill made, instead of a sign-in, and the copy's layout. It

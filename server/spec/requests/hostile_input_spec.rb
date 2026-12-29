@@ -446,6 +446,22 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         expect(page.text).to include("Restartable services", "Task limits")
       end
 
+      it "escapes Exports, and names a file in plain letters (#556)" do
+        sign_in_operator
+        post "/exports", params: { kind: "host_findings", file_format: "csv", filters: { host_id: host.id, q: text.first(100), severity: text.first(30) } }
+        export = Export.sole
+        Exports.write(export, seconds: 60)
+        [ "/exports", "/exports/progress?tick=#{CGI.escape(text.first(30))}" ].each do |path|
+          get path
+          expect(response).to have_http_status(:ok)
+          expect_no_injected_markup(path)
+          expect_shown_as_text(text, path)
+        end
+        get "/exports/#{export.id}/download"
+        expect(response.headers["content-disposition"]).to match(/\Aattachment; filename="findings-[a-z0-9-]+-open(-filtered)?(-incomplete)?-[0-9-]+Z\.csv"/)
+        expect(parse_csv(response.body.dup.force_encoding("UTF-8")).first).to eq(Exports::Findings::COLUMNS)
+      end
+
       it "escapes Settings: Service credentials, its forms and confirmations, and the credential actor in the audit log (#346)" do
         credential = ServiceCredentials.create!(name: "x", scopes: %w[hosts:read hosts:reenroll], expiry: "never", actor: hostile_operator).record
         credential.update_columns(name: fit(100), last_used_from: fit(45), last_used_at: Time.current)
@@ -623,7 +639,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
                rollouts#new rollouts#confirm_advance rollouts#confirm_halt rollouts#confirm_resume rollouts#confirm_cancel
                data_sources#show data_sources#confirm_refresh data_sources#import
                rules#index rules#show rules#new rules#edit rules#confirm_disable rules#confirm_enable rule_versions#show rule_imports#new rule_imports#show
-               service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace
+               service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace exports#index exports#progress exports#download
                alert_rules#index alert_rules#new alert_rules#edit alert_rules#confirm_pause alert_rules#confirm_delete alert_destinations#index alert_destinations#new alert_destinations#edit
                alert_destinations#confirm_pause alert_destinations#confirm_resume alert_destinations#confirm_replace_secret alert_destinations#confirm_delete
                alert_deliveries#index alert_deliveries#show]

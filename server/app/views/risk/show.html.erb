@@ -7,7 +7,7 @@
 <div class="page-head"><div><h1>Findings</h1>
   <p>Open vulnerability findings on the <%= hosts_by_distribution(totals, risk.by_distribution) %>, by what can be done about them.
     <%= number_with_delimiter(totals.evaluated) %> of <%= number_with_delimiter(totals.hosts) %> evaluated now<% if totals.not_evaluated.positive? %>; <%= link_to "#{number_with_delimiter(totals.not_evaluated)} not evaluated", hosts_path(vulns: "not_evaluated"), id: "not_evaluated_link" %><% end %>.</p></div>
-  <div class="actions"><%= link_to "Data sources", data_sources_path, class: "btn quiet", id: "data_sources_link" %></div></div>
+  <div class="actions"><%= render "exports/button", kind: "findings", filters: {} if totals.hosts.positive? %><%= link_to "Data sources", data_sources_path, class: "btn quiet", id: "data_sources_link" %></div></div>
 <%= render "hosts/advisory_freshness", statuses: @advisory_freshness, signal_statuses: @signal_statuses,
            triage: safe_join(@trackers.filter_map { |status| triage_freshness_text(status.release, status) }, " ").presence %>
 <% if totals.hosts.zero? %>

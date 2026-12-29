@@ -131,6 +131,10 @@ module Audit
     ALERT_RULE_RESUMED = "alert_rule.resumed"
     ALERT_RULE_DELETED = "alert_rule.deleted"
 
+    # Exports (FR-6.7, ADR 0047): asked for, with what is in it, and each download, both by the same operator.
+    EXPORT_REQUESTED = "export.requested"
+    EXPORT_DOWNLOADED = "export.downloaded"
+
     # Load tests (FR-S.8, ADR 0039): started by an operator; stopped by an operator, or by the system for the reason given.
     LOAD_TEST_STARTED = "load_test.started"
     LOAD_TEST_STOPPED = "load_test.stopped"
