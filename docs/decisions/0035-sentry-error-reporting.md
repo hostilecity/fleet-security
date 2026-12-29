@@ -17,6 +17,8 @@ The server's errors reach only its log, which nobody watches. The owner decided 
 
 ## Consequences
 
+- "Without personal data" in the title means what the Decision lists. The browser's User-Agent and Accept-Language, and the pages' addresses, are sent, and could help to tell one operator from another.
+
 - The server needs outbound HTTPS to Sentry to send events. Sending happens in Sentry's background thread, so a slow or unreachable Sentry never delays a request.
 - Past the monthly quota, Sentry drops events until it resets; the log still has them. The cap bounds one kind of error in one process to about 900 a month; several noisy kinds at once can still reach the quota.
 - Without messages, an event says what failed and where, not why; the log has the rest.

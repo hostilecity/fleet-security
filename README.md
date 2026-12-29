@@ -12,6 +12,7 @@ Project structure:
     decisions/
     operations/     # installation and operations guides
     api/            # agent API spec, JSON Schemas, example payloads (issue P0-CONTRACT)
+    security/       # security overview for reviewers, and the data dictionary
     backlog/        # issues.yml (issue stubs) and specs/ (implementation details, source of truth)
   server/
   agent/
@@ -29,5 +30,6 @@ Project structure:
 - Server setup and development: [server/README.md](server/README.md)
 - Backup, restore, and the restore drill: [docs/operations/backup-and-restore.md](docs/operations/backup-and-restore.md)
 - Agent build and checks: [agent/README.md](agent/README.md)
+- For security reviewers: [security overview](docs/security/README.md), with every field the agent sends in the [data dictionary](docs/security/data-dictionary.md)
 - Reporting a vulnerability: [SECURITY.md](SECURITY.md)
 - License: [MIT](LICENSE)
