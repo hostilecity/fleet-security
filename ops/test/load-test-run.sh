@@ -132,13 +132,13 @@ fleet() { curl -sk --path-as-is --max-time 20 --resolve "$DASHBOARD:$DEPLOY_HTTP
 fleet_code() { fleet -o /dev/null -w '%{http_code}' "$@"; }
 opens() { [ "$(fleet_code "$site/load-test/fleet/")" = 200 ]; }
 until_true 60 "it opens" opens
-contains "with the simulated hosts" "sim-0000001.example.lan" "$(fleet "$site/load-test/fleet/")"
+contains "with the simulated hosts" "sim-0000001.example.lan" "$(fleet "$site/load-test/fleet/hosts?q=sim-0000001")"
 expect "signed out, it asks for a sign-in" "302 $site/sign_in" "$(curl -sk --resolve "$DASHBOARD:$DEPLOY_HTTPS_PORT:127.0.0.1" -o /dev/null -w '%{http_code} %{redirect_url}' "$site/load-test/fleet/")"
 expect "nothing but a GET is passed on" "404 404 404" "$(fleet_code -X POST "$site/load-test/fleet/hosts") $(fleet_code -X DELETE "$site/load-test/fleet/hosts/1") $(fleet_code -X PATCH "$site/load-test/fleet/settings")"
 expect "no way out of it" "404 404 404" "$(fleet_code "$site/load-test/fleet/../fleet/../settings") $(fleet_code "$site/load-test/fleet/%2e%2e/settings") $(fleet_code "$site/load-test/fleet/..%2fsettings")"
 contains "a page that changes things is not available" "Not available in the simulated fleet" "$(fleet "$site/load-test/fleet/settings")"
 expect "the copy listens on its loopback only, for the agents" "127.0.0.1:3443" "$(in_test sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '$4 == "0A" { print $2 }' | sed 's/^0100007F:0D73$/127.0.0.1:3443/' | sort -u | xargs)"
-contains "the simulated dashboard shows them online" "$hosts Online" "$(fleet "$site/load-test/fleet/" | sed -e 's/<[^>]*>/ /g' | xargs -0 | tr -s ' \n' ' ')"
+contains "the simulated dashboard shows them online" "Online $hosts Stale 0" "$(fleet "$site/load-test/fleet/" | sed -e 's/<[^>]*>/ /g' | xargs -0 | tr -s ' \n' ' ')"
 echo "-- in a browser"
 # shellcheck disable=SC2016 # expanded in the container
 puma='for p in /proc/[0-9]*; do if grep -qa "^puma" "$p/cmdline"; then kill "-$0" "${p#/proc/}"; fi; done'
