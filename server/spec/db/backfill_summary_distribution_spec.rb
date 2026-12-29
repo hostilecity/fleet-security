@@ -40,7 +40,7 @@ RSpec.describe BackfillSummaryDistribution do
     expect(copies.first).to eq(copied.first)
     expect(copies.drop(1).map(&:first)).to all(eq("unsynced"))
     expect(FleetDistributions.name_for("unsynced")).to eq("Not known yet")
-    expect(FleetList.tallies(by_distribution: true).distributions).to include("unsynced" => 3)
+    expect(FleetList.new.hosts.map(&:distribution_name).count("Not known yet")).to eq(3)
     perform_enqueued_jobs { SummaryDistributionBackfillJob.perform_now(after: hosts.first.id) }
     expect(copies).to eq(copied)
   end

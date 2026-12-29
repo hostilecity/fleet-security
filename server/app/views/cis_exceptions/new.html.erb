@@ -1,0 +1,33 @@
+<% content_for :title, "Add an exception" %>
+<% turbo_exempts_page_from_cache %>
+<% errors = @errors || {} %>
+<%= crumbs([ "Exceptions", cis_exceptions_path ]) %>
+<div class="page-head"><div><h1>Add an exception</h1></div></div>
+<% focus = problem_focus(errors) %>
+<%= render "problems", errors:, focus: focus == :notice %>
+<% invalid_target = ->(to) { errors[:target] && @form.to == to ? { "aria-invalid": "true", autofocus: focus == :target } : {} } %>
+<div class="form-split">
+<%= form_with url: cis_exceptions_path, method: :post, class: "form", id: "exception_form",
+              data: { controller: "effect", effect_url_value: cis_exception_effect_path, action: "change->effect#update" } do %>
+  <div class="field<%= " invalid" if errors[:rule] %>"><label for="rule">Check</label>
+    <%= select_tag :rule, check_options(@rules, @form.rule&.id), include_blank: ("Choose a check" unless @form.rule), required: true, autofocus: focus == :rule, data: { effect_target: "choice" },
+          "aria-invalid": ("true" if errors[:rule]), "aria-describedby": [ ("rule_error" if errors[:rule]), "check_hint" ].compact.join(" ") %>
+    <% if errors[:rule] %><p class="error-text" id="rule_error"><%= errors[:rule] %></p><% end %>
+    <%= render "check_hint", form: @form %></div>
+  <fieldset class="applies<%= " invalid" if errors[:target] %>"><legend>Applies to</legend>
+    <div class="pair">
+      <div class="seg"><%= radio_button_tag :to, "tag", @form.to == "tag", id: "to_tag", data: { effect_target: "choice" } %><label for="to_tag">A tag</label><%= radio_button_tag :to, "host", @form.to == "host", id: "to_host", data: { effect_target: "choice" } %><label for="to_host">One host</label></div>
+      <div class="to-tag"><label class="visually-hidden" for="tag">Tag</label><%= select_tag :tag, options_for_select(@tags | [ @form.tag ].compact, @form.tag), include_blank: "Choose a tag", data: { effect_target: "choice" }, **invalid_target.("tag"), "aria-describedby": ("target_error" if errors[:target]) %></div>
+      <div class="to-host"><label class="visually-hidden" for="host">Host</label><%= text_field_tag :host, @form.host_text, list: "offered_hosts", maxlength: 300, autocomplete: "off", placeholder: "Name or hostname", data: { effect_target: "choice" }, **invalid_target.("host"), "aria-describedby": ("target_error" if errors[:target]) %></div>
+    </div>
+    <%= render "offered_hosts", form: @form %>
+    <%= hidden_field_tag :host_id, @form.host_id, id: nil, data: { effect_target: "choice" } if @form.host_id %>
+    <% if errors[:target] %><p class="error-text" id="target_error"><%= errors[:target] %></p><% end %>
+    <p class="hint to-tag">Follows the tag: hosts gain or lose the exception as their tags change.</p>
+  </fieldset>
+  <%= render "terms", reason: @form.reason, expires_on: @form.expires_on, errors:, focus: %>
+  <% if @ask_code || errors[:second_factor_code] %><%= render "second_factors/prompt", result: second_factor_result, heading: :h2, autofocus: focus == :second_factor_code, intro: errors[:second_factor_code] || "Many exceptions in a short time need a code from your authenticator app." %><% end %>
+  <div class="actions"><button class="btn" type="submit">Add exception</button><%= link_to "Cancel", cis_exceptions_path, class: "btn quiet" %></div>
+<% end %>
+<div aria-live="polite"><%= render "effect", form: @form %></div>
+</div>

@@ -1,4 +1,4 @@
-# The exposure tier, points, work items, and run badge as the fleet list, the host summary tiles, and the host tab show
+# The exposure tier, points, work items, and run badge as the fleet list and the host's pages show
 # them (VT-SCORES #262, VT-D06; mockups fleet.html, tiles.html, states.html), with the honesty rules of the epic's VT-M5:
 #
 # - A host that is not evaluated, or not triaged yet, shows that in words, never a tier, 0 points, or "Nothing to
@@ -72,65 +72,24 @@ module ExposureHelper
     "as of the package report #{seen_ago(received)}"
   end
 
-  # The fleet list's Exposure cell: tier, points, how many findings need attention.
+  # A host among the Findings page's most exposed: tier, points, how many findings need attention, its distribution ("394 points · … ·
+  # Ubuntu 26.04 LTS", approved mockup ubuntu/risk.html), and what qualifies them. FleetRisk ranks only scored hosts with points; the
+  # fleet list's cells, which say why a host has none, are FleetListHelper's.
   # sources: { signals: [KEV and EPSS statuses], trackers: [DebianTriage::Freshness::Status of every tracker and release],
   # advisories: [Advisories::Freshness statuses] }.
-  # distribution: the Risk page's Most exposed ranks add the host's distribution to the points line ("394 points · … ·
-  # Ubuntu 26.04 LTS", approved mockup ubuntu/risk.html).
-  def fleet_exposure_cell(host, row, sources:, badges:, package_interval:, distribution: false)
-    return tag.span("Not tracked", class: "muted") unless row
-    # A host being rebuilt says so to everyone (#430: never hidden), before its distribution: that is the previous machine's.
-    return safe_join([ tag.span("Not evaluated", class: "not-eval"), tag.span(vuln_reason_line(row), class: "reason-line") ]) if !row.vulns_evaluated? && row.vuln_reason == HostEvidence::REASON
-    return off_profile_exposure(host, row) if !row.vulns_evaluated? && off_profile?(host)
-    return tag.span(safe_join([ "Not evaluated", tag.span(": #{vuln_reason_line(row).downcase_first}", class: "visually-hidden") ]), class: "not-eval") unless row.vulns_evaluated?
-
+  def ranked_exposure(host, row, sources:, package_interval:)
     scores = row.scores
-    return tag.span("Not triaged yet", class: "not-eval") unless scores.scored?
-    return not_known(scores) if scores.exposure_points.zero? && scores_stale?(scores, badges)
-
-    # One short line each, so the column stays narrow enough for the table to fit at 1,280 px.
-    lines = [ [ pluralize(number_with_delimiter(scores.exposure_points), "point"), attention_words(scores.vuln_attention), (host.distribution_name if distribution && Ecosystems.supported.include?(host.distribution)) ].compact.join(" · "),
+    lines = [ [ pluralize(number_with_delimiter(scores.exposure_points), "point"), attention_words(scores.vuln_attention), (host.distribution_name if Ecosystems.supported.include?(host.distribution)) ].compact.join(" · "),
               *row_qualifiers(row, sources), scores_as_of(scores, package_interval) ].compact
-    safe_join([ link_to(tier_label(scores.exposure_tier), vulnerabilities_host_path(host, anchor: "score")), *lines.map { |line| tag.span(line, class: "rate-detail") } ])
+    safe_join([ link_to(tier_label(scores.exposure_tier), host_path(host, anchor: "score")), *lines.map { |line| tag.span(line, class: "rate-detail") } ])
   end
 
-  # The fleet list's Work cell: work items and what they are, or "Nothing to install" with the run badge.
-  # sources: as fleet_exposure_cell's; only the tracker's qualifies work (F2: Debian's fixes before the advisory data's;
-  # KEV and EPSS move findings into Needs attention, never into Fix available).
-  def fleet_work_cell(host, row, badges:, package_interval:, advisories_stale:, sources:)
-    return tag.span("Not tracked", class: "muted") unless row
-    return safe_join([ tag.span("Not known", class: "muted"), *[ "not in the", "fleet profile" ].map { |line| tag.span(line, class: "rate-detail") } ]) if !row.vulns_evaluated? && row.vuln_reason != HostEvidence::REASON && off_profile?(host)
-    return tag.span("Not known", class: "not-eval") unless row.vulns_evaluated?
-
+  # A host among those with the most work: its work items and what they are. Only the tracker's data qualifies work (F2: Debian's fixes
+  # before the advisory data's; KEV and EPSS move findings into Needs attention, never into Fix available).
+  def ranked_work(host, row, sources:, package_interval:)
     scores = row.scores
-    return tag.span("Not counted yet", class: "not-eval") unless scores.scored?
-    return not_known(scores) if scores.work_items.zero? && scores_stale?(scores, badges)
-
-    as_of = scores_as_of(scores, package_interval)
-    tracker = row_tracker(row, sources)
-    qualifier = VulnerabilityExposure.qualifiers(signals: [], tracker:)
-    reboot = reboot_unknown_words(scores, row.reboot_unknown)
-    if scores.work_items.zero? && reboot
-      return safe_join([ tag.span("Not known", class: "not-eval"), *[ reboot, attention_unfixed_words(scores), *qualifier, as_of ].compact.map { |line| tag.span(line, class: "rate-detail") } ])
-    end
-    if scores.work_items.zero?
-      lines = [ attention_unfixed_words(scores), *qualifier, as_of ].compact
-      return safe_join([ tag.span("Nothing to install", class: "none-open"), *lines.map { |line| tag.span(line, class: "rate-detail") },
-                         run_badge(scores, badges:, advisories_stale:, tracker_stale: tracker&.stale, tracker: tracker&.tracker) ].compact)
-    end
-
-    safe_join([ link_to(pluralize(number_with_delimiter(scores.work_items), "work item"), vulnerabilities_host_path(host, anchor: "work")),
-                *[ work_words(scores), reboot, *qualifier, as_of ].compact.map { |line| tag.span(line, class: "rate-detail") } ])
-  end
-
-  # A host outside the fleet profile (UB-DASH; approved mockups ubuntu/fleet.html and states.html#off-profile): "Not
-  # evaluated" with the release and why, never a tier or 0 points (honesty rule 1), and the findings kept from its last
-  # evaluation, which are not re-checked (owner decision 16, ADR 0036 section 1), with that evaluation's date (#447), or
-  # "its last evaluation" when the server did not store it.
-  def off_profile_exposure(host, row)
-    kept = row.vulns_open.positive? ? [ "#{pluralize(number_with_delimiter(row.vulns_open), 'finding')} kept", "from #{row.kept_from_at ? kept_date(row.kept_from_at) : 'its last evaluation'},", "not re-checked" ] : []
-    safe_join([ tag.span(safe_join([ "Not evaluated", tag.span(": not in the fleet profile", class: "visually-hidden") ]), class: "not-eval"),
-                tag.span("#{host_release(host)}: not in the fleet profile", class: "reason-line"), *kept.map { |line| tag.span(line, class: "rate-detail") } ])
+    lines = [ work_words(scores), reboot_unknown_words(scores, row.reboot_unknown), *VulnerabilityExposure.qualifiers(signals: [], tracker: row_tracker(row, sources)), scores_as_of(scores, package_interval) ].compact
+    safe_join([ link_to(pluralize(number_with_delimiter(scores.work_items), "work item"), vulnerabilities_host_path(host, anchor: "work")), *lines.map { |line| tag.span(line, class: "rate-detail") } ])
   end
 
   # The day kept findings were last checked, "2026-11-30" (UTC, as every time here; approved mockups ubuntu/fleet.html, #447).
@@ -246,45 +205,6 @@ module ExposureHelper
                 "may read lower until it runs (if its job failed, it is listed on ", link_to("Failed jobs", failed_jobs_path), ")" ])
   end
 
-  # The host summary tiles (mockup tiles.html): [big, detail] of Vulnerability exposure for a scored host.
-  # qualifiers: VulnerabilityExposure.qualifiers for the host.
-  def exposure_tile_parts(scores, qualifiers:, badges:, now: Time.current)
-    stale = scores_stale?(scores, badges, now:)
-    return [ tag.span("Not known", class: "not-eval"), "Last package report #{seen_ago(scores.packages_received_at)}" ] if stale && scores.exposure_points.zero?
-
-    detail = [ pluralize(number_with_delimiter(scores.exposure_points), "point"),
-               ("#{number_with_delimiter(scores.vuln_kev_advisories)} known exploited" if scores.vuln_kev_advisories.positive?),
-               attention_words(scores.vuln_attention), *qualifiers,
-               ("as of the package report #{seen_ago(scores.packages_received_at)}" if stale) ].compact.join(" · ")
-    [ tier_label(scores.exposure_tier), detail ]
-  end
-
-  # [big, detail] of Work remaining for a scored host: work items, what they are and the findings they clear, and the
-  # progress of the last 30 days (withheld when the package report is old, VT-M5 rule 2).
-  # qualifiers: the tracker's (VulnerabilityExposure.qualifiers with no signals), which can leave fixes uncounted.
-  # reboot_unknown: HostSummary#reboot_unknown_reason; with no other work, there is no count and no progress to show.
-  def work_tile_parts(scores, done:, badges:, qualifiers: [], reboot_unknown: nil, now: Time.current)
-    stale = scores_stale?(scores, badges, now:)
-    return [ tag.span("Not known", class: "not-eval"), "Last package report #{seen_ago(scores.packages_received_at)}" ] if stale && scores.work_items.zero?
-
-    items = scores.work_items
-    reboot = reboot_unknown_words(scores, reboot_unknown)
-    return [ tag.span("Not known", class: "not-eval"), [ reboot, attention_unfixed_words(scores), *qualifiers ].compact.join(" · ") ] if items.zero? && reboot
-
-    big = safe_join([ number_with_delimiter(items), " ", tag.small(items == 1 ? "work item" : "work items") ])
-    what = if items.zero?
-      [ "Nothing to install", attention_unfixed_words(scores), *qualifiers ].compact.join(" · ")
-    else
-      [ "#{work_words(scores)} · clears #{pluralize(number_with_delimiter(scores.vuln_fix), 'finding')}", *reboot, *qualifiers ].join(" · ")
-    end
-    progress = if stale then "progress withheld: last package report #{seen_ago(scores.packages_received_at)}"
-    elsif (total = done + items).zero? then nil
-    # The meter's own text is hidden from assistive technology: the words after it say the same (review of #305, N6).
-    else safe_join([ tag.meter("#{done} of #{total}", min: 0, max: total, value: done, "aria-hidden": "true"), " #{done} of #{total} done in 30 days" ])
-    end
-    [ big, safe_join([ what, progress ].compact, tag.br) ]
-  end
-
   private
 
   # A fleet row's qualifiers: KEV and EPSS, and its release's tracker data.
@@ -298,8 +218,4 @@ module ExposureHelper
   # The triage status of a fleet row's own tracker and release (UB-TRACKERS; never imported when the statuses have none
   # for it), or nil when its profile has no tracker release to read.
   def row_tracker(row, sources) = DebianTriage::Freshness.for_profile(sources[:trackers], row.vuln_ecosystem)
-
-  def not_known(scores)
-    safe_join([ tag.span("Not known", class: "not-eval"), tag.span("last package report #{seen_ago(scores.packages_received_at)}", class: "rate-detail") ])
-  end
 end

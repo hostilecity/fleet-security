@@ -16,6 +16,10 @@
       "id": "ubuntu",
       "version_id": "26.10",
       "in_fleet_profile": false
-    }
+    },
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   }
 }

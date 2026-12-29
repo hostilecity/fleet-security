@@ -4,6 +4,53 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Overview, host list, CVEs, exceptions and alerts in the dashboard, exports, dark theme, and what a host is for (one deploy)
+
+**No step before it,** but deploy the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy) first. These changes are deployed together. The sixteen migrations run in the order of their numbers, before the server answers. They add four small tables, and columns that are empty or have a constant default, so no row is rewritten. Three things read a table: the checks on `hosts`, four indexes on the hosts' summaries (2 s for all of it with 100,000 hosts), and an index on the advisories (under a second for 60,000). Each part is described in its section below.
+
+**If the deploy stops at a migration** because a lock was not granted within 3 s, run it again. What is done stays done.
+
+**After it, in this order:**
+
+1. Open the dashboard. It opens on the overview, and the host list is at `/hosts`, highest exposure first, 25 hosts a page. Old links and bookmarks with a filter still work. **The pages can be dark now:** every operator starts with "System", so where the computer or browser is set to dark, the dashboard is too. To change it, open the menu under your name at the foot of the side menu and choose "Light" or "Dark". Each operator chooses for themselves.
+2. The list "In this fleet" on **CVEs** fills within 10 minutes.
+3. Until each host's next config report, within 6 hours, a CVE's page counts it among those with software that is not compared.
+4. Tools that check the operator API's answers against their own copy of the schemas need the new copies: a finding has a new field `kev`, and a host has `owner`, `environment`, `criticality` and `internet_exposed`.
+5. **Import both rules files** ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)), if you waited with it, once every agent is updated and 10 minutes have passed since the last one restarted. It brings the kernel and mount checks. What to expect of the pass rates is in steps 4 and 5 of the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy).
+6. **Then make the exceptions** under **Exceptions**, where a check does not fit a host or a tag. No alert rule has to wait for either.
+7. If you want them: rules and destinations for alerts under **Alerts**, and what your hosts are for ([below](#owner-environment-criticality-and-internet-exposure-558)). The commands on the server still work.
+
+**Backups** leave the exported files out from the first run with this version of `ops/backup/backup.sh`.
+
+**Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Links to `/hosts` as a list answer 404 there. A credential with `hosts:context` cannot be replaced there. Imported rules keep working: the version before this one knows their facts. Only going back further needs what the group below says.
+
+## Owner, environment, criticality and internet exposure (#558)
+
+**No step.** Migrations `20261229005581` to `5` add four empty columns to `hosts` and to `host_compliance_summaries`, their checks, four indexes, and the scope `hosts:context`. No row is rewritten and there is nothing to copy. The checks are validated and the indexes built without blocking reads or writes. Each other lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, but one with `hosts:preregister` can from now on also give the four when it creates a host.
+
+- **Clients that validate answers** against their own copy of the v1 schemas need the new one: a host now also has `owner`, `environment`, `criticality` and `internet_exposed`, and the schemas allow no other fields than they name.
+- **Rolling back.** The older code ignores all of it: leave it. It cannot replace a credential that has the scope. If you do roll back the migrations, roll back `20261229005582` and `20261229005581` together: `5582` alone empties the hosts' columns and leaves the lists' copies as they were, so filters find the wrong hosts until `bin/rails compliance_summaries:rebuild`.
+
+## The fleet list's views, filters and columns (#542)
+
+**No step.** Migrations `20261228542001` and `2` add the small table `saved_views` and a column on `operators`. **What changes:** the list opens with the highest exposure first rather than by name, and shows 25 hosts a page. Old links and bookmarks keep their filters, `vulns=` included. The counts by status and the compliance sentence are on the overview. **Rolling back:** the older code ignores both.
+
+## Exports (#556)
+
+**No step.** Migration `20261228556001` adds two empty tables, `exports` and `export_chunks`. Backups leave out what is in the second ([exports.md](exports.md)). **Rolling back:** the older code ignores both, but deletes nothing: files made before stay in the database until you roll forward.
+
+## The CVEs page (#554)
+
+**No step.** Migrations `20261227554002` and `20261227554003` add the small table `exposed_cves`. "In this fleet" on the CVEs page is empty until the job has counted, within 10 minutes; the search works at once. **Rolling back:** the older code ignores the table.
+
+## What a CVE's answer says nothing about (#614)
+
+**No step.** Migration `20261227554001` adds an empty column to `host_configs`; no row is rewritten. Each host's next config report fills it in, within 6 hours. Until then the host counts as `baseline_unknown` in `not_affected_besides`, never as having no other software. **Rolling back:** the older code ignores the column.
+
+## The overview, and the fleet list at /hosts (#541)
+
+**No step.** The dashboard opens on the overview, and the fleet list moved from `/` to `/hosts`. A bookmark or link to `/` with a filter goes on to the list; one to `/` alone now opens the overview. Migrations `20261227541001` and `2` add a column to `vulnerability_quick_wins` and a small index on `advisories` (about 60,000 rows, under a second). The quick wins are built again within the hour, to count what is known exploited. **Rolling back:** the older code ignores both, but links to `/hosts` answer 404 there.
+
 ## New layout, findings API, alerts, metrics, SBOM, exceptions, and kernel and mount checks (one deploy)
 
 **No step before it.** These changes are deployed together. The eight migrations run in the order of their numbers, before the server answers: six new tables for alerts, three for exceptions, `finding_deletions`, a column on the findings, eight on the summaries and daily totals, and three changes to one check. All columns have a constant default, so no row is rewritten. Only the index on the findings reads a large table: about 2 s for 3,000,000 findings, and it is left out over 2 GB. Each part is described in its section below.
@@ -17,20 +64,23 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 3. Make an agent release and roll it out to every host ([releases.md](../releases.md#making-a-release)). Agents up to 0.2.1 do not report kernel settings, kernel modules or mounts. An updated agent reports them up to 10 minutes after its restart, so wait that long after the last host.
 4. Then import both rules files again ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)). It brings 72 new Debian rules and 72 new Ubuntu rules, and new texts for 7 older rules in each. Pass rates drop: on a stock Debian 13 server from 43 of 71 checks to 72 of 143, on a stock Ubuntu 26.04 from 45 of 73 to 70 of 145. That is what the hosts were like before, only not checked.
 5. Make an exception where a check does not fit a host, from a shell on the server ([cis-rules.md](cis-rules.md#exceptions)). 25 rules in each file ask for one, and a server with one partition fails 18 of the mount checks.
-6. If you want them: credentials for other tools with the new scopes, Prometheus ([monitoring.md](monitoring.md)), and alerts ([alerts.md](alerts.md)). Nothing is sent or readable until you set it up. Add alert rules after step 5.
+6. If you want them: credentials for other tools with the new scopes, Prometheus ([monitoring.md](monitoring.md)), and alerts ([alerts.md](alerts.md)). Nothing is sent or readable until you set it up. Alert rules need not wait for steps 4 and 5: a check's first readable result on a host raises no alert.
 
 **Steps 4 and 5 can wait** until the version that has pages for exceptions in the dashboard is deployed. Until step 4 the results, the history and the pass rates stay as they are, whichever agent a host runs: the server keeps the new facts and no rule reads them. If you import before the agents are updated, the new rules are "not readable" on those hosts, never passed.
 
 **Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Agents that were updated keep working with it. A credential with a new scope cannot be replaced there.
 
-**If step 4 was done,** the older code cannot evaluate the new rules: on a stored report the job fails, and at a host's next report they turn "not readable". So, on the older version, import its own two files with `DISABLE_MISSING=1`, which disables the 72 new rules of each and leaves the rest alone:
+**If the rules files were imported,** the older code cannot evaluate the new rules: on a stored report the job fails, and at a host's next report they turn "not readable". So switch them off. **Do not import the older files with `DISABLE_MISSING=1` for this:** that also disables rules of your own, puts the shipped text back over rules you edited, and leaves every rule to be enabled by hand later. On the older version, this disables only the enabled rules whose fact it does not know, and keeps their names in a file on the server:
 
 ```sh
-docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml DISABLE_MISSING=1
-docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml DISABLE_MISSING=1
+docker exec fleet-cmdb bin/rails runner 'CisRule.with_write_lock { CisRule.enabled.includes(:current_version).order(:key).each { |rule| puts rule.key if !ConfigManifest.current.key?(rule.current_version.fact) && rule.disable!(actor: Audit::SYSTEM) } }' > disabled-rules.txt
 ```
 
-This also disables rules of your own for the same system, so note them first and enable them again. After rolling forward, import both files again and enable the new rules on their pages: an import never enables a rule that was disabled.
+After rolling forward, this enables the same rules again:
+
+```sh
+docker exec -i fleet-cmdb bin/rails runner 'CisRule.with_write_lock { CisRule.where(key: $stdin.read.split).order(:key).each { |rule| rule.enable!(actor: Audit::SYSTEM) } }' < disabled-rules.txt
+```
 
 ## Prometheus metrics (#580)
 
@@ -50,6 +100,10 @@ This also disables rules of your own for the same system, so note them first and
 
 - **No existing credential gains a scope.** One with `hosts:read` can now also list the fleet (`GET /hosts?all=true`); it could already read each host by its id.
 - **Rolling back.** The older code ignores all of it: leave it. A credential with one of the new scopes keeps working for its other scopes, but the older code cannot replace it.
+
+## Alerts in the dashboard (#548)
+
+**No step.** Migrations `20261228548001` and `20261228548002` add two empty columns and a small index to `alert_deliveries`. **Rolling back:** the older code ignores them.
 
 ## Alerts (#547)
 
@@ -111,6 +165,7 @@ The owner does this once, after the change above is deployed. **Never create a n
 
 **No step.** Migrations `20261227550001` and `20261228550001` add three tables and eight columns with a constant default, and rewrite no row. If it gives up because a lock was not granted within 3 s, run the deploy again.
 
+- **The Compliance page changed.** `/compliance` is now a summary, and the list of hosts with its filters is at `/compliance/hosts`. Saved links with a filter still work: they redirect.
 - **Tools that validate the operator API's answers** against their own copy of the schemas need the new copies. The compliance read gains `excepted`, `excepted_rules` and `score_with_exceptions`, and the daily totals `excepted` and `excepted_by_severity`. A tool that ignores fields it does not know needs nothing.
 - **Import both rules files again** ([cis-rules.md](cis-rules.md)). 7 older rules in each said to disable a rule for one host, which cannot be done; they now say to make an exception. Each gets a new version with the same check, so every host is evaluated again on those rules once. No result changes, so no history is written and no alert is raised.
 - **Rolling back.** The older code ignores exceptions and shows every failure as before; the database keeps the counts. An exception past its last day, or for a rule whose severity rose, is not ended or suspended until the newer version runs again. It covers nothing meanwhile.

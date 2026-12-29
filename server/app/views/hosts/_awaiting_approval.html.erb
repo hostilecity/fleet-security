@@ -1,0 +1,7 @@
+<%# Installers waiting for an operator: on the overview and the host list. They expire, so this does not wait in a menu. local: count. %>
+<% if count.positive? %>
+  <div class="notice info" role="status" id="awaiting_approval">
+    <strong><%= pluralize(count, "VM is", plural: "VMs are") %> waiting for approval.</strong>
+    <p>Their installers are waiting. <%= link_to "Review them", onboard_path %> before they expire.</p>
+  </div>
+<% end %>

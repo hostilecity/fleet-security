@@ -55,6 +55,63 @@ RSpec.describe "Operator API findings", type: :request do
       end
     end
 
+    # KEV-DETAILS #557
+    it "gives what CISA's catalog says of each listed CVE, in one statement a page, and what it does not say as null" do
+      one, two, other_one = findings!(host, *%w[high] * 3)
+      one.advisory.update!(aliases: %w[CVE-2099-0002 CVE-2099-0001 CVE-2099-0009])
+      two.advisory.update!(aliases: %w[CVE-2099-0002])
+      KevEntry.create!(cve_id: "CVE-2099-0001", date_added: "2026-12-01", due_date: "2026-12-22", known_ransomware: true, vendor: "<b>Vendor</b>")
+      KevEntry.create!(cve_id: "CVE-2099-0002", date_added: "2026-12-02")
+      kev = ->(finding, answer) { answer["findings"].find { |row| row["id"] == finding.id }["kev"] }
+      answer = nil
+      sql = statements { answer = read!("/findings", "findings.response") }
+      expect(kev.(one, answer)).to eq([ { "cve_id" => "CVE-2099-0001", "date_added" => "2026-12-01", "due_date" => "2026-12-22", "known_ransomware" => true },
+                                        { "cve_id" => "CVE-2099-0002", "date_added" => "2026-12-02", "due_date" => nil, "known_ransomware" => nil } ])
+      expect(kev.(two, answer).map { |entry| entry["cve_id"] }).to eq([ "CVE-2099-0002" ])
+      expect(kev.(other_one, answer)).to eq([])
+      expect(sql.count { |text| text.include?('FROM "kev_entries"') }).to eq(1)
+      expect(kev.(one, read!("/hosts/#{host.id}/findings", "host-findings.response"))).to eq(kev.(one, answer))
+    end
+
+    it "filters by CISA's due date, leaves out findings with no date known, and combines it with the others" do
+      due, later, undated, unlisted = findings!(host, *%w[high] * 4)
+      theirs = findings!(other, "low").first
+      [ due, later, undated, unlisted, theirs ].each.with_index(1) { |finding, i| finding.advisory.update!(aliases: [ "CVE-2099-000#{i}" ]) }
+      { 1 => "2026-12-01", 2 => "2026-12-31", 3 => nil, 5 => "2026-11-30" }.each { |i, due_date| KevEntry.create!(cve_id: "CVE-2099-000#{i}", date_added: "2026-11-01", due_date:) }
+      { { cisa_due_before: "2026-12-02" } => [ due, theirs ], { cisa_due_before: "2026-12-01" } => [ theirs ], { cisa_due_before: "2027-01-01" } => [ due, later, theirs ], { cisa_due_before: "2026-01-01" } => [],
+        { cisa_due_before: "2027-01-01", severity: "low" } => [ theirs ], { cisa_due_before: "2027-01-01", cve: "CVE-2099-0002" } => [ later ], { cisa_due_before: "2027-01-01", cve: "CVE-2099-0003" } => [] }.each do |params, expected|
+        expect(ids(read!("/findings", "findings.response", params))).to match_array(expected.map(&:id)), params.inspect
+      end
+      expect(ids(read!("/hosts/#{host.id}/findings", "host-findings.response", cisa_due_before: "2026-12-02"))).to eq([ due.id ])
+      [ "", "2026-12", "2026-02-30", "today", "2026-12-01\n" ].each { |day| read("/findings", { cisa_due_before: day }) && expect_refusal(:bad_request, "validation_failed") }
+    end
+
+    it "finds a due CVE by any form of its id, and gives each match once over pages of which most keep nothing" do
+      stub_const("FleetFindings::SPAN", 4)
+      findings = findings!(host, *%w[low] * 21)
+      KevEntry.create!(cve_id: "CVE-2099-0001", date_added: "2026-11-01", due_date: "2026-12-01")
+      KevEntry.create!(cve_id: "CVE-2099-0002", date_added: "2026-11-01", due_date: "2026-12-09")
+      due = findings.values_at(1, 12, 13, 20)
+      due[0].advisory.update!(aliases: %w[CVE-2099-0001 CVE-2099-0002])
+      due[1].advisory.update!(aliases: %w[LP-1 UBUNTU-CVE-2099-0001])
+      due[2].advisory.update!(advisory_id: "DEBIAN-CVE-2099-0001")
+      due[3].advisory.update!(aliases: %w[DEBIAN-CVE-2099-0001])
+      findings[5].advisory.update!(aliases: %w[CVE-2099-0002 CVE-2099-00011])
+      answers = pages("/findings", "findings.response", cisa_due_before: "2026-12-02", limit: 3)
+      expect(answers.flat_map { |answer| ids(answer) }).to eq(due.map(&:id))
+      expect(answers.map { |answer| answer["findings"].size }).to eq([ 1, 0, 0, 2, 0, 1 ])
+      expect(pages("/findings", "findings.response", cisa_due_before: "2026-11-30").flat_map { |answer| ids(answer) }).to eq([])
+    end
+
+    # Review of #646: looking the whole catalog up among all advisories took up to a minute.
+    it "looks up no advisory but those of the page's rows for CISA's due date" do
+      findings!(host, *%w[low] * 3)
+      KevEntry.create!(cve_id: "CVE-2099-0001", date_added: "2026-11-01", due_date: "2026-12-01")
+      sql = statements { read!("/findings", "findings.response", cisa_due_before: "2026-12-02") }
+      expect(sql.grep(/due_date/)).to all(match(/"advisories"."id" IN \(SELECT "?vulnerability_findings"?\."advisory_id" FROM span vulnerability_findings\)/))
+      expect(sql.grep(/due_date/).size).to eq(1)
+    end
+
     it "looks at a bounded number of rows a page: a filter that keeps few gives short pages, and loses none" do
       stub_const("FleetFindings::SPAN", 4)
       findings!(host, *%w[low] * 6)
@@ -68,7 +125,7 @@ RSpec.describe "Operator API findings", type: :request do
 
     it "gives a place to follow changes from only where no filter could hide one" do
       findings!(host, "high")
-      %w[state=active bucket=fix severity=high known_exploited=true cve=CVE-2099-0001].each do |filter|
+      %w[state=active bucket=fix severity=high known_exploited=true cisa_due_before=2026-12-01 cve=CVE-2099-0001].each do |filter|
         name, value = filter.split("=")
         expect(read!("/findings", "findings.response", name => value)["updated_since"]).to be_nil
         read("/findings", { name => value, "updated_since" => "x" })

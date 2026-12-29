@@ -6,7 +6,7 @@ A backup that has never been restored is not a backup. This page says what is ba
 
 | Data | In the backup set? | Why |
 |---|---|---|
-| Primary database (`cmdb_production`): hosts, snapshots, status history, the audit log, operators, release rows, settings | Yes, `fleet-cmdb.dump` (`pg_dump`, custom format) | Everything the fleet knows. |
+| Primary database (`cmdb_production`): hosts, snapshots, status history, the audit log, operators, release rows, settings | Yes, `fleet-cmdb.dump` (`pg_dump`, custom format) | Everything the fleet knows. Exported files are left out (`export_chunks`, [exports.md](exports.md)): they are deleted after a day and should not live on in backups. |
 | Queue, cache, and cable databases (`cmdb_production_queue`, `_cache`, `_cable`) | Yes, `queue.dump`, `cache.dump`, `cable.dump` | Pending and scheduled jobs survive a restore. The cache and cable databases hold only short-lived data, but dumping them is cheap, and a restore then brings back all four databases the app expects. |
 | Release files (`FLEET_RELEASES_DIR`, `storage/releases` in the volume `fleet-cmdb_storage`) | Yes, `releases.tar` | An uploaded release cannot be re-imported from GitHub, and the database rows are checked against these files. Imported releases could be re-imported, but one tar covers both. |
 | Row counts | Yes, `counts` | Taken just before the dump; the drill checks the restore holds at least this many hosts, audit entries, releases, and hosts with an inventory snapshot. A count query that fails stops the backup. |

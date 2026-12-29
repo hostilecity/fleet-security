@@ -7,7 +7,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
   pages_outside = {
     "sessions#new" => "the sign-in page", "sessions#create" => "Google's answer", "sessions#failure" => "Google's answer",
     "pages#privacy" => "public, linked from the sign-in page", "tasks#output" => "a text file",
-    "evaluation_runs#progress" => "a fragment of other pages", "load_test/fleet#show" => "the simulated fleet, with a menu of its own"
+    "evaluation_runs#progress" => "a fragment of other pages", "exports#progress" => "a fragment of Exports", "load_test/fleet#show" => "the simulated fleet, with a menu of its own"
   }.freeze
   let(:outside) { pages_outside }
 
@@ -43,8 +43,8 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
     get "/"
     nav = page.at_css("nav[aria-label=Main]")
     groups = nav.css("ul").map { |ul| [ ul["aria-labelledby"] && page.at_css("##{ul["aria-labelledby"]}").text, ul.css("a").map(&:text) ] }
-    expect(groups).to eq([ [ nil, [ "Hosts" ] ], [ "Risk", %w[Findings Decisions] ], [ "Compliance", %w[Results Rules] ],
-                           [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Audit log", "Settings" ] ] ])
+    expect(groups).to eq([ [ nil, %w[Overview Hosts] ], [ "Risk", %w[Findings CVEs Decisions] ], [ "Compliance", %w[Results Rules Exceptions] ],
+                           [ "Operations", [ "Tasks", "Agents", "Load test" ] ], [ "Administration", [ "Data sources", "Alerts", "Audit log", "Settings" ] ] ])
     nav.css("a").to_h { |a| [ a.text, a["href"] ] }.each do |label, path|
       get path
       expect(response).to have_http_status(:ok), path
@@ -60,18 +60,20 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
       expect(page.css("nav[aria-label=Main] a[aria-current=page]").map(&:text)).to eq([ label ]), path
     end
     get "/hosts/#{host.id}/packages"
-    expect(page.css("nav[aria-label=Breadcrumb] a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "Hosts", "/" ] ])
+    expect(page.css("nav[aria-label=Breadcrumb] a").map { |a| [ a.text, a["href"] ] }).to eq([ [ "Hosts", "/hosts" ] ])
   end
 
   # The issue's first criterion: every page to read or to start from. Pages of one record are reached from its list, and a
   # step or a confirmation from the page it follows, which is named here.
   it "leads to every page of its own in at most two steps" do
     steps = {
-      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
+      "/hosts/retire-likely-terminated" => "hosts ticked in the list", "/hosts/tags" => "hosts ticked in the list", "/tasks/new/parameters" => "a step of New task", "/tasks/new/targets" => "a step of New task",
       "/tasks/new/confirm" => "a step of New task", "/agents/rollouts/new" => "the start form's confirmation", "/data-sources/refresh" => "Refresh now, while a feed can be refreshed",
       "/settings/second-factor/setup" => "from Your second factor", "/settings/second-factor/recovery-codes/new" => "from Your second factor, once set up",
       "/load-test/need" => "a fragment of Load test", "/load-test/fleet" => "from a running load test",
-      "/settings/service-credentials/new" => "the button on Service credentials"
+      "/settings/service-credentials/new" => "the button on Service credentials", "/compliance/exceptions/effect" => "a part of the exception form",
+      "/compliance/hosts" => "All hosts on Compliance results, once there is one",
+      "/alerts/destinations/new" => "the button on Destinations"
     }
     fixed = Rails.application.routes.routes.filter_map do |route|
       path = route.path.spec.to_s.delete_suffix("(.:format)")
@@ -86,7 +88,7 @@ RSpec.describe "Side navigation", :signed_in, type: :request do
       get path
       paths.(page.css("main a"))
     end
-    expect(fixed).to include("/", "/jobs/failed", "/settings/tasks")
+    expect(fixed).to include("/", "/hosts", "/jobs/failed", "/settings/tasks")
     expect(fixed - first - second - steps.keys - [ "/onboard" ]).to eq([]) # /onboard: from the installer's link, and from Hosts while a VM waits
   end
 

@@ -93,6 +93,7 @@ RSpec.describe CisExceptions do
       web, own = exception!(tag: "web"), exception!(host_id: host.id)
       expect(excepted(host)).to eq([ 0, 0, 1, 0 ])
       expect(CisExceptionHost.counts_by_rule).to eq(rule.id => 1)
+      expect([ rule.id, 0 ].map { |id| CisExceptionHost.count_for_rule(id) }).to eq([ 1, 0 ])
       expect(CisExceptionHost.counts_by_exception([ web.id, own.id ])).to eq(web.id => 1, own.id => 1)
       [ web, own ].zip([ 1, 0 ]).each do |exception, left|
         described_class.end!(exception, actor: operator)
@@ -206,12 +207,12 @@ RSpec.describe CisExceptions do
         { tag: "web", expires_on: "" } => :expires_on
       }
       expect { problems.each { |params, field| expect(record!(**params).errors.keys).to eq([ field ]), params.inspect } }.not_to change { [ CisException.count, AuditEntry.where("action LIKE 'rule.exception%'").count ] }
-      expect(record!(tag: "web", expires_on: today + 366).errors[:expires_on]).to eq("Pick a date no later than #{(today + 365).iso8601} (365 days from today).")
+      expect(record!(tag: "web", expires_on: today + 366).errors[:expires_on]).to eq("Pick a date up to #{(today + 365).strftime('%-d %B %Y')}, one year from today.")
     end
 
     it "keeps to the setting's limit" do
       allow(described_class).to receive(:max_days).and_return(30)
-      expect(record!(tag: "web", expires_on: today + 31).errors).to have_key(:expires_on)
+      expect(record!(tag: "web", expires_on: today + 31).errors[:expires_on]).to eq("Pick a date up to #{(today + 30).strftime('%-d %B %Y')}, 30 days from today.")
       expect(record!(tag: "web", expires_on: today + 30)).to be_saved
     end
 
@@ -242,7 +243,8 @@ RSpec.describe CisExceptions do
       exception = old_exception!(host:, created_at: 100.days.ago, expires_on: today + 3)
       expect(exception).to be_due
       last = exception.created_at.to_date + 365
-      expect(described_class.change!(exception, actor: operator, params: { reason: exception.reason, expires_on: (last + 1).iso8601 }).errors[:expires_on]).to include(last.iso8601, "when it was made")
+      expect(described_class.change!(exception, actor: operator, params: { reason: exception.reason, expires_on: (last + 1).iso8601 }).errors[:expires_on])
+        .to eq("Pick a date up to #{last.strftime('%-d %B %Y')}, one year from #{exception.created_at.to_date.strftime('%-d %B %Y')}, when it was made.")
       expect(described_class.change!(exception, actor: operator, params: { reason: exception.reason, expires_on: exception.expires_on.iso8601 }).errors[:base]).to start_with("Nothing changed")
       expect(described_class.change!(exception, actor: operator, params: { reason: exception.reason, expires_on: last.iso8601 })).to be_saved
       expect(AuditEntry.order(:id).last).to have_attributes(action: "rule.exception_changed", changeset: { "exception_id" => exception.id, "host_id" => host.id, "until" => [ (today + 3).iso8601, last.iso8601 ] })

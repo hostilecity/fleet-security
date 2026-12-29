@@ -166,9 +166,9 @@ RSpec.describe HostComplianceSummary do
   it "keeps revoked and retired hosts' counts out of the compliance page and its totals, and the counts for a re-enrolled host" do
     host, = enrolled_host
     findings!(host, "high")
-    expect(FleetCompliance.totals).to have_attributes(hosts: 1, vulns: include("high" => 1))
+    expect(FleetRisk.new.totals.then { |totals| [ totals.hosts, totals.severity("high") ] }).to eq([ 1, 1 ])
     host.revoke!(actor: Audit::SYSTEM)
-    expect(FleetCompliance.totals).to have_attributes(hosts: 0, vulns: include("high" => 0))
+    expect(FleetRisk.new.totals.then { |totals| [ totals.hosts, totals.severity("high") ] }).to eq([ 0, 0 ])
     expect(FleetCompliance.new.rows).to be_empty
     expect(FleetList.new.hosts.map(&:id)).to eq([ host.id ])
     expect(summary(host)).to have_attributes(vuln_high: 1, fleet_vulns_key: nil)

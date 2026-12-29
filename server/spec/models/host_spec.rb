@@ -283,4 +283,15 @@ RSpec.describe Host do
       expect(AuditEntry.for_target(host).pluck(:action)).to eq([ Audit::Actions::HOST_CREATED ])
     end
   end
+
+  it "says in SQL what task_exclusion_reason says of each host, for the overview's counts (#541)" do
+    entry = TaskCatalog.current.entry("apply_package_updates")
+    hosts = [ task_host, task_host(enabled: %w[refresh_reports]), task_host(types: %w[refresh_reports]), task_host(catalog_version: entry.since - 1), create(:host, :active), create(:host) ]
+    hosts << task_host.tap { |host| host.update_columns(machine_id_mismatch_at: Time.current) }
+    hosts << task_host.tap { |host| host.revoke!(actor: Audit::SYSTEM) }
+    hosts << task_host.tap { |host| host.update_columns(task_catalog_version: nil) }
+    can = hosts.select { |host| host.reload.task_exclusion_reason(entry).nil? }
+    expect(can).to eq([ hosts.first ])
+    expect(Host.where(Host.takes_task_sql(entry))).to match_array(can)
+  end
 end

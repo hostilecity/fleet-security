@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <%# Sign-in (docs/mockups/enterprise/sign-in.html): the form, and a panel of unlit lamps with one lit. %>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="<%= theme %>">
   <head>
     <%= render "layouts/head" %>
   </head>
 
   <body>
-    <div class="door">
+    <div class="door" data-controller="theme" <%= tag.attributes(data: theme_data) %>>
       <div class="door-form">
         <header><span class="brand"><%= render "layouts/brand" %></span></header>
         <main id="main">

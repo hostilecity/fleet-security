@@ -75,6 +75,15 @@ module PageHelpers
     @opened_page = opened
     @opened_for = response
   end
+
+  # The fleet list's hosts in order, one of its cells in words, and how many hosts it says there are. A line there only for the widths
+  # that drop its column is not in the cell's words: fleet_moved has those, { column => line }.
+  def fleet_names = page.css("tr[id^=row_host_] .c-name .name").map(&:text)
+  def fleet_cell(host, column) = page.at_css("tr#row_host_#{host.id} .c-#{column}")&.xpath(".//text()[not(ancestor::*[contains(@class, 'moved')])]")&.map(&:text)&.join(" ")&.squish&.gsub(/ ([,.:])/, '\1')
+  def fleet_moved(host) = page.css("tr#row_host_#{host.id} .c-name > .moved").to_h { |line| [ line["class"][/for-(\w+)/, 1], line.text ] }
+  def fleet_total = page.at_css("#fleet_pager .muted")&.text.to_s[/([\d,]+)(?: hosts?| shown)?(?:\.|\z)/, 1].to_s.delete(",").to_i
+  # The filters in use, as their chips say, and a sort's words.
+  def fleet_chips = page.css("#chips .chip").map { |chip| chip.text.squish }
 end
 
 # Dashboard pages as the signed-in operator@example.com: tag a group :signed_in.

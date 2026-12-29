@@ -102,23 +102,22 @@ RSpec.describe FleetCompliance do
   end
 
   it "counts the whole fleet as the sum of its active hosts, whatever the filters" do
-    totals = described_class.totals
+    totals = described_class.cis_totals
     active = [ build, web, media, backup, dns, old ]
     expect(totals.hosts).to eq(6)
     expect(totals.cis).to eq(FleetCompliance::CIS_SEVERITIES.index_with { |s| active.sum { |h| expected_cis(h)[s] } })
     expect(totals.cis).to eq("critical" => 1, "high" => 3, "medium" => 4, "low" => 3)
-    expect(totals.vulns).to eq(Advisory::SEVERITIES.index_with { |s| active.sum { |h| expected_vulns(h)[s] } })
-    expect(totals.vulns).to eq("critical" => 1, "high" => 2, "medium" => 2, "low" => 2, "unknown" => 1)
     summaries = CisCompliance.for_hosts(active.map(&:id)).values
     expect([ totals.cis_passed, totals.cis_counted ]).to eq([ summaries.sum(&:passed), summaries.sum(&:counted) ])
     expect(totals.pass_rate).to eq(summaries.sum(&:passed).fdiv(summaries.sum(&:counted)))
-    expect([ totals.cis_evaluated, totals.vulns_evaluated, totals.vulns_not_evaluated ]).to eq([ 5, 3, 3 ])
-    expect(totals.cis_failed).to eq(11)
-    expect(totals.vulns_open).to eq(8)
-    # The Compliance page's totals are the CIS part, from one sum that reads no vulnerability count (#335).
-    cis = described_class.cis_totals
-    expect(cis.to_h.except(:by_distribution, :excepted)).to eq(totals.to_h.slice(*FleetCompliance::CisTotals.members))
-    expect(cis.pass_rate).to eq(totals.pass_rate)
+    expect([ totals.cis_evaluated, totals.cis_failed ]).to eq([ 5, 11 ])
+    expect(totals.to_h.slice(:excepted, :silent)).to eq(excepted: FleetCompliance::CIS_SEVERITIES.index_with(0), silent: 0) # #550
+    # The vulnerability counts of the same summaries, which the Findings page sums.
+    findings = FleetRisk.new.totals
+    expect(Advisory::SEVERITIES.index_with { |s| findings.severity(s) }).to eq(Advisory::SEVERITIES.index_with { |s| active.sum { |h| expected_vulns(h)[s] } })
+    expect(Advisory::SEVERITIES.map { |s| findings.severity(s) }).to eq([ 1, 2, 2, 2, 1 ])
+    expect([ findings.evaluated, findings.not_evaluated, findings.open ]).to eq([ 3, 3, 8 ])
+    # One sum that reads no vulnerability count (#335).
     sql = capture_sql { described_class.cis_totals }.join
     expect(sql).not_to match(/vuln_|exposure|work_items/)
   end
@@ -186,7 +185,7 @@ RSpec.describe FleetCompliance do
     expect([ web, media, old ].map { |host| fleet_row(host).buckets.values }).to eq([ [ 2, 0, 2, 0 ], [ 0, 1, 5, 0 ], [ 1, 0, 1, 0 ] ])
     # Web A: two low F1 (1 each) and its critical and low L5 (2 and 0); Media server: a high N4 (20), its high L5 (1).
     expect([ web, media, old ].map { |host| fleet_row(host).scores.then { |sc| [ sc.exposure_tier, sc.exposure_points, sc.work_items ] } }).to eq([ [ 1, 4, 1 ], [ 3, 21, 0 ], [ nil, nil, nil ] ])
-    expect(described_class.totals).to have_attributes(buckets: { "fix" => 3, "attention" => 1, "low_risk" => 8, "ignorable" => 0 }, work_items: 1)
+    expect(FleetRisk.new.totals).to have_attributes(fix: 3, attention: 1, low_risk: 8, ignorable: 0, work_items: 1)
   end
 
   it "filters by distribution from the summary's copy (UB-DASH), for the select and the Data sources page's link" do

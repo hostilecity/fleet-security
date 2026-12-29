@@ -8,6 +8,7 @@
 class Host < ApplicationRecord
   class InvalidTransition < StandardError; end
   class HardDeleteNotAllowed < StandardError; end
+  class Retired < StandardError; end
 
   ENROLLMENT_STATES = %w[pending active revoked retired].freeze
   LIVENESS_STATUSES = %w[online stale offline].freeze
@@ -27,6 +28,8 @@ class Host < ApplicationRecord
   HOSTNAME_FORMAT = /\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\z/
   CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/
   CONTROL_CHARACTERS_EXCEPT_WHITESPACE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/
+
+  include AssetContext # owner, environment, criticality, internet_exposed (#558)
 
   has_many :agent_credentials, dependent: :restrict_with_exception
   # The service credential that pre-registered it through the operator API, or nil (OP-CREDS #346, ADR 0033 "Own hosts
@@ -84,25 +87,17 @@ class Host < ApplicationRecord
   # recorded with its lineage; nil for the dashboard and onboarding.
   def self.register!(attributes, actor:, created_by_service_credential: nil)
     transaction(requires_new: true) do
-      host = create!(attributes.to_h.stringify_keys.slice(*EDITABLE_ATTRIBUTES).merge("created_by_service_credential" => created_by_service_credential))
+      attributes = attributes.to_h.stringify_keys.slice(*EDITABLE_ATTRIBUTES, *AssetContext::ATTRIBUTES)
+      host = create!(attributes.merge("created_by_service_credential" => created_by_service_credential))
       Audit.record(actor:, action: Audit::Actions::HOST_CREATED, target: host,
-                   changes: host.slice(*EDITABLE_ATTRIBUTES, "enrollment_state").transform_values { |v| [ nil, v ] })
+                   changes: host.slice(*EDITABLE_ATTRIBUTES, "enrollment_state").merge(host.slice(*AssetContext::ATTRIBUTES).compact).transform_values { |v| [ nil, v ] })
       host
     end
   end
 
   # Updates operator-editable fields and audits the before and after values. No-op edits write nothing.
   def edit!(attributes, actor:)
-    transaction(requires_new: true) do
-      lock!
-      assign_attributes(attributes.to_h.stringify_keys.slice(*EDITABLE_ATTRIBUTES))
-      changes = changes_to_save.slice(*EDITABLE_ATTRIBUTES)
-      save!
-      if changes.any?
-        Audit.record(actor:, action: Audit::Actions::HOST_EDITED, target: self, changes:)
-        FleetBroadcast.hosts_changed([ id ])
-      end
-    end
+    change_audited!(attributes, permitted: EDITABLE_ATTRIBUTES, actor:)
     self
   end
 
@@ -180,6 +175,14 @@ class Host < ApplicationRecord
     return "not_enabled" unless task_types_enabled.include?(entry.type)
 
     "not_allowed_locally" if entry.type == "restart_service" && !task_services_allowed.include?(parameters["service"])
+  end
+
+  # The same rule as a condition on hosts, for a count over many of them (the overview, #541). Not for a restart, whose service is a
+  # parameter.
+  def self.takes_task_sql(entry)
+    sanitize_sql_array([ "hosts.enrollment_state = 'active' AND hosts.machine_id_mismatch_at IS NULL AND hosts.task_capabilities_reported_at IS NOT NULL " \
+                         "AND COALESCE(hosts.task_catalog_version, 0) >= :since AND :type = ANY (hosts.task_types_supported) AND :type = ANY (hosts.task_types_enabled)",
+                         { since: entry.since, type: entry.type } ])
   end
 
   # The agent runs in recovery mode (#180, ADR 0030): its last heartbeat said so. It kept failing on a version it had
@@ -293,6 +296,23 @@ class Host < ApplicationRecord
   end
 
   private
+
+  # Writes the permitted attributes and one "host edited" entry with their values before and after, under the row lock.
+  # The block runs once the row is locked and may refuse. validate: false for a caller that has checked the attributes. Returns the changes, empty for a no-op, which writes nothing.
+  def change_audited!(attributes, permitted:, actor:, validate: true)
+    transaction(requires_new: true) do
+      lock!
+      yield if block_given?
+      assign_attributes(attributes.to_h.stringify_keys.slice(*permitted))
+      changes = changes_to_save.slice(*permitted)
+      save!(validate:)
+      if changes.any?
+        Audit.record(actor:, action: Audit::Actions::HOST_EDITED, target: self, changes:)
+        FleetBroadcast.hosts_changed([ id ])
+      end
+      changes
+    end
+  end
 
   # Transitions that end the host's current credential.
   REVOKING_EVENTS = %i[revoke retire].freeze

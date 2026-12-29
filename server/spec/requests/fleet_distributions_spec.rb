@@ -11,8 +11,6 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
   def words(node) = node.text.squish
   def cell_words(node) = node.xpath(".//text()").map(&:text).map(&:strip).reject(&:empty?)
   def query(link) = Rack::Utils.parse_query(URI(link["href"]).query)
-  def fleet_names = page.css("tbody tr td:first-child > a:first-child").map(&:text)
-  def fleet_cells(host) = page.css("tr#row_host_#{host.id} td").map { |td| cell_words(td) }
 
   # The SQL statements a block sends.
   def capture_sql
@@ -45,147 +43,115 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
 
   describe "the fleet list" do
     it "shows each host's distribution by the fleet profile's name, a Pro host under its release" do
-      get "/"
-      expect(page.css("thead th").map { |th| words(th) }).to eq([ "Name", "Status", "Last seen", "Distribution", "CIS pass rate", "Exposure", "Work", "Agent" ])
-      expect(fleet_cells(debian)[3]).to eq([ "Debian 13", "Baseline not known" ]) # no config report (UB-DEVIATIONS)
-      expect(fleet_cells(ubuntu)[3]).to eq([ "Ubuntu 26.04 LTS", "Baseline not known" ])
+      get "/hosts"
+      expect(page.css("thead th").map { |th| words(th) }).to include("Distribution")
+      expect(fleet_cell(debian, "distribution")).to eq("Debian 13 Baseline not known") # no config report (UB-DEVIATIONS)
+      expect(fleet_cell(ubuntu, "distribution")).to eq("Ubuntu 26.04 LTS Baseline not known")
       expect(page.at_css("tr#row_host_#{ubuntu.id}").text).not_to include("Pro")
-      expect(fleet_cells(fresh)[3]).to eq([ "Not reported", "Baseline not known" ])
-      expect(page.at_css("tr#row_host_#{pending.id} td:nth-child(4) .unavailable").text).to eq("Not reported")
+      expect(fleet_cell(fresh, "distribution")).to eq("Not reported Baseline not known")
+      expect(page.at_css("tr#row_host_#{pending.id} .c-distribution .unavailable").text).to eq("Not reported")
     end
 
     it "says a host outside the fleet profile is not evaluated, with its release, its kept findings and no tier" do
-      get "/"
-      cells = fleet_cells(sandbox)
-      expect(cells[3]).to eq([ "Ubuntu 26.10: not in the fleet profile" ])
-      expect(page.at_css("tr#row_host_#{sandbox.id} td:nth-child(4) .dist.off")).to be_present
-      expect(cells[4]).to eq([ "Not evaluated", "No rule applies to Ubuntu 26.10" ])
-      expect(cells[5]).to eq([ "Not evaluated", ": not in the fleet profile", "Ubuntu 26.10: not in the fleet profile", "3 findings kept", "from its last evaluation,", "not re-checked" ])
-      expect(page.at_css("tr#row_host_#{sandbox.id} td:nth-child(6) .tier")).to be_nil
-      expect(cells[6]).to eq([ "Not known", "not in the", "fleet profile" ])
+      get "/hosts"
+      expect(fleet_cell(sandbox, "distribution")).to eq("Ubuntu 26.10 Not in the fleet profile")
+      expect(page.at_css("tr#row_host_#{sandbox.id} .c-distribution .dist.off")).to be_present
+      expect(fleet_cell(sandbox, "cis")).to eq("Not known No rule applies to Ubuntu 26.10")
+      expect(fleet_cell(sandbox, "exposure")).to eq("Not evaluated Ubuntu 26.10 is not in the fleet profile 3 findings kept from its last evaluation, not re-checked")
+      expect(page.at_css("tr#row_host_#{sandbox.id} .tier")).to be_nil
+      expect(fleet_cell(sandbox, "work")).to eq("Not known")
       expect(HostComplianceSummary.find(sandbox.id)).to have_attributes(exposure_tier: nil, exposure_points: nil, work_items: nil, vuln_open: 3)
     end
 
     it "keeps the other reasons as before for a host outside the profile with no config report, and no kept findings line without findings" do
       HostConfig.where(host: sandbox).delete_all
       VulnerabilityFinding.where(host: sandbox).delete_all
-      get "/"
-      cells = fleet_cells(sandbox)
-      expect(cells[4]).to eq([ "Not evaluated", ": no config report yet" ])
-      expect(cells[5]).to eq([ "Not evaluated", ": not in the fleet profile", "Ubuntu 26.10: not in the fleet profile" ])
+      get "/hosts"
+      expect(fleet_cell(sandbox, "cis")).to eq("Not known No config report yet")
+      expect(fleet_cell(sandbox, "exposure")).to eq("Not evaluated Ubuntu 26.10 is not in the fleet profile")
     end
 
     it "filters by distribution from the select, the hosts outside the profile and those not reported included" do
-      get "/"
-      select = page.at_css("#distribution_filter select[name=distribution]")
-      expect(select.css("option").map { |o| [ o.text, o["value"] ] }).to eq([ [ "All distributions", "" ], [ "Debian 13", "debian-13" ], [ "Ubuntu 26.04 LTS", "ubuntu-26.04" ],
+      get "/hosts"
+      select = page.at_css("#filters select[name=distribution]")
+      expect(select.css("option").map { |o| [ o.text, o["value"] ] }).to eq([ [ "Any", "" ], [ "Debian 13", "debian-13" ], [ "Ubuntu 26.04 LTS", "ubuntu-26.04" ],
                                                                              [ "Not in the fleet profile", "not_in_profile" ], [ "Not reported", "not_reported" ] ])
-      expect(page.css("form.filters label").map { |l| l.children.first.text.strip }.first(4)).to eq([ "Search name or hostname", "Tag", "Status", "Distribution" ])
       { "debian-13" => [ "Media server" ], "ubuntu-26.04" => [ "Reports" ], "not_in_profile" => [ "Sandbox" ], "not_reported" => [ "Lab sandbox", "New VM" ] }.each do |value, names|
-        get "/", params: { distribution: value }
+        get "/hosts", params: { distribution: value }
         expect(fleet_names).to eq(names), value
-        expect(page.at_css("#distribution_filter option[selected]")["value"]).to eq(value)
+        expect(page.at_css("#distribution option[selected]")["value"]).to eq(value)
       end
-      get "/", params: { distribution: "Debian:13" } # not a value: the whole fleet
+      get "/hosts", params: { distribution: "Debian:13" } # not a value: the whole fleet
       expect(fleet_names.size).to eq(5)
-      # The tiles and the compliance panel keep counting every host, with or without the filter.
-      get "/", params: { distribution: "ubuntu-26.04" }
-      expect(page.css("#fleet_counts .count").map(&:text)).to eq(%w[3 0 0 1 1 0])
-      expect(words(page.at_css("#compliance_summary"))).to include("on 2 of 4 hosts evaluated")
+      # The tabs keep counting every host, with or without the filter.
+      get "/hosts", params: { distribution: "ubuntu-26.04" }
+      expect(page.css(".views .n").map(&:text)).to eq(%w[5 0 0 2])
       stub_const("FleetList::PER_PAGE", 1)
-      get "/", params: { distribution: "not_reported" }
-      expect(words(page.at_css("#fleet_pager"))).to eq("Previous 1 host shown of 2 matching Next")
+      get "/hosts", params: { distribution: "not_reported", sort: "name" }
+      expect(words(page.at_css("#fleet_pager"))).to eq("1 to 1 of 2 Next")
       get page.at_css("#fleet_pager a[rel=next]")["href"]
       expect(fleet_names).to eq([ "New VM" ])
     end
 
     it "keeps the filter in sort and page links, and names it when no host matches" do
-      get "/", params: { distribution: "ubuntu-26.04", tag: "none" }
-      expect(words(page.at_css(".sheet.empty strong"))).to eq(%(No hosts match tag "none" with distribution "Ubuntu 26.04 LTS".))
-      get "/", params: { distribution: "ubuntu-26.04" }
+      get "/hosts", params: { distribution: "ubuntu-26.04", tag: "none" }
+      expect(words(page.at_css("#no_match strong"))).to eq("No hosts match.")
+      expect(fleet_chips).to eq([ "Distribution: Ubuntu 26.04 LTS", "Tag: none" ])
+      get "/hosts", params: { distribution: "ubuntu-26.04" }
       expect(query(page.at_css("thead th a[href*='sort=distribution']"))).to eq("distribution" => "ubuntu-26.04", "sort" => "distribution", "dir" => "asc")
       Host.where(id: ubuntu.id).update_all(enrollment_state: "retired")
-      get "/", params: { distribution: "ubuntu-26.04" }
-      expect(words(page.at_css(".sheet.empty strong"))).to eq(%(No hosts match distribution "Ubuntu 26.04 LTS".))
+      get "/hosts", params: { distribution: "ubuntu-26.04" }
+      expect(words(page.at_css("#no_match strong"))).to eq("No hosts match.")
     end
 
     it "sorts by the distribution's display name, then host name, in either direction (approved mockup fleet.html)" do
-      get "/", params: { sort: "distribution" }
+      get "/hosts", params: { sort: "distribution" }
       # Debian 13, Not reported, Ubuntu 26.04 LTS, Ubuntu 26.10: not in the fleet profile.
       expect(fleet_names).to eq([ "Media server", "Lab sandbox", "New VM", "Reports", "Sandbox" ])
       expect(page.at_css("thead th[aria-sort=ascending]").text).to eq("Distribution")
-      get "/", params: { sort: "distribution", dir: "desc" }
+      get "/hosts", params: { sort: "distribution", dir: "desc" }
       expect(fleet_names).to eq([ "Sandbox", "Reports", "Lab sandbox", "New VM", "Media server" ])
     end
 
-    it "says in the compliance panel how many findings the hosts outside the profile add, kept and not re-checked" do
-      get "/"
-      line = page.at_css("#fleet_buckets #off_profile_kept")
-      expect(words(line)).to eq("1 host not in the fleet profile adds 3 findings kept from before its upgrade, not re-checked.")
-      expect(line.at_css("a")["href"]).to eq("/?distribution=not_in_profile")
-      second = reporting_host("Lab old", os: { "id" => "debian", "version_id" => "14", "pretty_name" => "Debian 14" }, evaluated: false)
-      findings!(second, "low", rule: "L5")
-      get "/"
-      expect(words(page.at_css("#off_profile_kept"))).to eq("2 hosts not in the fleet profile add 4 findings kept from before their upgrades, not re-checked.")
-      VulnerabilityFinding.where(host: [ sandbox, second ]).delete_all
-      get "/"
-      expect(page.at_css("#off_profile_kept")).to be_nil
-    end
-
-    it "names each distribution's advisory data on the freshness line, and only the stale one in the notice" do
+    it "warns of the distribution whose advisory data is out of date, and of no other" do
       AdvisoryImport.create!(origin: "feed", source: "feeds.example.lan/osv/all.zip", full: true, state: "succeeded", ecosystems: %w[Debian:13 Ubuntu:26.04:LTS],
                              started_at: 3.hours.ago, finished_at: 3.hours.ago, counts: {})
-      get "/"
-      expect(words(page.at_css("#advisory_freshness"))).to start_with("Advisory data last updated: Debian 13 about 3 hours ago, Ubuntu 26.04 LTS about 3 hours ago.")
+      get "/hosts"
+      expect(page.at_css("#advisory_freshness")).to be_nil
       AdvisoryImport.create!(origin: "feed", source: "feeds.example.lan/osv/all.zip", full: true, state: "succeeded", ecosystems: %w[Debian:13],
                              started_at: 1.hour.ago, finished_at: 1.hour.ago, counts: {})
       AdvisoryImport.where("finished_at < ?", 2.hours.ago).update_all(finished_at: 3.days.ago)
-      get "/"
-      notice = page.at_css("#advisory_freshness")
-      expect(words(notice)).to include("Ubuntu 26.04 LTS advisory data was last updated 3 days ago", "so findings on Ubuntu hosts may be missing.")
-      expect(words(notice)).not_to include("Debian")
-      # The fresh distribution stays named under the notice (states.html#fleet-stale, review of #437).
-      expect(words(page.at_css("#advisory_fresh"))).to eq("Advisory data last updated: Debian 13 about 1 hour ago.")
+      get "/hosts"
+      expect(words(page.at_css("#advisory_freshness"))).to eq("Findings may be missing. Advisory data: Ubuntu 26.04 LTS last updated 3 days ago. Data sources")
     end
 
     it "reads the same number of statements with the distribution filter on or off, whatever the fleet size" do
-      get "/"
-      few = FleetDistributions.values.keys.map { |value| count_queries { get "/", params: { distribution: value } } }
+      get "/hosts"
+      few = FleetDistributions.values.keys.map { |value| count_queries { get "/hosts", params: { distribution: value } } }
       6.times { |i| reporting_host("More #{i}", os: [ ubuntu_os, off_profile_os, nil ][i % 3], evaluated: i % 3 != 1) }
       3.times { |i| create(:host, name: "Waiting #{i}") }
-      expect(FleetDistributions.values.keys.map { |value| count_queries { get "/", params: { distribution: value } } }).to eq(few)
-      sql = capture_sql { get "/", params: { distribution: "not_in_profile" } }.join("\n")
+      expect(FleetDistributions.values.keys.map { |value| count_queries { get "/hosts", params: { distribution: value } } }).to eq(few)
+      sql = capture_sql { get "/hosts", params: { distribution: "not_in_profile" } }.join("\n")
       expect(sql).to include("summaries.distribution = 'other'")
       expect(sql).not_to match(/host_inventories/)
     end
 
-    # Review of #437 (should-fix 4): "of N" for the distribution alone comes from the status strip's grouped count; with a
-    # filter on the summaries too, it counts the summaries alone; with one on hosts' own columns, the list's scope.
-    it "takes the filtered total from the grouped count, or counts the summaries without hosts where that is enough" do
-      # The list's "of N" (the "Likely terminated" note's count is the page's own, filter or not).
-      counts = ->(params) { capture_sql { get "/", params: }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/).reject { |sql| sql.include?("offline_last_seen_at <") } }
-      expect(counts.call(distribution: "debian-13")).to be_empty # the strip's grouped count answers it
-      expect(page.css("#fleet_counts .count").map(&:text)).to eq(%w[3 0 0 1 1 0]) # the strip itself is unchanged
-      expect(page.css("tbody tr").size).to eq(1)
-      strip = ->(params) { capture_sql { get "/", params: }.grep(/GROUP BY "host_compliance_summaries"."status_rank"/).sole }
-      expect(strip.call(distribution: "debian-13")).to include('"host_compliance_summaries"."distribution"')
-      expect(strip.call({})).not_to include("distribution") # by status alone, an index-only scan, when no filter needs it
-      stub_const("FleetList::PER_PAGE", 1)
-      get "/", params: { distribution: "not_reported" }
-      expect(words(page.at_css("#fleet_pager"))).to eq("Previous 1 host shown of 2 matching Next")
-      summaries_only = counts.call(distribution: "not_reported", status: "pending")
-      expect(summaries_only.size).to eq(1)
-      expect(summaries_only.first).to include("FROM host_compliance_summaries summaries").and(not_include('"hosts"'))
+    # Review of #437 (should-fix 4): "of N" counts the summaries alone where it can; with a filter on hosts' own columns, the
+    # list's scope. The views every operator has take theirs from the counts the page reads anyway.
+    it "counts the filtered list over the summaries without hosts where that is enough, and a view's not at all" do
+      counts = ->(params) { capture_sql { get "/hosts", params: }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/) }
+      FleetList::VIEWS.each_value { |_, params| expect(counts.call(params)).to be_empty, params.to_s }
+      expect(counts.call(distribution: "debian-13").sole).to include("FROM host_compliance_summaries summaries").and(not_include('"hosts"'))
+      expect(counts.call(distribution: "not_reported", status: "pending").sole).not_to include('"hosts"')
       expect(fleet_names).to eq([ "Lab sandbox" ])
-      with_hosts = counts.call(distribution: "not_reported", q: "lab")
-      expect(with_hosts.sole).to include('FROM "hosts"')
+      expect(counts.call(distribution: "not_reported", q: "lab").sole).to include('FROM "hosts"')
       expect(fleet_names).to eq([ "Lab sandbox" ])
     end
   end
 
   describe "the Compliance page" do
     it "shows the distribution under each host's name, and says why a host outside the profile has no result" do
-      get "/compliance", params: { sort: "name" }
+      get "/compliance/hosts", params: { sort: "name" }
       lines = page.css("#compliance_table tbody th[scope=row]").to_h { |th| [ th.at_css("a").text, th.at_css(".dist")&.then { |d| [ d.text, d["class"] ] } ] }
       expect(lines).to eq("Media server" => [ "Debian 13", "dist" ], "New VM" => [ "Not reported", "dist unavailable" ],
                           "Reports" => [ "Ubuntu 26.04 LTS", "dist" ], "Sandbox" => [ "Ubuntu 26.10: not in the fleet profile", "dist off" ])
@@ -194,39 +160,38 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
     end
 
     it "says how many hosts of each distribution the totals count, from one grouped sum" do
-      get "/compliance"
+      get "/compliance/hosts"
       expect(words(page.at_css("#cis_counted"))).to eq("2 of 4 hosts evaluated: 1 Debian 13, 1 Ubuntu 26.04 LTS. Not evaluated hosts are not counted (1 not in the fleet profile).")
-      expect(words(page.at_css("#fleet_pass_rate"))).to end_with("Each host is counted against the rules for its own distribution.")
       cis_results!(fresh, rules.index_with { "fail" })
-      get "/compliance"
+      get "/compliance/hosts"
       expect(words(page.at_css("#cis_counted"))).to eq("3 of 4 hosts evaluated: 1 Debian 13, 1 Ubuntu 26.04 LTS, 1 not reported. Not evaluated hosts are not counted (1 not in the fleet profile).")
       CisResult.where(host: sandbox).update_all(result: "pass")
-      get "/compliance"
+      get "/compliance/hosts"
       expect(words(page.at_css("#cis_counted"))).to eq("4 of 4 hosts evaluated: 1 Debian 13, 1 Ubuntu 26.04 LTS, 1 not in the fleet profile, 1 not reported.")
       expect(capture_sql { FleetCompliance.cis_totals }.size).to eq(1)
     end
 
     it "counts a filtered list over the summaries alone unless it searches hosts' own columns" do
-      sql = capture_sql { get "/compliance", params: { distribution: "debian-13", status: "clean" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
+      sql = capture_sql { get "/compliance/hosts", params: { distribution: "debian-13", status: "clean" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
       expect(sql.sole).to include("FROM host_compliance_summaries summaries").and(not_include('"hosts"'))
       expect(page.css("#compliance_table tbody th[scope=row] > a").map(&:text)).to eq([ "Media server" ])
-      sql = capture_sql { get "/compliance", params: { distribution: "debian-13", q: "media" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
+      sql = capture_sql { get "/compliance/hosts", params: { distribution: "debian-13", q: "media" } }.grep(/\ASELECT COUNT\(\*\) FROM (host_compliance_summaries summaries|"hosts")/)
       expect(sql.sole).to include('FROM "hosts"')
     end
 
     it "filters by every value with the same statements, and Data sources' links set the filter" do
-      get "/compliance"
-      plain = count_queries { get "/compliance" }
-      counts = FleetDistributions.values.keys.map { |value| count_queries { get "/compliance", params: { distribution: value } } }
+      get "/compliance/hosts"
+      plain = count_queries { get "/compliance/hosts" }
+      counts = FleetDistributions.values.keys.map { |value| count_queries { get "/compliance/hosts", params: { distribution: value } } }
       expect(counts.uniq).to eq([ plain ]) # the filtered "of N" comes from the grouped sum the page reads anyway
-      get "/compliance", params: { distribution: "ubuntu-26.04" }
+      get "/compliance/hosts", params: { distribution: "ubuntu-26.04" }
       expect(page.css("#compliance_table tbody th[scope=row] > a").map(&:text)).to eq([ "Reports" ])
       reporting_host("Second Ubuntu", os: ubuntu_os)
       stub_const("FleetCompliance::PER_PAGE", 1)
-      get "/compliance", params: { distribution: "ubuntu-26.04" }
+      get "/compliance/hosts", params: { distribution: "ubuntu-26.04" }
       expect(words(page.at_css("#compliance_pager"))).to include("1 host shown of 2 matching") # from the grouped totals
       get "/data-sources"
-      expect(page.css("#ecosystems tbody td:nth-child(5) a").map { |a| [ a.text, a["href"] ] }).to include([ "1 host", "/compliance?distribution=debian-13" ])
+      expect(page.css("#ecosystems tbody td:nth-child(5) a").map { |a| [ a.text, a["href"] ] }).to include([ "1 host", "/compliance/hosts?distribution=debian-13" ])
     end
   end
 
@@ -303,21 +268,21 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       VulnerabilityFinding.where(host: sandbox).delete_all # its date was never stored (below)
       host = upgraded_host("Upgraded")
       expect(HostVulnerabilityEvaluation.find_by!(host:)).to have_attributes(state: "not_evaluated", evaluated_at: evaluated_on + 2.days, kept_from: [ evaluated_on, "Ubuntu:26.04:LTS" ])
-      get "/"
-      expect(fleet_cells(host)[5].last(3)).to eq([ "1 finding kept", "from 2026-11-30,", "not re-checked" ])
+      get "/hosts"
+      expect(fleet_cell(host, "exposure")).to end_with("1 finding kept from 2026-11-30, not re-checked")
       get "/risk"
       expect(risk_row).to eq("Releases outside the fleet profile. Findings kept from each host's last evaluation as Ubuntu 26.04 LTS (2026-11-30), not re-checked")
       get "/hosts/#{host.id}/vulnerabilities"
       expect(words(page.at_css("#not_evaluated"))).to include("The 1 finding below is kept from its last evaluation as Ubuntu 26.04 LTS (2026-11-30 06:10 UTC) and is not re-checked")
-      expect(page.css("#bucket_strip .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
-      expect(page.css("#bucket_strip .act").map { |n| words(n) }).to eq([ "Check by hand", "None then", "Watch", "Nothing to do" ])
+      expect(page.css("#bucket_sections .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
+      expect(page.css("#bucket_sections .act").map { |n| words(n) }).to eq([ "Check by hand", "None then", "Watch", "Nothing to do" ])
 
       # The next release that is in the profile: evaluated, and nothing is kept from before.
       record_inventory(host, os: ubuntu_os)
       VulnerabilityMatcher.match!([ host.id ], now: evaluated_on + 3.days)
       expect(HostVulnerabilityEvaluation.find_by!(host:)).to have_attributes(state: "evaluated", kept_from_at: nil, kept_from_ecosystem: nil)
       get "/hosts/#{host.id}/vulnerabilities"
-      expect(page.at_css("#bucket_strip").text).not_to include("re-checked", "Check by hand")
+      expect(page.at_css("#bucket_sections").text).not_to include("re-checked", "Check by hand")
     end
 
     it "gives the first and last day of several hosts, no release when they differ, and says how many have no date" do
@@ -328,11 +293,11 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
     end
 
     it "gives no date for a host never evaluated, or that stopped being evaluated before the date was stored" do
-      get "/"
-      expect(fleet_cells(sandbox)[5].last(3)).to eq([ "3 findings kept", "from its last evaluation,", "not re-checked" ])
+      get "/hosts"
+      expect(fleet_cell(sandbox, "exposure")).to end_with("3 findings kept from its last evaluation, not re-checked")
       get "/hosts/#{sandbox.id}/vulnerabilities"
       expect(words(page.at_css("#not_evaluated"))).to include("kept from its last evaluation and are not re-checked")
-      expect(page.css("#bucket_strip .what").map { |n| words(n) }.uniq).to eq([ "from its last evaluation, not re-checked" ])
+      expect(page.css("#bucket_sections .what").map { |n| words(n) }.uniq).to eq([ "from its last evaluation, not re-checked" ])
       never = enrolled_host(name: "Never", hostname: "never.example.lan").first
       2.times { VulnerabilityMatcher.match!([ never.id ]) }
       expect(HostVulnerabilityEvaluation.find_by!(host: never).kept_from).to eq([ nil, nil ])
@@ -358,12 +323,12 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       expect(kept.call).to eq(from)
       get "/hosts/#{host.id}/vulnerabilities"
       expect(words(page.at_css("#not_evaluated"))).to include("They were last checked as Ubuntu 26.04 LTS (2026-11-30 06:10 UTC).")
-      expect(page.css("#bucket_strip .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
+      expect(page.css("#bucket_sections .what").map { |n| words(n) }.uniq).to eq([ "as of 2026-11-30, not re-checked" ])
     end
 
     it "gives the day in UTC, as every time here" do
       host = upgraded_host("Late", at: Time.utc(2026, 11, 30, 23, 30))
-      late, early = [ "Pacific/Auckland", "America/Los_Angeles" ].map { |zone| Time.use_zone(zone) { get("/") && fleet_cells(host)[5][-2] } }
+      late, early = [ "Pacific/Auckland", "America/Los_Angeles" ].map { |zone| Time.use_zone(zone) { get("/hosts") && fleet_cell(host, "exposure")[/from [^,]+,/] } }
       expect([ late, early ]).to eq([ "from 2026-11-30," ] * 2)
       expect(ExposureHelper.instance_method(:kept_date).bind_call(Object.new, Time.utc(2026, 11, 30, 23, 30).in_time_zone("Pacific/Auckland"))).to eq("2026-11-30")
       expect(ExposureHelper.instance_method(:kept_date).bind_call(Object.new, Time.utc(2026, 11, 30, 0, 30).in_time_zone("America/Los_Angeles"))).to eq("2026-11-30")
@@ -395,7 +360,7 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       expect(capture_sql { get "/data-sources" }.size).to eq(statements)
       expect(hosts_cell(ecosystem_row("Debian:13"))).to eq([ "Not known yet", "at least", "0 hosts", "(2 hosts not counted yet)" ])
       expect(hosts_cell(ecosystem_row("Ubuntu:26.04:LTS"))).to eq([ "Not known yet", "at least", "0 hosts", "(2 hosts not counted yet)" ])
-      expect(ecosystem_row("Debian:13").at_css("td:last-child a")["href"]).to eq("/compliance?distribution=debian-13")
+      expect(ecosystem_row("Debian:13").at_css("td:last-child a")["href"]).to eq("/compliance/hosts?distribution=debian-13")
       expect(hosts_cell(tracker_row("trixie"))).to eq([ "Not known yet", "at least", "0 hosts", "(2 hosts not counted yet)" ])
       SummaryDistributionBackfill.run!
       get "/data-sources"
@@ -425,7 +390,7 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
         [ "Not in the fleet profile", "1", "0", "0", "0", "3", "0", "Not evaluated", "Releases outside the fleet profile. Findings kept from each host's last evaluation, not re-checked" ],
         [ "Not reported", "1", "0", "0", "0", "0", "0", "Not evaluated", "No inventory names the distribution, or it is the previous machine's while a re-enrollment is pending or not yet reported" ]
       ])
-      expect(page.css("#by_distribution tbody th a").map { |a| a["href"] }).to eq(%w[/?distribution=debian-13 /?distribution=ubuntu-26.04 /?distribution=not_in_profile /?distribution=not_reported])
+      expect(page.css("#by_distribution tbody th a").map { |a| a["href"] }).to eq(%w[/hosts?distribution=debian-13 /hosts?distribution=ubuntu-26.04 /hosts?distribution=not_in_profile /hosts?distribution=not_reported])
       expect(cell_words(page.at_css("#by_distribution tfoot tr"))).to eq([ "All", "4", "2", "1", "1", "4", "0" ])
       strip = page.css("#fleet_buckets > a .count").map { |c| c.text.delete(",").to_i }
       expect(strip).to eq([ 1, 1, 4, 0 ])
@@ -486,9 +451,9 @@ RSpec.describe "Distributions in the fleet views", :signed_in, type: :request do
       row = page.css("#by_distribution tbody tr").find { |tr| tr.at_css("th").text == "Not known yet" }
       expect(row.at_css("th a")).to be_nil
       expect(cell_words(row)).to eq([ "Not known yet", "1", "1", "0", "1", "0", "0", "Being copied into the summaries after the upgrade; not counted by distribution yet" ])
-      get "/"
-      expect(fleet_cells(ubuntu)[3]).to eq([ "Not known yet", "Baseline not known" ])
-      expect(page.at_css("tr#row_host_#{ubuntu.id} td:nth-child(4) .unavailable")).to be_present
+      get "/hosts"
+      expect(fleet_cell(ubuntu, "distribution")).to eq("Not known yet Baseline not known")
+      expect(page.at_css("tr#row_host_#{ubuntu.id} .c-distribution .unavailable")).to be_present
     end
 
     it "names quick wins by the distribution's name, by source package and distribution" do

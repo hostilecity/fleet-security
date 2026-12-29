@@ -13,29 +13,25 @@ class HostsController < ApplicationController
   REPORT_REQUEST_LIMIT = 10
 
   def index
-    @fleet = FleetList.new(params.permit(:q, :tag, :status, :distribution, :baseline, :recovery, :vulns, :restarts, :terminated, :sort, :dir, :after, :before))
+    @fleet = FleetList.new(params.permit(*FleetList::PARAMS))
+    @layout = FleetLayout.of(current_operator)
     @hosts = @fleet.hosts
-    @tallies = FleetList.tallies(by_distribution: @fleet.distribution_only?) # the status strip, and the hosts per distribution (UB-DASH)
-    @counts = @tallies.statuses
-    # "Likely terminated" (#343): the rows' flag and the note under the counts, from one cutoff; nil while the flag is off.
+    # "Likely terminated" (#343): the rows' flag, the count and its warning, from one cutoff; nil while the flag is off.
     @terminated_after = LikelyTerminated.after
-    @terminated_cutoff = LikelyTerminated.cutoff(after: @terminated_after)
-    @likely_terminated = LikelyTerminated.count(cutoff: @terminated_cutoff)
-    # Review of #345, S2: the warning when half of the active hosts are flagged, from the counts already read.
-    @terminated_active = LikelyTerminated.active_in(@counts)
-    @terminated_widespread = LikelyTerminated.widespread?(@likely_terminated, @terminated_active)
-    @total = @fleet.filtered? ? @fleet.total(@tallies) : @counts.values.sum
+    @terminated_cutoff = LikelyTerminated.cutoff(now: @fleet.now, after: @terminated_after)
+    @counts = FleetList.view_counts(terminated_before: @terminated_cutoff, now: @fleet.now) # the views' tabs, and what the notes say
+    @total = @fleet.total(@counts)
+    @saved_views = current_operator.saved_views.on(FleetLayout::PAGE).to_a
+    @current_view = @saved_views.find { |view| view.shown_by?(@fleet, asked: params[:view]) }
     @tags = FleetList.tags
     @awaiting_approval = OnboardingRequest.awaiting.count
-    @advisory_freshness = Advisories::Freshness.statuses
-    # The compliance panel and the two compliance columns (P2-D05, owner decision Q8); only active hosts are tracked.
-    @compliance = FleetCompliance.rows_for(@hosts.select { |host| host.enrollment_state == "active" })
-    @compliance_totals = FleetCompliance.totals
+    @compliance = FleetCompliance.rows_for(@hosts.select { |host| host.enrollment_state == "active" }) # only active hosts are tracked
     @rules_defined = CisRule.exists?
     # The Exposure and Work cells' honesty rules (VT-SCORES #262), read once a page.
-    @signal_statuses = Signals::Freshness.statuses
-    @scores = { sources: { signals: @signal_statuses, trackers: DebianTriage::Freshness.statuses, advisories: @advisory_freshness }, badges: Setting.vulnerability_badges, package_interval: ReportSchedule.intervals.fetch("packages"),
-                advisories_stale: Advisories::Freshness.stale_by_profile(@advisory_freshness) }
+    @advisory_freshness = Advisories::Freshness.statuses
+    @scores = { sources: { signals: Signals::Freshness.statuses, trackers: DebianTriage::Freshness.statuses, advisories: @advisory_freshness },
+                badges: Setting.vulnerability_badges, package_interval: ReportSchedule.intervals.fetch("packages") }
+    @task_limit = TaskSettings.max_hosts_per_batch
   end
 
   def show
@@ -48,6 +44,7 @@ class HostsController < ApplicationController
     @report_requests = @host.report_requests.includes(:requested_by).order(requested_at: :desc, id: :desc).limit(REPORT_REQUEST_LIMIT)
     @availability = ReportRequests.availability(host: @host)
     load_update_history
+    load_next_actions
   end
 
   # Pre-register a host for an unattended install (P1-D04, DEC-17): the host is created pending with a
@@ -81,6 +78,27 @@ class HostsController < ApplicationController
   def host_params = params.expect(host: FIELDS)
 
   def editable_host = Host.in_fleet.find(params[:id]) # retired hosts are kept as they were
+
+  # The exploitation signals' freshness, read before the summary, so a re-check that commits in between never leaves an old count beside
+  # "nothing waits" (HostVulnerabilitiesController, review of #352, N2). Only the host's own page shows it.
+  def load_host_tab
+    @signals = Signals::Freshness.statuses
+    super
+  end
+
+  # Why the host has its tier and what changed (UX-HOST #543), for a host in any state, and Do next for an active one: nothing can be done from here on another.
+  def load_next_actions
+    @activity = HostActivity.new(@host, summary: @summary)
+    scored = @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
+    active = @host.enrollment_state == "active"
+    open = HostOpenFindings.new(@host.id, high: false, acting: false) if scored || active # read once for both, as on the Vulnerabilities tab
+    @exposure = HostExposure.new(@host.id, open:) if scored
+    return unless active
+
+    @decisions = HostDecisions.new(@host.id)
+    @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions, open:),
+                                          profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff))
+  end
 
   # Newest first, each with the changes from the snapshot before it.
   def history

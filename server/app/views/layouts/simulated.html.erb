@@ -3,10 +3,11 @@
 <% fleet = { script_name: LoadTest::SimulatedPage::ROOT } %>
 <% place = request.path.delete_prefix(LoadTest::SimulatedPage::ROOT) %>
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="<%= theme %>">
   <head>
     <title><%= [ @heading.presence, "Simulated fleet" ].compact.join(" · ") %></title>
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <meta name="color-scheme" content="<%= ThemeHelper::COLOR_SCHEMES.fetch(theme) %>">
     <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
     <%= stylesheet_link_tag :app %>
     <% unless content_for?(:still) %><%= javascript_include_tag "load_test_refresh", defer: true %><% end %>
@@ -18,8 +19,9 @@
     <header class="bar simulated">
       <%= link_to root_path(fleet), class: "brand" do %><span class="brand-lamp" aria-hidden="true"></span>Simulated fleet<% end %>
       <nav aria-label="Main">
-        <%# The dashboard's own menu, in its words and order, without what changes things (LoadTest::ReadOnly::PAGES). %>
-        <% [ [ "Hosts", root_path(fleet), %r{\A/?\z|\A/hosts\b} ], [ "Findings", risk_path(fleet), %r{\A/risk/?\z} ], [ "Decisions", risk_decisions_path(fleet), %r{\A/risk/decisions\b} ],
+        <%# The dashboard's own menu, in its words and order, without what changes things and what a test has none of: exceptions
+            and alerts (LoadTest::ReadOnly::PAGES). %>
+        <% [ [ "Overview", root_path(fleet), %r{\A/?\z} ], [ "Hosts", hosts_path(fleet), %r{\A/hosts\b} ], [ "Findings", risk_path(fleet), %r{\A/risk/?\z} ], [ "CVEs", cves_path(fleet), %r{\A/cves\b} ], [ "Decisions", risk_decisions_path(fleet), %r{\A/risk/decisions\b} ],
              [ "Results", compliance_path(fleet), %r{\A/compliance\b} ], [ "Rules", rules_path(fleet), %r{\A/rules\b} ], [ "Tasks", tasks_path(fleet), %r{\A/tasks\b} ], [ "Agents", agents_path(fleet), %r{\A/agents\b} ],
              [ "Data sources", data_sources_path(fleet), %r{\A/data-sources\b} ], [ "Audit log", audit_path(fleet), %r{\A/audit\b} ] ].each do |name, path, places| %>
           <%= link_to name, path, "aria-current": ("page" if place.match?(places)) %>

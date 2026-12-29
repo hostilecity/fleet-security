@@ -307,6 +307,16 @@
             }
           },
           {
+            "name": "cisa_due_before",
+            "in": "query",
+            "required": false,
+            "description": "Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
             "name": "package",
             "in": "query",
             "required": false,
@@ -461,6 +471,56 @@
             "schema": {
               "type": "string",
               "pattern": "^[0-9]{1,18}$"
+            }
+          },
+          {
+            "name": "owner",
+            "in": "query",
+            "required": false,
+            "description": "Hosts with this owner, in any case, or not_set. With all=true only, as the three below.",
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            }
+          },
+          {
+            "name": "environment",
+            "in": "query",
+            "required": false,
+            "description": "Hosts in this environment, or not_set.",
+            "schema": {
+              "type": "string",
+              "maxLength": 32
+            }
+          },
+          {
+            "name": "criticality",
+            "in": "query",
+            "required": false,
+            "description": "Hosts of this criticality, or not_set.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "low",
+                "normal",
+                "high",
+                "critical",
+                "not_set"
+              ]
+            }
+          },
+          {
+            "name": "internet_exposed",
+            "in": "query",
+            "required": false,
+            "description": "Hosts said to be reachable from the internet or not, or not_set.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false",
+                "not_set"
+              ]
             }
           }
         ],
@@ -783,6 +843,82 @@
         }
       }
     },
+    "/hosts/{id}/context": {
+      "patch": {
+        "operationId": "setHostContext",
+        "summary": "Set your host's owner, environment, criticality and internet exposure",
+        "description": "Scope: `hosts:context`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "hosts:context"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "The host's id.",
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/host-context.request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Host response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/host.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "404": {
+            "$ref": "#/components/responses/error-404"
+          },
+          "409": {
+            "$ref": "#/components/responses/error-409"
+          },
+          "413": {
+            "$ref": "#/components/responses/error-413"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
     "/hosts/{id}/enrollment_token": {
       "post": {
         "operationId": "issueEnrollmentToken",
@@ -941,6 +1077,16 @@
                 "true",
                 "false"
               ]
+            }
+          },
+          {
+            "name": "cisa_due_before",
+            "in": "query",
+            "required": false,
+            "description": "Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out.",
+            "schema": {
+              "type": "string",
+              "format": "date"
             }
           },
           {
@@ -3732,6 +3878,7 @@
                 "bucket",
                 "rule",
                 "known_exploited",
+                "kev",
                 "listening",
                 "needs_ubuntu_pro"
               ],
@@ -3868,6 +4015,49 @@
                   ],
                   "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
                 },
+                "kev": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cve_id",
+                      "date_added",
+                      "due_date",
+                      "known_ransomware"
+                    ],
+                    "properties": {
+                      "cve_id": {
+                        "type": "string",
+                        "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+                      },
+                      "date_added": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "due_date": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date",
+                        "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
+                      },
+                      "known_ransomware": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "enum": [
+                          true,
+                          null
+                        ],
+                        "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
+                      }
+                    }
+                  },
+                  "description": "What CISA's catalog says of those of cve_ids it lists, read now: a change of it alone is not a change of the finding. Empty is not proof that none is exploited: see known_exploited and the caveats."
+                },
                 "listening": {
                   "enum": [
                     "network",
@@ -3974,6 +4164,51 @@
             "updated_since": {
               "type": "null"
             }
+          }
+        }
+      },
+      "host-context.request": {
+        "title": "Host context request",
+        "description": "Body of PATCH /api/operator/v1/hosts/:id/context (scope hosts:context, #558): what the host is for. A field that is left out keeps its value; null clears it. Unknown fields are refused (422 invalid_request).",
+        "type": "object",
+        "minProperties": 1,
+        "properties": {
+          "owner": {
+            "description": "Who is responsible for the host: a team, a person or an address, at most 100 characters, no control or invisible characters. Runs of spaces, tabs and line breaks become one space, and those around it are removed. null is not set.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "environment": {
+            "description": "Your own name for the host's environment, such as production or lab: 1 to 32 lowercase letters, digits, - or _ (lowercased, spaces made -, as a tag). null is not set.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "criticality": {
+            "description": "How much the host matters. null is not set, which is not low.",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "critical",
+              null
+            ]
+          },
+          "internet_exposed": {
+            "description": "Whether the host can be reached from the internet, as you know it: the server does not test it. null is not set, which is not false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },
@@ -4156,6 +4391,7 @@
                 "bucket",
                 "rule",
                 "known_exploited",
+                "kev",
                 "listening",
                 "needs_ubuntu_pro"
               ],
@@ -4291,6 +4527,49 @@
                     "null"
                   ],
                   "description": "Whether a CVE of it is in CISA's Known Exploited Vulnerabilities catalog, as last triaged; null with no bucket."
+                },
+                "kev": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cve_id",
+                      "date_added",
+                      "due_date",
+                      "known_ransomware"
+                    ],
+                    "properties": {
+                      "cve_id": {
+                        "type": "string",
+                        "pattern": "^CVE-[0-9]{4}-[0-9]{4,19}$"
+                      },
+                      "date_added": {
+                        "type": "string",
+                        "format": "date"
+                      },
+                      "due_date": {
+                        "type": [
+                          "string",
+                          "null"
+                        ],
+                        "format": "date",
+                        "description": "The date CISA sets for US federal agencies, not a deadline of yours. null when the catalog gives none."
+                      },
+                      "known_ransomware": {
+                        "type": [
+                          "boolean",
+                          "null"
+                        ],
+                        "enum": [
+                          true,
+                          null
+                        ],
+                        "description": "true: CISA knows of its use in ransomware campaigns. null: not known. Never false: the catalog has no word for no."
+                      }
+                    }
+                  },
+                  "description": "What CISA's catalog says of those of cve_ids it lists, read now: a change of it alone is not a change of the finding. Empty is not proof that none is exploited: see known_exploited and the caveats."
                 },
                 "listening": {
                   "enum": [
@@ -4626,7 +4905,11 @@
               "last_seen_at",
               "tags",
               "managed",
-              "distribution"
+              "distribution",
+              "owner",
+              "environment",
+              "criticality",
+              "internet_exposed"
             ],
             "properties": {
               "id": {
@@ -4748,6 +5031,41 @@
                     }
                   }
                 }
+              },
+              "owner": {
+                "description": "Who is responsible for the host, as an operator or a tool set it. null when not set.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "environment": {
+                "description": "The host's environment, in the organisation's own words. null when not set.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "criticality": {
+                "description": "How much the host matters. null when not set: do not read it as low.",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "critical",
+                  null
+                ]
+              },
+              "internet_exposed": {
+                "description": "Whether the host is said to be reachable from the internet; the server does not test it. null when not set: do not read it as false.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               }
             }
           },
@@ -4774,7 +5092,7 @@
       },
       "host.response": {
         "title": "Host response",
-        "description": "Body of GET /api/operator/v1/hosts/:id (scope hosts:read, any host, retired included) and of POST .../retire (200). Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
+        "description": "Body of GET /api/operator/v1/hosts/:id (scope hosts:read, any host, retired included) and of POST .../retire and PATCH .../context (200). Never the machine identifier (owner, 2026-12-04) or anything about an agent credential.",
         "type": "object",
         "additionalProperties": false,
         "required": [
@@ -4795,7 +5113,11 @@
               "last_seen_at",
               "tags",
               "managed",
-              "distribution"
+              "distribution",
+              "owner",
+              "environment",
+              "criticality",
+              "internet_exposed"
             ],
             "properties": {
               "id": {
@@ -4917,6 +5239,41 @@
                     }
                   }
                 }
+              },
+              "owner": {
+                "description": "Who is responsible for the host, as an operator or a tool set it. null when not set.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "environment": {
+                "description": "The host's environment, in the organisation's own words. null when not set.",
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1,
+                "maxLength": 32
+              },
+              "criticality": {
+                "description": "How much the host matters. null when not set: do not read it as low.",
+                "enum": [
+                  "low",
+                  "normal",
+                  "high",
+                  "critical",
+                  null
+                ]
+              },
+              "internet_exposed": {
+                "description": "Whether the host is said to be reachable from the internet; the server does not test it. null when not set: do not read it as false.",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
               }
             }
           }
@@ -4949,7 +5306,11 @@
                 "last_seen_at",
                 "tags",
                 "managed",
-                "distribution"
+                "distribution",
+                "owner",
+                "environment",
+                "criticality",
+                "internet_exposed"
               ],
               "properties": {
                 "id": {
@@ -5071,6 +5432,41 @@
                       }
                     }
                   }
+                },
+                "owner": {
+                  "description": "Who is responsible for the host, as an operator or a tool set it. null when not set.",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 100
+                },
+                "environment": {
+                  "description": "The host's environment, in the organisation's own words. null when not set.",
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "minLength": 1,
+                  "maxLength": 32
+                },
+                "criticality": {
+                  "description": "How much the host matters. null when not set: do not read it as low.",
+                  "enum": [
+                    "low",
+                    "normal",
+                    "high",
+                    "critical",
+                    null
+                  ]
+                },
+                "internet_exposed": {
+                  "description": "Whether the host is said to be reachable from the internet; the server does not test it. null when not set: do not read it as false.",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
                 }
               }
             }
@@ -5124,6 +5520,43 @@
             "description": "At most 10,000 characters.",
             "type": "string",
             "maxLength": 10000
+          },
+          "owner": {
+            "description": "Who is responsible for the host: a team, a person or an address, at most 100 characters, no control or invisible characters. Runs of spaces, tabs and line breaks become one space, and those around it are removed. null is not set.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 100,
+            "pattern": "\\S"
+          },
+          "environment": {
+            "description": "Your own name for the host's environment, such as production or lab: 1 to 32 lowercase letters, digits, - or _ (lowercased, spaces made -, as a tag). null is not set.",
+            "type": [
+              "string",
+              "null"
+            ],
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "\\S"
+          },
+          "criticality": {
+            "description": "How much the host matters. null is not set, which is not low.",
+            "enum": [
+              "low",
+              "normal",
+              "high",
+              "critical",
+              null
+            ]
+          },
+          "internet_exposed": {
+            "description": "Whether the host can be reached from the internet, as you know it: the server does not test it. null is not set, which is not false.",
+            "type": [
+              "boolean",
+              "null"
+            ]
           }
         }
       },

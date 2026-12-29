@@ -48,12 +48,12 @@ RSpec.describe "Simulated fleet", type: :request do
       root = "/load-test/fleet"
       get "#{root}/hosts/1/packages?q=1"
       expect(page.css("header nav a").to_h { |link| [ link.text, link["href"] ] }).to eq(
-        "Hosts" => "#{root}/", "Findings" => "#{root}/risk", "Decisions" => "#{root}/risk/decisions", "Results" => "#{root}/compliance", "Rules" => "#{root}/rules", "Tasks" => "#{root}/tasks",
+        "Overview" => "#{root}/", "Hosts" => "#{root}/hosts", "Findings" => "#{root}/risk", "CVEs" => "#{root}/cves", "Decisions" => "#{root}/risk/decisions", "Results" => "#{root}/compliance", "Rules" => "#{root}/rules", "Tasks" => "#{root}/tasks",
         "Agents" => "#{root}/agents", "Data sources" => "#{root}/data-sources", "Audit log" => "#{root}/audit"
       )
       real = NavigationHelper::NAVIGATION.flat_map(&:entries).map(&:label)
-      expect(page.css("header nav a").map(&:text)).to eq(real - [ "Load test", "Settings" ]) # the real menu's words and order
-      { root => "Hosts", "#{root}/hosts/1" => "Hosts", "#{root}/risk" => "Findings", "#{root}/risk/decisions" => "Decisions", "#{root}/data-sources/imports/1" => "Data sources", "#{root}/x" => nil }.each do |path, entry|
+      expect(page.css("header nav a").map(&:text)).to eq(real - [ "Exceptions", "Alerts", "Load test", "Settings" ]) # the real menu's words and order
+      { root => "Overview", "#{root}/hosts/1" => "Hosts", "#{root}/risk" => "Findings", "#{root}/risk/decisions" => "Decisions", "#{root}/data-sources/imports/1" => "Data sources", "#{root}/x" => nil }.each do |path, entry|
         get path
         expect(page.at_css("[aria-current]")&.text).to eq(entry), path
       end

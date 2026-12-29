@@ -1,0 +1,4 @@
+<section aria-labelledby="data_h" id="data">
+  <div class="group-head"><h2 id="data_h">Data</h2><%= link_to "Data sources", data_sources_path, class: "small" %></div>
+  <dl class="kv"><% data_rows(freshness, now).each do |name, value, current| %><dt><%= name.upcase_first %></dt><dd><% if current %><%= value %><% else %><span class="lamp stale"><%= value %></span><% end %></dd><% end %></dl>
+</section>

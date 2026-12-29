@@ -130,9 +130,10 @@ module FleetDemo
         "status" => status, "justification" => ("vulnerable_code_not_present" if status == "not_affected"), "status_notes" => words }.compact
     end
 
+    # Some with known use in ransomware, by the id's last digit.
     def kev_entry(cve, added, product)
       { "cveID" => cve, "vendorProject" => "Demo", "product" => product, "vulnerabilityName" => "Demo", "dateAdded" => added.to_date.iso8601,
-        "shortDescription" => NOTE, "requiredAction" => "Apply updates.", "dueDate" => (added.to_date + 21).iso8601, "knownRansomwareCampaignUse" => "Unknown", "notes" => "", "cwes" => [] }
+        "shortDescription" => NOTE, "requiredAction" => "Apply updates.", "dueDate" => (added.to_date + 21).iso8601, "knownRansomwareCampaignUse" => (cve[-1].to_i.odd? ? "Known" : "Unknown"), "notes" => "", "cwes" => [] }
     end
 
     private_class_method :data, :fixed_entries, :package, :pro_package, :statement, :kev_entry

@@ -1,0 +1,34 @@
+<% content_for :title, @cve.cve_id %>
+<%# A CVE the advisory data does not name (CVE-SEARCH #554, FR-6.4; approved mockup cve-not-known.html): no host is called affected
+    or not affected, and the page says that this is no proof of safety. %>
+<% withdrawn = @cve.advisories.select(&:withdrawn?) %>
+<%= crumbs([ "CVEs", cves_path ]) %>
+<div class="page-head"><div><h1><span class="mono"><%= @cve.cve_id %></span></h1></div></div>
+<div class="notice unknown" role="note" id="not_known"><p><strong>Not known.</strong>
+  <% if withdrawn.any? %>The advisory data named this CVE, but <%= withdrawn.size == 1 ? "that advisory was" : "those advisories were" %> withdrawn on <%= cve_date(withdrawn.map(&:withdrawn_at).max) %>, so no host can be called affected or not affected.
+  <% else %>The advisory data does not name this CVE, so no host can be called affected or not affected.<% end %>
+  This does not mean the fleet is safe.</p></div>
+<div class="columns">
+  <section class="section" aria-labelledby="next_h">
+    <div class="section-head"><h2 id="next_h">What to do</h2></div>
+    <ol class="next">
+      <li><span class="place" aria-hidden="true">1</span><div><p class="what">Look again after the next import</p><p class="why"><%= cve_refresh_words %></p></div><%= link_to "Refresh now", data_sources_path, class: "btn quiet" %></li>
+      <li><span class="place" aria-hidden="true">2</span><div><p class="what">Check the distributions</p><p class="why">They may not have published an advisory yet.</p></div>
+        <span class="actions"><% cve_distribution_links(@cve.cve_id).each do |name, url| %><%= link_to name, url, class: "btn quiet", rel: "noopener noreferrer", target: "_blank" %><% end %></span></li>
+      <li><span class="place" aria-hidden="true">3</span><div><p class="what">Check the number</p><p class="why">A mistyped id gives this answer too.</p></div></li>
+    </ol>
+  </section>
+  <section class="section" aria-labelledby="searched_h">
+    <div class="section-head"><h2 id="searched_h">What was searched</h2></div>
+    <dl class="facts ends" id="searched">
+      <% @cve.data.each do |source| %>
+        <dt><%= Ecosystems.distribution_name(source.ecosystem) %> advisories</dt>
+        <dd><% if source.updated_at.nil? %><span class="stale-word">Never imported</span><% elsif source.stale %><span class="stale-word">Out of date, <%= seen_ago(source.updated_at) %></span><% else %><%= seen_ago(source.updated_at) %><% end %></dd>
+      <% end %>
+      <% { Signals::KEV => @cve.kev && "Listed on #{cve_date(@cve.kev.date_added.to_time(:utc))}", Signals::EPSS => @cve.epss && cve_percent(@cve.epss.score) }.each do |signal, listed| %>
+        <dt><%= signal_name(signal) %></dt><dd><%= cve_signal_fact(@signals.fetch(signal), listed, "Not listed") %></dd>
+        <% if signal == Signals::KEV %><% kev_facts(@cve.kev).each do |name, value| %><dt><%= name %></dt><dd><%= value %></dd><% end %><% end %>
+      <% end %>
+    </dl>
+  </section>
+</div>

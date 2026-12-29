@@ -8,7 +8,7 @@
   },
   "kind": "host.offline",
   "severity": "high",
-  "url": "https://fleet.example.com/?status=offline",
+  "url": "https://fleet.example.com/hosts?status=offline",
   "first_event_at": "2026-12-27T10:00:41Z",
   "last_event_at": "2026-12-27T10:00:41Z",
   "event_count": 1,

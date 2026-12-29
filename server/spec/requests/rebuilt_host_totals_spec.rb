@@ -38,14 +38,14 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
     expect(listed).to eq([ hosts.map(&:id).sort, 3 ])
 
     # Active hosts are the evaluated and the not evaluated ones; the open findings are the sum of each active host's.
-    totals = FleetCompliance.totals
-    expect([ totals.hosts, totals.vulns_evaluated, totals.vulns_not_evaluated ]).to eq([ fleet_active, vulns ? 3 : 2, active && !vulns ? 1 : 0 ])
-    expect([ totals.cis_evaluated, totals.cis_failed ]).to eq([ cis ? 3 : 2, 1 + failed ])
-    expect(totals.vulns_open).to eq(1 + (active ? open : 0))
-    expect(totals.vulns_open).to eq(VulnerabilityFinding.active.joins(:host).where(hosts: { enrollment_state: "active" }).count)
-    expect(totals.buckets.values.sum).to eq(totals.vulns_open)
+    checks = FleetCompliance.cis_totals
+    expect([ checks.hosts, checks.cis_evaluated, checks.cis_failed ]).to eq([ fleet_active, cis ? 3 : 2, 1 + failed ])
     risk = FleetRisk.new.totals
-    expect([ risk.hosts, risk.evaluated, risk.not_evaluated, risk.open ]).to eq([ totals.hosts, totals.vulns_evaluated, totals.vulns_not_evaluated, totals.vulns_open ])
+    expect([ risk.hosts, risk.evaluated, risk.not_evaluated, risk.open ]).to eq([ fleet_active, vulns ? 3 : 2, active && !vulns ? 1 : 0, 1 + (active ? open : 0) ])
+    expect(risk.open).to eq(VulnerabilityFinding.active.joins(:host).where(hosts: { enrollment_state: "active" }).count)
+    overview = FleetOverview.new.totals
+    expect([ overview.hosts, overview.evaluated, overview.open, overview.cis_hosts ]).to eq([ risk.hosts, risk.evaluated, risk.open, checks.cis_evaluated ])
+    expect(FleetOverview::BUCKETS.keys.sum { |bucket| overview.public_send(bucket) }).to eq(risk.open)
     groups = FleetRisk.new.by_distribution.values
     expect([ groups.sum(&:hosts), groups.sum(&:open), groups.sum(&:not_evaluated) ]).to eq([ risk.hosts, risk.open, risk.not_evaluated ])
 
@@ -85,9 +85,9 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
 
   # The words that say it is being rebuilt, on each page that lists the VM as active and not evaluated.
   def expect_said(cis:, vulns:)
-    reasons = page(root_path).css("#row_host_#{vm.id} .reason-line").map(&:text)
-    expect(reasons).to eq([ words ] * [ cis, vulns ].count(false))
-    expect(page(compliance_path).text.scan(words).size).to eq(cis ? 0 : 1)
+    reasons = page(hosts_path).css("#row_host_#{vm.id} .sub").map(&:text)
+    expect(reasons.count(words)).to eq([ cis, vulns ].count(false))
+    expect(page(compliance_hosts_path).text.scan(words).size).to eq(cis ? 0 : 1)
     tiles = page(host_path(vm))
     expect(tiles.at_css("#glance_cis").text.include?(CisEvaluation::REENROLLED)).to eq(!cis)
     expect(tiles.at_css("#glance_exposure").text.include?(HostEvidence::DETAIL)).to eq(!vulns)
@@ -99,10 +99,10 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
 
     token = Enrollment::IssueToken.call(host: vm, actor: Audit::SYSTEM)
     expect_totals(active: false, cis: false, vulns: false, open: 1, failed: 0)
-    row = page(root_path).at_css("#row_host_#{vm.id}").text
+    row = page(hosts_path).at_css("#row_host_#{vm.id}").text
     expect(row).to include("Pending enrollment")
     expect(row.scan("Not tracked").size).to eq(3)
-    expect(page(compliance_path).at_css("main").text).not_to include(vm.hostname)
+    expect(page(compliance_hosts_path).at_css("main").text).not_to include(vm.hostname)
 
     Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.1.0", schema_version: 1)
     expect_totals(active: true, cis: false, vulns: false, open: 1, failed: 0)
@@ -157,6 +157,7 @@ RSpec.describe "A rebuilt host in the fleet's counts and filters", :signed_in, t
     pages.call
     expect_said(cis: false, vulns: false)
     # The CIS, exposure and work cells.
-    expect(page(root_path).css("#row_host_#{vm.id} td.wraps").map { |cell| cell.text.squish }).to eq([ "Not evaluated#{words}", "Not evaluated#{words}", "Not known" ])
+    row = page(hosts_path).at_css("#row_host_#{vm.id}")
+    expect(%w[cis exposure work].map { |column| row.at_css(".c-#{column}").text.squish }).to eq([ "Not known #{words}", "Not evaluated #{words}", "Not known" ])
   end
 end

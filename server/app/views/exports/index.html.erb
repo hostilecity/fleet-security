@@ -1,0 +1,4 @@
+<% content_for :title, "Exports" %>
+<%= crumbs([ "Settings", settings_path ]) %>
+<div class="page-head"><div><h1>Exports</h1><p>Files you asked for. Each is kept for 24 hours, and only you can download it.</p></div></div>
+<%= render "exports/list", exports: @exports, tick: 0 %>

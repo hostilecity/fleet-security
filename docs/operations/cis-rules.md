@@ -30,9 +30,9 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
 ```sh
-bin/rails rules:import FILE=config/rules/debian-13.yml
-bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
-bin/rails rules:list
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
+docker exec fleet-cmdb bin/rails rules:list
 ```
 
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:
@@ -229,20 +229,22 @@ The Level 2 and our own rules are kept because `debian-13.yml` has the same rule
 
 An exception says that a rule does not fit one host, or every host with a tag, until a day, and why ([ADR 0044](../decisions/0044-cis-exceptions.md)). The check still shows as failing there and still lowers the pass rate. It is counted as excepted beside.
 
-Until the dashboard has its pages, exceptions are kept from a shell on the server:
+In the dashboard, open **Exceptions**, or **Add exception** beside a failing check on **Results**, or under **Remediation** of a failed check on a host's Configuration tab. The form names the hosts an exception would cover before you save it. Those that need a decision (suspended, or in their last 7 days) come first in the list, and the menu shows how many there are. More than 10 in 15 minutes ask for a code from your authenticator app.
+
+The same from a shell on the server:
 
 ```sh
-bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
-bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
-bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
-bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
-bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
-bin/rails cis_exceptions:end ID=12
+docker exec fleet-cmdb bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
+docker exec fleet-cmdb bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
+docker exec fleet-cmdb bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
+docker exec fleet-cmdb bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
+docker exec fleet-cmdb bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
+docker exec fleet-cmdb bin/rails cis_exceptions:end ID=12
 ```
 
 - **A tag's exception follows the tag.** Hosts gain and lose it as their tags change, new hosts included.
-- **It ends after its last day (UTC)**, at most 365 days from the day it was made (`FLEET_CIS_EXCEPTION_MAX_DAYS`, [configuration.md](configuration.md)). To go on for longer, `replace` it.
-- **`SUSPENDED`** in the list: the rule was edited or imported with a higher severity, so its failures count in full again. `replace` accepts the new severity. `end` drops the exception.
+- **It ends after its last day (UTC)**, at most 365 days from the day it was made (`FLEET_CIS_EXCEPTION_MAX_DAYS`, [configuration.md](configuration.md)). To go on for longer, extend it on its page or `replace` it: a new exception takes its place.
+- **Suspended**: the rule was edited or imported with a higher severity, so its failures count in full again. **Review** and then **Renew exception** (`replace`) accepts the new severity. Ending it drops the exception.
 - **Only failures are excepted.** A check that is not readable stays not readable.
 - **An excepted failure raises no alert.** When its exception ends or is suspended and the check still fails, the alert comes then ([alerts.md](alerts.md)).
 - Each change is in the audit log under the rule, by "System" when made from the shell. `GET /api/operator/v1/cis-exceptions` lists them for other tools ([operator API](../api/operator/README.md#cis-exceptions-get-cis-exceptions)).

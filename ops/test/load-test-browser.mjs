@@ -62,18 +62,18 @@ await sign_in()
 async function usual() {
   await go(`${fleet}/`)
   const menu = await run(`[...document.querySelectorAll("header nav a")].map((link) => link.textContent)`)
-  check("the menu", ["Hosts", "Findings", "Decisions", "Results", "Rules", "Tasks", "Agents", "Data sources", "Audit log"], menu)
+  check("the menu", ["Overview", "Hosts", "Findings", "CVEs", "Decisions", "Results", "Rules", "Tasks", "Agents", "Data sources", "Audit log"], menu)
   const headings = { Decisions: "Decisions due", Results: "Compliance results" } // the others are their entry's word
   for (const entry of menu) {
     const path = await run(`(() => { const link = [...document.querySelectorAll("header nav a")].find((a) => a.textContent === ${JSON.stringify(entry)}); window.left = true; link.click(); return link.pathname })()`)
     await until(`the menu opens ${entry}`, 20, `${loaded(path)} && ${heading} === ${JSON.stringify(headings[entry] ?? entry)}`)
   }
-  await go(`${fleet}/`)
+  await go(`${fleet}/hosts`)
   await run(`window.left = true; document.querySelector("thead a[href]").click()`)
-  await until("a column sorts", 20, `location.search.includes("sort") && ${arrived} && document.querySelectorAll("tbody tr").length > 10`)
+  await until("a column sorts", 20, `location.search.includes("sort") && ${arrived} && document.querySelectorAll("main tbody tr[id^=row_host_]").length > 10`)
   await run(`(() => { const field = document.querySelector("main form input[name=q]"); field.value = "sim-0000007"; window.left = true; field.form.requestSubmit() })()`)
-  await until("the search finds a host", 20, `${arrived} && document.querySelectorAll("tbody tr").length === 1`)
-  await run(`window.left = true; document.querySelector("tbody a").click()`)
+  await until("the search finds a host", 20, `${arrived} && document.querySelectorAll("main tbody tr[id^=row_host_]").length === 1`)
+  await run(`window.left = true; document.querySelector("main tbody tr[id^=row_host_] a").click()`)
   await until("its page opens", 20, `${arrived} && ${heading}.includes("sim-0000007")`)
 
   // What an operator has done to a page before it refreshes. The words that the server changes are changed here, in the page.
@@ -97,23 +97,23 @@ async function usual() {
   check("the top bar", "Refreshes every 10 seconds", await run(label))
 
   // Rows that move: the page is put in another order here, and the server's comes back around the row in use.
-  await go(`${fleet}/`)
+  await go(`${fleet}/hosts`)
   await run(`(() => {
-    const rows = [...document.querySelectorAll("main tbody tr")]
+    const rows = [...document.querySelectorAll("main tbody tr[id^=row_host_]")]
     window.link = rows[4].querySelector("a")
     window.row = rows[6]
     window.names = rows.map((row) => row.id).join()
     link.focus({ preventScroll: true })
-    const words = [...row.querySelectorAll("td, th")].at(-1).firstChild; getSelection().setBaseAndExtent(words, 0, words, 3)
+    const words = row.querySelector(".sub").firstChild; getSelection().setBaseAndExtent(words, 0, words, 3)
     window.words = getSelection().toString()
     const extra = rows[9].cloneNode(true); extra.id = "row_gone"
     rows[0].parentNode.prepend(rows[8], rows[6].nextSibling ?? rows[7], extra)
     rows[0].parentNode.append(rows[0], rows[2])
     rows[3].remove()
   })()`)
-  await until("the rows are in the server's order again", 15, `[...document.querySelectorAll("main tbody tr")].map((row) => row.id).join() === window.names`)
-  check("the focus and the selected text are still with the same hosts", [true, true, true], await run(`[document.activeElement === window.link && document.querySelectorAll("main tbody tr")[4].contains(window.link),
-    getSelection().toString() === window.words && window.words.length === 3, window.row.contains(getSelection().anchorNode) && document.querySelectorAll("main tbody tr")[6] === window.row]`))
+  await until("the rows are in the server's order again", 15, `[...document.querySelectorAll("main tbody tr[id^=row_host_]")].map((row) => row.id).join() === window.names`)
+  check("the focus and the selected text are still with the same hosts", [true, true, true], await run(`[document.activeElement === window.link && document.querySelectorAll("main tbody tr[id^=row_host_]")[4].contains(window.link),
+    getSelection().toString() === window.words && window.words.length === 3, window.row.contains(getSelection().anchorNode) && document.querySelectorAll("main tbody tr[id^=row_host_]")[6] === window.row]`))
   check("nothing against the page's policy", [], problems)
   await go(packages)
   await run(`window.same = true`)
@@ -129,7 +129,7 @@ async function usual() {
   await sleep(17_000)
   check("and goes on saying that it refreshes", "Refreshes every 10 seconds", await run(label))
   execSync(THAW)
-  await until("it becomes the page once that works", 30, `${heading} === "Hosts"`)
+  await until("it becomes the page once that works", 30, `${heading} === "Overview"`)
   await go(packages)
   await run(`window.same = true`)
   await send("Network.clearBrowserCookies")

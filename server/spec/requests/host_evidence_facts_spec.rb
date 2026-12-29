@@ -66,7 +66,7 @@ RSpec.describe "Baseline evidence on the Configuration tab", :signed_in, type: :
     tab(facts: "all")
     expect(areas).not_to have_key("Ubuntu baseline")
     total = ConfigManifest.current.facts.size - 7
-    expect(page.at_css("#facts_section > p.muted").text).to start_with("#{total} facts in the latest snapshot: ").and include(" 1 unsupported,")
+    expect(page.at_css("#facts_section > .inner > p.muted").text).to start_with("#{total} facts in the latest snapshot: ").and include(" 1 unsupported,")
     expect(words(page.at_css("#facts_pager"))).to start_with("Showing all #{total} facts.")
     expect(other_facts).to eq("7 facts for other systems are not listed here: they do not apply to this host's operating system. Show the 7 facts for other systems")
 

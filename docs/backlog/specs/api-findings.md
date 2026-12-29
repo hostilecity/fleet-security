@@ -46,10 +46,11 @@ None.
 | Evaluation times and caveats | `HostComplianceRead.for_hosts`, the compliance read's own code for many hosts at once |
 | Cursors and parameters | `OperatorApi::Cursor`, `OperatorApi::V1::ListParameters` |
 
-- **Statements** (specs compare few rows with many): 13 for a page of findings, 14 with `cve=`, 22 for a CVE, 13 for packages and for CIS results, 4 for the list of hosts. A page with no host needs up to 4 fewer.
+- **Statements** (specs compare few rows with many): 14 for a page of findings (one for `kev`, #557), 15 with `cve=`, 22 for a CVE, 13 for packages and for CIS results, 4 for the list of hosts. A page with no host needs up to 4 fewer.
 - **Measured** at 3,000,000 findings on 10,000 hosts, 500 rows a page, through the whole Rack stack on two shared CPUs, median of 7: a listing 212 ms, by severity 280 ms, a filter that keeps nothing 32 ms, changes 240 ms, one host 41 ms, a CVE on every host 243 ms, and one on none of them 699 ms. The write cost is in ADR 0041.
+- **A CVE that affects no host** reads no config report since #614: what each host has that no advisory is compared with is stored as its report arrives (`host_configs.uncompared`). Measured at 4,600,000 findings on 10,000 hosts with 18 kB of facts each, every host with an apt source of its own: that count took 1.3 s before and 0.12 s now, and the whole answer takes 0.31 s, on two CPUs shared with other work.
 - **For the owner to confirm:** the wording of the two scopes on the form for a new service credential.
 
 ## Left out
 
-- Audit entries (AUDIT-STREAM), KEV due dates on findings (KEV-DETAILS), a finding's decision and exposure points, CVE search over several ids and the dashboard's page (CVE-SEARCH).
+- Audit entries (AUDIT-STREAM), KEV due dates on findings (added by [KEV-DETAILS](kev-details.md)), a finding's decision and exposure points, CVE search over several ids and the dashboard's page (CVE-SEARCH).

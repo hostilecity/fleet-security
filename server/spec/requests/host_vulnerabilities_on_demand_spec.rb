@@ -35,9 +35,10 @@ RSpec.describe "Host vulnerabilities on demand", type: :request do
     it "sends no advisory of a closed row, and each row's in a frame that loads when it is opened" do
       example
       get tab
+      expect(page.css("tr.finding")).to be_empty
       expect(response.body).not_to include("DEBIAN-CVE-", "Example 9")
       expect(rows("fix_list")).to eq(%w[openssl curl])
-      expect(words(page.at_css("#fix_list tr.pkg-group"))).to include("openssl:amd64", "installed 3.5.0-1", "1 advisory", "Critical", "Upgrade to 3.5.1-1")
+      expect(words(page.at_css("#fix_list tr.pkg-group"))).to eq("openssl:amd64 CVE-2026-92001 Critical 3.5.0-1 Upgrade to 3.5.1-1 Debian has a fix 1") # the likeliest of its CVEs is named, closed too
       expect(frames.map { |frame| [ frame["loading"], frame["target"] ] }.uniq).to eq([ %w[lazy _top] ])
       expect(frames.map { |frame| frame["id"] }.uniq.size).to eq(4) # two rows, Low risk, and Ignorable
 
@@ -70,8 +71,8 @@ RSpec.describe "Host vulnerabilities on demand", type: :request do
     it "shows the counts of Low risk and Ignorable, and loads their rows when they are opened" do
       example
       get tab
-      expect(%w[low ign].map { |id| [ page.at_css("details##{id}").key?("open"), words(page.at_css("##{id} summary .muted"))[/\A\d+ findings?/], page.at_css("##{id}_rules") ] })
-        .to eq([ [ false, "2 findings", nil ], [ false, "1 finding", nil ] ])
+      expect(%w[low ign].map { |id| [ page.at_css("details##{id}").key?("open"), words(page.at_css("##{id} summary b.count")), page.at_css("##{id}_rules") ] })
+        .to eq([ [ false, "2", nil ], [ false, "1", nil ] ])
       frame = page.at_css("#low turbo-frame")
       load frame["src"], id: frame["id"]
       expect(page.at_css("turbo-frame")["id"]).to eq("low_section")
@@ -116,7 +117,7 @@ RSpec.describe "Host vulnerabilities on demand", type: :request do
       expect(rows("fix_list")).to eq(%w[curl bash openssl]) # known exploited, high EPSS, critical
       expect(cves(page.at_css("#fix_list > tbody:has(a[href$='package=curl'])"))).to eq(%w[DEBIAN-CVE-2026-94001 DEBIAN-CVE-2026-94003]) # medium before critical
       expect(cves(page.at_css("#fix_list > tbody:has(a[href$='package=bash'])"))).to eq(%w[DEBIAN-CVE-2026-94002 DEBIAN-CVE-2026-94004])
-      expect(page.css("#attention_list tbody tr td:first-child").map { |cell| cell.text[/DEBIAN-CVE-2026-\d+/] }).to eq(%w[DEBIAN-CVE-2026-96001 DEBIAN-CVE-2026-96002 DEBIAN-CVE-2026-96000])
+      expect(page.css("#attention_list tbody tr th").map { |cell| cell.text[/DEBIAN-CVE-2026-\d+/] }).to eq(%w[DEBIAN-CVE-2026-96001 DEBIAN-CVE-2026-96002 DEBIAN-CVE-2026-96000])
 
       stub_const("HostPackageFindings::PER_PAGE", 1)
       get "#{tab}/package", params: { package: "zlib1g" }

@@ -35,6 +35,9 @@ module Alerts
       ActiveSupport::JSON.encode({ schema_version: SCHEMA_VERSION, id: uid, created_at: time(now), rule: rule && { id: rule.id, name: rule.name }, **content })
     end
 
+    # A message to send again: the same but for its id and when it was made.
+    def renewed(body, uid:, now:) = ActiveSupport::JSON.encode(JSON.parse(body).merge("id" => uid, "created_at" => time(now)))
+
     # The first hosts by when their first event was raised, each with the ids of its first subjects.
     def hosts_of(kind, events)
       listed = events.where.not(host_id: nil).group(:host_id).order(Arel.sql("min(occurred_at), host_id")).limit(LISTED)
@@ -88,9 +91,9 @@ module Alerts
       rows.to_h { |id, name, severity, cves| [ id.to_s, { id: name, advisory_severity: severity, cves: cves.select { |cve| listed.include?(cve) }.first(CVES) } ] }
     end
 
-    PAGES = { KNOWN_EXPLOITED => :risk, HOST_OFFLINE => :root, CIS_FAILED => :compliance, DATA_STALE => :data_sources, ROLLOUT_HALTED => :agents, JOB_FAILED => :failed_jobs }.freeze
+    PAGES = { KNOWN_EXPLOITED => :risk, HOST_OFFLINE => :hosts, CIS_FAILED => :compliance, DATA_STALE => :data_sources, ROLLOUT_HALTED => :agents, JOB_FAILED => :failed_jobs }.freeze
 
-    def page(kind) = kind == HOST_OFFLINE ? url(:root, status: "offline") : url(PAGES.fetch(kind))
+    def page(kind) = kind == HOST_OFFLINE ? url(:hosts, status: "offline") : url(PAGES.fetch(kind))
 
     def url(route, *args, **query) = Rails.application.routes.url_helpers.public_send(:"#{route}_url", *args, **query, **Alerts.dashboard)
 

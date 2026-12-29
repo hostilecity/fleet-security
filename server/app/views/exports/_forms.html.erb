@@ -1,0 +1,7 @@
+<%# What the Export button's choices send (exports/button). %>
+<% Export::FORMATS.each_key do |file_format| %>
+  <%= form_with url: exports_path, id: "export_#{file_format}", class: "export-form" do %>
+    <%= hidden_field_tag :kind, kind, id: nil %><%= hidden_field_tag :file_format, file_format, id: nil %>
+    <% filters.to_h.compact_blank.each do |filter, value| %><%= hidden_field_tag "filters[#{filter}]", value, id: nil %><% end %>
+  <% end %>
+<% end %>

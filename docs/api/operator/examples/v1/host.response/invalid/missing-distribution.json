@@ -11,6 +11,10 @@
     "tags": [
       "web"
     ],
-    "managed": true
+    "managed": true,
+    "owner": null,
+    "environment": null,
+    "criticality": null,
+    "internet_exposed": null
   }
 }

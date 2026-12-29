@@ -90,7 +90,7 @@ module DistributionsHelper
   # (unsynced), the count is only a floor, so it says "Not known yet" with how many are not counted (review of #437).
   def data_source_hosts(hosts, unsynced, ecosystem)
     words = pluralize(number_with_delimiter(hosts), "host")
-    count = ecosystem ? link_to(words, compliance_path(distribution: FleetDistributions.slug_for(ecosystem))) : words
+    count = ecosystem ? link_to(words, compliance_hosts_path(distribution: FleetDistributions.slug_for(ecosystem))) : words
     return count if unsynced.zero?
 
     safe_join([ tag.span(FleetDistributions::UNSYNCED_NAME, class: "not-eval"),

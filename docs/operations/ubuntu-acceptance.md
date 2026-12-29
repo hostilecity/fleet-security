@@ -365,7 +365,7 @@ echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.
 
 **The kernel,** on A, once Ubuntu has a newer one than A runs:
 
-1. **See** "Install the new kernel package" under **Work remaining**, as one item.
+1. **See** "Install the new kernel package" under **Work and progress** on its Vulnerabilities tab, as one item.
 2. `sudo apt-get update && sudo apt-get full-upgrade -y`, then a package report. **See** "Reboot into the newer kernel", one item. Start here if A installed it by itself.
 3. Reboot, then both reports. **See** the item gone.
 

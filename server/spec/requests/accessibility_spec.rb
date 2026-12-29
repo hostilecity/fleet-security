@@ -59,9 +59,9 @@ RSpec.describe "Dashboard layout accessibility", :signed_in, type: :request do
     expect(menus.last.at_css("form[action='/sign_out'] button").text).to eq("Sign out")
   end
 
-  it "sets the theme by one attribute, light until operators can choose (UX-DARK)" do
+  it "sets the theme by one attribute, with no inline style" do
     get "/"
-    expect(page.at_css("html")["data-theme"]).to eq("light")
+    expect(page.at_css("html")["data-theme"]).to eq("system")
     expect(response.body).not_to match(/ style=/)
   end
 end

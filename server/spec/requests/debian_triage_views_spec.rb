@@ -148,7 +148,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       expect(texts.grep(/not affected|unaffected|no longer|is fixed|safe/i)).to eq([])
       expect(page.css("#untriaged_list tr.nested td:nth-child(4)").map { |td| td.text.squish }.uniq).to eq([ "Open" ])
       # The product says CIS-aligned, never CIS compliant (DEC-10).
-      expect(page.at_css("#glance_cis, .glance").text).to include("CIS-aligned checks")
+      expect(page.at_css("#glance_cis, .glance").text).to include("CIS checks")
       expect(page.text.match?(/\bCIS[- ]complian(t|ce)\b|\bcomplian(t|ce) (with|to) (the )?CIS\b/i)).to be(false)
     end
 
@@ -299,7 +299,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       expect(page.at_css("#triage_stale")).to be_nil
       expect(line(page.at_css("#package_findings .triage")).last).to eq("The tracker data is older than 48 hours (last imported 2026-11-07 09:00 UTC).")
 
-      [ "/", "/compliance" ].each do |path|
+      [ "/hosts", "/compliance" ].each do |path|
         get path
         expect(response.body).not_to include("Debian's triage", "triage_stale"), path
       end
@@ -372,7 +372,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       # The split by no-DSA reason is a closed disclosure, reachable by keyboard and touch (review of #173).
       split = panel.at_css("#tracker_releases td:nth-child(4) details")
       expect([ split["open"], split.at_css("summary").text, split.at_css("p").text ]).to eq([ nil, "1 open", "1 no-DSA, 0 postponed, 0 ignored" ])
-      expect(panel.at_css("#tracker_releases a")["href"]).to eq("/compliance?distribution=debian-13")
+      expect(panel.at_css("#tracker_releases a")["href"]).to eq("/compliance/hosts?distribution=debian-13")
       expect(panel.at_css("#tracker_schedule").text.squish)
         .to eq("From security-tracker.example.org/tracker/data/json. Not scheduled in this environment; Refresh now above refreshes it too.")
       expect(panel.css("form, input[type=file], button")).to be_empty # no upload and no button of its own (T2)
@@ -505,7 +505,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
       snapshot = lambda do
         get "/compliance"
         compliance = page.at_css("main").text.squish
-        get "/"
+        get "/hosts"
         fleet = page.at_css("main").text.squish
         get_opened "/hosts/#{host.id}/vulnerabilities", params: { state: "all" }
         tab = [ page.css("#state_filters a").map { |a| a.text.squish }, page.at_css("#untriaged_counts").text.squish, page.at_css("#glance_exposure").text.squish,
@@ -514,7 +514,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
         filtered = page.css("#untriaged_list tr.nested").size
         [ compliance, fleet, tab, filtered ]
       end
-      get "/" # past the sign-in notice
+      get "/hosts" # past the sign-in notice
       without = snapshot.call
       import_triage(document)
       with = snapshot.call
@@ -561,7 +561,7 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # badge settings for the exposure and work tiles (the Packages tile's last change is no longer read), and the
     # agent's reboot flag for work remaining (these findings are not triaged yet, so the score breakdown, the sources'
     # freshness for the tier, and the tracker's for the run, are not read). +1: the advisories in the high EPSS band, which
-    # the order reads (#651: HostExploitRank). None grows with the findings. Since then the counts, the work, the exposure,
+    # the order reads (#651: HostExploitRank). +1: the exceptions due, in the navigation (#550). None grows with the findings. Since then the counts, the work, the exposure,
     # the chip and that band are one statement (HostOpenFindings).
     expect(queries).to be <= 24 + 10 + 16 + 2 + 1 + 2 + 3 + 1
     filtered = tab.call(large, severity: "unknown", debian: "no_dsa")
@@ -582,8 +582,8 @@ RSpec.describe "Debian's triage in the dashboard", :signed_in, type: :request do
     # reason; a filter adds the filtered count. +2: the host's finding decisions (VT-OVERRIDES #261: HostDecisions, for
     # the tab's decision tags, and the controls in force read with the page's triage inputs, as on the tab). +2: the
     # tiles' summary row, work events, and badge settings, less the Packages tile's last change (VT-SCORES #262). None
-    # grows with the findings. +1: the high EPSS band, for the order (#651).
-    expect(package.call(large)).to be <= 24 + 9 + 16 + 2 + 2 + 1
+    # grows with the findings. +1: the exceptions due, in the navigation (#550). +1: the high EPSS band, for the order (#651).
+    expect(package.call(large)).to be <= 24 + 9 + 16 + 2 + 2 + 1 + 1
     puts format("\n  500 findings: tab %d queries, %.0f ms (best of 3); package page %d queries", queries, timings.min * 1000, package.call(large)) if ENV["SHOW_TIMINGS"]
   end
 end

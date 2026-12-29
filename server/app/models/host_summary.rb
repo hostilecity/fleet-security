@@ -1,5 +1,5 @@
-# What the summary tiles under a host's header show on every tab (P2-D02 to P2-D04, owner decision Q1 on the
-# P2-D01 review): the host's CIS-aligned pass rate, its vulnerability exposure and work remaining (VT-SCORES #262,
+# What the readout under a host's header shows on every tab (P2-D02 to P2-D04, owner decision Q1 on the
+# P2-D01 review; UX-HOST #543): the host's CIS-aligned pass rate, its vulnerability exposure and work remaining (VT-SCORES #262,
 # epic decision 18: they replace the open count and the Packages tile, whose count the Packages tab shows), when each
 # report type last arrived and whether it is on schedule (ReportSchedule), and its open tasks by state for the Tasks
 # tab (P3-DASH-TASKS). A fixed number of queries.
@@ -19,12 +19,15 @@ class HostSummary
   # The latest config snapshot, when some results are from an older one (the operator API's config_report_pending).
   PENDING_CONFIG = Arel.sql("pending_config_snapshot_id(host_configs.host_id)").freeze
 
-  attr_reader :cis, :package_set, :vulnerability_evaluation, :open_by_severity, :open_by_bucket, :received, :open_tasks,
+  attr_reader :cis, :cis_excepted, :package_set, :vulnerability_evaluation, :open_by_severity, :open_by_bucket, :received, :open_tasks,
               :intervals, :now, :scores, :work_done, :work_cleared, :badges, :pro_fix_count, :baseline
 
   # open: the host's HostOpenFindings, on the page that reads them (its Vulnerabilities tab).
   def initialize(host, open: nil, now: Time.current)
     @now = now
+    @host_id = host.id
+    @liveness = host.liveness_status
+    @last_seen_at = host.last_seen_at
     @first_seen_at = host.first_seen_at
     @intervals = ReportSchedule.intervals
     # Before the results, so an evaluation that commits in between never leaves the old ones beside "nothing waits" (#529).
@@ -138,6 +141,36 @@ class HostSummary
   # work already (a newer kernel is installed): then it is known.
   def reboot_unknown_reason = (@reboot_unknown_reason unless scores&.work_reboot)
 
+  # A known exploited finding that counts for the tier: every one but the ignorable (UX-HOST #543). A row for each package and CVE; cve_id and
+  # listed_on are nil when CISA's list no longer has it. network: a process listening on the network loads the package.
+  KnownExploited = Data.define(:advisory_id, :rule, :package, :source, :network, :cve_id, :listed_on)
+
+  # Read when a page first asks, and only when the summary counted one. The one to name first: reachable from the network, then listed last.
+  def known_exploited
+    @known_exploited ||= if scores&.scored? && scores.vuln_kev_advisories.positive?
+      VulnerabilityFinding.active.where(host_id: @host_id, kev: true).where.not(bucket: VulnerabilityTriage::BUCKETS.fetch("ignorable"))
+                          .joins(:advisory).joins("LEFT JOIN kev_entries k ON k.cve_id = ANY (#{AdvisoryCves::ADVISORIES_SQL})")
+                          .pluck(:advisory_id, :bucket_rule, :package, :last_source, :listener, "k.cve_id", "k.date_added").map do |advisory_id, rule, package, source, listener, cve_id, listed_on|
+        KnownExploited.new(advisory_id:, rule: VulnerabilityTriage.rule_for(rule), package:, source: source || package, network: listener == 2, cve_id:, listed_on: listed_on&.to_date)
+      end.sort_by { |row| [ row.network ? 0 : 1, -(row.listed_on&.jd || 0), row.cve_id.to_s, row.package ] }
+    else
+      []
+    end
+  end
+
+  # The distribution the inventory names, or nil when none does. For a release outside the fleet profile, its own name.
+  def distribution_name
+    return nil if @inventory_os.nil? || @inventory_os.first.nil?
+
+    (Ecosystems.distribution_name(@inventory_distribution) unless off_profile?) || FleetDistributions.release_name(*@inventory_os)
+  end
+
+  # Not heard from for over a day, whatever the liveness settings call the host (FleetList::SILENT_AFTER, as the overview counts it): what
+  # the page shows is then what was last known.
+  def silent?
+    @liveness.in?(%w[stale offline]) && @last_seen_at.present? && now - @last_seen_at > FleetList::SILENT_AFTER
+  end
+
   # Whether any report has arrived.
   def any_received? = received.values.any?
 
@@ -190,6 +223,8 @@ class HostSummary
     row = HostComplianceSummary.find_by(host_id:)
     # The host's Needs attention findings whose only fix is in Ubuntu Pro it cannot install (UB-TRIAGE-RULES #386).
     @pro_fix_count = row&.pro_fix_count.to_i
+    # The failures that an exception covers. They fail all the same, and are counted as excepted beside (ADR 0044).
+    @cis_excepted = row ? row.cis_excepted_critical + row.cis_excepted_high + row.cis_excepted_medium + row.cis_excepted_low : 0
     @scores = row && VulnerabilityExposure::Scores.from(row, packages_received_at: received["packages"])
     @work_done, cleared = VulnerabilityWorkEvent.where(host_id:, occurred_at: (now - HostVulnerabilityWork::WINDOW)..now)
                                                 .pick(Arel.sql("count(*)"), Arel.sql("COALESCE(sum(findings_cleared), 0)"))

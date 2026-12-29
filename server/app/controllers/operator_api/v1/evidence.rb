@@ -22,6 +22,9 @@ module OperatorApi
         { hosts:, evaluated:, not_evaluated: hosts - evaluated, caveats: fleet.caveats(rows.map(&:first) & Ecosystems.supported) }
       end
 
+      # What CISA's catalog says of a listed CVE. null for a date or a use it does not give: not known, never no.
+      def kev_json(entry) = { date_added: entry.date_added.iso8601, due_date: entry.due_date&.iso8601, known_ransomware: entry.ransomware }
+
       def iso(time) = time&.utc&.iso8601
     end
   end

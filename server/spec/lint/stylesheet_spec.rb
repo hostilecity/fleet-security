@@ -6,7 +6,9 @@ RSpec.describe "Stylesheet" do
   let(:css) { Rails.root.join("app/assets/stylesheets/application.css").read.gsub(%r{/\*.*?\*/}m, "") }
   let(:light) { css[/^:root \{.*?^\}/m] }
   let(:dark) { css[/:root\[data-theme="dark"\] \{.*?\}/m] }
-  let(:rules) { css.sub(light, "").sub(dark, "") }
+  let(:follows_system) { css[/:root\[data-theme="system"\] \{.*?\}/m] }
+  let(:rules) { [ light, dark, follows_system ].inject(css) { |rest, block| rest.sub(block, "") } }
+  let(:themes) { { light: tokens(light), dark: tokens(light).merge(tokens(dark)) } }
 
   def tokens(block) = block.scan(/(--[\w-]+):\s*([^;]+);/).to_h
 
@@ -35,7 +37,119 @@ RSpec.describe "Stylesheet" do
     expect(sources.select { |path| path.read.match?(/\sstyle=["']|\bstyle: ["']/) }.map { |path| path.relative_path_from(Rails.root).to_s }).to eq([])
   end
 
-  it "prints in the light theme" do
-    expect(css).to match(/@media not print \{\s*:root\[data-theme="dark"\]/)
+  # Review of #637, S6: a caveat goes under the host's name exactly where its column is dropped, so one of the two shows at any width.
+  it "drops a column of the fleet list only together with showing what qualifies the host under its name, and saying so beside its box" do
+    display = lambda do |block, value|
+      block.scan(/([^{}]+)\{ display: #{value}; \}/).flat_map { |selector,| selector.scan(/\.(?:c|for)-(cis|tags|version|reports|distribution)\b/).flatten.map { |column| [ selector[/:has\(#density_compact:checked\)/], selector[/\.moved|\.no-room/], column ] } }
+    end
+    blocks = css.scan(/^@container main \((max-width: [\d.]+rem)\) \{\n(.*?)^\}/m)
+    dropped = blocks.flat_map do |width, block|
+      display.(block, "none").map do |compact, _, column|
+        expect(display.(block, "inline")).to include([ compact, ".no-room", column ]), "#{width} drops #{column} and does not say so"
+        expect(display.(block, "block")).to include([ compact, ".moved", column ]), "#{width} drops #{column} and what it says" if FleetLayout::DROPPED.include?(column)
+        [ compact.present?, column ]
+      end
+    end
+    expect(dropped).to match_array([ true, false ].product(%w[distribution cis tags version reports]))
+    expect(blocks.sum { |_, block| display.(block, "block").count { |_, kind,| kind == ".moved" } }).to eq(4) # and nowhere else
+    expect(css).to include(".fleet .c-name > .moved { display: none; }")
+  end
+
+  it "gives a dark system the dark theme's own values" do
+    expect(tokens(follows_system)).to eq(tokens(dark))
+    expect([ dark, follows_system ]).to all(include("color-scheme: dark;"))
+    expect(css).to match(/@media \(prefers-color-scheme: dark\) \{\s*:root\[data-theme="system"\]/)
+  end
+
+  it "prints in the light theme: both dark blocks are for other media than print, and nothing else is dark" do
+    screens = css[/^@media not print \{.*?^\}/m]
+    expect(screens).to include(dark, follows_system)
+    expect(css.sub(screens, "")).not_to match(/data-theme|prefers-color-scheme|color-scheme: dark/)
+  end
+
+  it "prints no colour on its way to another" do
+    expect(css[/^@media print \{.*?^\}/m]).to include("*, *::before, *::after { transition: none !important; }")
+  end
+
+  it "has the same colours on the static error pages, dark for a dark system, and light in print" do
+    %w[400 404 406-unsupported-browser 422 500].each do |code|
+      html = Rails.public_path.join("#{code}.html").read
+      page_light = tokens(html[/^\s*:root \{.*?\}/m])
+      page_dark = tokens(html[/@media screen and \(prefers-color-scheme: dark\) \{ :root \{ color-scheme: dark;.*?\}/])
+      expect(page_light).to eq(themes[:light].slice(*page_light.keys)), code
+      expect(page_light.merge(page_dark)).to eq(themes[:dark].slice(*page_light.keys)), code
+      expect(html).to include('<meta name="color-scheme" content="light dark">'), code
+    end
+  end
+
+  # WCAG 2.1 AA: 4.5 to 1 for text (1.4.3), 3 to 1 for the edges of controls and for shapes that mean something (1.4.11). The
+  # lines between things (--line, --panel-line) mean nothing by themselves, so they have no minimum. --line also fills the
+  # Ignorable share of a bar, which is quiet on purpose: what is left of the bar, with its number in words beside it.
+  describe "contrast" do
+    def luminance(hex)
+      red, green, blue = hex.delete("#").scan(/../).map { |part| (value = part.hex / 255.0) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4 }
+      (0.2126 * red) + (0.7152 * green) + (0.0722 * blue)
+    end
+
+    def contrast(one, other)
+      darker, lighter = [ luminance(one), luminance(other) ].sort
+      (lighter + 0.05) / (darker + 0.05)
+    end
+
+    def too_low(theme, fronts, grounds, minimum)
+      colours = themes.fetch(theme)
+      fronts.product(grounds).filter_map { |front, ground| (ratio = contrast(colours.fetch(front), colours.fetch(ground))) < minimum and "#{front} on #{ground}: #{ratio.round(2)}" }
+    end
+
+    let(:names) { themes[:light].keys }
+    let(:grounds) { names.grep(/\A--(surface|tint)/) }
+    let(:texts) { %w[--text --text-muted --accent --accent-hover] + names.grep(/\A--status-/) }
+
+    it "is computed as WCAG defines it" do
+      expect(contrast("#000000", "#ffffff")).to eq(21)
+      expect(contrast("#767676", "#ffffff").round(2)).to eq(4.54)
+    end
+
+    %i[light dark].each do |theme|
+      it "is enough for every text and status colour on every ground, #{theme}" do
+        expect(texts.size).to eq(10)
+        expect(grounds.size).to eq(8)
+        expect(too_low(theme, texts, grounds, 4.5)).to eq([])
+        expect(too_low(theme, %w[--on-accent], %w[--accent --accent-hover], 4.5)).to eq([])
+        expect(too_low(theme, %w[--panel-text --panel-muted --panel-ok --panel-warn], %w[--panel], 4.5)).to eq([])
+      end
+
+      it "is enough for the edges of controls, the lamps, and the brand's mark, #{theme}" do
+        expect(too_low(theme, %w[--line-strong], grounds, 3)).to eq([])
+        expect(too_low(theme, names.grep(/\A--lamp-/) + %w[--door-lamp], %w[--panel], 3)).to eq([])
+        expect(too_low(theme, %w[--brand-lamp], %w[--surface-rail --surface], 3)).to eq([])
+      end
+    end
+
+    it "is enough for the simulated fleet's banner and bar, which are the same in both themes" do
+      expect(themes[:dark].slice(*names.grep(/\A--sim/))).to eq(themes[:light].slice(*names.grep(/\A--sim/)))
+      expect(%i[light dark].flat_map { |theme| too_low(theme, %w[--sim-text], %w[--sim], 4.5) + too_low(theme, %w[--panel-text], %w[--sim-bar], 4.5) + too_low(theme, %w[--sim-line], %w[--sim], 3) }).to eq([])
+    end
+
+    # A bar's part may be softened into the page: "fill: var(--x); opacity: 0.7" or a color-mix with the surface.
+    it "is enough for the softened parts of bars" do
+      softened = rules.scan(/fill: var\((--[\w-]+)\); opacity: ([\d.]+)/).map { |name, share| [ name, share.to_f ] } +
+                 rules.scan(/fill: color-mix\(in srgb, var\((--[\w-]+)\) (\d+)%, var\(--surface\)\)/).map { |name, share| [ name, share.to_i / 100.0 ] }
+      expect(softened.map(&:first)).to match_array(%w[--door-lamp --status-low --status-low --status-ok --status-warn])
+      expect(rules.scan(/fill: color-mix/).size).to eq(1)
+      ratios = themes.values.product(softened.reject { |name, _| name == "--door-lamp" }).map do |colours, (name, share)| # the lamp's glow is decoration
+        parts = [ name, "--surface" ].map { |token| colours.fetch(token).delete("#").scan(/../).map(&:hex) }
+        blend = parts.transpose.map { |part, ground| ((part * share) + (ground * (1 - share))).round }
+        contrast(format("#%02x%02x%02x", *blend), colours.fetch("--surface"))
+      end
+      expect(ratios.size).to eq(8)
+      expect(ratios).to all(be >= 3)
+    end
+
+    it "is checked for every colour, so a new one is given its minimum here" do
+      colours = names.select { |name| themes[:light][name].match?(/\A#\h+\z/) }
+      checked = texts + grounds + names.grep(/\A--(panel(?!-line)|lamp-)/) + %w[--on-accent --line-strong --door-lamp --brand-lamp --sim --sim-text --sim-line --sim-bar]
+      expect(colours - checked).to match_array(%w[--line --panel-line --qr-ground])
+    end
   end
 end

@@ -1,0 +1,87 @@
+<% content_for :title, "Compliance by host" %>
+<%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<% totals = @totals %>
+<%= crumbs([ "Results", compliance_path ]) %>
+<div class="page-head"><div><h1>Compliance by host</h1></div>
+  <% if @rules_defined && totals.hosts.positive? %><div class="actions"><%= render "exports/button", kind: "cis_results", filters: @compliance.params_with(sort: nil) %></div><% end %></div>
+<% if totals.hosts.zero? %>
+  <div class="sheet empty" id="no_active_hosts">
+    <p><strong>No active hosts to show.</strong></p>
+    <p>Compliance covers active hosts. Install the agent on a VM and approve it to see it here.</p>
+    <%= link_to "Install an agent", agent_install_path, class: "btn" %>
+  </div>
+<% else %>
+  <% unless @rules_defined %>
+    <div class="notice info" role="status" id="no_rules"><strong>No rules are defined.</strong><p>CIS pass rates and failure counts are blank until rules are imported.</p></div>
+  <% end %>
+  <%# UB-DASH (#392): how many hosts of each distribution have results, from the totals' own statement. %>
+  <p class="muted" id="cis_counted"><%= cis_counted_words(totals) %></p>
+  <% if (waiting = cis_pending_words(totals)) %><p class="reason-line" id="cis_pending"><%= waiting %></p><% end %>
+  <%= form_with url: compliance_hosts_path, method: :get, class: "filters", role: "search", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+    <label>Search name or hostname<%= search_field_tag :q, @compliance.q, placeholder: "vm-01 or Media server", maxlength: FleetCompliance::QUERY_MAX %></label>
+    <label>Tag<%= select_tag :tag, options_for_select(@tags, @compliance.tag), include_blank: "All tags" %></label>
+    <%# UB-DASH (#392): visible since the plan once-over (2026-12-07); Data sources' "Hosts using it" links set it. %>
+    <label>Distribution<%= select_tag :distribution, options_for_select(FleetDistributions.options, @compliance.distribution), include_blank: "All distributions" %></label>
+    <label>Status<%= select_tag :status, options_for_select(FleetCompliance::STATUSES.invert, @compliance.status), include_blank: "All hosts" %></label>
+    <label>Sort<%= select_tag :sort, options_for_select(FleetCompliance::SORTS.invert, @compliance.sort) %></label>
+    <%= hidden_field_tag :cis, @compliance.cis if @compliance.cis %>
+    <button class="btn quiet" type="submit">Apply</button>
+  <% end %>
+  <% if @compliance.distribution %>
+    <p class="applied" id="distribution_filter">
+      <span><%= distribution_applied_words(@compliance.distribution) %></span>
+      <%= link_to "Show every distribution", compliance_hosts_path(@compliance.params_with(distribution: nil)) %>
+    </p>
+  <% end %>
+  <% if @compliance.cis %>
+    <p class="applied" id="severity_filter">
+      <span>Showing hosts with open <%= @compliance.cis %> CIS-aligned check failures.</span>
+      <%= link_to "Show every host", compliance_hosts_path(@compliance.params_with(cis: nil)) %>
+    </p>
+  <% end %>
+  <% if @rows.empty? && @compliance.cursor? && @total.positive? %>
+    <div class="sheet empty" id="page_gone">
+      <p><strong>No hosts are left on this page.</strong> The hosts it listed have changed or left these filters.</p>
+      <p><%= link_to "Go to the first page", compliance_hosts_path(@compliance.params_with) %></p>
+    </div>
+  <% elsif @rows.empty? %>
+    <div class="sheet empty" id="no_matches">
+      <p><strong>No hosts match <%= [ (@compliance.q && %("#{@compliance.q}")), (@compliance.tag && %(tag "#{@compliance.tag}")),
+                                       (@compliance.distribution && %(distribution "#{FleetDistributions.name(@compliance.distribution)}")),
+                                       (@compliance.status && %(status "#{FleetCompliance::STATUSES[@compliance.status]}")),
+                                       (@compliance.cis && %(open #{@compliance.cis} CIS-aligned check failures)) ].compact.to_sentence(two_words_connector: " with ", last_word_connector: ", and ") %>.</strong></p>
+      <p><%= link_to "Clear the search and filters", compliance_hosts_path %></p>
+    </div>
+  <% else %>
+    <div class="table-wrap"><table id="compliance_table">
+      <caption class="visually-hidden">Compliance by host, <%= FleetCompliance::SORTS[@compliance.sort].downcase %></caption>
+      <thead>
+        <tr class="group">
+          <th rowspan="2" scope="col" aria-sort="<%= @compliance.aria_sort("name") %>"><%= link_to "Host", compliance_hosts_path(@compliance.params_with(sort: "name")) %></th>
+          <th rowspan="2" scope="col" aria-sort="<%= @compliance.aria_sort("pass_rate") %>"><%= link_to "CIS pass rate", compliance_hosts_path(@compliance.params_with(sort: "pass_rate")) %></th>
+          <th colspan="<%= FleetCompliance::CIS_SEVERITIES.size %>" scope="colgroup">Open CIS-aligned check failures</th>
+          <th rowspan="2" scope="col" class="num">Excepted</th>
+          <th rowspan="2" scope="col" class="num">Not readable</th>
+          <th rowspan="2" scope="col">Last reports</th>
+        </tr>
+        <tr>
+          <% FleetCompliance::CIS_SEVERITIES.each do |severity| %><th scope="col" class="num"><%= severity.capitalize %></th><% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <%= render partial: "compliance/row", collection: @rows, as: :row, locals: { rules_defined: @rules_defined } %>
+      </tbody>
+    </table></div>
+    <% page = @compliance.page %>
+    <% if page.previous || page.next %>
+      <nav class="pager" aria-label="Host pages" id="compliance_pager">
+        <% if page.previous %><%= link_to "Previous", compliance_hosts_path(@compliance.params_with.merge(page.previous)), rel: "prev" %><% else %><span class="off" aria-disabled="true">Previous</span><% end %>
+        <span class="muted"><%= pluralize(number_with_delimiter(@rows.size), "host") %> shown of <%= number_with_delimiter(@total) %><%= " matching" if @compliance.filtered? %></span>
+        <% if page.next %><%= link_to "Next", compliance_hosts_path(@compliance.params_with.merge(page.next)), rel: "next" %><% else %><span class="off" aria-disabled="true">Next</span><% end %>
+      </nav>
+    <% else %>
+      <p class="pager" id="compliance_pager"><span><%= @rows.size %> of <%= pluralize(totals.hosts, "active host") %>.</span></p>
+    <% end %>
+  <% end %>
+<% end %>

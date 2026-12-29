@@ -9,22 +9,24 @@ module LoadTest
     TOKENS = /\A[\w \-]{0,500}\z/
     TEXT = /\A.{0,1000}\z/m
     NUMBERS = /\A[\d \-.,%]{0,20000}\z/
-    COMMON = { "id" => /\A[\w\-.:]{1,200}\z/, "class" => TOKENS, "title" => TEXT, "tabindex" => /\A0\z/, "hidden" => /\A\z/, "role" => /\A(?:alert|group|status|region|img|search|list|note)\z/,
+    COMMON = { "id" => /\A[\w\-.:]{1,200}\z/, "class" => TOKENS, "title" => TEXT, "tabindex" => /\A(?:0|-1)\z/, "hidden" => /\A\z/, "role" => /\A(?:alert|group|status|region|img|search|list|note)\z/,
                "aria-label" => TEXT, "aria-labelledby" => TOKENS, "aria-describedby" => TOKENS, "aria-hidden" => TOKENS, "aria-current" => TOKENS, "aria-disabled" => TOKENS, "aria-sort" => TOKENS,
                "data-label" => TEXT }.freeze
     CELL = { "colspan" => /\A\d{1,3}\z/, "rowspan" => /\A\d{1,3}\z/, "scope" => TOKENS }.freeze
     # The filters of the shown pages. A field with another name goes: a password's or a code's, for example.
-    FIELDS = %w[action actor actor_type applies arch baseline batch bucket by cis debian dir distribution facts findings from hide_sign_ins host host_id other other_facts pro_fix q recovery restarts
-                result rule severity signal sort state status tag target terminated to triage type vulns].freeze
+    FIELDS = %w[action actor actor_type applies arch baseline batch bucket by cis debian dir distribution exposure facts findings fix from health hide_sign_ins host host_id other other_facts pro_fix q recovery restarts
+                result rule severity signal silent sort state status tag target terminated to triage type vulns work].freeze
     NAME = /\A(?:#{Regexp.union(FIELDS).source})\z/
     ELEMENTS = {
-      **%w[article aside br button caption code dd del div dl dt fieldset figcaption figure h1 h2 h3 h4 ins kbd label legend li ol p pre q section small span strong em summary table tbody tfoot thead tr ul nav].index_with({}),
+      **%w[article aside b br button caption code dd del div dl dt fieldset figcaption figure h1 h2 h3 h4 i ins kbd label legend li ol p pre q section small span strong em summary table tbody tfoot thead tr ul nav].index_with({}),
       "a" => { "href" => :link }, "details" => { "open" => /\A\z/ }, "form" => { "action" => :link }, "meter" => %w[min max value].index_with(NUMBERS), "progress" => %w[max value].index_with(NUMBERS), "optgroup" => { "label" => TEXT },
       "option" => { "value" => TEXT, "selected" => // }, "select" => { "name" => NAME }, "td" => CELL, "th" => CELL, "time" => { "datetime" => TOKENS },
       "input" => { "type" => /\A(?:search|date|hidden)\z/, "name" => NAME, "value" => TEXT, "placeholder" => TEXT, "maxlength" => /\A\d{1,4}\z/ }
     }.freeze
-    LINES = %w[x y x1 x2 y1 y2 cx cy r width height points].index_with(NUMBERS).freeze
-    DRAWING = %w[rect line text circle polyline title desc].index_with(LINES).merge("svg" => { "viewBox" => NUMBERS, "preserveAspectRatio" => /\Anone\z/ }).freeze
+    LINES = %w[x y x1 x2 y1 y2 cx cy r rx ry width height points].index_with(NUMBERS).freeze
+    # A path is commands and numbers. An icon (NavigationHelper#icon) has paths and groups.
+    PATH = { "d" => /\A[MmLlHhVvCcSsQqTtAaZz\d \-.,]{0,20000}\z/ }.freeze
+    DRAWING = %w[rect line text circle ellipse polyline g title desc].index_with(LINES).merge("path" => PATH, "svg" => { "viewBox" => NUMBERS, "preserveAspectRatio" => /\Anone\z/ }).freeze
     EMPTY = %w[br input].freeze
     WRAPPER = "turbo-frame".freeze # around the progress of an evaluation: what is in it counts
     # More than any page of the app has: the longest, with 1,000 hosts, has 10,600 elements, 19 deep. While a page is
@@ -113,7 +115,7 @@ module LoadTest
       @out << "<" << node.name
       attributes(node, allowed).each { |name, value| @out << " " << name << '="' << ERB::Util.html_escape(value) << '"' }
       @out << ">"
-      node.children.each { |child| child.text? ? write(child) : (draw(child) if node.name == "svg" && child.element?) }
+      node.children.each { |child| child.text? ? write(child) : (draw(child) if %w[svg g].include?(node.name) && child.element?) }
       @out << "</" << node.name << ">"
     end
   end

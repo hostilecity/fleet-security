@@ -69,7 +69,7 @@ RSpec.describe LoadTest::ReadOnly do
   it "shows them to the operator whom the fill made, the main part only" do
     answer = ask("#{root}/")
     expect(parsed(answer).at_css("body").element_children.map(&:name)).to eq([ "main" ])
-    expect(parsed(answer).at_css("h1").text).to eq("Hosts")
+    expect(parsed(answer).at_css("h1").text).to eq("Overview")
     expect(answer.headers["content-length"]).to eq(answer.body.bytesize.to_s)
   end
 
@@ -80,7 +80,7 @@ RSpec.describe LoadTest::ReadOnly do
   # Follows every link from the menu on.
   it "has no form but GET ones, no script, and no link that leads elsewhere, on any page, and passes the real server's filter whole" do
     host, task = fleet_with_everything
-    todo = [ "#{root}/", "#{root}/tasks/#{task.id}", "#{root}/hosts/#{host.id}/config", "#{root}/hosts/#{host.id}/packages", "#{root}/hosts/#{host.id}/vulnerabilities" ]
+    todo = [ "#{root}/", "#{root}/hosts", "#{root}/cves", "#{root}/cves/CVE-2020-1234", "#{root}/compliance/hosts", "#{root}/tasks/#{task.id}", "#{root}/hosts/#{host.id}/config", "#{root}/hosts/#{host.id}/packages", "#{root}/hosts/#{host.id}/vulnerabilities" ]
     seen = {}
     while (path = todo.shift)
       next if seen.key?(path.split("?").first) || seen.size > 60
@@ -103,12 +103,22 @@ RSpec.describe LoadTest::ReadOnly do
     expect(seen.size).to be > 15
   end
 
+  it "keeps a list that a form is around, without its boxes and buttons, and no empty disclosure" do
+    fleet_with_everything
+    main = parsed(ask("#{root}/hosts")).at_css("main")
+    row = main.at_css("table.fleet tbody tr[id^=row_host_]")
+    expect([ row.at_css("a.name").text, row.at_css("a.name")["href"][/\A#{root}\/hosts\/\d+\z/] ]).to match([ "sim-0000001", be_present ])
+    expect(main.css("table.fleet input, table.fleet button, .pick, .bulk, #columns, #density, #save_view")).to be_empty
+    expect(main.css("table.fleet thead th").size).to eq(row.element_children.size)
+    expect(main.css("#filters select").map { |field| field["name"] }).to eq(%w[exposure status findings work distribution baseline tag health sort])
+  end
+
   it "takes out what asks an operator to set this server up, with its heading" do
     fleet_with_everything
     ids = described_class::SETTING_UP
     views = Rails.root.glob("app/views/**/*.erb").map(&:read).join
     expect(ids.reject { |id| views.include?(%(id="#{id}")) || views.include?(%("#{id}")) }).to eq([])
-    text = %w[/ /tasks /agents /data-sources /risk].map { |path| parsed(ask(root + path)).at_css("main").text }.join(" ")
+    text = %w[/ /hosts /tasks /agents /data-sources /risk].map { |path| parsed(ask(root + path)).at_css("main").text }.join(" ")
     expect(text).not_to match(/advisory refresh is off\.\s+No feed is configured on the server, so|second factor|release key is configured|Import a release\b(?! from)|Upload an advisory|Start a rollout/)
   end
 

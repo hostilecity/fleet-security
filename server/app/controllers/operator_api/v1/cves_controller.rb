@@ -40,7 +40,7 @@ module OperatorApi
           severity: cve.severity,
           # Never "not exploited" from a catalog that was never imported.
           known_exploited: cve.kev ? true : (false unless fleet.signals.fetch(Signals::KEV).never?),
-          kev: cve.kev && { date_added: cve.kev.date_added.iso8601, due_date: cve.kev.due_date&.iso8601, known_ransomware: cve.kev.ransomware },
+          kev: cve.kev && kev_json(cve.kev),
           epss: cve.epss && { score: cve.epss.score.to_f, percentile: cve.epss.percentile.to_f, score_date: cve.epss.score_date.iso8601 },
           advisories: cve.advisories.map { |advisory| advisory_json(advisory, cve.packages.fetch(advisory.id, [])) },
           advisories_truncated: cve.packages_cut?

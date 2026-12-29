@@ -44,7 +44,7 @@ RSpec.describe "Finding decisions", :signed_in, type: :request do
     match(other)
     record_config(other, "firewall.enabled" => ok_fact(false))
     get tab
-    expect(attention_row("DEBIAN-CVE-2026-92002").css("td.decision a").map { |a| [ a.text, a["href"] ] })
+    expect(attention_row("DEBIAN-CVE-2026-92002").css(".decision a").map { |a| [ a.text, a["href"] ] })
       .to eq([ [ "Record a control\u2026", "#{form}&kind=control" ], [ "Accept the risk\u2026", "#{form}&kind=accepted" ] ])
     get form
     expect(response).to have_http_status(:ok)
@@ -110,16 +110,16 @@ RSpec.describe "Finding decisions", :signed_in, type: :request do
                                  "No change to its bucket, points (40), or tier: accepting a risk changes nothing about exposure.")
     get tab
     row = attention_row("DEBIAN-CVE-2026-92002")
-    expect(words(row.at_css("td.decision"))).to eq("Risk accepted Until #{(Date.current + 30).iso8601}. Still counted here, with its points; not due. " \
+    expect(words(row.at_css(".decision"))).to eq("Risk accepted Until #{(Date.current + 30).iso8601}. Still counted here, with its points; not due. " \
                                                    "Accepted by Example Operator on #{Date.current.iso8601}: “smbd bound to the storage VLAN only; nftables drops 445/tcp” Change or end")
     expect(words(page.at_css("#decisions_due"))).to start_with("No decision is due; 1 advisory in Needs attention has an accepted risk.")
-    expect(words(page.at_css("#bucket_strip a.attn .act"))).to eq("0 need a decision")
-    expect(words(page.at_css("#bucket_strip a.attn .what"))).to eq("1 advisory, no fix yet")
+    expect(words(page.at_css("#attn > summary .act"))).to eq("0 need a decision")
+    expect(words(page.at_css("#attn > summary .what"))).to start_with("no fix yet for 1 advisory")
 
     travel 25.days
     sign_in_operator # the session's absolute timeout
     get tab
-    expect(words(attention_row("DEBIAN-CVE-2026-92002").at_css("td.decision"))).to include("It ends within 7 days, so it is listed as due.")
+    expect(words(attention_row("DEBIAN-CVE-2026-92002").at_css(".decision"))).to include("It ends within 7 days, so it is listed as due.")
     expect(words(page.at_css("#decisions_due"))).to start_with("1 advisory needs a decision .")
   end
 
@@ -328,19 +328,19 @@ RSpec.describe "Finding decisions", :signed_in, type: :request do
     import_kev(kev_file("CVE-2026-93001"))
     perform_evaluation_jobs
     get tab
-    expect(words(attention_row("DEBIAN-CVE-2026-93001").at_css("td.decision"))).to eq(
+    expect(words(attention_row("DEBIAN-CVE-2026-93001").at_css(".decision"))).to eq(
       "Decision suspended Control in place by Example Operator on #{Date.current.iso8601} (“smbd bound to the storage VLAN only; nftables drops 445/tcp”), " \
       "but on #{Date.current.iso8601} the evidence got worse (known exploited: no, now yes; CVEs on the KEV list: none, now CVE-2026-93001). It no longer applies; the finding is due a new decision. Record a new decision…"
     )
     travel 2.days
     sign_in_operator # the session's absolute timeout
     get tab
-    expect(words(attention_row("DEBIAN-CVE-2026-92002").at_css("td.decision"))).to eq(
+    expect(words(attention_row("DEBIAN-CVE-2026-92002").at_css(".decision"))).to eq(
       "Decision expired Its last day was #{(Date.current - 1).iso8601}; it ends within the hour and the finding is due a new decision."
     )
     FindingDecisionExpiryJob.perform_now
     get tab
-    expect(words(attention_row("DEBIAN-CVE-2026-92002").at_css("td.decision"))).to eq("Record a control… Accept the risk… The last decision expired on #{Date.current.iso8601}.")
+    expect(words(attention_row("DEBIAN-CVE-2026-92002").at_css(".decision"))).to eq("Record a control… Accept the risk… The last decision expired on #{Date.current.iso8601}.")
   end
 
   it "changes and ends a decision from its page, and shows an ended one without a form" do

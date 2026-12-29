@@ -62,12 +62,12 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
     let(:both) { { "pro.attached" => true, "pro.services" => %w[esm-apps esm-infra] } }
 
     it "matches" do
-      expect(panel(debian!)).to eq(drawn("d-match"))
-      expect(panel(ubuntu!)).to eq(drawn("u-match"))
-      expect(panel(ubuntu!(both))).to eq(drawn("u-pro"))
+      expect(panel(debian!)).to eq(drawn("d-match").sub("Package sources ", "Package sources Matches the baseline ")) # UX-HOST (#543): the word first
+      expect(panel(ubuntu!)).to eq(drawn("u-match").sub(/Matches the op-works baseline \(as of (.*?)\)\./, "Matches the baseline As of \\1."))
+      expect(panel(ubuntu!(both))).to eq(drawn("u-pro").sub(/Matches the op-works baseline \(as of (.*?)\)\./, "Matches the baseline As of \\1."))
       packages = vendor.("download.docker.com", "docker-ce", "docker-ce-cli", "containerd.io") + vendor.("apt.postgresql.org", "libpq5")
       # The agent's list is sorted, so the names are too.
-      expect(panel(debian!({ "apt.vendor_packages" => packages })).gsub("containerd.io, docker-ce, docker-ce-cli", "docker-ce, docker-ce-cli, containerd.io")).to eq(drawn("d-vendor"))
+      expect(panel(debian!({ "apt.vendor_packages" => packages })).gsub("containerd.io, docker-ce, docker-ce-cli", "docker-ce, docker-ce-cli, containerd.io")).to eq(drawn("d-vendor").sub("Package sources ", "Package sources Matches the baseline "))
       expect(page.at_css("#baseline .matches")).to be_present
     end
 
@@ -162,7 +162,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
     it "does not match a rebuilt Ubuntu host on the previous machine's kernel check" do
       host = ubuntu!
       kernel = HostInventory.where(host:).pick(Arel.sql("stable ->> 'kernel_version'"))
-      expect(panel(host)).to include("Matches the op-works baseline")
+      expect(panel(host)).to include("Matches the baseline")
       travel 1.minute
       token = Enrollment::IssueToken.call(host:, actor: Audit::SYSTEM)
       Enrollment::Redeem.call(token:, machine_id: nil, agent_version: "0.5.2", schema_version: 1)
@@ -195,7 +195,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       expect(stored.call).to eq(2)
       HostPackageSet.where(host:).update_all(received_at: Time.current)
       kernel_checked!(host, false, at: 1.second.from_now)
-      expect(panel(host)).to include("Matches the op-works baseline")
+      expect(panel(host)).to include("Matches the baseline")
       expect(HostComplianceSummary.find(host.id).baseline_state).to eq(0)
       # A new kernel on the same machine, not matched yet.
       record_inventory(host, os: { "id" => "ubuntu", "version_id" => "26.04", "pretty_name" => "x" }, kernel_version: "7.0.0-99-generic")
@@ -206,7 +206,7 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
 
     it "says what the mockup has no words for" do
       expect(panel(ubuntu!({ "pro.attached" => true }))).to include("Ubuntu Pro: attached, no ESM service. Contract expiry is not checked yet.", "Ubuntu Pro is attached without esm-infra and esm-apps.")
-      expect(panel(ubuntu!(both.merge("pro.contract_expires" => "2027-01-31")))).to include("esm-infra and esm-apps. Contract expires 2027-01-31. Matches the op-works baseline")
+      expect(panel(ubuntu!(both.merge("pro.contract_expires" => "2027-01-31")))).to include("esm-infra and esm-apps. Contract expires 2027-01-31. Matches the baseline")
       expect(panel(ubuntu!({ "needrestart.mode" => "i" }))).to include("needrestart is not in list mode (effective mode: i). needrestart_not_list")
       expect(panel(ubuntu!(kernel: nil))).to include("Not known: the running kernel has not been checked yet. baseline_unknown")
       expect(panel(ubuntu!({ "snaps.count" => 1 }))).to include("1 snap installed. Packages from these sources are not checked: snaps are outside dpkg. snaps_installed")
@@ -229,8 +229,8 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
   end
 
   describe "the fleet list" do
-    def names = page.css("tbody tr td:first-child > a").map(&:text)
-    def line(host) = page.at_css("#row_host_#{host.id} td:nth-child(4)").text.squish
+    def names = fleet_names.sort
+    def line(host) = fleet_cell(host, "distribution")
 
     it "says under the distribution what the filter lists: hosts that deviate or are not known to match, and those off the profile" do
       web = debian!(name: "Web A")
@@ -240,38 +240,42 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       sandbox = reported("ubuntu", "26.10", facts: ubuntu_baseline_facts, name: "Sandbox")
       kernel = ubuntu!({}, kernel: true, name: "Lab kernel")
       pending, = Enrollment::RegisterHost.call(attributes_for(:host).merge(name: "Lab sandbox"), actor: Audit::SYSTEM)
-      get "/"
+      get "/hosts"
       expect([ web, vendor, git, old, sandbox, kernel, pending ].map { |host| line(host) }).to eq(
-        [ "Debian 13", "Debian 13", "Debian 13Deviates from the baseline", "Ubuntu 26.04 LTSBaseline not known", "Ubuntu 26.10: not in the fleet profile",
-          "Ubuntu 26.04 LTSDeviates from the baseline", "Not reported" ]
+        [ "Debian 13", "Debian 13", "Debian 13 Deviates from the baseline", "Ubuntu 26.04 LTS Baseline not known", "Ubuntu 26.10 Not in the fleet profile",
+          "Ubuntu 26.04 LTS Deviates from the baseline", "Not reported" ]
       )
-      expect(page.css("#baseline_filter option").map(&:text)).to eq([ "Any", "Deviates or not known" ])
+      expect([ web, vendor, git, old, sandbox, kernel, pending ].map { |host| fleet_moved(host)["distribution"] }).to eq(
+        [ nil, nil, "Deviates from the baseline", "Baseline not known", "Not in the fleet profile", "Deviates from the baseline", nil ]
+      )
+      expect(page.css("#baseline option").map(&:text)).to eq([ "Any", "Deviates or not known" ])
 
-      get "/", params: { baseline: "deviates" }
+      get "/hosts", params: { baseline: "deviates" }
       expect(names).to eq([ "Git mirror", "Lab kernel", "Old agent", "Sandbox" ])
-      expect(page.at_css("#baseline_filter option[selected]")["value"]).to eq("deviates")
+      expect(page.at_css("#baseline option[selected]")["value"]).to eq("deviates")
       expect(page.at_css("thead th a")["href"]).to include("baseline=deviates")
-      get "/", params: { baseline: "bogus" }
+      get "/hosts", params: { baseline: "bogus" }
       expect(names.size).to eq(7)
     end
 
     it "says so when no host deviates, and names the filter beside others" do
       debian!
-      get "/", params: { baseline: "deviates" }
-      expect(words(page.at_css("#no_deviations"))).to eq(words(Nokogiri::HTML5(mockups.join("states.html").read).at_css("#no_deviations")))
-      get "/", params: { baseline: "deviates", tag: "lab" }
-      expect(page.at_css(".empty").text).to include('No hosts match tag "lab" with baseline "Deviates or not known".')
+      get "/hosts", params: { baseline: "deviates" }
+      expect(words(page.at_css("#no_deviations"))).to start_with("No host deviates from its baseline or has a baseline not known.")
+      get "/hosts", params: { baseline: "deviates", tag: "lab" }
+      expect(words(page.at_css("#no_match"))).to start_with("No hosts match.")
+      expect(fleet_chips).to eq([ "Baseline: Deviates or not known", "Tag: lab" ])
     end
 
     it "keeps the filter on the next page" do
       3.times { debian!({ "apt.sources" => [] }) }
       debian!
       stub_const("FleetList::PER_PAGE", 2)
-      get "/", params: { baseline: "deviates" }
+      get "/hosts", params: { baseline: "deviates" }
       expect(names.size).to eq(2)
       get page.css("a").find { |link| link.text.include?("Next") }["href"]
       expect(names.size).to eq(1)
-      expect(page.at_css("#baseline_filter option[selected]")["value"]).to eq("deviates")
+      expect(page.at_css("#baseline option[selected]")["value"]).to eq("deviates")
     end
 
     it "reads a filtered page in the index's order" do
@@ -298,8 +302,8 @@ RSpec.describe "Host baseline", :signed_in, type: :request do
       expect(page.at_css("#glance_exposure").text).to include("kernel findings may be incomplete")
       expect(words(page.at_css("#kernel_not_matched"))).to eq(words(Nokogiri::HTML5(mockups.join("states.html").read).at_css("#kernel_not_matched")))
       expect(page.at_css("#kernel_not_matched a")["href"]).to eq("/hosts/#{host.id}#baseline")
-      get "/"
-      expect(page.at_css("#row_host_#{host.id} td:nth-child(6)").text).to include("kernel findings may be incomplete")
+      get "/hosts"
+      expect(fleet_cell(host, "exposure")).to include("Kernel findings may be incomplete")
       get "/risk"
       expect(page.at_css("#tier_qualifiers").text.squish).to include("kernel findings may be incomplete on 1 Ubuntu 26.04 LTS host (kernel not recognised)")
 

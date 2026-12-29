@@ -1,0 +1,32 @@
+<% content_for :title, "Overview" %>
+<%# UX-OVERVIEW (#541, FR-6.2): the approved mockups docs/mockups/enterprise/overview.html, overview-stale.html and panel.html, live as the fleet pages. %>
+<%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<div class="page-head"><div><h1>Overview</h1></div>
+  <%# The CVEs page's search (CVE-SEARCH #554), which takes several ids too. %>
+  <%= form_with url: cves_path, class: "lookup head-lookup", html: { role: "search" }, local: true, id: "cve_search", data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+    <div class="search"><label class="visually-hidden" for="ids">CVE</label><%= search_field_tag :ids, nil, id: "ids", placeholder: "CVE-2026-1234", spellcheck: false, autocomplete: "off", autocapitalize: "characters" %></div>
+    <button class="btn quiet" type="submit">Are we affected?</button>
+  <% end %></div>
+<%= render "hosts/awaiting_approval", count: @awaiting_approval %>
+<% if @overview.hosts.zero? %>
+  <div class="sheet empty" id="no_active_hosts">
+    <p><strong>No active hosts to show.</strong></p>
+    <p>Install the agent on a VM and approve it to see it here.</p>
+    <%= link_to "Install an agent", agent_install_path, class: "btn" %>
+  </div>
+<% else %>
+  <%= render "overview/panel", overview: @overview, actions: @actions, activity: @activity, freshness: @data_freshness %>
+  <div class="columns">
+    <%= render "overview/next", actions: @actions, overview: @overview, freshness: @data_freshness, awaiting: @awaiting_approval %>
+    <%= render "overview/activity", activity: @activity, overview: @overview %>
+  </div>
+  <div class="columns">
+    <%= render "overview/findings", overview: @overview %>
+    <%= render "overview/checks", totals: @overview.totals %>
+  </div>
+<% end %>
+<div class="columns">
+  <%= render "overview/agents", totals: @overview.totals if @overview.hosts.positive? %>
+  <%= render "overview/data", freshness: @data_freshness, now: @overview.now %>
+</div>

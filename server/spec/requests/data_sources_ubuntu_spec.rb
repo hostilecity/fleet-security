@@ -105,7 +105,7 @@ RSpec.describe "Data sources for the Ubuntu feed", :signed_in, type: :request do
     refusal = Advisories::Import::WithdrawalsRefused.new("Ubuntu:26.04:LTS" => { "withdraw" => 21_904, "current" => 22_057, "records" => 12 })
     held = Advisories::Import.record_held_back(refusal, origin: "feed", source: "security-metadata.example.lan/osv/osv-all.tar.xz", full: true, feed: "ubuntu")
     AdvisoryImport.create!(origin: "feed", feed: "debian", source: "s", full: true, state: "succeeded", ecosystems: [ "Debian:13" ], started_at: Time.current, finished_at: Time.current)
-    get "/"
+    get "/risk"
     notice = page.at_css("#advisory_held_ubuntu")
     expect(notice.text.squish).to include("The last Ubuntu advisory refresh was held back.", "21,904 of 22,057 Ubuntu:26.04:LTS")
     expect(page.at_css("#advisory_held")).to be_nil

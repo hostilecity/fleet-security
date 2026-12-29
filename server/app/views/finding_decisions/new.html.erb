@@ -9,9 +9,9 @@
 <% days = FindingDecisions.max_days(false) %>
 <% chosen = Array(@form[:host_ids]) %>
 <% confirmed = Array(@form[:confirmed_ids]) %>
-<%= crumbs([ "Hosts", root_path ], [ @host.name, host_path(@host) ], [ "Vulnerabilities", vulnerabilities_host_path(@host, anchor: "attn") ]) %>
+<%= crumbs([ "Hosts", hosts_path ], [ @host.name, host_path(@host) ], [ "Vulnerabilities", vulnerabilities_host_path(@host, anchor: "attn") ]) %>
 <div class="page-head"><div><h1>Record a decision</h1>
-  <p><span class="mono"><%= @advisory.advisory_id %></span> on <%= link_to @host.name, vulnerabilities_host_path(@host) %> (<span class="mono"><%= @host.hostname %></span>)</p></div></div>
+  <p><%= cve_advisory_id(@advisory) %> on <%= link_to @host.name, vulnerabilities_host_path(@host) %> (<span class="mono"><%= @host.hostname %></span>)</p></div></div>
 
 <% if errors.any? %>
   <div class="notice error" role="alert" id="decision_errors"><strong>The decision was not saved.</strong>

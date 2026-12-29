@@ -26,12 +26,12 @@ module HostVulnerabilitiesHelper
     end
   end
 
-  # The advisory id, linked to the source advisory when it has a web address, with its summary.
+  # The advisory id, linked to the source advisory when it has a web address, with its summary and its CVEs' own pages.
   def advisory_cell(advisory)
     url = web_url(advisory.reference_url)
     id = url ? link_to(advisory.advisory_id, url, rel: "noopener noreferrer", target: "_blank") : tag.span(advisory.advisory_id, class: "mono")
     safe_join([ id, (tag.span("No link recorded", class: "state-note") unless url), (tag.span(advisory.summary, class: "state-note") if advisory.summary.present?),
-                (tag.span("The source gave no severity.", class: "state-note") if advisory.severity == "unknown") ].compact)
+                (tag.span("The source gave no severity.", class: "state-note") if advisory.severity == "unknown"), cve_links(advisory) ].compact)
   end
 
   # The URL when it is http or https with a host and no whitespace or control characters; nil otherwise.
@@ -293,6 +293,21 @@ module HostVulnerabilitiesHelper
   # fix line above it (pro_fix_note). companion_note: false leaves out that a modules package takes the image's fix and
   # reboot, on a row that shows it does not (kernel_verdicts).
   def triage_reason(finding, sections, signals, pro_counted: false, companion_note: true)
+    safe_join([ bucket_reason(finding, sections, signals, pro_counted:, companion_note:), kev_note(finding, sections) ].compact)
+  end
+
+  # What CISA's catalog says of a finding's CVEs beside that they are listed (KEV-DETAILS #557), read now, whatever the
+  # bucket; nil when none is listed. With several listed: their earliest date, and ransomware use when it is known for one.
+  def kev_note(finding, sections)
+    listed = sections.kev_entries.values_at(*AdvisoryCves.of(finding.advisory.advisory_id, finding.advisory.aliases)).compact
+    return if listed.empty?
+
+    dates = listed.filter_map(&:due_date)
+    tag.span(safe_join([ "CISA\u2019s #{'earliest ' if listed.many? && dates.any?}due date for US federal agencies: #{kev_due(dates.min)}. ",
+                         "Use in ransomware: #{kev_ransomware(listed.any?(&:ransomware))}." ]), class: "state-note kev-note")
+  end
+
+  def bucket_reason(finding, sections, signals, pro_counted:, companion_note:)
     rule = VulnerabilityTriage.rule_for(finding.bucket_rule)
     return tag.span("Not triaged yet.", class: "reason") unless rule
 
@@ -491,7 +506,7 @@ module HostVulnerabilitiesHelper
     scheme = inputs.first&.scheme
     best = scheme ? versions.max { |a, b| VulnerabilityTriage.compare(a, b, scheme) || 0 } : versions.max
     mark = inputs.lazy.map { |i| pro_mark(i, best) }.find(&:any?) # any of the row's findings that this version fixes
-    best ? safe_join([ "Upgrade to ", tag.span(best, class: "mono"), *mark ]) : "Upgrade"
+    best ? safe_join([ tag.span("Upgrade to ", class: "visually-hidden"), tag.span(best, class: "mono"), *mark ]) : "Upgrade"
   end
 
   # A kernel row's action: reboot into the installed newer image (K1), or install the new kernel package, then reboot
@@ -521,11 +536,11 @@ module HostVulnerabilitiesHelper
     group.merged? && group.packages != group.companions.sort ? "the running kernel and its modules" : "the running kernel's modules"
   end
 
-  # "84 findings, one work item" beside a merged kernel row's advisories: an item for each step it needs (K1, K2), as
+  # "42 advisories, one work item" under a merged kernel row's findings: an item for each step it needs (K1, K2), as
   # Work remaining counts them.
   def kernel_row_counts(group)
     steps = group.loaded.map(&:bucket_rule).uniq.size
-    "#{pluralize(group.finding_total, 'finding')}, #{steps == 1 ? 'one work item' : "#{steps} work items"}"
+    "#{pluralize(group.total, 'advisory', plural: 'advisories')}, #{steps == 1 ? 'one work item' : "#{steps} work items"}"
   end
 
   # One nested row of a merged kernel row: the finding it draws, the packages it names (nil when it speaks for every
@@ -573,6 +588,83 @@ module HostVulnerabilitiesHelper
     # The newest image of the flavour: under K1 an image at or above the fix is installed, so it is never the running
     # one (which has the finding).
     kernel.images.select { |image| image.flavour == flavour }.max { |a, b| VulnerabilityTriage.compare(a.version, b.version, inputs.scheme) || 0 }&.release
+  end
+
+  # The signal filters, as the line above the list names them.
+  SIGNAL_FILTERS = { "kev" => "known exploited", "epss" => "exploit score of 10% or more", "network" => "reachable over the network with no login or user action", "listening" => "listening on the network" }.freeze
+
+  # ---- The tab's sections (UX-HOST #543, approved mockup enterprise/host-vulns.html) ----
+
+  # What each bucket holds and what to do about it: { bucket => [what, act, meaning] }. A host not evaluated now (#447; approved mockup
+  # ubuntu/states.html#off-profile) says when its findings were last checked first.
+  def bucket_words(work, counts, summary, distribution)
+    unfixed = summary.pro_fix_count.positive? ? "no fix this host can install" : "no fix yet"
+    meaning = { "fix" => "a fix for this release", "attention" => "#{unfixed}, with evidence that it can be exploited here", "low_risk" => "no fix, and low in urgency",
+                "ignorable" => "#{distribution} or this host's own state says it does not apply here" }
+    unless summary.vulnerabilities_evaluated?
+      kept_at, = summary.kept_from
+      what = kept_at ? "as of #{kept_date(kept_at)}, not re-checked" : "from its last evaluation, not re-checked"
+      acts = { "fix" => counts["fix"].zero? ? "None then" : "Check by hand", "attention" => counts["attention"].zero? ? "None then" : decisions_words(work), "low_risk" => "Watch", "ignorable" => "Nothing to do" }
+      return acts.to_h { |bucket, act| [ bucket, [ what, act, meaning.fetch(bucket) ] ] }
+    end
+
+    steps = [ (pluralize(work.upgrades.size, "package update") if work.upgrades.any?), ("a new kernel" if work.kernel_install), ("a reboot" if work.reboot) ].compact
+    {
+      "fix" => [ steps.to_sentence.presence || "no update or kernel step would fix a finding", nil ],
+      "attention" => [ "#{unfixed} for #{pluralize(work.attention_advisories, 'advisory', plural: 'advisories')}, with evidence that it can be exploited here", decisions_words(work) ],
+      "low_risk" => [ meaning["low_risk"], "Watch" ],
+      "ignorable" => [ meaning["ignorable"], "Nothing to do" ]
+    }
+  end
+
+  # What the closed "Work and progress" says: no count where none can be made (as its own heading does).
+  def work_brief(work, summary, triaged:)
+    return "Not known" unless summary.vulnerabilities_evaluated?
+    return "Not counted yet" unless triaged
+    return "Not known" if work.remaining.zero? && (summary.reboot_unknown_reason || (summary.scores&.scored? && scores_stale?(summary.scores, summary.badges, now: summary.now)))
+
+    "#{pluralize(work.remaining, 'item')} left, #{work.done} done in 30 days"
+  end
+
+  def decisions_words(work) = "#{pluralize(work.decisions_due, 'needs', plural: 'need')} a decision"
+
+  # A section's heading: the bucket, its whole count whatever the filters, what it holds, and what to do.
+  # kept: how many of them the filters keep, when that is fewer.
+  def bucket_head(bucket, count, words, kept: nil)
+    what, act, meaning = words
+    name = bucket == "untriaged" ? tag.span("Not triaged yet", class: "bk none") : bucket_tag(bucket)
+    safe_join([ tag.h2(name), tag.b(number_with_delimiter(count), class: "count"), tag.span(what, class: "what"),
+                (tag.span(act, class: "act") if act), (tag.span(meaning, class: "kept") if meaning), (tag.span("#{number_with_delimiter(kept)} match the filters", class: "kept") if kept) ].compact, " ")
+  end
+
+  # The advisories of a row, the one to know of first: known exploited, else the first in the order of the rows (#651), which a
+  # closed row has loaded too. By its CVE when it has one.
+  def row_advisories(findings, total, inputs)
+    first = findings.find(&:kev) || findings.first
+    more = total - 1
+    safe_join([ tag.span(finding_name(first, inputs), class: "cve"), (" and #{number_with_delimiter(more)} more" if more.positive?) ].compact)
+  end
+
+  def finding_name(finding, inputs)
+    cves = Array(inputs[finding.id]&.cve_ids)
+    cves.one? ? cves.first : finding.advisory.advisory_id
+  end
+
+  # Why a package row is in Fix available: what makes it urgent, or whose fix it is.
+  def row_reasons(group, sections, distribution)
+    inputs = group.loaded.filter_map { |finding| sections.inputs[finding.id] }
+    listener = inputs.filter_map(&:listener).max_by { |l| l.network ? 1 : 0 }
+    signals = [ (tag.span("Known exploited", class: "sig kev") if group.loaded.any?(&:kev)),
+                (tag.span(listener.network ? "Listening on the network" : "Listening on loopback only", class: "sig") if listener) ].compact
+    signals.any? ? safe_join(signals) : "#{distribution} has a fix"
+  end
+
+  # An attention row's version line: the only fixes there can be here are ones the host cannot install.
+  def no_fix_words(finding)
+    return "Fix only in Ubuntu Pro" if finding.pro_fix
+    return fixed_in(finding) if finding.fixed_version || finding.from_fixed_version || finding.kept
+
+    "No fix yet"
   end
 
   # The proportion bar: an SVG whose geometry is in attributes (no inline style, the app's CSP), with its text

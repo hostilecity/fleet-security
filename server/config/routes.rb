@@ -66,6 +66,7 @@ Rails.application.routes.draw do
       post "hosts", to: "hosts#create", format: false
       constraints(id: /\d{1,18}/) do
         get "hosts/:id", to: "hosts#show", format: false
+        patch "hosts/:id/context", to: "hosts#context", format: false # #558: owner, environment, criticality, exposure
         post "hosts/:id/enrollment_token", to: "hosts#enrollment_token", format: false
         post "hosts/:id/reenroll", to: "hosts#reenroll", format: false
         post "hosts/:id/retire", to: "hosts#retire", format: false
@@ -96,13 +97,19 @@ Rails.application.routes.draw do
   # Dashboard, on the dashboard hostname only. Every controller requires a signed-in operator unless it opts
   # out (ApplicationController, P1-S01).
   constraints(dashboard_host) do
-    root "hosts#index"
-    resources :hosts, only: %i[show new create edit update] do
+    # The overview (UX-OVERVIEW #541). The fleet list was here: a link with one of its parameters goes on to it.
+    root "overview#show"
+    resources :hosts, only: %i[index show new create edit update] do
       # #343: retire likely terminated hosts in bulk, from the fleet list's filter. A confirmation page naming every host
       # (GET) and a CSRF-protected POST, as the single Retire (FR-S.4).
       collection do
         get "retire-likely-terminated", to: "likely_terminated_retirements#new", as: :retire_likely_terminated
         post "retire-likely-terminated", to: "likely_terminated_retirements#create"
+        # UX-FLEET (#542): the list's saved views, how the operator wants it drawn, and the tags of the hosts ticked in it.
+        resources :saved_views, path: "views", only: %i[create update destroy]
+        patch "layout", to: "fleet_layouts#update", as: :layout
+        get "tags", to: "host_tags#edit", as: :edit_tags
+        post "tags", to: "host_tags#update"
       end
       # Each destructive action is a confirmation page (GET) and a CSRF-protected POST (FR-S.4, P1-D04).
       member do
@@ -138,10 +145,28 @@ Rails.application.routes.draw do
     end
     # Fleet compliance (P2-D05): read-only; filters, sort, and page are in the URL.
     get "compliance", to: "compliance#index", as: :compliance
+    # Every host's results, with the filters that were on the page above; its old links come here.
+    get "compliance/hosts", to: "compliance#hosts", as: :compliance_hosts
+    # Exceptions (CIS-EXCEPTIONS #550): the list, a form to add one, and a page to change, renew or end one. Each write is a
+    # CSRF-protected POST. effect answers the form with what a choice would cover; it writes nothing.
+    scope "compliance/exceptions", controller: "cis_exceptions" do
+      get "", action: :index, as: :cis_exceptions
+      get "new", action: :new, as: :new_cis_exception
+      get "effect", action: :effect, as: :cis_exception_effect
+      post "", action: :create
+      get ":id", action: :edit, as: :cis_exception, constraints: { id: /\d{1,18}/ }
+      post ":id", action: :update, constraints: { id: /\d{1,18}/ }
+      post ":id/end", action: :end_exception, as: :end_cis_exception, constraints: { id: /\d{1,18}/ }
+    end
     # The fleet Risk page (VT-RISK-PAGE #263, VT-D07, epic decision 20): read-only.
     get "risk", to: "risk#show", as: :risk
     # Every decision due, fleet-wide, in keyset pages (#329, owner decision 2026-12-03): read-only.
     get "risk/decisions", to: "risk#decisions", as: :risk_decisions
+    # CVEs (CVE-SEARCH #554): whether the fleet is affected by one, or by each of up to 50 (?ids=). Read-only. Any text up to
+    # 64 characters reaches the page of one, which sends what is no CVE id to the search, which says so.
+    get "cves", to: "cves#index", as: :cves
+    post "cves", to: "cves#search"
+    get "cves/:id", to: "cves#show", as: :cve, format: false, constraints: { id: %r{[^/]{1,64}} }
     # CIS-aligned rules (P2-D06). Adding and editing preview first (a POST that writes nothing), then save; enable and
     # disable are a confirmation page (GET) and a CSRF-protected POST. An uploaded rules file is previewed from a
     # short-lived copy (RuleImportPreview, owner decision Q13) named by a token, then applied or cancelled.
@@ -169,9 +194,16 @@ Rails.application.routes.draw do
     get "onboard/:code", to: "approvals#show", as: :onboard_request
     post "onboard/:code/approve", to: "approvals#approve", as: :approve_onboard_request
     post "onboard/:code/reject", to: "approvals#reject", as: :reject_onboard_request
+    # Exports (EXPORT-CSV #556): the operator's own. Asking for one is a CSRF-protected POST; progress is the list alone.
+    get "exports", to: "exports#index", as: :exports
+    post "exports", to: "exports#create", format: false
+    get "exports/progress", to: "exports#progress", as: :exports_progress
+    get "exports/:id/download", to: "exports#download", as: :export_download, constraints: { id: /\d{1,18}/ }, format: false
     # The audit log is read-only (FR-S.3, P1-AUDIT-PAGE): no create, update, or destroy routes.
     get "audit", to: "audit_entries#index", as: :audit
     get "settings", to: "settings#edit", as: :settings
+    # The operator's own theme, chosen in the account menu (UX-DARK #540).
+    patch "settings/theme", to: "themes#update", as: :theme
     # Your second factor (P3-S09, owner decision Q24): under Settings. Setting up shows a key once, after a fresh
     # Google sign-in; moving to a new phone and new recovery codes each ask for a code first. There is no route that
     # removes a second factor: a lost authenticator without recovery codes is reset from the console (ADR 0006).
@@ -225,6 +257,38 @@ Rails.application.routes.draw do
     post "tasks/:id/cancel", to: "task_cancellations#task", as: :cancel_task, constraints: { id: /\d+/ }
     get "tasks/batches/:id/cancel", to: "task_cancellations#confirm_batch", constraints: { id: /\d+/ }
     post "tasks/batches/:id/cancel", to: "task_cancellations#batch", as: :cancel_task_batch, constraints: { id: /\d+/ }
+    # Alerts (ALERT-UI #548, FR-6.5): rules, destinations, and deliveries. A change is a CSRF-protected POST; pausing or
+    # deleting a rule, and everything that changes a destination, has a page (GET) first and needs the second factor. The
+    # POSTs that make a signing secret answer with it, shown once, never redirected.
+    get "alerts", to: "alert_rules#index", as: :alerts
+    scope "alerts/rules", controller: "alert_rules", constraints: { id: /\d{1,18}/ } do
+      get "new", action: :new, as: :new_alert_rule
+      post "", action: :create, as: :alert_rules
+      get ":id", action: :edit, as: :alert_rule
+      post ":id", action: :update
+      get ":id/pause", action: :confirm_pause, as: :pause_alert_rule
+      post ":id/pause", action: :pause
+      post ":id/resume", action: :resume, as: :resume_alert_rule
+      get ":id/delete", action: :confirm_delete, as: :delete_alert_rule
+      post ":id/delete", action: :delete
+    end
+    scope "alerts/destinations", controller: "alert_destinations", constraints: { id: /\d{1,18}/ } do
+      get "", action: :index, as: :alert_destinations
+      post "", action: :create
+      get "new", action: :new, as: :new_alert_destination
+      get ":id", action: :edit, as: :alert_destination
+      post ":id", action: :update
+      post ":id/test", action: :test, as: :test_alert_destination
+      %w[pause resume replace_secret delete].each do |change|
+        get ":id/#{change.dasherize}", action: :"confirm_#{change}", as: :"#{change}_alert_destination"
+        post ":id/#{change.dasherize}", action: change
+      end
+    end
+    scope "alerts/deliveries", controller: "alert_deliveries", constraints: { id: /\d{1,18}/ } do
+      get "", action: :index, as: :alert_deliveries
+      get ":id", action: :show, as: :alert_delivery
+      post ":id/send", action: :resend, as: :send_alert_delivery
+    end
     # Background jobs that failed every retry (P1-O02). Read-only; the layout banner links here.
     get "jobs/failed", to: "failed_jobs#index", as: :failed_jobs
     # Agent releases and installing (P1-RELEASES). Rollouts join this page with P1-UPDATES.

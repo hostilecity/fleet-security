@@ -90,7 +90,7 @@ bin/demo-screenshots                     # into tmp/demo/screenshots
 bin/demo-screenshots ../docs/images      # or another folder
 ```
 
-It needs Node.js. Playwright is not a dependency of the application: `npx` keeps it in its own cache. `CHROMIUM=/path/to/chromium` uses a browser that is there already, and `DEMO_URL` another address. `--dark` takes each page in dark too, which looks the same until the dark theme is built (UX-DARK, #540).
+It needs Node.js. Playwright is not a dependency of the application: `npx` keeps it in its own cache. `CHROMIUM=/path/to/chromium` uses a browser that is there already, and `DEMO_URL` another address. `--dark` takes each page in dark too (the demo's operator follows the system until you choose a theme in the account menu).
 
 ## Not a load test
 

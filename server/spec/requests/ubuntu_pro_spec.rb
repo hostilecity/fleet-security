@@ -122,7 +122,7 @@ RSpec.describe "A host with Ubuntu Pro", :signed_in, type: :request do
     pro!(%w[esm-apps esm-infra])
     tab
     expect(words(page.at_css("#pro_state"))).to eq("Ubuntu Pro: attached, esm-infra and esm-apps. Fixes from both ESM services count as this host's fixes. Contract expiry is not checked yet. Baseline")
-    actions = page.css("#fix_list tr.pkg-group").to_h { |tr| [ tr.at_css("a").text, words(tr.css("td").last) ] }
+    actions = page.css("#fix_list tr.pkg-group").to_h { |tr| [ tr.at_css("a").text, words(tr.at_css(".action")) ] }
     expect(actions).to eq("node-postcss:all" => "Upgrade to #{pro_fix} (Pro)", "tar:amd64" => "Upgrade to 1.35+dfsg-4ubuntu0.1")
     expect(page.css("#fix_list tr.finding td:nth-child(3)").map { |td| words(td) }).to contain_exactly("Fixed in #{pro_fix} (Pro)", "Fixed in 1.35+dfsg-4ubuntu0.1")
     expect(page.text).to include("Ubuntu fixed it for 26.04 in 1.35+dfsg-4ubuntu0.1; this host has 1.35+dfsg-4.")
@@ -203,7 +203,7 @@ RSpec.describe "A host with Ubuntu Pro", :signed_in, type: :request do
     pro!(%w[esm-apps])
     tab
     row = page.css("#fix_list tr.pkg-group").find { |tr| tr.text.include?("node-postcss") }
-    expect(words(row.css("td").last)).to eq("Upgrade to #{pro_fix} (Pro)")
+    expect(words(row.at_css(".action"))).to eq("Upgrade to #{pro_fix} (Pro)")
     package_page
     expect(words(page.at_css("#package_findings tbody td:nth-child(5)"))).to eq("No fix available") # as before: the reason beside it names F2's version
   end

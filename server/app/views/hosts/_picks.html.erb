@@ -1,0 +1,40 @@
+<%# The hosts, each with a box, and the bar for those ticked (UX-FLEET #542). The form is a GET to a page that asks before anything
+    happens: a task's confirmation, the tags' form, or, for likely terminated hosts, the bulk retire's confirmation (#343), whose
+    field it names. The controller counts, and keeps the ticks through live refreshes; what it says is kept too, so it is not read out again. %>
+<% retiring = @fleet.terminated.present? %>
+<% shown = FleetLayout::COLUMNS.slice(*@layout.columns) %>
+<%= form_with url: retiring ? retire_likely_terminated_hosts_path : new_task_confirm_path, method: :get, class: "picks", id: retiring ? "bulk_retire" : "picks",
+      data: { controller: "select-all", action: "turbo:before-morph-attribute->select-all#protect", select_all_limit_value: @task_limit } do %>
+  <div class="table-wrap"><table class="fleet" role="table">
+    <caption class="visually-hidden"><%= fleet_caption(@fleet) %></caption>
+    <thead role="rowgroup"><tr role="row">
+      <th class="pick" scope="col" role="columnheader"><label hidden data-select-all-target="reveal"><input type="checkbox" id="pick_all" data-select-all-target="all" data-action="select-all#toggle"><span class="visually-hidden">Select every host on this page</span></label><span class="visually-hidden">Select</span></th>
+      <th class="c-name" scope="col" role="columnheader" aria-sort="<%= @fleet.aria_sort("name") %>"><%= link_to "Host", hosts_path(@fleet.sort_params("name")) %></th>
+      <% shown.each do |key, (name, sort)| %>
+        <th class="c-<%= key %>" scope="col" role="columnheader"<% if sort %> aria-sort="<%= @fleet.aria_sort(sort) %>"<% end %>><%= sort ? link_to(name, hosts_path(@fleet.sort_params(sort))) : name %></th>
+      <% end %>
+    </tr></thead>
+    <tbody role="rowgroup">
+      <% before = nil %>
+      <% @hosts.each do |host| %>
+        <% if @fleet.grouped? && before != (silent = @fleet.silent?(host)) %>
+          <% before = silent %>
+          <% words, means = fleet_group_words(silent, @fleet, @counts) %>
+          <tr class="group-row" role="row" id="<%= silent ? "group_silent" : "group_not_evaluated" %>"><th colspan="<%= shown.size + 2 %>" role="cell"><span class="in"><b><%= words %></b> <span class="muted"><%= means %></span>
+            <% if silent && @counts.likely_terminated.positive? %><%= link_to "#{number_with_delimiter(@counts.likely_terminated)} likely terminated", hosts_path(terminated: "likely"), id: "likely_terminated_note" %><% end %></span></th></tr>
+        <% end %>
+        <%= render "hosts/row", host:, row: @compliance[host.id], shown:, retiring: %>
+      <% end %>
+    </tbody>
+  </table></div>
+  <div class="bulk" role="region" aria-label="Selected hosts">
+    <span role="status" id="picked" data-turbo-permanent><strong data-select-all-target="count">Selected hosts</strong> <span class="note" data-select-all-target="note"></span></span>
+    <% if retiring %>
+      <button class="btn" type="submit">Retire selected hosts…</button>
+    <% else %>
+      <button class="btn" type="submit" name="type" value="<%= FleetNextActions::UPDATE %>" data-select-all-target="update">Update all packages</button>
+      <button class="btn" type="submit" formaction="<%= new_task_path %>" data-select-all-target="task">Run another task</button>
+    <% end %>
+    <button class="btn" type="submit" formaction="<%= edit_tags_hosts_path %>" name="list" value="<%= @fleet.list_params.to_query %>">Edit tags</button>
+  </div>
+<% end %>

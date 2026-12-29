@@ -247,6 +247,9 @@ class EvaluationRun < ApplicationRecord
     self.state = "finished"
     self.finished_at = Time.current
     FleetBroadcast.refresh if shown_changed || work.refresh_always?
+    # What is known exploited changed: the overview names what to update first from the quick wins, so they are built again now (#541).
+    ActiveRecord.after_all_transactions_commit { VulnerabilityQuickWinsJob.perform_later } if VulnerabilityQuickWins.outdated_by?(self)
+    ActiveRecord.after_all_transactions_commit { ExposedCvesJob.perform_later } unless kind == "cis_rules" # its findings changed (#554)
   end
 
   private

@@ -1,36 +1,8 @@
-<%# Summary tiles under the host header on every tab (owner decision Q1). Not evaluated is said in words, never shown as 0 or 100%. %>
-<% cis = summary.cis %>
-<div class="glance" role="group" aria-label="Host summary" id="host_summary">
-  <% if cis.pass_rate %>
-    <%# #529: results of an earlier config report are said to be so, and never as the host's now. %>
-    <% pending = summary.config_report_pending? %>
-    <% counts = "#{cis.passed} of #{cis.counted} #{pending ? 'passed' : 'pass'} · #{cis.failed} #{pending ? 'failed' : 'fail'} · #{cis.not_readable} not readable" %>
-    <%= glance_tile("CIS-aligned checks", safe_join([ pass_percent(cis.pass_rate), " ", tag.small(pending ? "passed" : "pass") ]),
-                    pending ? "#{ComplianceHelper::CONFIG_REPORT_PENDING} · #{counts}" : counts, href: config_host_path(host, anchor: "results"), id: "glance_cis") %>
-  <% else %>
-    <%= glance_tile("CIS-aligned checks", tag.span("Not evaluated", class: "not-eval"),
-                    cis.total.zero? ? "No rules are defined" : summary.reenrolled? ? CisEvaluation::REENROLLED : "No check has a pass or fail result yet", href: config_host_path(host, anchor: "results"), id: "glance_cis") %>
-  <% end %>
-  <%# VT-SCORES (#262, epic decision 18): exposure and work remaining replace the open count and the Packages tile. A host not evaluated, or
-      not triaged yet, says so; never a tier, 0 points, or "Nothing to install". %>
-  <% scores = summary.scores %>
-  <% if !summary.vulnerabilities_evaluated? %>
-    <% why = summary.not_evaluated_reason || "Packages have not been matched against advisories yet" %>
-    <%= glance_tile("Vulnerability exposure", tag.span("Not evaluated", class: "not-eval"), why, href: vulnerabilities_host_path(host), id: "glance_exposure") %>
-    <%= glance_tile("Work remaining", tag.span("Not known", class: "not-eval"), why, href: vulnerabilities_host_path(host), id: "glance_work") %>
-  <% elsif scores.nil? || !scores.scored? %>
-    <%= glance_tile("Vulnerability exposure", tag.span("Not triaged yet", class: "not-eval"), "The re-triage after an upgrade has not reached this host yet", href: vulnerabilities_host_path(host), id: "glance_exposure") %>
-    <%= glance_tile("Work remaining", tag.span("Not counted yet", class: "not-eval"), "Counted once its findings are triaged", href: vulnerabilities_host_path(host), id: "glance_work") %>
-  <% else %>
-    <% big, detail = exposure_tile_parts(scores, qualifiers: summary.qualifiers, badges: summary.badges) %>
-    <%= glance_tile("Vulnerability exposure", big, detail, href: vulnerabilities_host_path(host, anchor: "score"), id: "glance_exposure") %>
-    <% big, detail = work_tile_parts(scores, done: summary.work_done, badges: summary.badges, qualifiers: VulnerabilityExposure.qualifiers(signals: [], tracker: summary.tracker_status), reboot_unknown: summary.reboot_unknown_reason) %>
-    <%= glance_tile("Work remaining", big, detail, href: vulnerabilities_host_path(host, anchor: "work"), id: "glance_work") %>
-  <% end %>
-  <% if summary.any_received? || summary.report_types(:missing).any? %>
-    <%= glance_tile("Last reports received", reports_headline(summary), reports_detail(summary),
-                    href: host_path(host, anchor: "report_requests"), id: "glance_reports") %>
-  <% else %>
-    <%= glance_tile("Last reports received", "None yet", "The agent has sent no report", href: host_path(host, anchor: "report_requests"), id: "glance_reports") %>
-  <% end %>
+<%# locals: (host:, summary:) %>
+<%# The four figures under the header on every tab (HostReadoutHelper). Not evaluated is said in words, never shown as 0 or 100%. %>
+<div class="glance lead" role="group" aria-label="Host summary" id="host_summary">
+  <%= exposure_readout(host, summary) %>
+  <%= work_readout(host, summary) %>
+  <%= cis_readout(host, summary) %>
+  <%= reports_readout(host, summary) %>
 </div>

@@ -33,13 +33,13 @@ RSpec.describe "Live refresh streams", :signed_in, type: :request do
   end
 
   it "keeps the fleet stream for the fleet list and the fleet-wide pages, and the tasks stream for the task list" do
-    %w[/ /compliance /agents /onboard].each { |path| expect(streams_of(path)).to eq([ FleetBroadcast::STREAM ]), path }
+    %w[/ /hosts /compliance /agents /onboard].each { |path| expect(streams_of(path)).to eq([ FleetBroadcast::STREAM ]), path }
     expect(streams_of("/tasks")).to eq([ TaskBroadcast::STREAM ])
   end
 
   it "does not refresh an open host page for another host's change or task, and does for its own" do
     media_page = streams_of("/hosts/#{media.id}")
-    fleet_page = streams_of("/")
+    fleet_page = streams_of("/hosts")
     perform_enqueued_jobs # whatever the setup changed
     web.edit!({ name: "Web B" }, actor: Audit::SYSTEM)
     create_task(web).claim!(actor: web, lease_expires_at: 5.minutes.from_now)

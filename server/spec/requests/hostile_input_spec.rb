@@ -28,15 +28,18 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     # The Risk page's burn-down charts (VT-RISK-PAGE #263): drawn on the server from counts, with fixed text.
     chart = doc.css("svg.burndown")
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
-    # The navigation's icons (UX-SHELL): constant markup, only in the rail, each exactly one of the helper's.
-    icons = doc.css("header.rail svg.icon")
+    # The bars (#550, UX-OVERVIEW #541) and the overview's lines: shapes drawn from counts, with no text inside.
+    expect(doc.css("svg.stack-bar *, svg.spark *").map(&:name).uniq - %w[rect line polyline circle]).to be_empty, "unexpected content in a drawing on #{path}"
+    # The navigation's icons (UX-SHELL), and the few on a page's own controls (#542, #543, #548, #550): constant markup, each exactly one of the helper's.
+    icons = doc.css("svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
-    expect(doc.css("svg.icon").size).to eq(icons.size), "an icon outside the navigation on #{path}"
-    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
+    own = doc.css("main svg.icon").reject { |svg| svg.at_xpath("ancestor::summary | ancestor::*[@class='search'] | ancestor::a[contains(@class, 'btn')] | ancestor::*[@id='chips']") }
+    expect(own).to be_empty, "an icon outside the navigation and a control on #{path}"
+    expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon):not(.stack-bar):not(.spark), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"
     expect(doc.css("[href], [src], [action]").flat_map { |node| node.attribute_nodes.map(&:value) }.grep(/\A\s*(javascript|data|vbscript):/i)).to be_empty, "script URL on #{path}"
     expect(doc.css("[autofocus]")).to be_empty, "autofocus attribute on #{path}"
-    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="icon" viewBox="0 0 20 20" aria-hidden="true")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
+    expect(response.body).not_to match(/<script>alert|<svg(?! class="qr" xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 \d+ \d+" role="img"| class="propbar" viewBox="0 0 1000 12"| class="burndown" viewBox="0 0 720 220" role="img"| class="stack-bar pass" viewBox="0 0 [\d.]+ 12" preserveAspectRatio="none" role="img" aria-label="[\w ,]+"| class="icon" viewBox="0 0 20 20" aria-hidden="true"| class="stack-bar" viewBox="0 0 1000 12"| class="spark" viewBox="0 0 144 32" role="img")|<iframe|<img src=x/i), "raw hostile markup in #{path}"
   end
 
   def known_icons = NavigationHelper::ICONS.values.map { |icon| Nokogiri::HTML("<svg>#{icon}</svg>").at_css("svg").inner_html }
@@ -160,7 +163,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       # A vulnerability finding whose advisory and package text are hostile, with a script URL as its reference, and a
       # package the matcher could not check (P2-D04).
       let!(:finding) do
-        advisory = Advisory.create!(advisory_id: fit(128), source: fit(256), summary: fit(512), severity: "high", reference_url: "javascript:alert(1)//#{fit(100)}",
+        advisory = Advisory.create!(advisory_id: fit(128), source: fit(256), summary: fit(512), severity: "high", aliases: %w[CVE-2026-91990], reference_url: "javascript:alert(1)//#{fit(100)}",
                                     modified_at: Time.current)
         HostVulnerabilityEvaluation.create!(host:, ecosystem: "Debian:13", state: "evaluated", evaluated_at: Time.current, not_evaluated_count: 1,
                                             not_evaluated: [ { "package" => text, "architecture" => text, "version" => text, "source" => text, "advisory" => text, "reason" => text } ])
@@ -170,6 +173,15 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
 
       # A finding decision with a hostile reason and evidence, by a hostile operator, suspended with hostile evidence of
       # what changed, and its audit entry (VT-OVERRIDES #261): the tab's decision column, the decision's page, and the log.
+      # Exceptions (#550): one in force on the host, one suspended, one ended, each with a hostile reason.
+      let!(:exceptions) do
+        rule = CisRule.find_by!(key: "ssh-banner")
+        common = { reason: fit(1000), severity: "low", created_by: hostile_operator, expires_on: Date.current + 30 }
+        CisResult.where(cis_rule: rule, host:).update_all(result: "fail")
+        [ CisException.create!(cis_rule: rule, host:, **common), CisException.create!(cis_rule: rule, tag: "lab", **common).tap { |e| e.update!(suspended_at: Time.current, suspended_severity: "high") },
+          CisException.create!(cis_rule: rule, tag: "web", **common).tap { |e| e.update!(ended_at: Time.current, ended_why: "operator", ended_by: hostile_operator) } ]
+      end
+
       let!(:decision) do
         evidence = { "bucket" => "attention", "rule" => text.first(8), "severity" => text.first(16), "kev" => false, "epss_score" => text.first(16),
                      "attack_vector" => text.first(32), "listening" => text.first(16) }
@@ -238,11 +250,18 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
       # [path, whether a value from above is shown on the page as text]
       def pages
         [
-          [ "/", true ], [ "/?q=#{CGI.escape(text.first(200))}", false ], [ "/?tag=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}", false ],
-          [ "/compliance", true ], [ "/compliance?tag=#{CGI.escape(text.first(32))}", false ], [ "/risk", true ],
+          [ "/", true ], [ "/hosts", true ], [ "/hosts?q=#{CGI.escape(text.first(200))}", false ], [ "/hosts?tag=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}", false ],
+          [ "/compliance", true ], [ "/compliance/hosts", true ], [ "/compliance/hosts?tag=#{CGI.escape(text.first(32))}", false ],
+          [ "/compliance/exceptions", true ], [ "/compliance/exceptions?view=ended", true ], *exceptions.map { |exception| [ "/compliance/exceptions/#{exception.id}", true ] },
+          [ "/compliance/exceptions?view=#{CGI.escape(text.first(30))}&rule=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(30))}", true ],
+          [ "/compliance/exceptions/new?rule=#{exceptions.first.cis_rule_id}&host_id=#{host.id}", true ],
+          [ "/compliance/exceptions/new?rule=#{CGI.escape(text.first(30))}&to=#{CGI.escape(text.first(30))}&tag=#{CGI.escape(text.first(60))}&host=#{CGI.escape(text.first(100))}", false ], [ "/risk", true ],
           [ "/risk/decisions", true ], # the in-force decision ends within 7 days: listed with its reason (#329)
           [ "/risk/decisions?kind=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(60))}&before=#{CGI.escape(text.first(60))}", false ],
-          [ "/compliance?q=#{CGI.escape(text.first(200))}&tag=#{CGI.escape(text.first(30))}&ecosystem=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}&cis=#{CGI.escape(text.first(30))}" \
+          [ "/cves", false ], [ "/cves?ids=#{CGI.escape(text.first(200))}", false ], [ "/cves?ids=CVE-2026-91990,#{CGI.escape(text.first(200))}", false ], [ "/cves/CVE-2026-91990", true ],
+          [ "/cves/CVE-2026-91990?hosts=#{CGI.escape(text.first(30))}&after=#{CGI.escape(text.first(30))}&before=#{CGI.escape(text.first(30))}", true ],
+          [ "/cves/#{CGI.escape(text.first(30).delete("/"))}", false ],
+          [ "/compliance/hosts?q=#{CGI.escape(text.first(200))}&tag=#{CGI.escape(text.first(30))}&ecosystem=#{CGI.escape(text.first(30))}&status=#{CGI.escape(text.first(30))}&cis=#{CGI.escape(text.first(30))}" \
             "&vuln=#{CGI.escape(text.first(30))}&sort=#{CGI.escape(text.first(30))}&page=#{CGI.escape(text.first(30))}", false ],
           [ "/hosts/#{host.id}", true ], [ "/hosts/#{host.id}/edit", true ],
           [ "/hosts/#{host.id}/config?result=all&facts=all&history=all", true ], [ "/hosts/#{host.id}/config/compare", true ],
@@ -324,7 +343,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
 
       it "escapes a likely terminated host on the fleet list's filter, its page, and the bulk retire's confirmation (#343)" do
         HostLiveness.insert!({ host_id: host.id, liveness_status: "offline", last_seen_at: 9.days.ago, agent_reported_at: 9.days.ago })
-        [ [ "/?terminated=likely", true ], [ "/hosts/#{host.id}", true ], [ "/hosts/retire-likely-terminated?host_ids[]=#{host.id}", true ],
+        [ [ "/hosts?terminated=likely", true ], [ "/hosts/#{host.id}", true ], [ "/hosts/retire-likely-terminated?host_ids[]=#{host.id}", true ],
           [ "/hosts/retire-likely-terminated?host_ids[]=#{CGI.escape(text.first(30))}", false ] ].each do |path, shown|
           get path
           expect(response.status).to be_between(200, 399), "GET #{path} -> #{response.status}"
@@ -334,6 +353,26 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         post "/hosts/retire-likely-terminated", params: { host_ids: [ host.id ], confirm_count: text.first(30) }
         expect(response).to have_http_status(:unprocessable_content)
         expect_no_injected_markup("POST /hosts/retire-likely-terminated")
+      end
+
+      it "escapes the fleet list's every column, a view's name, what a refused one holds, and the tags' form (#542)" do
+        FleetLayout.update!(operator, columns: FleetLayout::COLUMNS.keys)
+        post "/hosts/views", params: { name: text.first(60), query: { q: text.first(100) }.to_query }
+        expect(response).to have_http_status(:redirect).or have_http_status(:unprocessable_content)
+        expect_no_injected_markup("POST /hosts/views")
+        [ "/hosts", "/hosts?q=#{CGI.escape(text.first(100))}", "/hosts/tags?host_ids[]=#{host.id}&list=#{CGI.escape(text.first(200))}" ].each do |path|
+          get path
+          expect(response).to have_http_status(:ok), path
+          expect_no_injected_markup(path)
+        end
+        expect_shown_as_text(text, "/hosts/tags")
+        post "/hosts/tags", params: { host_ids: [ host.id ], add: text.first(200), list: text.first(200) }
+        expect_no_injected_markup("POST /hosts/tags")
+        post "/hosts/views", params: { name: text, query: text }
+        expect(response).to have_http_status(:unprocessable_content)
+        expect_no_injected_markup("POST /hosts/views, refused")
+        patch "/hosts/layout", params: { density: text, columns: [ text ], query: text }
+        expect(response).to redirect_to(%r{/hosts(\?|\z)})
       end
 
       it "renders every view with the value escaped" do
@@ -405,6 +444,22 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         expect_no_injected_markup("/audit (task settings)")
         expect_shown_as_text(text, "/audit (task settings)")
         expect(page.text).to include("Restartable services", "Task limits")
+      end
+
+      it "escapes Exports, and names a file in plain letters (#556)" do
+        sign_in_operator
+        post "/exports", params: { kind: "host_findings", file_format: "csv", filters: { host_id: host.id, q: text.first(100), severity: text.first(30) } }
+        export = Export.sole
+        Exports.write(export, seconds: 60)
+        [ "/exports", "/exports/progress?tick=#{CGI.escape(text.first(30))}" ].each do |path|
+          get path
+          expect(response).to have_http_status(:ok)
+          expect_no_injected_markup(path)
+          expect_shown_as_text(text, path)
+        end
+        get "/exports/#{export.id}/download"
+        expect(response.headers["content-disposition"]).to match(/\Aattachment; filename="findings-[a-z0-9-]+-open(-filtered)?(-incomplete)?-[0-9-]+Z\.csv"/)
+        expect(parse_csv(response.body.dup.force_encoding("UTF-8")).first).to eq(Exports::Findings::COLUMNS)
       end
 
       it "escapes Settings: Service credentials, its forms and confirmations, and the credential actor in the audit log (#346)" do
@@ -517,6 +572,45 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         expect(response.headers["X-Content-Type-Options"]).to eq("nosniff")
       end
 
+      it "escapes the alert rules, destinations, deliveries, and their forms, tests and audit entries (#548)" do
+        secret, = enrol_second_factor(operator)
+        resolve_alert_hosts_to("10.0.0.5")
+        destination = alert_destination
+        rule = alert_rule(destination:)
+        destination.update_columns(name: fit(100), address: fit(300))
+        rule.update_columns(name: fit(100), tags: [ fit(32), fit(31) + "z" ])
+        subjects = [ { id: text, title: text, cves: [ text ], version: text } ]
+        sent = Alerts::KINDS.keys.map do |kind|
+          AlertDelivery.create!(uid: SecureRandom.uuid, kind:, alert_destination: destination, alert_rule: rule, sent_by_operator: hostile_operator, state: "failed", attempts: 8, error: fit(300),
+                                last_attempt_at: Time.current, created_at: Time.current,
+                                body: { rule: { name: text }, host_count: 2, hosts: [ { name: text }, { name: text } ], subject_count: 1, subjects: }.to_json)
+        end
+        Audit.record(actor: hostile_operator, action: Audit::Actions::ALERT_RULE_UPDATED, target: rule, changes: { "name" => [ text, text ], "kinds" => [ [ text ], [] ], "destination" => [ text, text ] })
+        q = CGI.escape(text.first(100))
+        [ [ "/alerts", true ], [ "/alerts/rules/#{rule.id}", true ], [ "/alerts/rules/#{rule.id}/delete", true ], [ "/alerts/rules/#{rule.id}/pause", true ], [ "/alerts/rules/new?ready=#{q}", true ],
+          [ "/alerts/destinations", true ], [ "/alerts/destinations/new", false ], [ "/alerts/destinations/#{destination.id}", true ],
+          *%w[pause resume replace-secret delete].map { |change| [ "/alerts/destinations/#{destination.id}/#{change}", true ] },
+          [ "/alerts/deliveries", true ], [ "/alerts/deliveries?q=#{q}&result=#{q}&destination=#{q}&before=#{q}", true ], *sent.map { |delivery| [ "/alerts/deliveries/#{delivery.id}", true ] },
+          [ "/audit", true ] ].each do |path, shown|
+          get path
+          expect(response).to have_http_status(:ok), "GET #{path} -> #{response.status}"
+          expect_no_injected_markup(path)
+          expect_shown_as_text(text, path) if shown
+        end
+
+        # Refused forms put the keyboard on the first problem, so autofocus is the page's own there.
+        [ [ "/alerts/rules", { name: text, kinds: [ text.first(30) ], tags: text, min_severity: text, destination: text } ], [ "/alerts/destinations", { name: text, webhook_url: text } ] ].each do |path, params|
+          post(path, params:)
+          expect(response).to have_http_status(:unprocessable_content), path
+          expect(page.xpath("//@*[starts-with(name(), 'on')]")).to be_empty, path
+          expect(page.css("script").reject { |script| script["nonce"] } + page.css("iframe, img[src='x'], svg:not(.icon)").to_a).to be_empty, path
+        end
+        destination.update_columns(name: fit(100).gsub(/[[:cntrl:]]/, " ")) # a name with these is never saved, so nothing can be changed under it
+        post "/alerts/destinations/#{destination.id}/replace-secret", params: { second_factor_code: totp_code(secret) }
+        expect(response).to have_http_status(:ok)
+        expect_no_injected_markup("the secret")
+      end
+
       it "escapes a retired host's name and the retirement notice" do
         Host.where(id: host.id).update_all(enrollment_state: "retired") # the transition methods validate; a stored row may not pass them
 
@@ -535,9 +629,9 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
   end
 
   it "names the same views the dashboard has, so a new one cannot be forgotten here" do
-    shown = %w[hosts#index hosts#show hosts#edit hosts#new compliance#index risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
+    shown = %w[overview#show hosts#index hosts#show hosts#edit hosts#new compliance#index compliance#hosts cis_exceptions#index cis_exceptions#new cis_exceptions#effect cis_exceptions#edit cves#index cves#show risk#show risk#decisions host_configs#show host_configs#compare host_packages#show host_packages#compare
                host_vulnerabilities#show host_vulnerabilities#package host_vulnerabilities#advisories host_vulnerabilities#rules finding_decisions#new finding_decisions#edit
-               host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new
+               host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new host_tags#edit
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new
                second_factors#show second_factors#setup second_factors#new_recovery_codes task_settings#show task_settings#confirm_remove
                tasks#index task_creations#type task_creations#parameters task_creations#targets task_creations#confirm task_batches#show
@@ -545,7 +639,10 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
                rollouts#new rollouts#confirm_advance rollouts#confirm_halt rollouts#confirm_resume rollouts#confirm_cancel
                data_sources#show data_sources#confirm_refresh data_sources#import
                rules#index rules#show rules#new rules#edit rules#confirm_disable rules#confirm_enable rule_versions#show rule_imports#new rule_imports#show
-               service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace]
+               service_credentials#index service_credentials#new service_credentials#confirm_revoke service_credentials#confirm_replace exports#index exports#progress exports#download
+               alert_rules#index alert_rules#new alert_rules#edit alert_rules#confirm_pause alert_rules#confirm_delete alert_destinations#index alert_destinations#new alert_destinations#edit
+               alert_destinations#confirm_pause alert_destinations#confirm_resume alert_destinations#confirm_replace_secret alert_destinations#confirm_delete
+               alert_deliveries#index alert_deliveries#show]
     views = Rails.application.routes.routes.filter_map do |route|
       controller, action = route.defaults.values_at(:controller, :action)
       next unless route.verb == "GET" && controller && !controller.start_with?("api/", "operator_api/", "rails/") && controller != "health"
