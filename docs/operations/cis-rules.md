@@ -30,9 +30,9 @@ Each rule applies to its own release only, so a Debian host shows every Ubuntu r
 Import them on a running server. Importing the Ubuntu file on a Debian-only fleet costs almost nothing (below):
 
 ```sh
-bin/rails rules:import FILE=config/rules/debian-13.yml
-bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
-bin/rails rules:list
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml
+docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml
+docker exec fleet-cmdb bin/rails rules:list
 ```
 
 **What a release file costs on the hosts it is not for** (#406, [UB-CIS-SKIP](../backlog/specs/ub-cis-skip.md), ADR 0036 section 7). The evaluator stores no result where a rule cannot apply to the host's operating system (its `applies_to` names another distribution or release), and writes no history for it. Every page and the operator API work those results out from the host's os instead, so a Debian host still shows each Ubuntu rule as not applicable, and every count and pass rate is what it was. So each release file costs, on the hosts of other releases:

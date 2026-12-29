@@ -25,12 +25,14 @@ class HostOpenFindings
 
   # chip_ids: the findings the chip counts, for the list it filters (nil unless asked for), so that its condition is looked
   # up once for a page and the count and the list agree.
-  # to_act_on: the findings in Fix available and Needs attention, a few of a host's many, for the sections that list them.
+  # to_act_on: the findings in Fix available and Needs attention, a few of a host's many, for the sections that list them
+  # (nil without acting).
   attr_reader :fixes, :attention_ids, :exposed, :high_ids, :chip_count, :chip_ids, :to_act_on
 
   # chip: FindingTriage.chip for the host, or NONE. chip_ids: whether to read them. high: whether to read the EPSS
   # band; without it high_ids is nil, not empty, so that HostExploitRank reads it when something asks after all.
-  def initialize(host_id, chip: NONE, chip_ids: false, high: true)
+  # acting: whether to read to_act_on, which only a page that lists the findings needs.
+  def initialize(host_id, chip: NONE, chip_ids: false, high: true, acting: true)
     @severities = {}
     @rules = {}
     @fixes = []
@@ -38,8 +40,8 @@ class HostOpenFindings
     @exposed = []
     @high = high
     @high_ids = [] if high
-    @to_act_on = []
-    read(host_id, chip, chip_ids, high).each { |part, row| store(part, row) }
+    @to_act_on = [] if acting
+    read(host_id, chip, chip_ids, high, acting).each { |part, row| store(part, row) }
   end
 
   # { [severity, bucket id or nil] => findings }
@@ -67,9 +69,13 @@ class HostOpenFindings
     end
   end
 
-  def read(host_id, chip, chip_ids, high)
+  def read(host_id, chip, chip_ids, high, acting)
+    ids = if chip_ids then "array_agg(f.id)"
+    elsif acting then "array_agg(f.id) FILTER (WHERE f.bucket IN (1, 2))"
+    else "NULL::bigint[]"
+    end
     parts = { "<chip>" => chip.sql, "<marks>" => chip.marked ? MARKS : NO_MARKS, "<high>" => high ? HIGH : "false",
-              "<ids>" => chip_ids ? "array_agg(f.id)" : "array_agg(f.id) FILTER (WHERE f.bucket IN (1, 2))", "<chip_ids>" => chip_ids ? CHIP_IDS : "" }
+              "<ids>" => ids, "<to_act_on>" => acting ? TO_ACT_ON : "", "<chip_ids>" => chip_ids ? CHIP_IDS : "" }
     sql = VulnerabilityFinding.sanitize_sql([ SQL.gsub(/<\w+>/, parts), { host_id:, marked: chip.marked, **chip.binds } ])
     # Without JIT: the planner's estimate for the lookups passes jit_above_cost, and compiling them took a second for a
     # statement of 40 ms. Set for the transaction, and by a SELECT: a SET sent with execute empties the request's query cache,
@@ -90,6 +96,10 @@ class HostOpenFindings
 
   HIGH = "EXISTS (SELECT 1 FROM unnest(array_prepend(advisories.advisory_id, advisories.aliases)) AS u(id) " \
          "JOIN epss_scores e ON e.cve_id = #{AdvisoryCves::STRIPPED_U_SQL} AND e.band = 'high')".freeze
+  TO_ACT_ON = <<~SQL.squish.freeze
+    UNION ALL
+    SELECT 'to_act_on', COALESCE(jsonb_agg(i.id), '[]') FROM grouped g CROSS JOIN LATERAL unnest(g.ids) AS i(id) WHERE g.bucket IN (1, 2)
+  SQL
   CHIP_IDS = <<~SQL.squish.freeze
     UNION ALL
     SELECT 'chip_ids', COALESCE(jsonb_agg(i.id), '[]') FROM counted c
@@ -128,13 +138,12 @@ class HostOpenFindings
              bool_or(g.kev) AS kev, bool_or(g.bucket = 1 AND g.bucket_rule IN (3, 4)) AS kernel, max(g.listener) FILTER (WHERE g.bucket <> 4) AS listener
       FROM grouped g JOIN named n ON n.id = g.advisory_id WHERE g.bucket IS NOT NULL GROUP BY g.advisory_id, n.severity
     ) x GROUP BY x.severity, x.worst, x.kev, x.kernel, x.listener
-    UNION ALL
-    SELECT 'to_act_on', COALESCE(jsonb_agg(i.id), '[]') FROM grouped g CROSS JOIN LATERAL unnest(g.ids) AS i(id) WHERE g.bucket IN (1, 2)
+    <to_act_on>
     UNION ALL
     SELECT 'high', COALESCE(jsonb_agg(n.id), '[]') FROM named n WHERE n.high
     UNION ALL
     SELECT 'chip', jsonb_build_array(COALESCE(sum(c.findings), 0)) FROM counted c
     <chip_ids>
   SQL
-  private_constant :SQL, :MARKS, :NO_MARKS, :HIGH, :CHIP_IDS
+  private_constant :SQL, :MARKS, :NO_MARKS, :HIGH, :TO_ACT_ON, :CHIP_IDS
 end

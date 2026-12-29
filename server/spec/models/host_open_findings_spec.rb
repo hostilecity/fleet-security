@@ -79,6 +79,9 @@ RSpec.describe HostOpenFindings do
     expect(described_class.new(host.id, high: false).high_ids).to be_nil # not read, so not "none"
     unfiltered = described_class.new(host.id, chip:) # as the page reads them while no chip filters
     expect([ unfiltered.to_act_on.sort, unfiltered.chip_count, unfiltered.chip_ids ]).to eq([ found[:to_act_on], found[:chip], nil ])
+    counted = described_class.new(host.id, high: false, acting: false) # as the host's Overview reads them
+    expect([ counted.to_act_on, counted.by_severity_and_bucket, counted.by_rule, counted.attention_ids.sort, counted.exposed.sum(&:advisories) ]).to eq([ nil, *found.values_at(:severity, :rule), found[:attention], found[:exposure].values.sum ])
+    expect(counted.fixes.map { |fix| fix.deconstruct_keys(nil).values }.sort).to eq(found[:fix])
     found
   end
 
