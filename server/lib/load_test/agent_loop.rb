@@ -32,6 +32,7 @@ module LoadTest
     SHORTER = 0.1 # an interval is shorter by up to this share, except the one between polls
     BASE = 5
     CAP = 300
+    POLLER_LOOKS = 5
     FLOOR = 1
     LONG = 1800
     LONG_STATUSES = [ 401, 403, 426 ].freeze
@@ -70,6 +71,7 @@ module LoadTest
     # The server's answer, or that there was none, when it was over and when this turn began: works out when this loop sends
     # next. The poller counts from its beginning, however long the answer took, so agents that polled together do so again. Only one that failed goes its own way.
     def over(answer, now, began: now)
+      over = now
       now = began if kind == "poll"
       if answer.success?
         @failures = 0
@@ -77,7 +79,8 @@ module LoadTest
         @due = now + @interval - (kind == "poll" ? 0 : @random.up_to(@interval * SHORTER))
       else
         @failures += 1
-        @due = now + wait(answer)
+        wait = wait(answer)
+        @due = [ now + wait, over + [ wait, POLLER_LOOKS ].min ].max # the poller sleeps before it looks again
       end
     end
 

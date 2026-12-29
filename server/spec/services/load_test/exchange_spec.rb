@@ -149,8 +149,16 @@ RSpec.describe LoadTest::Exchange do
         expect(after(60, own_limit: true)).to have_attributes(caught_up_seconds: nil, own_limit: true)
         expect(after(600, own_limit: true)).to have_attributes(own_limit: true, not_kept_up?: false, catching_up?: true)
         expect(after(620, own_limit: true, behind: true).not_kept_up?).to be(true)
+        # What was seen of the server stays, though only the agents are late now.
+        expect(after(640, own_limit: true)).to have_attributes(fell_behind: true, not_kept_up?: true)
         # Not for good: it caught up in the end.
         expect(after(700, late_seconds: 625)).to have_attributes(caught_up_seconds: 625, own_limit: false, fell_behind: false, not_kept_up?: false)
+      end
+
+      it "does not hold against the server what it was late with in the time it has for it" do
+        after(3)
+        expect(after(119, behind: true, own_limit: true)).to have_attributes(fell_behind: false, own_limit: false, not_kept_up?: false)
+        expect(after(122, own_limit: true)).to have_attributes(fell_behind: false, own_limit: true, not_kept_up?: false)
       end
 
       it "did not keep up when it has not caught up two minutes later" do

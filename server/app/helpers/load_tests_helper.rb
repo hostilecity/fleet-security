@@ -95,8 +95,15 @@ module LoadTestsHelper
     end
   end
 
-  # How long the server took after all hosts came at once.
-  def load_test_catch_up(run) = run.caught_up_seconds < 120 ? pluralize(run.caught_up_seconds, "second") : "#{number_with_precision(run.caught_up_seconds / 60.0, precision: 1, strip_insignificant_zeros: true)} minutes"
+  # How long the server took after all hosts came at once, or why that is not known.
+  def load_test_catch_up(run)
+    seconds = run.caught_up_seconds
+    if seconds.nil? && run.not_kept_up? then "Not before the test ended"
+    elsif seconds.nil? then run.overdue? ? "Not known" : "Not known: the test ended too early"
+    elsif seconds < 120 then pluralize(seconds, "second")
+    else "#{number_with_precision(seconds / 60.0, precision: 1, strip_insignificant_zeros: true)} minutes"
+    end
+  end
 
   # In the list of tests.
   def load_test_kept(run)

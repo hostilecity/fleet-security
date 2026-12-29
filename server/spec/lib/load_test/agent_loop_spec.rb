@@ -49,8 +49,13 @@ RSpec.describe LoadTest::AgentLoop do
     expect(agent_loop.over(answer(200), 2009.0, began: 2000.0)).to be > 2060
     # However long each answer took, those that polled together do so again. So the agent's code has it.
     expect([ 0, 9 ].map { |took| agent_loop("poll", interval: 300).over(answer(200), 2000.0 + took, began: 2000.0) }).to eq([ 2300, 2300 ])
-    expect(agent_loop("poll").over(answer(500), 2029.0, began: 2000.0)).to be <= 2005
     poller = agent.join("tasks/poller.rs").read
+    # A back-off counts from there too, but the poller sleeps for up to 5 seconds of it before it looks again.
+    retries = ->(took, failures = 1) { (1..200).map { |number| agent_loop("poll", number:).then { |one| failures.times.map { one.over(LoadTest::AgentClient::NONE, 2000.0 + took, began: 2000.0) }.last } }.minmax }
+    expect(retries.call(0)).to match([ be_between(2001, 2001.1), be_between(2004.9, 2005) ])
+    expect(retries.call(30)).to match([ be_between(2031, 2031.1), be_between(2034.9, 2035) ])
+    expect(retries.call(30, 5)).to match([ be_between(2031, 2036), be_between(2075, 2080) ])
+    expect(poller).to include("HINT_CHECK: Duration = Duration::from_secs(#{described_class::POLLER_LOOKS})", "HINT_CHECK.min(")
     expect(poller).to include("self.poll_once(api, now, wall);", "None => self.next_poll = Some(now + self.interval())", "self.failed(now, &error);")
   end
 

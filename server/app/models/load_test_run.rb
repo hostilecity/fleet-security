@@ -102,10 +102,13 @@ class LoadTestRun < ApplicationRecord
   # It has caught up once every host is online and a whole minute's requests were answered in time. How long it took counts
   # from when the agents started to the last request that was late, or until every host was online if that was later.
   def catch_up(report)
-    # Until then it is whose doing it was in the last minute, and not for good.
-    self.fell_behind, self.own_limit = report.values_at(:behind, :own_limit)
-    return if report[:hosts_online].to_i < hosts || fell_behind || own_limit || report[:agents_seconds] < 60
+    # Until then it is not for good. Within the time that it has for it, only whose doing it is in the last minute counts, and
+    # after that the server's part stays.
+    self.fell_behind = overdue? && (fell_behind || report[:behind])
+    self.own_limit = report[:own_limit] && (overdue? || !report[:behind])
+    return if report[:hosts_online].to_i < hosts || report[:behind] || report[:own_limit] || report[:agents_seconds] < 60
 
+    self.fell_behind = false
     started = Time.current - report[:agents_seconds]
     self.caught_up_seconds = [ (all_online_at - started).ceil, report[:late_seconds].to_i, 0 ].max
     self.measured_since = Time.current # the minutes that it must hold begin

@@ -145,7 +145,10 @@ RSpec.describe "Load test page", type: :request do
     run.update!(state: "finished", end_reason: "time", ended_at: Time.current, fell_behind: false)
     get "/load-test/runs/#{run.id}"
     expect(text(".answer")).to start_with("Limit not found#{LoadTestsHelper::OWN_LIMIT}")
-    expect(text(".facts")).to include("Not known: the test ended too early")
+    expect(text(".facts")).to match(/Time to catch upNot known (?!:)/)
+    run.update!(online_due_at: run.ended_at)
+    get "/load-test/runs/#{run.id}"
+    expect(text(".facts")).to include("Time to catch upNot known: the test ended too early")
   end
 
   it "stops on request, once, and says so until the container has started afresh" do
