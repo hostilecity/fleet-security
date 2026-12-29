@@ -34,6 +34,9 @@ module Alerts
   }.freeze
 
   WRITE_BATCH = 1_000
+  # What happened later than this from now happened before the clock was set back. Nothing waits for such a time to come again.
+  # More than servers' clocks differ by.
+  AHEAD = 1.minute
 
   module_function
 

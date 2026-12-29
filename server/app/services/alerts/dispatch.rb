@@ -31,7 +31,7 @@ module Alerts
       SessionLock.hold(LOCK_KEY.to_s) do |still_held|
         left = AlertBatch.not_dispatched.order(:id).to_a
         (left + due_kinds(now).map { |kind| AlertBatch.create!(kind:, closed_at: now) }).each do |batch|
-          made += finish!(batch, still_held)
+          made += finish!(batch, still_held, now)
         rescue SessionLock::Lost
           raise
         rescue StandardError => e
@@ -53,12 +53,15 @@ module Alerts
       made
     end
 
-    def due_kinds(now) = KINDS.keys.select { |kind| AlertEvent.waiting.exists?(kind:, occurred_at: ..(now - WINDOW)) }
+    def due_kinds(now) = KINDS.keys.select { |kind| told_by(now - WINDOW, now).exists?(kind:) }
 
-    def finish!(batch, still_held)
+    # The waiting events up to a time, and those from before the clock was set back.
+    def told_by(time, now) = AlertEvent.waiting.merge(AlertEvent.where(occurred_at: ..time).or(AlertEvent.where(occurred_at: (now + AHEAD)..)))
+
+    def finish!(batch, still_held, now)
       loop do
         still_held.call
-        break if claim!(batch) < CLAIM
+        break if claim!(batch, now) < CLAIM
       end
       still_held.call
       AlertBatch.transaction do
@@ -70,8 +73,8 @@ module Alerts
       end
     end
 
-    def claim!(batch)
-      page = AlertEvent.waiting.where(kind: batch.kind, occurred_at: ..batch.closed_at).order(:occurred_at).limit(CLAIM).pluck(:id)
+    def claim!(batch, now)
+      page = told_by(batch.closed_at, now).where(kind: batch.kind).order(:occurred_at).limit(CLAIM).pluck(:id)
       return 0 if page.empty?
 
       AlertEvent.transaction { AlertEvent.where(id: AlertEvent.where(id: page).order(:id).lock.select(:id)).update_all(alert_batch_id: batch.id) }
@@ -91,6 +94,6 @@ module Alerts
           body: Message.body(uid:, content:, rule:, now:), state: "pending", next_attempt_at: now, created_at: now }
       end
     end
-    private_class_method :due_kinds, :finish!, :claim!, :messages
+    private_class_method :due_kinds, :told_by, :finish!, :claim!, :messages
   end
 end

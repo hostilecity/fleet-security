@@ -191,22 +191,57 @@ RSpec.describe Alerts::Deliver do
       expect(log.map { |name, _| name[/[A-Za-z]+/] }.tally).to eq("Dead" => 1, "Gone" => 1)
     end
 
-    it "sends to those that work first, whatever number of dead ones was tried longer ago" do
+    it "sends to those that work first, whatever number of dead ones was tried longer ago, but for one try a run" do
       down = Array.new(8) { |i| hook("Dead#{i}") }
       down.each { |to| delivery(to:, body:, attempts: 1) }
       quick, talk = hook("Quick"), chat("Chat", "chat.example.com")
       [ quick, talk ].each { |to| to.update!(last_attempt_at: Time.current) && 3.times { delivery(to:, body:) } }
       log = tries(seconds: down.to_h { |to| [ to.name, 10 ] }, results: down.to_h { |to| [ to.name, dead ] }) { described_class.run! }
-      expect(log.first(6).map(&:first).tally).to eq("Quick" => 3, "Chat" => 3)
-      expect(log.size).to be > 6 # and the dead ones get what is left of the run
+      expect(log.first(3).map(&:first)).to eq(%w[Quick] * 3)
+      expect(log.first(7).map { |name, _| name[/[A-Za-z]+/] }.tally).to eq("Quick" => 3, "Chat" => 3, "Dead" => 1)
+      expect(log.size).to be > 7 # and the dead ones get what is left of the run
     end
 
-    it "asks one that answers slowly once a run, so that its backlog holds up nobody" do
+    it "gives one that works again its turn although a chat has more waiting than a run can send" do
+      back, talk = hook("Back"), chat("Chat", "chat.example.com")
+      delivery(to: back, body:, attempts: 1)
+      60.times { delivery(to: talk, body:) }
+      log = tries { described_class.run! }
+      expect(log.map(&:first)).to include("Back")
+    end
+
+    it "asks one that answers slowly after the others, and as often as there is time" do
       slow, quick = hook("Slow"), hook("Quick")
       5.times { [ slow, quick ].each { |to| delivery(to:, body:) } }
-      log = tries(seconds: { "Slow" => 9 }) { described_class.run! }
-      expect(log.map(&:first).tally).to eq("Slow" => 1, "Quick" => 5)
-      expect(AlertDelivery.where(alert_destination: slow, state: "pending").count).to eq(4) # the next runs' work
+      log = tries(seconds: { "Slow" => 5 }) { described_class.run! }
+      expect(log.map(&:first).tally).to eq("Slow" => 5, "Quick" => 5)
+      expect(log.last(4).map(&:first)).to eq(%w[Slow] * 4) # it cost the others one try
+    end
+
+    describe "a clock that is set back" do
+      it "holds up no message, retry or rest" do
+        paused_by_429, retried = chat("Rest", "rest.example.com"), hook("Retry")
+        fresh = delivery(to: hook("Fresh"), body:)
+        delivery(to: paused_by_429, body:, attempts: 1, last_attempt_at: Time.current, next_attempt_at: 1.minute.from_now)
+        paused_by_429.update!(rests_until: 1.hour.from_now, last_attempt_at: Time.current)
+        delivery(to: retried, body:, attempts: 5, last_attempt_at: Time.current, next_attempt_at: 3.hours.from_now)
+        expect(AlertDelivery.due(Time.current)).to eq([ fresh ])
+        travel(-6.hours)
+        expect(described_class.due?).to be(true)
+        log = tries(results: { "Retry" => result(code: 500, error: "HTTP 500") }) { described_class.run! }
+        expect(log.map(&:first)).to match_array(%w[Fresh Rest Retry]) # once each: a new wait is by the clock as it is now
+        expect(AlertDelivery.where(state: "pending").sole.next_attempt_at).to be_within(1.minute).of(7.hours.from_now)
+      end
+
+      it "leaves the pace as it is, in a run and between two" do
+        talk = chat("Chat", "chat.example.com")
+        talk.update!(last_attempt_at: 1.hour.from_now)
+        other = chat("Other", "chat.example.com")
+        other.update!(last_attempt_at: 1.hour.from_now)
+        3.times { delivery(to: talk, body:) }
+        log = tries { described_class.run! }
+        expect(gaps(log, "Chat")).to eq([ 1, 1 ])
+      end
     end
 
     it "leaves a chat that is asked to wait alone, and not the others in its workspace" do

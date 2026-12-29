@@ -67,7 +67,13 @@ module Alerts
         @started = false
       end
 
+      # Whether the message itself was sent, at least in part.
+      def message_sent? = @message_sent == true
+
       private
+
+      # The mail server's word to go on with the message.
+      def check_continue(response) = super.tap { @message_sent = true }
 
       def tcp_socket(address, port) = @tcp = super
 
@@ -82,10 +88,10 @@ module Alerts
     def post(to:, uid:, message:, at:)
       settings = Alerts.config.smtp or return Webhook.failure("no mail server is set up")
       code = nil
-      offered = false
+      offered = nil
       Timeout.timeout(DEADLINE, Webhook::DeadlineExceeded) do
         connected(settings, AddressGuard.resolve(settings.host)) do |smtp|
-          offered = true
+          offered = smtp
           code = smtp.send_message(source(settings, to:, uid:, message:, at:), settings.from, to).status.to_i
           smtp.finish # it says goodbye only to a server that took the message, and within the same time
         end
@@ -141,17 +147,19 @@ module Alerts
 
     def taken(code) = Webhook::Result.new(code:, error: nil, unreachable: false)
 
-    # offered: the message was on its way, so a refusal is about it or its recipient.
+    # offered: the connection once the message was on its way, so a refusal is about it or its recipient.
     def failed(error, offered)
+      maybe = offered ? offered.message_sent? : false
+      offered = !offered.nil?
       case error
       when Net::SMTPUnsupportedCommand then Webhook.failure("the mail server offers no encryption (STARTTLS)")
       when Net::SMTPAuthenticationError then refused("the mail server did not accept the sign-in", error, offered)
       when Net::SMTPServerBusy then refused("the mail server asked to try again later", error, offered)
       when Net::SMTPSyntaxError, Net::SMTPFatalError then refused("the mail server refused #{offered ? 'the message' : 'the connection'}", error, offered, final: offered)
       when Net::OpenTimeout then Webhook.failure("could not connect in time")
-      when Webhook::DeadlineExceeded, Timeout::Error then Webhook.failure("no answer within #{DEADLINE} seconds")
-      when OpenSSL::SSL::SSLError then Webhook.failure("TLS failed: #{error.message[/certificate verify failed \([^)]*\)/] || error.class.name.demodulize}")
-      when SystemCallError, SocketError, IOError, Net::ProtocolError then Webhook.failure("the connection failed (#{error.class.name.demodulize})")
+      when Webhook::DeadlineExceeded, Timeout::Error then Webhook.failure("no answer within #{DEADLINE} seconds", maybe:)
+      when OpenSSL::SSL::SSLError then Webhook.failure("TLS failed: #{error.message[/certificate verify failed \([^)]*\)/] || error.class.name.demodulize}", maybe:)
+      when SystemCallError, SocketError, IOError, Net::ProtocolError then Webhook.failure("the connection failed (#{error.class.name.demodulize})", maybe:)
       else raise error
       end
     end

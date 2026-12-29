@@ -94,6 +94,14 @@ RSpec.describe Alerts::Dispatch do
     expect(AlertDelivery.order(:id).pluck(:kind)).to eq([ Alerts::HOST_OFFLINE, Alerts::JOB_FAILED ])
   end
 
+  it "tells what was written before the clock was set back, without waiting for that time to come again" do
+    alert_rule
+    raise_offline([ create(:host) ])
+    AlertEvent.update_all(occurred_at: 5.hours.from_now)
+    expect(described_class.due?).to be(true)
+    expect(described_class.run!).to eq(1)
+  end
+
   it "stops at once when it lost its lock" do
     alert_rule
     raise_offline([ create(:host) ])

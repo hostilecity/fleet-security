@@ -179,7 +179,7 @@ module Alerts
         operator(actor)&.lock! # first, as a confirmed change does: the delivery names the operator, so the other order can deadlock
         one_at_a_time!
         destination.lock!
-        raise Invalid, "another test message is still waiting for its answer: try again in a few seconds" if AlertDelivery.exists?(kind: TEST, state: "sending", next_attempt_at: Time.current..)
+        raise Invalid, "another test message is still waiting for its answer: try again in a few seconds" if AlertDelivery.exists?(kind: TEST, state: "sending", next_attempt_at: Time.current..Deliver::ABANDONED.from_now)
 
         Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_TESTED, target: destination, changes: { "name" => destination.name, "address" => destination.address })
         Deliver.new_test!(destination, sent_by: operator(actor))

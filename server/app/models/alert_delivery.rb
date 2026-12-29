@@ -19,5 +19,12 @@ class AlertDelivery < ApplicationRecord
   # The message as the receiver got it.
   def message = @message ||= JSON.parse(body)
 
-  scope :due, ->(now) { joins(:alert_destination).where(next_attempt_at: ..now, alert_destinations: { paused_at: nil }).where("alert_destinations.rests_until IS NULL OR alert_destinations.rests_until <= ?", now) }
+  # A time to wait for holds only if it was set in what is still the past: one set before the clock was set back would not come
+  # for as long as it was set back.
+  DUE = <<~SQL.squish.freeze
+    alert_deliveries.next_attempt_at IS NOT NULL
+    AND (alert_deliveries.next_attempt_at <= :now OR coalesce(alert_deliveries.last_attempt_at, alert_deliveries.created_at) > :ahead)
+    AND (alert_destinations.rests_until IS NULL OR alert_destinations.rests_until <= :now OR alert_destinations.last_attempt_at > :ahead)
+  SQL
+  scope :due, ->(now) { joins(:alert_destination).where(alert_destinations: { paused_at: nil }).where(DUE, now:, ahead: now + Alerts::AHEAD) }
 end

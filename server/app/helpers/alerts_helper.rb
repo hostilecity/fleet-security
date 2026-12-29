@@ -178,6 +178,8 @@ module AlertsHelper
       return "#{name} took the test message. It answered #{delivery.response_code}."
     end
 
+    return "Test message to #{name}: #{alert_error_words(delivery.error).downcase_first}." if delivery.error.to_s.end_with?(Alerts::Webhook::MAYBE)
+
     "The test message did not reach #{name}. #{alert_error_words(delivery.error)}."
   end
 
@@ -193,6 +195,7 @@ module AlertsHelper
   # What a try's recorded error (Alerts::Webhook, AddressGuard, Deliver) means, without a full stop.
   def alert_error_words(error)
     case error.to_s
+    when /\A(.+)#{Regexp.escape(Alerts::Webhook::MAYBE)}\z/o then "#{$1.start_with?("no answer within") ? "No answer in time" : alert_error_words($1)}. It may still have arrived"
     when /\A(\S+) resolves to (\S+) \((.+)\), where/ then alert_refusal_words($1, $2, $3)
     when /\A(\S+) has no address/ then "No address was found for the name #{$1}"
     when /\A(\S+) could not be looked up within (\d+) seconds/ then "The name #{$1} could not be looked up within #{$2} seconds"

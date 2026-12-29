@@ -82,7 +82,7 @@ A rule can send **once a day** instead of at once, at an hour of a time zone (**
 
 Events of one kind are collected for 5 minutes from the first, then sent as one message with the counts and the first 20 hosts. So a message comes 5 to 7 minutes after its first event, and a new entry in CISA's list sends one message, not one for each host. A change that takes longer than that to reach the fleet sends one for every 5 minutes.
 
-A message that is not answered with a `2xx` within 10 seconds is tried 8 times over about a day, then given up. It can arrive twice, and out of order.
+A message that is not answered with a `2xx` within 10 seconds is tried 8 times over about a day, then given up. It can arrive twice, and out of order. "It may still have arrived" means that the message was sent and no answer came in time.
 
 A chat's server and the mail server get at most one message a second, however many channels or addresses are there. A receiver that is down or slow delays its own messages, and the others' by seconds. A receiver that answers `429` or `503` and says how long to wait is left alone for that long, an hour at most. A message that a mail server refuses for good is not tried again.
 

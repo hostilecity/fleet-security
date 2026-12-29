@@ -368,9 +368,22 @@ RSpec.describe "Alerts", :signed_in, type: :request do
       sent = stub_request(:post, url).to_return(status: 200)
       post "/alerts/destinations/#{other.id}/test"
       expect(sent).not_to have_been_requested
-      busy.update!(next_attempt_at: 1.second.ago)
+      busy.update!(next_attempt_at: 1.hour.from_now) # made before the clock was set back
       post "/alerts/destinations/#{other.id}/test"
       expect(sent).to have_been_requested.once
+      busy.update!(next_attempt_at: 1.second.ago)
+      post "/alerts/destinations/#{other.id}/test"
+      expect(sent).to have_been_requested.twice
+    end
+
+    it "says that a test may still have arrived when no answer came in time" do
+      to = alert_destination
+      allow(Alerts::Webhook).to receive(:post).and_return(Alerts::Webhook.failure("no answer within 10 seconds", maybe: true))
+      post "/alerts/destinations/#{to.id}/test"
+      follow_redirect!
+      expect(flash_words).to eq("Test message to Hooks: no answer in time. It may still have arrived.")
+      get "/alerts/deliveries"
+      expect(cells(AlertDelivery.sole)[3]).to eq("FailedNo answer in time. It may still have arrived")
     end
 
     # Review of #632: a confirmed change locks the operator and then these, so a test that locked them first could deadlock with it.

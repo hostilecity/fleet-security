@@ -29,6 +29,9 @@ module Alerts
       def delivered? = error.nil?
     end
 
+    # Ends an error where the message was sent and no answer came: the receiver may have taken it all the same.
+    MAYBE = "; it may still have arrived".freeze
+
     CONNECT_ERRORS = [ SystemCallError, Net::OpenTimeout, SocketError ].freeze
 
     module_function
@@ -57,22 +60,24 @@ module Alerts
     # unsigned, with none of the headers of a delivery.
     def post(url:, body:, secret: nil, uid: nil, kind: nil, now: Time.current)
       code = rest = nil
+      sent = false
       uri = parse(url)
       request = Net::HTTP::Post.new(uri, "Content-Type" => "application/json", "User-Agent" => "Fleet-Security-Alerts/1", **(secret ? signed(secret, uid, kind, body, now) : {}))
       request["Accept-Encoding"] = "identity"
       request.body = body
-      Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname)) { |status, wait| code, rest = status, wait } }
+      Timeout.timeout(DEADLINE, DeadlineExceeded) { deliver(uri, request, AddressGuard.resolve(uri.hostname), -> { sent = true }) { |status, wait| code, rest = status, wait } }
       result(code, rest)
     rescue InvalidUrl, AddressGuard::Refused, AddressGuard::Unresolved => e
       failure(e.message)
     rescue Net::OpenTimeout
       failure("could not connect in time")
     rescue DeadlineExceeded, Timeout::Error
-      code ? result(code, rest) : failure("no answer within #{DEADLINE} seconds")
+      code ? result(code, rest) : failure("no answer within #{DEADLINE} seconds", maybe: sent)
     rescue OpenSSL::SSL::SSLError => e
-      code ? result(code, rest) : failure("TLS failed: #{e.message[/certificate verify failed \([^)]*\)/] || e.class.name.demodulize}")
+      certificate = e.message[/certificate verify failed \([^)]*\)/] # found before anything is sent
+      code ? result(code, rest) : failure("TLS failed: #{certificate || e.class.name.demodulize}", maybe: sent && !certificate)
     rescue SystemCallError, SocketError, IOError, Net::HTTPBadResponse, Net::HTTPHeaderSyntaxError, Net::ProtocolError => e
-      code ? result(code, rest) : failure("the connection failed (#{e.class.name.demodulize})")
+      code ? result(code, rest) : failure("the connection failed (#{e.class.name.demodulize})", maybe: sent && !e.is_a?(Errno::ECONNREFUSED))
     end
 
     def signed(secret, uid, kind, body, now)
@@ -80,10 +85,11 @@ module Alerts
       { "X-Fleet-Delivery" => uid, "X-Fleet-Event" => kind, "X-Fleet-Timestamp" => timestamp, "X-Fleet-Signature" => signature(secret, timestamp, body) }
     end
 
-    # Connects to the first address that answers, sends the request once, and yields the answer's status and Retry-After as
+    # Connects to the first address that answers, sends the request once (sending is called just before), and yields the answer's status and Retry-After as
     # they arrive.
-    def deliver(uri, request, addresses)
+    def deliver(uri, request, addresses, sending)
       connected(uri, addresses) do |http|
+        sending.call
         catch(:enough) do
           http.request(request) do |response|
             yield response.code.to_i, response["Retry-After"]
@@ -142,7 +148,7 @@ module Alerts
     # Retry-After in seconds; its other form, a date, is not used by the chats, and is left out.
     def seconds(text) = (text.to_i if text.to_s.match?(/\A\d{1,9}\z/))
 
-    def failure(error) = Result.new(code: nil, error: error.truncate(300), unreachable: true, down: true)
+    def failure(error, maybe: false) = Result.new(code: nil, error: "#{error.truncate(250)}#{MAYBE if maybe}", unreachable: true, down: true)
 
     private_class_method :signed, :deliver, :connected, :connection, :result, :seconds
   end

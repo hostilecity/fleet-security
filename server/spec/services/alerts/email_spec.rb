@@ -220,7 +220,8 @@ RSpec.describe Alerts::Email do
           result = nil
           expect(seconds { result = post }).to be < 1.7
           expect(result).to have_attributes(code: nil, unreachable: true, down: true, delivered?: false)
-          expect(result.error).to eq("no answer within 1 seconds").or(start_with("TLS failed")) # what is no TLS at all ends sooner
+          # Only after the message can the mail server have taken it.
+          expect(result.error).to eq("no answer within 1 seconds#{'; it may still have arrived' if step == '.'}").or(start_with("TLS failed")) # what is no TLS at all ends sooner
         end
       end
 
@@ -239,6 +240,14 @@ RSpec.describe Alerts::Email do
       expect(post.down).to be(down), answers.to_s
       @server.kill
     end
+  end
+
+  it "says that it may have arrived when the connection breaks after the message, not before" do
+    serve({ "." => ->(socket) { socket.close } })
+    expect(post.error).to match(/\Athe connection failed \(\w+\); it may still have arrived\z/)
+    @server.kill
+    serve({ "RCPT" => ->(socket) { socket.close } })
+    expect(post.error).to match(/\Athe connection failed \(\w+\)\z/)
   end
 
   it "keeps the password and the mail server's words out of the result and the log" do
