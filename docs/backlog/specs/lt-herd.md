@@ -54,6 +54,23 @@ So for 1,000 hosts about 65 reports an hour are stored as snapshots, evaluated a
 - A server that answers faster than that is measured as no faster: its time to catch up is then the agents'.
 - **Above about 1,000 hosts at once** more processes are needed: with 2,000, a tenth of the requests to that stand-in were called the server's fault. [LT-LIMIT](lt-limit.md) adds them. Gradually, one process is enough for about 10,000 hosts, which send 220 requests a second.
 
+## Measured
+
+All at once, on 2026-12-29, on 2 cores with nothing else running. The copy had two web processes and shared the cores with its database, its jobs and the agents. Each run went on for 11 minutes after the start, one of them for 26.
+
+| | 1,000 realistic (3 runs) | 1,000 light (2 runs) | 300 realistic (1 run) |
+|---|---|---|---|
+| Every host online after | 6 to 19 s | 11 to 13 s | 4 s |
+| Caught up after | 29 to 38 s | 27 to 36 s | 7 s |
+| 95% answered within, between the rounds of polls | 0.1 s, once up to 1.0 | 0.1 s, once up to 0.4 | 0.1 s |
+| Polls due in the same second, in every round | 1,000 | 1,000 | 300 |
+| 95% of these answered within, from the second round on | 6.6 to 8.5 s | 7.1 to 8.4 s | 2.0 s |
+| Behind again | at every round of polls, for about a minute each | the same | never |
+| Verdict | "This server did not keep up with 1,000 hosts" | the same | "All 300 hosts stayed online" |
+| Memory at the most | 2.0 to 2.1 GB | 1.5 to 1.6 GB | 1.8 GB |
+
+**The verdict at 1,000 hosts is the polls',** not the start. In the run of 26 minutes all 1,000 came in the same second in each of six rounds, since none failed. The minute's figures hold such a round for a minute, and between them the server was never behind. 1,000 requests in one second is more than two web processes on these cores answer in 2. It is what the agents of today would do to a server, and [#659](https://github.com/hostilecity/fleet-security/issues/659) changes them. The times count from when a poll was due, so the agents' own part is in them.
+
 ## Test notes
 
 - Specs over a fake clock: every wait against the agent's own constants, phases and splays, the same again from the same seed, and whose time is whose in a stall and in a burst.

@@ -12,8 +12,8 @@ module LoadTest
     DISK_RESERVE = 10 * GB
     DISK_OVERRUN = 1.5
     MEMORY_LEFT = 512 * MB     # under this, a test ends
-    # What a test may need: 1,000 realistic hosts that all came at once took 2 GB at the most, with two web processes (2
-    # cores, PostgreSQL 16). It is a quarter more. Each further web process is 150 MB, and gets 200.
+    # What a test may need: 1,000 realistic hosts that all came at once took 2.1 GB at the most, with two web processes (2
+    # cores, PostgreSQL 16). It is a sixth more. Each further web process is 150 MB, and gets 200.
     # So does each further job process.
     MEMORY_NEEDED = 5 * GB / 2
     # Without agents and jobs the same took 1.1 GB.
