@@ -99,6 +99,8 @@ class CreateDeadlines < ActiveRecord::Migration[8.1]
       t.integer :overdue_known_exploited, null: false
       t.integer :due, null: false
       t.integer :due_unless_listed, null: false # of those, the ones that would be due sooner if they were known to be exploited
+      t.integer :none_unless_listed, null: false # findings with a fix and no days, that would have some if they were
+      t.integer :exploited_days # the host's days for a known exploited one
       t.integer :start_unknown, null: false # not due yet, counted from a time that is only the latest possible
       t.datetime :next_due_at
       t.datetime :counted_at, null: false
@@ -107,6 +109,7 @@ class CreateDeadlines < ActiveRecord::Migration[8.1]
 
     create_table :deadline_queue do |t|
       t.bigint :host_id, null: false
+      t.integer :kind, limit: 2, null: false, default: 0 # finding_deadlines_queue; 0: a routine look, no change is waiting
       t.datetime :queued_at, null: false, default: -> { "timezone('UTC', now())" }
       t.index :host_id
     end

@@ -247,7 +247,7 @@ RSpec.describe Deadlines do
       policy({ high: 60 })
       work
       expect(deadline).to have_attributes(due_at: start + 60.days, overdue_since: start + 15.days)
-      DeadlineQueueEntry.create!(host_id: host.id)
+      DeadlineQueueEntry.create!(host_id: host.id, kind: DeadlineQueueEntry::CHANGED)
       expect(state).to have_attributes(state: "unknown", reason: "not_worked_out")
     end
 
@@ -256,8 +256,8 @@ RSpec.describe Deadlines do
       work
       travel_to(start + 2.days)
       import_kev(kev_file("CVE-2026-11111", "CVE-2026-92001"))
-      expect(described_class.exploited_unsure?).to be(true)
-      expect(state).to have_attributes(state: "unknown", reason: "known_exploited_data_stale") # until the run has compared them
+      expect(state).to have_attributes(state: "unknown", reason: "not_worked_out") # listed, and the run has not flagged it yet
+      expect(Deadlines::Totals.load(DeadlinePolicy.current)).to have_attributes(due: 0, because: include("not_worked_out" => 1))
       perform_evaluation_jobs
       work
       expect(deadline).to have_attributes(term: "known_exploited", known_exploited: true, due_at: start + 7.days)
@@ -291,6 +291,136 @@ RSpec.describe Deadlines do
       Advisory.sole.update!(severity: "unknown")
       work
       expect(deadline).to have_attributes(term: "medium", days: 90)
+    end
+  end
+
+  # Review of #665, B1: the host is worked out a minute after the change, and the fix came in between.
+  describe "a fix between a change and when its host is worked out" do
+    def fix_at(time)
+      travel_to(time)
+      SignalImport.update_all(finished_at: time) # rubocop:disable Rails/SkipsModelValidations -- a list that is not old
+      report_packages(host, fixed)
+      match
+      at(time + 1.minute)
+      ended.sole
+    end
+
+    before do
+      policy({ known_exploited: 7, critical: 15, high: 30, medium: 90 })
+      at(start) { advisory }
+    end
+
+    it "is not met when CISA had listed the flaw, whether a run had flagged the finding or not" do
+      [ true, false ].each do |flagged|
+        ApplicationRecord.transaction(requires_new: true) do
+          travel_to(start + 10.days)
+          import_kev(kev_file("CVE-2026-11111", "CVE-2026-92001"))
+          perform_evaluation_jobs if flagged
+          expect(VulnerabilityFinding.sole.kev).to be(flagged)
+          expect(fix_at(start + 10.days + 40.seconds)).to have_attributes(outcome: "unknown", overdue_since: nil)
+          raise ActiveRecord::Rollback
+        end
+      end
+    end
+
+    it "is not met when the severity had risen, and not missed when it had fallen" do
+      { critical: 20.days, medium: 31.days }.each do |severity, after|
+        ApplicationRecord.transaction(requires_new: true) do
+          travel_to(start + after)
+          advisory(severity:)
+          expect(fix_at(start + after + 30.seconds).outcome).to eq("unknown")
+          raise ActiveRecord::Rollback
+        end
+        travel_to(start)
+      end
+    end
+
+    it "is met within the shortest days there are, and by its own days when the change came after it" do
+      travel_to(start + 5.days)
+      advisory(severity: :critical)
+      expect(fix_at(start + 5.days + 30.seconds).outcome).to eq("met")
+    end
+
+    it "is judged by the days it had when the change came after the fix" do
+      travel_to(start + 20.days)
+      SignalImport.update_all(finished_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+      report_packages(host, fixed)
+      match
+      travel_to(start + 20.days + 30.seconds)
+      host.update!(tags: %w[prod])
+      work
+      expect(ended.sole.outcome).to eq("met")
+    end
+
+    it "keeps that it was overdue when a longer policy came before anyone saw its day pass" do
+      travel_to(start + 31.days)
+      policy({ high: 90 })
+      expect(fix_at(start + 31.days + 30.seconds)).to have_attributes(outcome: "met", due_at: start + 90.days, overdue_since: start + 30.days, overdue_policy_id: DeadlinePolicy.minimum(:id))
+    end
+
+    it "is not judged by a policy that was not in force when it was fixed" do
+      travel_to(start + 10.days)
+      policy({ high: 9 })
+      travel_to(start + 10.days + 10.seconds)
+      report_packages(host, fixed)
+      match
+      travel_to(start + 10.days + 20.seconds)
+      policy({ high: 60 })
+      work
+      expect(ended.sole.outcome).to eq("unknown") # 9 days held then, and the host was worked out by neither
+    end
+
+    it "does not say since when it was overdue by days that had been replaced" do
+      travel_to(start + 29.days)
+      advisory(severity: :medium)
+      at(start + 31.days)
+      expect(deadline).to have_attributes(term: "medium", overdue_since: nil)
+    end
+  end
+
+  # Review of #665, S1, S2, S4, N2, N3.
+  describe "what is not known" do
+    before { policy({ known_exploited: 7, critical: 15 }) }
+
+    it "never says that there are no days while CISA's list is old and would give some" do
+      at(start) { advisory }
+      expect(state).to have_attributes(state: "none", reason: "no_days")
+      SignalImport.update_all(finished_at: 60.days.ago) # rubocop:disable Rails/SkipsModelValidations
+      expect(state).to have_attributes(state: "unknown", reason: "known_exploited_data_stale")
+      expect(Deadlines::Totals.load(DeadlinePolicy.current)).to have_attributes(unknown: 1, due: 0, because: include("known_exploited_data_stale" => 1))
+    end
+
+    it "lets a triage run in progress leave a deadline due, and a fix met" do
+      at(start) { advisory(severity: :critical) }
+      EvaluationRun.create!(kind: "triage", scope: { "reason" => "daily" }, state: "queued")
+      expect(state.state).to eq("due")
+      at(start + 10.days) do
+        SignalImport.update_all(finished_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
+        report_packages(host, fixed)
+        match
+      end
+      expect(ended.sole.outcome).to eq("met")
+    end
+
+    it "does not say that there is no fix on old data, and tells a fix the host does not need" do
+      at(start) { advisory(fix: nil) }
+      expect(state).to have_attributes(state: "none", reason: "no_fix")
+      expect(state(caveats: %w[package_report_old advisory_data_stale])).to have_attributes(state: "unknown", reason: "package_report_old")
+      finding.update!(last_fixed_version: "3.5.1-1", bucket: 4, bucket_rule: 1)
+      expect(state).to have_attributes(state: "none", reason: "not_needed")
+    end
+
+    it "keeps the latest start of a fix from before the record when deadlines are turned off and on again" do
+      at(start) { advisory(severity: :critical) }
+      VulnerabilityFinding.update_all(fix_since: nil) # rubocop:disable Rails/SkipsModelValidations
+      described_class.queue_fleet!
+      at(start + 16.days)
+      expect(state.state).to eq("overdue")
+      at(start + 17.days) { described_class.turn_off!(actor: Audit::SYSTEM) }
+      travel_to(start + 18.days)
+      advisory(fix: "3.5.2-1", severity: :critical) # writes the finding
+      at(start + 19.days) { policy({ critical: 15 }) }
+      expect(deadline).to have_attributes(start_exact: false, started_at: start, due_at: start + 15.days)
     end
   end
 

@@ -22,7 +22,7 @@ module OperatorApi
 
       def counts(policy)
         totals = Deadlines::Totals.load(policy)
-        { **totals.to_h.slice(:hosts, :hosts_unknown, :hosts_overdue, :overdue, :overdue_known_exploited, :due, :unknown), data_stale: totals.stale }
+        { **totals.to_h.slice(:hosts, :hosts_unknown, :hosts_not_worked_out, :hosts_overdue, :overdue, :overdue_known_exploited, :due), unknown: totals.unknown, unknown_because: totals.because, data_stale: totals.stale }
       end
     end
   end

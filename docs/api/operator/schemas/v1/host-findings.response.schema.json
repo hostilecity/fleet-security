@@ -415,11 +415,12 @@
                   "known_exploited_data_stale",
                   "start_not_known",
                   "no_fix",
+                  "not_needed",
                   "no_days",
                   "retired",
                   null
                 ],
-                "description": "Why it is unknown (the first six) or none. null otherwise."
+                "description": "Why it is unknown (the first six) or none. null otherwise. not_needed: the fix is for something the host does not use, such as a kernel that is not running."
               },
               "due_at": {
                 "type": [

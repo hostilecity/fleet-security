@@ -103,9 +103,9 @@ class FleetFindings
   # 50,000 PostgreSQL drops it and a page takes minutes, where a plain join took 263 ms (review of #646).
   DUE_SQL = "EXISTS (SELECT 1 FROM unnest(advisories.aliases || advisories.advisory_id) name WHERE (name IN (#{KevEntry::NAMES_DUE_BEFORE_SQL})) IS TRUE)".freeze
 
-  # Whether a finding's open deadline has passed, on a host worked out by the newest policy: two unique-index probes a row.
+  # Whether a finding is open and its deadline has passed, on a host worked out by the newest policy: two unique-index probes a row.
   OVERDUE_SQL = <<~SQL.squish.freeze
-    EXISTS (SELECT 1 FROM finding_deadlines d JOIN host_deadlines h ON h.host_id = d.host_id
+    vulnerability_findings.bucket = #{VulnerabilityTriage::BUCKETS.fetch('fix')} AND EXISTS (SELECT 1 FROM finding_deadlines d JOIN host_deadlines h ON h.host_id = d.host_id
              WHERE d.finding_id = vulnerability_findings.id AND d.ended_at IS NULL AND d.due_at < :now AND h.policy_id = (SELECT max(p.id) FROM deadline_policies p))
   SQL
 

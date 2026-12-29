@@ -28,6 +28,9 @@ class DeadlinePolicy < ApplicationRecord
     end.to_h
   end
 
+  # Whether a known exploited finding has days of its own on some host.
+  def exploited_days? = [ days, *tag_days.values ].any? { |own| own.key?("known_exploited") }
+
   # The Term of a finding: the shorter of its severity's and, when it is known to be exploited, that one's. nil: no deadline.
   # Deadlines::Sync says the same in SQL.
   def term_for(tags:, severity:, known_exploited:)

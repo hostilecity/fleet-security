@@ -67,15 +67,16 @@ module Deadlines
     SQL
   end
 
-  # Every host again: a new policy, and once a day, so that nothing a trigger could not see stays wrong for longer.
+  # Every host again, as a routine look (kind 0): a new policy, and once a day, so that nothing a trigger could not see stays wrong for longer.
   def queue_fleet! = connection.exec_update(ENQUEUE_FLEET, "Deadlines queue fleet")
 
-  # Whether a finding could be known to be exploited without its flag saying so: CISA's list is old or was never loaded, or
-  # the findings have not been compared with its last change yet.
-  def exploited_unsure?(now: Time.current)
-    kev = Signals::Freshness.status(Signals::KEV, now:)
-    kev.stale || kev.retriage == "failed" || TriageSignalChange.exists?(kind: %w[kev kev_all]) || EvaluationRun.exists?(kind: "triage", state: %w[queued running])
-  end
+  # Whether CISA's list is old, or was never loaded: a finding can then be known to be exploited without this server knowing.
+  # A finding on the list whose flag a triage run has yet to set is looked up by itself (LISTED_SQL), so a run in progress
+  # says nothing of the others.
+  def exploited_stale?(now: Time.current) = Signals::Freshness.status(Signals::KEV, now:).stale
+
+  # Whether an advisory (advisories) names a CVE on CISA's list.
+  LISTED_SQL = "EXISTS (SELECT 1 FROM kev_entries c WHERE c.cve_id = ANY (#{AdvisoryCves.sql}))".freeze
 
   def connection = ApplicationRecord.connection
 

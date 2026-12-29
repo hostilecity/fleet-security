@@ -65,16 +65,16 @@ RSpec.describe Deadlines do
       queued = lambda do |&change|
         DeadlineQueueEntry.delete_all
         change.call
-        DeadlineQueueEntry.pluck(:host_id)
+        DeadlineQueueEntry.pluck(:host_id, :kind).flatten
       end
-      expect(queued.call { finding.advisory.update!(severity: "critical") }).to eq([ host.id ])
+      expect(queued.call { finding.advisory.update!(severity: "critical") }).to eq([ host.id, DeadlineQueueEntry::MOVED ])
       expect(queued.call { finding.advisory.update!(summary: "Another text") }).to eq([])
-      expect(queued.call { host.update!(tags: %w[web]) }).to eq([ host.id ])
+      expect(queued.call { host.update!(tags: %w[web]) }).to eq([ host.id, DeadlineQueueEntry::MOVED ])
       expect(queued.call { host.update!(notes: "Moved") }).to eq([])
-      expect(queued.call { finding.update!(kev: true) }).to eq([ host.id ])
+      expect(queued.call { finding.update!(kev: true) }).to eq([ host.id, DeadlineQueueEntry::MOVED ])
       expect(queued.call { finding.update!(last_fixed_version: "9.9") }).to eq([])
       expect(queued.call { findings!(host, "low", rule: "L5") }).to eq([])
-      expect(queued.call { finding.update!(state: "resolved", resolution: "fixed", resolved_at: Time.current, bucket: nil, bucket_rule: nil, kev: nil) }).to eq([ host.id ])
+      expect(queued.call { finding.update!(state: "resolved", resolution: "fixed", resolved_at: Time.current, bucket: nil, bucket_rule: nil, kev: nil) }).to eq([ host.id, DeadlineQueueEntry::CHANGED ])
     end
   end
 end

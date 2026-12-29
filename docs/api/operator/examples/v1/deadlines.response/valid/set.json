@@ -29,6 +29,15 @@
     "overdue_known_exploited": 1,
     "due": 31,
     "unknown": 4,
-    "data_stale": false
+    "data_stale": false,
+    "hosts_not_worked_out": 0,
+    "unknown_because": {
+      "not_worked_out": 0,
+      "host_not_evaluated": 0,
+      "package_report_old": 1,
+      "advisory_data_stale": 0,
+      "start_not_known": 3,
+      "known_exploited_data_stale": 0
+    }
   }
 }

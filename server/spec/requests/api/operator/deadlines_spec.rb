@@ -42,7 +42,7 @@ RSpec.describe "Operator API deadlines", type: :request do
     expect(read!("/deadlines", "deadlines.response")).to eq(
       "policy" => { "set_at" => "2026-11-02T09:00:00Z", "days" => { "known_exploited" => nil, "critical" => 15, "high" => nil, "medium" => nil, "low" => nil },
                     "tags" => [ { "tag" => "prod", "days" => { "known_exploited" => nil, "critical" => 10, "high" => nil, "medium" => nil, "low" => nil } } ] },
-      "counts" => { "hosts" => 1, "hosts_unknown" => 0, "hosts_overdue" => 0, "overdue" => 0, "overdue_known_exploited" => 0, "due" => 1, "unknown" => 0, "data_stale" => false })
+      "counts" => { "hosts" => 1, "hosts_unknown" => 0, "hosts_not_worked_out" => 0, "hosts_overdue" => 0, "overdue" => 0, "overdue_known_exploited" => 0, "due" => 1, "unknown" => 0, "unknown_because" => Deadlines::State::UNKNOWN.index_with(0), "data_stale" => false })
   end
 
   it "never says due on old or missing data, and says overdue on any" do
@@ -72,6 +72,35 @@ RSpec.describe "Operator API deadlines", type: :request do
     AdvisoryImport.update_all(finished_at: Time.current) # rubocop:disable Rails/SkipsModelValidations
     Deadlines.work!
     expect(deadlines["DSA-9001-1"]).to include("state" => "due", "overdue_since" => "2026-11-07T09:00:00Z")
+  end
+
+  it "never lists a resolved finding as overdue, before its host is worked out either" do
+    policy({ critical: 5 })
+    travel_to(start + 6.days)
+    report_packages(host, [ [ "bash", "5.2.37-2", "bash" ] ])
+    VulnerabilityMatcher.match!([ host.id ])
+    expect(FindingDeadline.open.count).to eq(1)
+    expect(deadlines(overdue: "true")).to eq({})
+    expect(deadlines(overdue: "true", state: "resolved")).to eq({})
+  end
+
+  it "says of each finding what the counts say of all" do
+    policy({ known_exploited: 7, critical: 15 })
+    findings!(host, *%w[critical critical high low], rule: "F1", fixed: "2.0")
+    findings!(host, "high", rule: "N4")
+    VulnerabilityFinding.where(advisory: Advisory.where(severity: "critical")).first.update_columns(fix_since: nil)
+    old_list = -> { SignalImport.update_all(finished_at: 60.days.ago) } # rubocop:disable Rails/SkipsModelValidations
+    old_report = -> { HostPackageSet.update_all(received_at: 9.days.ago) } # rubocop:disable Rails/SkipsModelValidations
+    late = -> { travel_to(start + 15.days + 1.second) }
+    [ -> { }, old_list, old_report, late ].each do |change|
+      Deadlines.queue_fleet!
+      Deadlines.work!
+      change.call
+      active = read!("/findings", "findings.response", state: "active", bucket: "fix")["findings"].map { |finding| finding["deadline"] }
+      counts = read!("/deadlines", "deadlines.response")["counts"]
+      expect(counts.slice("overdue", "due", "unknown")).to eq(%w[overdue due unknown].index_with { |name| active.count { |deadline| deadline["state"] == name } })
+      expect(counts["unknown_because"].select { |_, count| count.positive? }).to eq(active.select { |deadline| deadline["state"] == "unknown" }.pluck("reason").tally)
+    end
   end
 
   it "takes only overdue=true, cannot follow changes with it, and needs findings:read" do

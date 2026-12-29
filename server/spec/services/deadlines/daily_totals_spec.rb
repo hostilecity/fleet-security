@@ -28,7 +28,7 @@ RSpec.describe Deadlines::DailyTotals do
   end
 
   def policy(days) = Deadlines.set_policy!(days:, actor: Audit::SYSTEM)
-  def totals = Deadlines::Totals.load(DeadlinePolicy.current, now:).to_h
+  def totals = Deadlines::Totals.load(DeadlinePolicy.current, now:).then { |result| { **result.to_h, unknown: result.unknown, because: result.because.select { |_, count| count.positive? } } }
 
   it "counts a deadline to come as unknown, not as due, where a report, the evaluation, the advisories or CISA's list is old or missing" do
     policy({ known_exploited: 7, critical: 60 })
@@ -36,16 +36,49 @@ RSpec.describe Deadlines::DailyTotals do
     expect(totals).to include(hosts: 2, hosts_unknown: 0, overdue: 0, due: 2, unknown: 0, stale: false)
     HostPackageSet.where(host_id: hosts.first.id).update_all(received_at: 4.days.ago) # rubocop:disable Rails/SkipsModelValidations
     expect(totals).to include(hosts_unknown: 1, due: 1, unknown: 1)
-    DeadlineQueueEntry.create!(host_id: hosts.last.id)
-    expect(totals).to include(hosts_unknown: 2, due: 0, unknown: 2)
+    DeadlineQueueEntry.create!(host_id: hosts.last.id, kind: DeadlineQueueEntry::CHANGED)
+    expect(totals).to include(hosts_unknown: 2, due: 0, unknown: 2, because: { "not_worked_out" => 1, "package_report_old" => 1 })
     DeadlineQueueEntry.delete_all
     HostPackageSet.update_all(received_at: now) # rubocop:disable Rails/SkipsModelValidations
     HostVulnerabilityEvaluation.find_by!(host: hosts.first).update!(state: "not_evaluated", reason: "no_package_report", ecosystem: nil)
     expect(totals).to include(hosts_unknown: 1, due: 1, unknown: 1)
     SignalImport.update_all(finished_at: 60.days.ago) # rubocop:disable Rails/SkipsModelValidations
-    expect(totals).to include(due: 0, unknown: 2, stale: true) # each would be due sooner if it were listed
+    expect(totals).to include(due: 0, unknown: 2, because: { "host_not_evaluated" => 1, "known_exploited_data_stale" => 1 }, stale: true) # each would be due sooner if it were listed
     AdvisoryImport.update_all(finished_at: 60.days.ago) # rubocop:disable Rails/SkipsModelValidations
     expect(totals).to include(hosts_unknown: 2, due: 0, unknown: 2, stale: true)
+  end
+
+  it "does not move the counts for a routine look at the whole fleet, nor for a triage run in progress" do
+    policy({ known_exploited: 7, critical: 60 })
+    refresh
+    before = totals
+    Deadlines.queue_fleet!
+    EvaluationRun.create!(kind: "triage", scope: { "reason" => "daily" }, state: "running")
+    expect(totals).to eq(before).and include(due: 2, unknown: 0, stale: false)
+  end
+
+  it "says how many fixes were there before their time was recorded, and that no host is by a new policy yet" do
+    VulnerabilityFinding.where(host: hosts.first).update_all(fix_since: nil) # rubocop:disable Rails/SkipsModelValidations
+    policy({ critical: 60 })
+    refresh
+    expect(totals).to include(due: 1, unknown: 1, because: { "start_not_known" => 1 }, hosts_unknown: 0)
+    policy({ critical: 50 })
+    expect(totals).to include(due: 0, unknown: 0, hosts_unknown: 2, hosts_not_worked_out: 2)
+  end
+
+  it "counts one whose day has passed as overdue before its host is counted again, and the host's others as before" do
+    policy({ critical: 15 })
+    refresh
+    findings!(hosts.first, "critical", rule: "F1", fixed: "2.0")
+    travel_to(now)
+    Deadlines.work!
+    HostPackageSet.update_all(package_set_id: nil) # rubocop:disable Rails/SkipsModelValidations
+    HostVulnerabilityEvaluation.update_all(package_set_id: nil) # rubocop:disable Rails/SkipsModelValidations
+    expect(totals).to include(overdue: 0, due: 3)
+    [ SignalImport, AdvisoryImport ].each { |imports| imports.update_all(finished_at: Time.utc(2026, 12, 4)) } # rubocop:disable Rails/SkipsModelValidations
+    HostPackageSet.update_all(received_at: Time.utc(2026, 12, 4)) # rubocop:disable Rails/SkipsModelValidations
+    later = Deadlines::Totals.load(DeadlinePolicy.current, now: Time.utc(2026, 12, 5, 9, 0, 1))
+    expect(later).to have_attributes(overdue: 2, due: 1)
   end
 
   it "counts an overdue one whatever the age of the data" do
@@ -70,6 +103,15 @@ RSpec.describe Deadlines::DailyTotals do
     Deadlines.work!
     expect(described_class.build!(now: now + 1.hour)).to be(false)
     expect(row.reload.attributes).to eq(DeadlineDailyTotal.find(day).attributes).and include("overdue" => 1, "policy_id" => first.id)
+  end
+
+  it "waits for what changed in the day and is not worked out yet" do
+    policy({ critical: 5 })
+    Deadlines.work!
+    DeadlineQueueEntry.create!(host_id: hosts.first.id, kind: DeadlineQueueEntry::CHANGED, queued_at: Time.utc(2026, 12, 1, 23, 59))
+    expect(described_class.build!(now:)).to be(false)
+    DeadlineQueueEntry.update_all(queued_at: now) # rubocop:disable Rails/SkipsModelValidations -- after midnight: another day's
+    expect(described_class.build!(now:)).to be(true)
   end
 
   it "writes no day without a policy, before there was one, or while hosts are still by the one before" do
