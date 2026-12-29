@@ -19,8 +19,10 @@ Owner decision, 2026-12-27. The reasons are in [ADR 0039](../../decisions/0039-l
 
 - **Memory a test needs:** 2.5 GB + 0.3 GB for each web process (hosts / 3,500, at most the cores) + 0.15 GB for each 100,000 hosts, at most 8 GB.
 - **"Perhaps":** 3,500 for each core of the limit or each web process, whichever are fewer, rounded down to a thousand, or five thousand above 10,000.
-- **A limit set by hand** is named as the limit, not as the server's size.
-- It warns only. A refusal ([LT-FILL](lt-fill.md)) comes first in the same box.
+- **A limit set by hand** is named as the limit, not as the server's size: "Tests may use 1.5 CPU cores; this one needs about 3." It is one that is not what the deploy would have worked out. For that, the container tells its limit of cores with each check-in.
+- It warns only. A refusal for too little disk or memory ([LT-FILL](lt-fill.md)) comes first in the same box, with a line below it for each thing that is short.
+- **The last line** is "You can still start. The test shows how many stay online." until LT-LIMIT. From then on it is the approved "The test will find a lower limit."
+- **The server's memory** is rounded up to whole GB: one with 6 GB says a little less of itself.
 - The estimate, the box and Start are one Turbo frame that follows the choices. Start checks again.
 - From LT-LIMIT on, a limit found with the same cores, memory, limits and web processes replaces the lines on cores and settings.
 - With at most 1,000 hosts offered, only a very small server is warned. The rest is built and tested here and shows as larger sizes come.

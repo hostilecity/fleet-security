@@ -2,7 +2,7 @@
 module LoadTestHelpers
   def load_test_report(**overrides)
     { state: "ready", instance: "0123456789ab", boot: "00000000000000aa", cores: 4, memory_bytes: 16.gigabytes, memory_free_bytes: 9.gigabytes, disk_bytes: 100.gigabytes, disk_free_bytes: 64.gigabytes,
-      deploy_cores: 4, deploy_memory_bytes: 16.gigabytes, limit_bytes: 8.gigabytes }.merge(overrides)
+      deploy_cores: 4, deploy_memory_bytes: 16.gigabytes, limit_cores: 3.5, limit_bytes: 8.gigabytes }.merge(overrides)
   end
 
   def load_testing_on = allow(Rails.configuration.x.load_test).to receive(:on).and_return(true)
