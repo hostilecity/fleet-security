@@ -306,7 +306,7 @@ RSpec.describe "Load test page", type: :request do
         [ "memory", 480.megabytes ] => "Stopped automatically: the server was running out of memory. Only 480 MB was free at 10:49 UTC.",
         "process" => "Stopped automatically: the simulated server failed. It stopped by itself at 10:49 UTC. This says nothing about your real server.",
         "disk_slow" => "Stopped automatically: the disk was too slow. It did not answer for 5 seconds at 10:49 UTC.",
-        [ "disk_used", 2.4.gigabytes.to_i ] => "Stopped automatically: the test used too much disk. It used 2.4 GB and should have needed 1.59 GB.",
+        [ "disk_used", 2.4.gigabytes.to_i ] => "Stopped automatically: the test used too much disk. It used 2.4 GB and should have needed 1.5 GB.",
         [ "setup_stuck", 10 ] => "Stopped automatically: the set-up got stuck. It got no further for 10 minutes.",
         [ "setup_time", 10 ] => "Stopped automatically: the set-up took too long. It was not done after 10 minutes.",
         "interrupted" => "Interrupted. The server or the test restarted at 10:49 UTC.",

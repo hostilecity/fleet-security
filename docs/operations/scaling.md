@@ -164,7 +164,7 @@ Set the GitHub variable `FLEET_LOAD_TEST` to `true` and run the Deploy workflow.
 | Memory runs out | the server has under 512 MB available |
 | Something of the test fails | one of its processes ended, the disk did not answer for 5 seconds, or the set-up got no further for 10 minutes |
 
-**What the server needs for a test:** 3.5 GB of memory available when it starts, of which the test takes about 2.1 GB. With hosts that stay offline it is 2.5 GB, of which the test takes about 1.1. Each web process over two (`WEB_CONCURRENCY`) adds 0.2 GB, since the test runs as many. A server with 6 GB has that if the rest uses little, so 8 GB is comfortable. Free disk: 11.6 GB for 300 realistic hosts and 13 GB for 1,000, of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
+**What the server needs for a test:** 3.5 GB of memory available when it starts, of which the test takes about 2.1 GB. With hosts that stay offline it is 2.5 GB, of which the test takes about 1.1. Each web process over two (`WEB_CONCURRENCY`) adds 0.2 GB, since the test runs as many. A server with 6 GB has that if the rest uses little, so 8 GB is comfortable. Free disk: 11.5 GB for 300 realistic hosts, 12.7 GB for 1,000 and about 28 GB for 10,000 (calculated, not measured), of which 10 GB stay free. After giving the server more memory, run the Deploy workflow.
 
 **A test never starts by itself,** also not after a crash. If the test's own supervisor hangs, a watchdog ends it within 30 seconds, and the test with it.
 

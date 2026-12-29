@@ -66,7 +66,7 @@ RSpec.describe LoadTest::Limits do
   end
 
   it "says how much disk and time a test needs, by hosts and data" do
-    expect(described_class.disk_needed(300, "realistic")).to eq(gb + (600 * mb))
+    expect(described_class.disk_needed(300, "realistic")).to eq(gb + (300 * (17 * mb / 10)))
     expect(described_class.disk_needed(1_000, "light")).to eq(gb + (1_000 * 32 * 1024))
     expect(described_class.setup_seconds(1_000, "realistic")).to be > described_class.setup_seconds(1_000, "light")
   end

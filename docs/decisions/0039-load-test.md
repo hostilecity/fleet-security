@@ -103,7 +103,7 @@ One box before Start warns when the server is small for the chosen hosts and dat
 | Cores | hosts / 3,500, plus the half core tests leave alone, rounded up | about 4 |
 | Memory of the test | 2.5 GB, plus 0.3 GB for each web process it needs, plus 0.15 GB for each 100,000 hosts, at most 8 GB | 3.4 GB |
 | Memory of the server | twice that, rounded up to a multiple of 4 | about 8 GB |
-| Disk | 1 GB, plus 32 KB a host (light) or 2 MB (realistic) | 1.3 GB, or 21 GB |
+| Disk | 1 GB, plus 32 KB a host (light) or 1.7 MB (realistic; 2 until 2026-12-29) | 1.3 GB, or 18 GB |
 
 - **These are estimates from one server with 2 cores.** The page says "about" or "perhaps". Once a test has found a limit on a server of this size and settings, that number replaces them.
 - **Above 50,000 active hosts there is no core count.** A straight line would say about 30 cores for 100,000 and 290 for a million, far past anything measured. The page says that no single server is expected to keep that many active.

@@ -17,6 +17,19 @@ Implementation details for the GitHub issue with this key ([#660](https://github
 
 - **PostgreSQL looks at its tables anew** (`ANALYZE`) after about 50, 200, 1,000 and 5,000 hosts. It starts with empty tables, and plans made for those stay in use until its own service comes round, once a minute.
 
+## Disk
+
+The page asks for 1 GB and 1.7 MB a realistic host, or 32 KB a light one.
+
+| Hosts | Data | Used at the most | The page says |
+|---|---|---|---|
+| 300 | Realistic | 1.48 GB on the owner's server, 1.55 GB here | 1.5 GB |
+| 1,000 | Realistic | 2.56 GB on the owner's server, 2.64 GB here | 2.7 GB |
+| 10,000 | Realistic | *16.4 GB (calculated from the owner's two), 17 GB (from ours)* | 17.6 GB |
+| 10,000 | Light | 1.3 GB here, set-up only | 1.3 GB |
+
+**Not measured yet: 10,000 realistic hosts.** Both pairs give about 1 GB that does not grow and 1.54 to 1.56 MB a host. The prototype's 10,000 Debian hosts took 15.6 GB ([ADR 0039](../../decisions/0039-load-test.md#measurements)). The owner's own run confirms it, and this point of the issue stays open until then.
+
 ## How far it got
 
 - **The most hosts online at once** are kept, beside those at the end.

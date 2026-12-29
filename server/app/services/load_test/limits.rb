@@ -34,7 +34,8 @@ module LoadTest
     # Disk that stays free, whatever a test does: 10 GB, or a tenth of the disk if that is more.
     def disk_reserve(disk_bytes) = [ DISK_RESERVE, disk_bytes / 10 ].max
 
-    def disk_per_host(data) = data == "light" ? 32 * 1024 : 2 * MB
+    # Measured up to 1,000 realistic hosts, about a tenth less (docs/backlog/specs/lt-larger.md).
+    def disk_per_host(data) = data == "light" ? 32 * 1024 : 17 * MB / 10
 
     # What a test may use. Its copy runs as many web and job processes as the real server, and no job
     # process when the hosts stay offline.
