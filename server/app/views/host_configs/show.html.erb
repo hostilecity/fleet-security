@@ -26,7 +26,7 @@
     <% if @other_count.positive? %>
       <p class="muted" id="other_systems"><% if @show_other %>Counted and listed: <%= pluralize(@other_count, "rule") %> for other systems, which cannot apply to this host's operating system. <%= link_to "Hide the rules for other systems", with_params(other: nil) + "#results" %><% else %><%= pluralize(@other_count, "rule") %> for other systems <%= @other_count == 1 ? "is" : "are" %> not counted or listed here: <%= @other_count == 1 ? "it cannot" : "they cannot" %> apply to this host's operating system. <%= link_to "Show the #{pluralize(@other_count, 'rule')} for other systems", with_params(other: "1") + "#results" %><% end %></p>
     <% end %>
-    <%= form_with url: config_host_path(@host), method: :get, class: "filters", role: "search", id: "check_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+    <%= form_with url: config_host_path(@host), method: :get, class: "filters", html: { role: "search" }, id: "check_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
       <% if @result_filter != "attention" %><%= hidden_field_tag :result, @result_filter, id: nil %><% end %>
       <% if params[:facts] == "all" %><%= hidden_field_tag :facts, "all", id: nil %><% end %>
       <% if @show_other %><%= hidden_field_tag :other, "1", id: nil %><% end %>

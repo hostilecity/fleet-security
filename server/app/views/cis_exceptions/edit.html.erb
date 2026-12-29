@@ -31,7 +31,7 @@
       <% if errors[:second_factor_code] || (exception.due? && CisExceptions.step_up_needed?(current_operator)) %><%= render "second_factors/prompt", result: second_factor_result, heading: :h2, autofocus: focus == :second_factor_code, intro: errors[:second_factor_code] || "Many exceptions in a short time need a code from your authenticator app." %><% end %>
       <div class="actions"><button class="btn" type="submit"><%= exception.suspended? ? "Renew exception" : "Save" %></button><%= link_to "Cancel", cis_exceptions_path, class: "btn quiet" %></div>
     <% end %>
-    <%= form_with url: end_cis_exception_path(exception), method: :post, class: "form", id: "end_form", "aria-labelledby": "end_heading" do %>
+    <%= form_with url: end_cis_exception_path(exception), method: :post, class: "form", id: "end_form", html: { "aria-labelledby": "end_heading" } do %>
       <h2 id="end_heading">End it now</h2>
       <p>The check counts in full again <%= exception.tag ? "on every host with the tag" : "on this host" %>. This exception stays in the Ended list.</p>
       <div class="actions"><button class="btn danger" type="submit">End exception</button></div>

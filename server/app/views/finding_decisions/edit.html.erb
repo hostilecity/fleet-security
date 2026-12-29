@@ -29,7 +29,7 @@
 </section>
 <% if @decision.active? %>
   <div>
-  <%= form_with url: vulnerability_decision_host_path(@host, @decision), method: :post, class: "form wide", id: "change_form", "aria-labelledby": "change_heading" do %>
+  <%= form_with url: vulnerability_decision_host_path(@host, @decision), method: :post, class: "form wide", id: "change_form", html: { "aria-labelledby": "change_heading" } do %>
     <h2 id="change_heading" class="mt0">Change</h2>
     <div class="field<%= " invalid" if errors[:reason] %>">
       <label for="reason">What is the control, or why is the risk acceptable?</label>
@@ -49,7 +49,7 @@
     <% if @kev %><%= render "second_factors/prompt", result: second_factor_result, ask: true, intro: "Changing a decision on a known exploited advisory needs a code from your authenticator app every time." %><% end %>
     <div class="actions"><button class="btn" type="submit">Save changes</button><%= link_to "Cancel", vulnerabilities_host_path(@host, anchor: "attn"), class: "btn quiet" %></div>
   <% end %>
-  <%= form_with url: end_vulnerability_decision_host_path(@host, @decision), method: :post, class: "form wide", id: "end_form", "aria-labelledby": "end_heading" do %>
+  <%= form_with url: end_vulnerability_decision_host_path(@host, @decision), method: :post, class: "form wide", id: "end_form", html: { "aria-labelledby": "end_heading" } do %>
     <h2 id="end_heading">End it now</h2>
     <p><%= @decision.control? ? "The finding goes back to the bucket the rules give it, and is due a decision if that is Needs attention." : "The finding stays where it is and is due a decision again." %> The decision stays in the history and the audit log.</p>
     <div class="actions"><button class="btn danger" type="submit">End decision</button></div>
