@@ -665,8 +665,26 @@ ol.list { list-style: decimal; }
 .days { display: inline-flex; gap: var(--s2); align-items: center; }
 .days input[type="text"] { width: 4.5rem; text-align: right; }
 .readout.three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 44rem; }
+.readout.three dd.big:last-child { font-size: 1.25rem; color: var(--text); }
+.readout.three dd:not(.big) { font-size: var(--text-sm); color: var(--text-muted); }
 .agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 40rem) {
+@media (max-width: 45rem) {
   .readout.three, .agents.three { grid-template-columns: minmax(0, 1fr); }
-  .readout.three > div, .agents.three > div { grid-column: auto; padding-left: 0; border-left: 0; }
+  .readout.three > div, .agents.three > div, .readout.three > div:nth-child(3) { grid-column: auto; padding-left: 0; border-left: 0; }
+  /* Every column of days fits, and a row of findings has its deadline beside the package. */
+  .scroll > .days-table { min-width: 0; }
+  .days-table .days > .muted { display: none; }
+  .days-table th, .days-table td { padding-inline: 0.375rem; }
+  .days-table thead .btn { display: block; margin-top: var(--s1); }
+  .scroll > .due-list { min-width: 0; }
+  .due-list, .due-list tbody { display: block; }
+  .due-list thead { display: none; }
+  .due-list tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.25rem var(--s3); padding: 0.75rem 0; border-bottom: 1px solid var(--line); }
+  .due-list th, .due-list td, .due-list th:first-child, .due-list td:first-child { border: 0; padding: 0; grid-column: 1; }
+  .due-list .c-due { grid-column: 2; grid-row: 1; text-align: right; max-width: 10rem; }
+  .due-list td.num { grid-column: 2; grid-row: 2; }
+  .due-list td.num::before { content: "Findings "; color: var(--text-muted); }
+  .due-list tr.group-row { display: block; padding: 0; }
+  .due-list tr.group-row th { display: block; padding: var(--s2) var(--s3); }
+  .due-list .group-row .in { flex-wrap: wrap; }
 }

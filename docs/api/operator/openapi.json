@@ -3802,6 +3802,8 @@
               "overdue_known_exploited",
               "due",
               "unknown",
+              "hosts_not_worked_out",
+              "unknown_because",
               "data_stale"
             ],
             "description": "null when no deadlines are set.",
@@ -3839,11 +3841,61 @@
               "unknown": {
                 "type": "integer",
                 "minimum": 0,
-                "description": "Open findings of which that cannot be said."
+                "description": "Open findings with a fix of which that cannot be said. Never read them as on time."
               },
               "data_stale": {
                 "type": "boolean",
                 "description": "Whether advisory data or CISA's list is old or missing."
+              },
+              "hosts_not_worked_out": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Those a new policy has not reached yet. Their findings are in none of the counts."
+              },
+              "unknown_because": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "not_worked_out",
+                  "host_not_evaluated",
+                  "package_report_old",
+                  "advisory_data_stale",
+                  "start_not_known",
+                  "known_exploited_data_stale"
+                ],
+                "properties": {
+                  "not_worked_out": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The host, or the finding's place on CISA's list, changed a moment ago."
+                  },
+                  "host_not_evaluated": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The host is not evaluated."
+                  },
+                  "package_report_old": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The host sent no recent package report."
+                  },
+                  "advisory_data_stale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The advisories for the host's distribution are old."
+                  },
+                  "start_not_known": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The fix was there before this server recorded when. Each is overdue once the last day it can be due has passed."
+                  },
+                  "known_exploited_data_stale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "They would be due sooner if CISA lists them, and its list is old or missing."
+                  }
+                },
+                "description": "Why, each finding once, under the first reason that holds. They add up to unknown."
               }
             }
           }
@@ -4409,11 +4461,12 @@
                         "known_exploited_data_stale",
                         "start_not_known",
                         "no_fix",
+                        "not_needed",
                         "no_days",
                         "retired",
                         null
                       ],
-                      "description": "Why it is unknown (the first six) or none. null otherwise."
+                      "description": "Why it is unknown (the first six) or none. null otherwise. not_needed: the fix is for something the host does not use, such as a kernel that is not running."
                     },
                     "due_at": {
                       "type": [
@@ -5046,11 +5099,12 @@
                         "known_exploited_data_stale",
                         "start_not_known",
                         "no_fix",
+                        "not_needed",
                         "no_days",
                         "retired",
                         null
                       ],
-                      "description": "Why it is unknown (the first six) or none. null otherwise."
+                      "description": "Why it is unknown (the first six) or none. null otherwise. not_needed: the fix is for something the host does not use, such as a kernel that is not running."
                     },
                     "due_at": {
                       "type": [
