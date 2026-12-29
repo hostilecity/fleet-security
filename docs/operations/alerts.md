@@ -94,4 +94,4 @@ A receiver with a certificate from your own authority: put the authority's PEM f
 3. `alerts:deliveries STATE=failed`: was it tried and given up?
 4. No delivery at all: the event may be one that is not told (above), or already told and not over. Check that jobs run (`job_liveness` in [`/health`](health-and-jobs.md#get-health)).
 
-"The destination cannot be decrypted" means `FLEET_ENCRYPTION_KEY` changed. Delete the destination's rules and the destination, and make them again.
+"The destination cannot be decrypted" means `FLEET_ENCRYPTION_KEY` changed. Add the destination again, change its rules to the new one, and delete the old one.
