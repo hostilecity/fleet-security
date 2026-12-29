@@ -37,11 +37,11 @@ The page asks for 1 GB and 1.7 MB a realistic host, or 32 KB a light one.
 
 | Seen | The page says |
 |---|---|
-| every web process of the copy used at least 0.85 of a core | "Its web process was busy all the time." |
-| otherwise, all of the test used at least 0.95 of the cores it may use | "All processor cores that a test may use were busy." |
+| all of the test used at least 0.95 of the cores it may use | "All processor cores that a test may use were busy." |
+| otherwise, every web process of the copy was at work, or ready to be, each time it was looked at (every 2 seconds) | "Its web process was busy all the time." |
 | neither | nothing |
 
-A web process can use one core at the most, and waits for the database for a part of each request. The copy runs as many as the real server.
+A web process can use one core at the most. Its processor time does not tell when it is full: with requests waiting for over a minute it used 0.71 of a core, since its threads take turns. But it was at work in 99% of 792 looks. The copy runs as many as the real server.
 
 ## Test notes
 

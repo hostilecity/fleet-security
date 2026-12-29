@@ -7,8 +7,7 @@ module LoadTest
   # seen. Plain Ruby, from /proc: times are seconds.
   class Busy
     WINDOW = 60
-    # Of a processor, for a web process that has always something to do: it can use one, less what it waits for the database.
-    WEB = 0.85
+    LOOKS = 20 # in it, at least
     CORES = 0.95 # of all that the test may use
     TICKS = Etc.sysconf(Etc::SC_CLK_TCK).to_f
 
@@ -18,12 +17,13 @@ module LoadTest
       @looks = []
     end
 
-    # Notes the processor time used until now.
+    # Notes the processor time used until now, and whether each web process was at work: a thread of it ran, or was ready to.
+    # Its processor time alone would not say so. Its threads take turns, and handing over costs a quarter of a core.
     def look(now)
       used = processes
       children = used.select { |_, process| process.fetch(:parent) == @web && process.fetch(:name).include?("puma") }.keys
       workers = children.empty? ? [ @web ] : children
-      @looks << { at: now, all: used.sum { |_, process| process.fetch(:seconds) }, web: used.slice(*workers).transform_values { |process| process.fetch(:seconds) } }
+      @looks << { at: now, all: used.sum { |_, process| process.fetch(:seconds) }, web: workers.all? { |pid| at_work?(pid) } }
       @looks.shift while @looks[1] && @looks[1].fetch(:at) <= now - WINDOW
     end
 
@@ -32,10 +32,9 @@ module LoadTest
       first, last = @looks.first, @looks.last
       return if first.nil? || (seconds = last.fetch(:at) - first.fetch(:at)) < WINDOW
 
-      web = last.fetch(:web).map { |pid, used| (used - first.fetch(:web).fetch(pid, used)) / seconds }
-      return "web" if web.any? && web.min >= WEB
+      return "cores" if cores && (last.fetch(:all) - first.fetch(:all)) / seconds >= cores * CORES
 
-      "cores" if cores && (last.fetch(:all) - first.fetch(:all)) / seconds >= cores * CORES
+      "web" if @looks.size >= LOOKS && @looks.all? { |look| look.fetch(:web) }
     end
 
     private
@@ -49,6 +48,15 @@ module LoadTest
       rescue SystemCallError # it ended
         [ nil, { name: "", parent: nil, seconds: 0 } ]
       end
+    end
+
+    # Waiting for the database or for a request is not work.
+    def at_work?(pid) = Dir["/proc/#{pid}/task/*/stat"].any? { |file| state(file) == "R" }
+
+    def state(file)
+      File.read(file)[/.*\) (\w)/m, 1]
+    rescue SystemCallError # it ended
+      nil
     end
 
     # How many the container may use, or nil when nothing says so.
