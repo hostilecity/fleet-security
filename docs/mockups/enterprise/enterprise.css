@@ -657,3 +657,16 @@ ol.list { list-style: decimal; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media print { .rail, .bulk, .toolbar { display: none; } .app { display: block; } }
+
+/* Deadlines (SLA-POLICY) */
+.deadline-form { display: grid; gap: var(--s4); max-width: 44rem; margin-bottom: var(--s5); }
+.deadline-form .actions { display: flex; gap: var(--s2); align-items: center; }
+.deadline-form .grow { flex: 1; }
+.days { display: inline-flex; gap: var(--s2); align-items: center; }
+.days input[type="text"] { width: 4.5rem; text-align: right; }
+.readout.three { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 44rem; }
+.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 40rem) {
+  .readout.three, .agents.three { grid-template-columns: minmax(0, 1fr); }
+  .readout.three > div, .agents.three > div { grid-column: auto; padding-left: 0; border-left: 0; }
+}

@@ -391,6 +391,15 @@ An operator can take out what the dashboard shows as a file (FR-6.7). Spec: [EXP
 | E4 | Exports fill the database's disk, or hold up the server's work (D) | 512 MB a file, 2 GB for the server, 3 at work and 10 kept an operator; written 15 s at a time behind every other job; one slice in memory. **Residual:** one operator can use up the server's space for a day, and a slow download holds a web thread | ADR 0047 | Built (#556) | `exports_spec.rb` (services) "limits"; `bin/benchmark exports` |
 | E5 | A file reads safer than the evidence: an unknown as "none", or old data as current (T) | A filter that cannot be applied gives no file; every row about a host has its age; hosts not evaluated, silent or with an old package report have a row in findings and are named beside the file; what is, or may be, missing makes the name `incomplete`; each batch is one snapshot | FR-6.7, ADR 0047 | Built (#556) | `spec/services/exports/sources_spec.rb` "is refused while a filter cannot be applied", "says how many findings a filter cannot tell"; `writer_snapshot_spec.rb` |
 
+### 6.17 Deadlines (ADR 0051)
+
+| ID | Threat | Mitigation | Source | Status | Proof |
+|---|---|---|---|---|---|
+| Y1 | Someone lengthens or turns off the deadlines so that nothing is overdue (T, R) | Only with a shell on the server for now, audited with the days before and after. Policies are only added, which the database enforces. A deadline keeps since when it was overdue and by which policy; ended ones and past daily totals never change | ADR 0051 | Built (#551) | `spec/services/deadlines/policy_spec.rb`, `sync_spec.rb` "a new policy", `daily_totals_spec.rb` |
+| Y2 | A compromised VM hides an overdue finding: it stays silent, reports the package as fixed, or lets it come and go (T) | Silence makes a day to come unknown and leaves overdue as it is. A false report resolves the finding, as everywhere (6.3): **residual.** A finding that returns gets a new deadline, and the missed one stays for the retention period | ADR 0051 | Built (#551) | `sync_spec.rb` "how it ends", `spec/requests/api/operator/deadlines_spec.rb` |
+| Y3 | A deadline reads safer than the evidence: "due" or "met" on unknown or old data (T) | Due and met need known, recent data, else `unknown` with the reason; the database refuses a "met" without a known start. An `overdue=true` list is refused without a policy | ADR 0051, FR-6.4 | Built (#551) | `deadlines_spec.rb`, `sync_spec.rb` |
+| Y4 | Many reports, or changed tags, keep the job busy (D) | Triggers only append host ids and lock nothing. One job at a time, 40 s a minute, 100 hosts a transaction, a fixed number of statements | ADR 0051 | Built (#551) | `sync_spec.rb` "takes a fixed number of statements" |
+
 ## 7. STRIDE by component
 
 An index of the rows above, so each component's owner can check coverage.

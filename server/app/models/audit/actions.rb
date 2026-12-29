@@ -131,6 +131,10 @@ module Audit
     ALERT_RULE_RESUMED = "alert_rule.resumed"
     ALERT_RULE_DELETED = "alert_rule.deleted"
 
+    # The policy of how many days a finding with a fix may stay open (SLA-POLICY #551, ADR 0051).
+    DEADLINE_POLICY_SET = "deadline_policy.set"
+    DEADLINE_POLICY_TURNED_OFF = "deadline_policy.turned_off"
+
     # Exports (FR-6.7, ADR 0047): asked for, with what is in it, and each download, both by the same operator.
     EXPORT_REQUESTED = "export.requested"
     EXPORT_DOWNLOADED = "export.downloaded"

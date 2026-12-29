@@ -1,0 +1,33 @@
+{
+  "policy": {
+    "set_at": "2026-12-20T09:00:00Z",
+    "days": {
+      "known_exploited": 10,
+      "critical": 20,
+      "high": 40,
+      "medium": null,
+      "low": null
+    },
+    "tags": [
+      {
+        "tag": "prod",
+        "days": {
+          "known_exploited": null,
+          "critical": 10,
+          "high": null,
+          "medium": null,
+          "low": null
+        }
+      }
+    ]
+  },
+  "counts": {
+    "hosts": 12,
+    "hosts_unknown": 1,
+    "hosts_overdue": 2,
+    "overdue": 5,
+    "overdue_known_exploited": 1,
+    "due": 31,
+    "data_stale": false
+  }
+}

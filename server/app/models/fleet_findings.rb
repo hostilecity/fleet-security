@@ -35,12 +35,14 @@ class FleetFindings
   # host_id: one host's findings. The rest are the filters: state (a key of STATES), bucket (a key of BUCKETS, open findings
   # only), severity, known_exploited (true or false; a finding not triaged yet is neither), package (a binary package), and
   # advisory_ids (rows of advisories: a CVE's, FleetCve.advisory_ids). cisa_due_before: a day; findings of a CVE
-  # whose due date in CISA's catalog is before it (KEV-DETAILS #557).
-  def initialize(host_id: nil, state: nil, bucket: nil, severity: nil, known_exploited: nil, package: nil, advisory_ids: nil, cisa_due_before: nil)
+  # whose due date in CISA's catalog is before it (KEV-DETAILS #557). overdue: true, the findings past their deadline by the
+  # policy in force (SLA-POLICY #551), as Deadlines::State says it.
+  def initialize(host_id: nil, state: nil, bucket: nil, severity: nil, known_exploited: nil, package: nil, advisory_ids: nil, cisa_due_before: nil, overdue: nil)
     @host_id = host_id
     @severity = severity
     @advisory_ids = advisory_ids
     @cisa_due_before = cisa_due_before
+    @overdue = overdue
     @conditions = {}
     @conditions[:state] = STATES.fetch(state) if state
     if bucket
@@ -101,12 +103,19 @@ class FleetFindings
   # 50,000 PostgreSQL drops it and a page takes minutes, where a plain join took 263 ms (review of #646).
   DUE_SQL = "EXISTS (SELECT 1 FROM unnest(advisories.aliases || advisories.advisory_id) name WHERE (name IN (#{KevEntry::NAMES_DUE_BEFORE_SQL})) IS TRUE)".freeze
 
+  # Whether a finding's open deadline has passed, on a host worked out by the newest policy: two unique-index probes a row.
+  OVERDUE_SQL = <<~SQL.squish.freeze
+    EXISTS (SELECT 1 FROM finding_deadlines d JOIN host_deadlines h ON h.host_id = d.host_id
+             WHERE d.finding_id = vulnerability_findings.id AND d.ended_at IS NULL AND d.due_at < :now AND h.policy_id = (SELECT max(p.id) FROM deadline_policies p))
+  SQL
+
   # The rows the filters keep. from: findings whose advisories include those of all the rows. Only these are asked whether they
   # are due, by primary key: looking the catalog's CVEs up among all advisories took from 50 ms to a minute, by the state of
   # that table's statistics and of its index on aliases (review of #646).
   def matching(rows, from)
     rows = rows.where(@conditions) if @conditions.any?
     rows = rows.where(advisory_id: Advisory.where(id: from.select(:advisory_id)).where(DUE_SQL, day: @cisa_due_before).select(:id)) if @cisa_due_before
+    rows = rows.where(OVERDUE_SQL, now: Time.current) if @overdue
     @severity ? rows.where(Advisory.where("advisories.id = vulnerability_findings.advisory_id").where(severity: @severity).arel.exists) : rows
   end
 
@@ -124,7 +133,7 @@ class FleetFindings
   # rows are found by their index and then sorted, never by walking the primary key until enough of them turn up.
   def keys(rows, order, limit, upto: nil)
     take = limit + 1
-    span = whole? ? nil : [ SPAN, (take if @conditions.empty? && @severity.nil? && @cisa_due_before.nil?) ].compact.min
+    span = whole? ? nil : [ SPAN, (take if @conditions.empty? && @severity.nil? && @cisa_due_before.nil? && !@overdue) ].compact.min
     from = rows.is_a?(String) ? rows : rows.to_sql
     from = "SELECT * FROM (#{from}) rows ORDER BY #{order} LIMIT #{span}" if span
     spanned = VulnerabilityFinding.unscoped.from("span vulnerability_findings")

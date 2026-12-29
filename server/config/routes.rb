@@ -82,6 +82,7 @@ Rails.application.routes.draw do
       # API-FINDINGS: the fleet's findings and what changed since, and the answer for one CVE. Any text up to 64 characters
       # reaches the CVE action, which says what an id looks like.
       get "findings", to: "findings#index", format: false
+      get "deadlines", to: "deadlines#show", format: false # #551: how many days a finding with a fix may stay open, and how many are overdue
       get "cves/:id", to: "cves#show", format: false, constraints: { id: %r{[^/]{1,64}} }
       # CIS-TREND (#552): the fleet's daily compliance totals for a range of days.
       get "compliance/daily-totals", to: "compliance_daily_totals#index", format: false

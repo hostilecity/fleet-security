@@ -141,6 +141,7 @@ module OperatorApi
         "severity" => choice.("Findings of this severity.", Advisory::SEVERITIES),
         "known_exploited" => [ "Whether the CVE is known to be exploited.", flag ],
         "cisa_due_before" => day.("Findings of a CVE whose due date in CISA's catalog, set for US federal agencies, is before this day. One with no date there is left out."),
+        "overdue" => [ "true lists the open findings past their deadline. A finding it leaves out is not known to be on time.", { "type" => "string", "enum" => %w[true] } ],
         "package" => text.("Findings of this binary package."),
         "cve" => text.("Findings of the advisories that name this CVE."),
         **paging,
@@ -170,6 +171,7 @@ module OperatorApi
         "compliance#show" => Operation.new(id: "getHostCompliance", summary: "Read a host's CIS-aligned summary and vulnerability counts", response: "compliance.response", errors: %w[404]),
         "findings#index" => Operation.new(id: "listFindings", summary: "List the fleet's findings, or what changed since", response: "findings.response", query: findings, errors: %w[409 422]),
         "findings#host" => Operation.new(id: "listHostFindings", summary: "List a host's findings, or what changed since", response: "host-findings.response", query: findings, errors: %w[404 409 422]),
+        "deadlines#show" => Operation.new(id: "getDeadlines", summary: "Read how many days a finding with a fix may stay open, and how many are overdue", response: "deadlines.response", errors: %w[422]),
         "packages#index" => Operation.new(
           id: "listHostPackages", summary: "List a host's installed packages", response: "host-packages.response", errors: %w[404 409 422],
           query: { "name" => text.("The binary package's name."), "source" => text.("The source package's name."), "architecture" => text.("The package's architecture."), **paging }

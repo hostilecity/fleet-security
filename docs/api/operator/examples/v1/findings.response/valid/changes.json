@@ -47,7 +47,8 @@
       "known_exploited": null,
       "kev": [],
       "listening": null,
-      "needs_ubuntu_pro": false
+      "needs_ubuntu_pro": false,
+      "deadline": null
     }
   ],
   "deleted": [

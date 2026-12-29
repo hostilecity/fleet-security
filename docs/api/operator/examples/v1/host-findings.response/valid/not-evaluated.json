@@ -39,7 +39,19 @@
       "known_exploited": null,
       "kev": [],
       "listening": null,
-      "needs_ubuntu_pro": false
+      "needs_ubuntu_pro": false,
+      "deadline": {
+        "state": "none",
+        "reason": "no_fix",
+        "due_at": null,
+        "counted_from": null,
+        "counted_from_exact": null,
+        "days": null,
+        "term": null,
+        "tag": null,
+        "overdue_since": null,
+        "ended_at": null
+      }
     }
   ],
   "deleted": [],

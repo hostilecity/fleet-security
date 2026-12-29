@@ -61,6 +61,7 @@ Every request: the failed-authentication lockout for the client address, then au
 | `GET /hosts/:id/packages` | `packages:read` | `200` | `name`, `source`, `architecture`, `limit`, `cursor` ([Packages](#packages-get-hostsidpackages)) | [`host-packages.response`](schemas/v1/host-packages.response.schema.json) |
 | `GET /hosts/:id/cis-results` | `compliance:read` | `200` | `result`, `severity`, `limit`, `cursor` ([CIS results](#cis-results-get-hostsidcis-results)) | [`cis-results.response`](schemas/v1/cis-results.response.schema.json) |
 | `GET /hosts/:id/sbom` | `sbom:read` | `200` | `format=cyclonedx\|spdx` ([SBOM](#sbom-get-hostsidsbom)) | CycloneDX 1.6 or SPDX 2.3, not a schema of this API |
+| `GET /deadlines` | `findings:read` | `200` | none ([Deadlines](#deadlines-get-deadlines)) | [`deadlines.response`](schemas/v1/deadlines.response.schema.json) |
 | `GET /compliance/daily-totals?from=&to=` | `compliance:read` | `200` | `from`, `to` (required, UTC days) | [`compliance-daily-totals.response`](schemas/v1/compliance-daily-totals.response.schema.json) |
 | `GET /cis-exceptions` | `compliance:read` | `200` | `after=<id>` | [`cis-exceptions.response`](schemas/v1/cis-exceptions.response.schema.json) |
 
@@ -208,6 +209,7 @@ One finding is one advisory on one binary package of one host.
 | `severity` | `critical`, `high`, `medium`, `low`, `unknown` |
 | `known_exploited` | `true` or `false`. A finding not triaged yet is in neither |
 | `cisa_due_before` | A day, `2026-12-01`: findings of a CVE whose due date in CISA's catalog is before it. A CVE with no date there is left out, so this never lists every known exploited finding |
+| `overdue` | `true` only: open findings past their [deadline](#deadlines-get-deadlines). One it leaves out is not known to be on time. `422` while no deadlines are set |
 | `package` | A binary package's exact name |
 | `cve` | A CVE id |
 
@@ -230,7 +232,7 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 - **It is not a time,** and it is never one you make up. It can be followed for 30 days. After that, or after the database was restored, the answer is `409 resync_required`.
 - **Only `package` can be used with it.** With any other filter a finding that leaves the filter would silently stop appearing, so a listing with one gives `updated_since: null`, and sending both is `422 invalid_request`. Follow everything and filter what you receive.
 - **Deleted findings** are resolved ones past the server's retention period (90 days by default). `deleted` can name an id you never had.
-- **Not a change of the finding:** a new installed version that is still affected, a new severity or CVE id of its advisory, or what CISA's catalog says (`kev`). Those four fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
+- **Not a change of the finding:** a new installed version that is still affected, a new severity or CVE id of its advisory, what CISA's catalog says (`kev`), or its `deadline`. Those five fields are read now. Nor is anything about the host, such as its hostname, its state, or whether it is evaluated.
 - **So list everything again on a schedule,** for example once a day, and replace what you kept. Otherwise a copy that only follows changes can keep `unknown` for an advisory that has since become `critical`.
 - **`changes_waiting: true`:** changes that are already made are held back, and come with a later follow-up. While it is true, no changes does not mean nothing changed. A transaction still running in the server's database holds them back, such as an import of advisories (up to 30 minutes for Ubuntu's). `null` in the fleet's list means that the server cannot tell, until its operator has built an index after an upgrade.
 
@@ -242,6 +244,25 @@ Without a filter, every finding is listed, resolved ones and those of retired ho
 - It can differ from `known_exploited`, which is from the last triage, until the re-triage run has reached the host.
 
 **The fields** are described in the [schema](schemas/v1/findings.response.schema.json). `rule` is the triage rule that chose the bucket ([ADR 0032](../../decisions/0032-vulnerability-triage-buckets.md)). A `null` `bucket` on an open finding means it is not triaged yet, never that it is low risk.
+
+### Deadlines (`GET /deadlines`)
+
+How many days a finding with a fix may stay open, as this server's administrator set it (`policy`), and the active hosts' open findings by it (`counts`). Both are `null` while no deadlines are set. Setting them takes a shell on the server ([deadlines.md](../../operations/deadlines.md)).
+
+Each finding carries its own in `deadline`, `null` when none are set or it resolved before it had one. Its `state`:
+
+| `state` | Meaning |
+|---|---|
+| `overdue` | Its day has passed. Said on old data too |
+| `due` | Its day is to come, and everything it rests on is known and recent |
+| `unknown` | That cannot be said, and `reason` says why. **Never read it as on time** |
+| `none` | It has no deadline: `no_fix`, `no_days` (none set for it), or `retired` |
+| `met`, `missed` | How the last deadline of a resolved finding ended |
+
+- **Reasons of `unknown`:** `not_worked_out` (a change was minutes ago, or the policy is new), `host_not_evaluated`, `package_report_old`, `advisory_data_stale`, `known_exploited_data_stale` (it would be due sooner if CISA listed it), and `start_not_known` (the fix was there before the server recorded when; `due_at` is then the latest it can be).
+- `overdue_since` is the first time it was overdue. It stays when a later policy moves the day, so a `due` or `met` finding can have one.
+- `counts.hosts_unknown` hosts can have more overdue findings than are counted.
+- CISA's own date is in `kev` and is not used.
 
 ### CVEs (`GET /cves/:id`)
 

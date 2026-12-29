@@ -1,0 +1,41 @@
+# Deadlines
+
+How long a finding with a fix may stay open, and what is overdue (FR-6.8, [ADR 0051](../decisions/0051-deadlines.md)). **Off until you set it:** there is no default. No page of the dashboard shows deadlines yet. They are in the commands below and in the [operator API](../api/operator/README.md#deadlines-get-deadlines).
+
+## Set, show, turn off
+
+In the app container:
+
+```sh
+bin/rails deadlines:set KNOWN_EXPLOITED=10 CRITICAL=20 HIGH=40 TAGS="prod:critical=10,high=20;edge:high=15"
+bin/rails deadlines:show
+bin/rails deadlines:off
+```
+
+The numbers are an example. Days are from 1 to 365.
+
+- **What you leave out has no deadline.** `deadlines:set` replaces everything set before, the tags included.
+- **The shorter of two applies:** a critical finding that is known to be exploited has the shorter of both, and a host the shortest of its tags. A tag can only shorten. An unknown severity counts as medium.
+- Each change is in the audit log as "Deadlines set" or "Deadlines turned off".
+
+After a change the server works every host out again in the background: under a minute of work for 10,000 hosts. Until then their deadlines are not known, and `deadlines:show` counts those hosts.
+
+## How a deadline is counted
+
+From when the host could first install the fix. A finding can so be overdue the moment you set deadlines. Nothing pauses it. If its severity, its tags, CISA's list or your days change, its day moves, counted from the same start. A finding that is fixed and comes back starts again.
+
+**Fixes from before the upgrade.** The server records since when a fix is there only from the upgrade that brought deadlines. For a fix that was there already, the deadline is not known until the latest day it can be has passed. Then it is overdue.
+
+**CISA's dates** bind US agencies and are not used.
+
+## Not known
+
+A deadline still to come is only called due while the host is evaluated, its last package report is recent (3 days, the setting of the badges), and the advisories and CISA's list are current. Otherwise it is counted as not known. Look at **Data sources** and at the hosts that went silent. What was overdue stays overdue.
+
+## History
+
+Each deadline is kept for the retention period after it ended (90 days), with how it ended: met, missed, not known, or none. A new policy never changes one that ended. The fleet's counts are kept for each UTC day, for `FLEET_DAILY_TOTALS_DAYS` (400) days, in the table `deadline_daily_totals`.
+
+## When counts do not move
+
+`DeadlineSweepJob` looks every minute and queues `DeadlineJob`. If `deadlines:show` keeps counting hosts that have not been worked out, look at the failed jobs ([health-and-jobs.md](health-and-jobs.md)).
