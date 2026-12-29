@@ -306,6 +306,11 @@ main :is(h1, h2, h3, p, li, dd, td, th, code, ins, del, strong, span, a, q, .mon
 .pop.export { position: relative; }
 .export > .pop-menu { min-width: 10rem; }
 .export > .pop-menu.from-left { right: auto; left: 0; }
+/* On a phone the open menu takes its own line, so that it does not lie over the page's main action. */
+@media (max-width: 42.5rem) {
+  .pop.export[open] { flex-basis: 100%; }
+  .export > .pop-menu, .export > .pop-menu.from-left { position: static; margin-top: 0.375rem; }
+}
 .export > .pop-menu > a { margin-top: var(--s1); border-top: 1px solid var(--line); border-radius: 0; }
 .export-form { display: none; }
 .page-head.beside > div:first-child { flex: 1 1 20rem; } /* the actions stay beside a long title line */

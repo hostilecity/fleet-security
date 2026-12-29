@@ -20,13 +20,13 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **After it, in this order:**
 
-1. Open the dashboard. It opens on the overview, and the host list is at `/hosts`, highest exposure first, 25 hosts a page. Old links and bookmarks with a filter still work.
+1. Open the dashboard. It opens on the overview, and the host list is at `/hosts`, highest exposure first, 25 hosts a page. Old links and bookmarks with a filter still work. **The pages can be dark now:** every operator starts with "System", so where the computer or browser is set to dark, the dashboard is too. To change it, open the menu under your name at the foot of the side menu and choose "Light" or "Dark". Each operator chooses for themselves.
 2. The list "In this fleet" on **CVEs** fills within 10 minutes.
 3. Until each host's next config report, within 6 hours, a CVE's page counts it among those with software that is not compared.
 4. Tools that check the operator API's answers against their own copy of the schemas need the new copies: a finding has a new field `kev`, and a host has `owner`, `environment`, `criticality` and `internet_exposed`.
 5. **Import both rules files** ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)), if you waited with it, once every agent is updated and 10 minutes have passed since the last one restarted. It brings the kernel and mount checks. What to expect of the pass rates is in steps 4 and 5 of the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy).
 6. **Then make the exceptions** under **Exceptions**, where a check does not fit a host or a tag. No alert rule has to wait for either.
-7. If you want them: rules and destinations for alerts under **Alerts**, each operator's theme in the account menu, and what your hosts are for ([below](#owner-environment-criticality-and-internet-exposure-558)). The commands on the server still work.
+7. If you want them: rules and destinations for alerts under **Alerts**, and what your hosts are for ([below](#owner-environment-criticality-and-internet-exposure-558)). The commands on the server still work.
 
 **Backups** leave the exported files out from the first run with this version of `ops/backup/backup.sh`.
 

@@ -91,7 +91,7 @@ class HostsController < ApplicationController
     @activity = HostActivity.new(@host, summary: @summary)
     scored = @summary.vulnerabilities_evaluated? && @summary.scores&.scored?
     active = @host.enrollment_state == "active"
-    open = HostOpenFindings.new(@host.id, high: false) if scored || active # read once for both, as on the Vulnerabilities tab
+    open = HostOpenFindings.new(@host.id, high: false, acting: false) if scored || active # read once for both, as on the Vulnerabilities tab
     @exposure = HostExposure.new(@host.id, open:) if scored
     return unless active
 
