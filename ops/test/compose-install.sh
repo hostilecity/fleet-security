@@ -170,7 +170,7 @@ expect "a container's log cannot fill the disk" "map[max-file:5 max-size:20m]" "
 leaks() {
   local file
   for file in "$dir"/secrets/{secret_key_base,encryption_key,google_client_secret,smtp_password,database_password,postgres_superuser_password,tls_key.pem}; do
-    [ -e "$file" ] || continue
+    [ -s "$file" ] || continue # an empty one would match every line
     { grep -v -e '-----' "$file" || true; base64 -w0 "$file"; echo; } > "$work/patterns"
     if grep -q -F -f "$work/patterns" "$@"; then basename "$file"; fi
   done

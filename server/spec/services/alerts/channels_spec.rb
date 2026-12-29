@@ -149,6 +149,13 @@ RSpec.describe "Alert channels" do # rubocop:disable RSpec/DescribeClass
     expect(Alerts::Words.sections(crowded, listed: 0).sole.lines).to eq([ "and 20 more flaws", "On 20 hosts" ])
   end
 
+  it "cuts a title that is too long for Slack between two signs, never inside an escape" do
+    message = example_message("host.offline").tap { |offline| offline["hosts"][0]["name"] = "&" * 100 }
+    title = slack(message)["blocks"][0]["text"]["text"]
+    expect(title).to match(/\A(&amp;)+…\z/)
+    expect(title.length).to be_between(145, 150)
+  end
+
   # Six kinds, each with full lists of long names in characters that take the most bytes.
   it "fits what each channel takes, with the longest names there can be" do
     host = ->(id) { { "id" => id, "name" => "&" * 100, "cleared" => false } }
