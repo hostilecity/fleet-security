@@ -183,7 +183,7 @@ check_images() {
 # The values compose.yaml has no default for.
 export_settings() {
   export FLEET_SERVER_IMAGE="${images[FLEET_SERVER_IMAGE]}" FLEET_POSTGRES_IMAGE="${images[FLEET_POSTGRES_IMAGE]}"
-  export FLEET_BIND_ADDRESS FLEET_DB_HOST FLEET_DB_PORT FLEET_DB_SSLMODE FLEET_DB_SSLROOTCERT FLEET_SECRETS_CHANGED
+  export FLEET_BIND_ADDRESS FLEET_DB_HOST FLEET_DB_PORT FLEET_DB_SSLMODE FLEET_DB_SSLROOTCERT FLEET_SECRETS_CHANGED FLEET_SMTP_PASSWORD_FILE
   FLEET_BIND_ADDRESS="$(setting FLEET_BIND_ADDRESS)"
   if external; then
     FLEET_DB_HOST="$(setting FLEET_DB_HOST)" FLEET_DB_PORT="$(setting FLEET_DB_PORT)"
@@ -194,6 +194,8 @@ export_settings() {
     # Never leaves this machine: the "database" network connects these containers only.
     FLEET_DB_HOST=postgres FLEET_DB_PORT=5432 FLEET_DB_SSLMODE=prefer FLEET_DB_SSLROOTCERT=
   fi
+  FLEET_SMTP_PASSWORD_FILE=''
+  [ ! -s secrets/smtp_password ] || FLEET_SMTP_PASSWORD_FILE=/run/secrets/smtp_password
   # Changes when a file in secrets/ is replaced or written to, by any tool: from the files' times, never from what is in
   # them. The containers carry it as a label, so ./fleet up restarts them with a renewed certificate or a changed secret.
   FLEET_SECRETS_CHANGED="$(stat -c '%n %i %y %z' secrets/* 2> /dev/null | sha256sum | cut -c1-16)"
@@ -203,7 +205,7 @@ export_settings() {
 
 # The files this server needs, each with the user of the container that reads it.
 secret_files() {
-  printf '%s\n' "secret_key_base $app_uid" "encryption_key $app_uid" "database_password $app_uid" "google_client_secret $app_uid" \
+  printf '%s\n' "secret_key_base $app_uid" "encryption_key $app_uid" "database_password $app_uid" "google_client_secret $app_uid" "smtp_password $app_uid" \
     "tls_certificate.pem $app_uid" "tls_key.pem $app_uid" "database_ca.pem $app_uid"
   external || echo "postgres_superuser_password $postgres_uid"
 }
@@ -233,6 +235,8 @@ check_secrets() {
     random_hex 32 | write_secret encryption_key "$app_uid"
     made_key="$(key_file)"
   fi
+  # Optional, and made empty: a person who wants alerts by email puts the password in it. Also where fleet was run before it knew of it.
+  if [ -d secrets ] && ! there smtp_password; then write_secret smtp_password "$app_uid" < /dev/null; fi
   while read -r name uid; do there "$name" || missing+=("secrets/$name"); done < <(secret_files)
   if [ "${#missing[@]}" -gt 0 ]; then
     if ! external && docker volume inspect "${project}_postgres" > /dev/null 2>&1; then
@@ -245,7 +249,7 @@ check_secrets() {
     if [ -L "secrets/$name" ] || ! [ -f "secrets/$name" ]; then die "secrets/$name is not a file"; fi
     read -r owner mode <<< "$(stat -c '%u %a' "secrets/$name")"
     [[ "$owner" = "$uid" && "$mode" =~ ^[46]00$ ]] || die "secrets/$name is not readable by its container alone: chown $uid:$uid secrets/$name && chmod 0400 secrets/$name"
-    grep -q . "secrets/$name" || [ "$name" = database_ca.pem ] || die "secrets/$name is empty"
+    grep -q . "secrets/$name" || [ "$name" = database_ca.pem ] || { [ "$name" = smtp_password ] && ! [ -s secrets/smtp_password ]; } || die "secrets/$name is empty"
     case "$name" in *.pem) continue ;; esac
     # The database has judged a password of its own already, and any signs may be in it.
     if external && [ "$name" = database_password ]; then continue; fi
@@ -253,6 +257,12 @@ check_secrets() {
   done < <(secret_files)
   if ! external && ! [[ "$(< secrets/database_password)" =~ ^[A-Za-z0-9._~-]{16,}$ ]]; then
     die "secrets/database_password must be at least 16 letters, digits or . _ ~ -"
+  fi
+  # The server would not start with one and not the other.
+  if [ -n "$(setting FLEET_SMTP_USERNAME)" ] && ! [ -s secrets/smtp_password ]; then
+    die "FLEET_SMTP_USERNAME is in $settings_file, and secrets/smtp_password is empty: write the mail server's password into it"
+  elif [ -z "$(setting FLEET_SMTP_USERNAME)" ] && [ -s secrets/smtp_password ]; then
+    die "secrets/smtp_password holds a password, and there is no FLEET_SMTP_USERNAME in $settings_file: add it, or empty the file"
   fi
   for name in secret_key_base encryption_key; do
     [ "$(tr -d '\n' < "secrets/$name" | wc -c)" -ge 32 ] || die "secrets/$name is shorter than 32 characters"

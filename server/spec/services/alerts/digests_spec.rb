@@ -98,6 +98,33 @@ RSpec.describe Alerts::Digests do
     expect(Alerts::Deliver.due?).to be(false)
   end
 
+  # Review of #662: by the hour nobody knows any more that it was paused.
+  it "leaves out what happened while its destination was paused, also when that is over by the hour" do
+    rule = digest_rule
+    hosts = create_list(:host, 3)
+    record(Alerts::HOST_OFFLINE, { host_id: hosts[0].id })
+    travel 1.minute
+    rule.alert_destination.update!(paused_at: Time.current)
+    travel 1.minute
+    AlertEvent.create!(kind: Alerts::HOST_OFFLINE, host_id: hosts[1].id, severity: 3, occurred_at: Time.current)
+    run_at(Time.utc(2026, 12, 28, 10, 6))
+    Alerts::Setup.enable!(rule.alert_destination.reload, true, actor: Audit::SYSTEM)
+    record(Alerts::HOST_OFFLINE, { host_id: hosts[2].id })
+    run_at(Time.utc(2026, 12, 28, 10, 20))
+    run_at(Time.utc(2026, 12, 29, 7))
+    expect(sent.sole).to include("event_count" => 2, "host_count" => 2)
+    expect(sent.sole["hosts"].pluck("id")).to eq([ hosts[0].id, hosts[2].id ])
+    expect(sent.sole["alerts"].sole["hosts"].pluck("id")).to eq([ hosts[0].id, hosts[2].id ])
+  end
+
+  it "holds its rule while it is made, so that nobody changes or pauses it in between" do
+    rule = digest_rule
+    seen = []
+    ActiveSupport::Notifications.subscribed(->(*, payload) { seen << payload[:sql] }, "sql.active_record") { described_class.make!(rule, now: Time.utc(2026, 12, 29, 7)) }
+    first = seen.find { |sql| sql.include?('FROM "alert_rules"') }
+    expect(first).to end_with("FOR UPDATE")
+  end
+
   it "makes one digest, or none, when a run stops halfway" do
     digest_rule
     record(Alerts::HOST_OFFLINE, { host_id: create(:host).id })

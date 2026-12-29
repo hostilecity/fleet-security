@@ -61,7 +61,15 @@ module Alerts
     end
 
     class Connection < Net::SMTP
+      # Closes the connection as it is, without a word: nothing here waits for the other side, whatever state it is in.
+      def abandon
+        @tcp&.close
+        @started = false
+      end
+
       private
+
+      def tcp_socket(address, port) = @tcp = super
 
       def new_internet_message_io(io) = LimitedIO.new(io, read_timeout: @read_timeout)
     end
@@ -79,6 +87,7 @@ module Alerts
         connected(settings, AddressGuard.resolve(settings.host)) do |smtp|
           offered = true
           code = smtp.send_message(source(settings, to:, uid:, message:, at:), settings.from, to).status.to_i
+          smtp.finish # it says goodbye only to a server that took the message, and within the same time
         end
       end
       taken(code)
@@ -105,7 +114,8 @@ module Alerts
       words.map { |word| "=?UTF-8?B?#{[ word ].pack('m0')}?=" }.join("\n ")
     end
 
-    # Signs in on the first address that answers, and yields the connection.
+    # Signs in on the first address that answers, and yields the connection. What goes wrong at any step, the end of the time
+    # included, closes it at once: a goodbye would wait for an answer outside the time.
     def connected(settings, addresses)
       smtp = nil
       addresses.each_with_index do |address, index|
@@ -118,14 +128,7 @@ module Alerts
       smtp.authenticate(settings.username, settings.password, smtp.capable_login_auth? && !smtp.capable_plain_auth? ? :login : :plain) if settings.password
       yield smtp
     ensure
-      hang_up(smtp)
-    end
-
-    # Its goodbye cannot change what was said before it.
-    def hang_up(smtp)
-      smtp.finish if smtp&.started?
-    rescue StandardError
-      nil
+      smtp&.abandon
     end
 
     def connection(settings, address)
@@ -142,9 +145,9 @@ module Alerts
     def failed(error, offered)
       case error
       when Net::SMTPUnsupportedCommand then Webhook.failure("the mail server offers no encryption (STARTTLS)")
-      when Net::SMTPAuthenticationError then refused("the mail server did not accept the sign-in", error)
-      when Net::SMTPServerBusy then refused("the mail server asked to try again later", error)
-      when Net::SMTPSyntaxError, Net::SMTPFatalError then refused("the mail server refused #{offered ? 'the message' : 'the connection'}", error, final: offered)
+      when Net::SMTPAuthenticationError then refused("the mail server did not accept the sign-in", error, offered)
+      when Net::SMTPServerBusy then refused("the mail server asked to try again later", error, offered)
+      when Net::SMTPSyntaxError, Net::SMTPFatalError then refused("the mail server refused #{offered ? 'the message' : 'the connection'}", error, offered, final: offered)
       when Net::OpenTimeout then Webhook.failure("could not connect in time")
       when Webhook::DeadlineExceeded, Timeout::Error then Webhook.failure("no answer within #{DEADLINE} seconds")
       when OpenSSL::SSL::SSLError then Webhook.failure("TLS failed: #{error.message[/certificate verify failed \([^)]*\)/] || error.class.name.demodulize}")
@@ -153,11 +156,11 @@ module Alerts
       end
     end
 
-    def refused(what, error, final: false)
+    def refused(what, error, offered, final: false)
       code = error.response&.status.to_s[/\A[45]\d\d\z/]
-      Webhook::Result.new(code: code&.to_i, error: [ what, ("(#{code})" if code) ].compact.join(" "), unreachable: !final, final:)
+      Webhook::Result.new(code: code&.to_i, error: [ what, ("(#{code})" if code) ].compact.join(" "), unreachable: !final, down: !offered, final:)
     end
 
-    private_class_method :source, :subject, :connected, :hang_up, :connection, :taken, :failed, :refused
+    private_class_method :source, :subject, :connected, :connection, :taken, :failed, :refused
   end
 end

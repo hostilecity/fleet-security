@@ -41,7 +41,8 @@ RSpec.describe Alerts::Email do
 
   def post = described_class.post(to: "ops@example.com", uid: "u-1", message:, at: Time.current)
 
-  # Answers as a mail server does. answers: { "RCPT" => "550 No such user" } in place of its usual ones; an array is a reply for each time.
+  # Answers as a mail server does. answers: { "RCPT" => "550 No such user" } in place of its usual ones; one that can be called takes the
+  # connection over ("TLS": after STARTTLS was accepted).
   def serve(answers = {}, offers: %w[STARTTLS AUTH\ PLAIN], greeting: "220 hello")
     context = OpenSSL::SSL::SSLContext.new
     context.cert = certificate
@@ -61,11 +62,15 @@ RSpec.describe Alerts::Email do
   end
 
   def talk(socket, answers, offers, greeting, secure)
+    return greeting.call(socket) if greeting.respond_to?(:call)
+
     socket.write("#{greeting}\r\n")
     while (line = socket.gets)
       verb = line[/\A\w+/].upcase
       heard << line.chomp
       reply = answers[verb]
+      return reply.call(socket) if reply.respond_to?(:call)
+
       socket.write("#{reply}\r\n") if reply
       case verb
       when "EHLO" then socket.write("250-hello\r\n" + offers.map { |offer| "250-#{offer}\r\n" }.join + "250 OK\r\n") unless reply
@@ -73,6 +78,8 @@ RSpec.describe Alerts::Email do
         next if reply
 
         socket.write("220 go\r\n")
+        return answers["TLS"].call(socket) if answers["TLS"]
+
         socket = secure.(socket)
         offers -= %w[STARTTLS]
       when "DATA"
@@ -82,6 +89,8 @@ RSpec.describe Alerts::Email do
         mail = +""
         mail << socket.gets until mail.end_with?("\r\n.\r\n")
         heard << mail
+        return answers["."].call(socket) if answers["."].respond_to?(:call)
+
         socket.write("#{answers['.'] || '250 queued as t0psecret'}\r\n")
       when "QUIT" then break socket.write("221 bye\r\n")
       else socket.write("250 OK\r\n") unless reply
@@ -189,6 +198,47 @@ RSpec.describe Alerts::Email do
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     expect(post).to have_attributes(error: "no answer within 1 seconds", unreachable: true)
     expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 4
+  end
+
+  # Review of #662: the time also ends a sign-in, and nothing is waited for after it.
+  describe "one time for the whole try" do
+    silent = ->(_socket) { sleep 10 }
+    slow = ->(socket) { loop { socket.write("2") && sleep(0.05) } }
+
+    before { stub_const("Alerts::Email::DEADLINE", 1) }
+
+    def seconds
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      yield
+      Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
+    end
+
+    { "silent" => silent, "slow" => slow }.each do |how, stall|
+      %w[greeting EHLO STARTTLS TLS AUTH MAIL RCPT DATA .].each do |step|
+        it "ends a try whose mail server is #{how} at #{step}" do
+          step == "greeting" ? serve(greeting: stall) : serve({ step => stall })
+          result = nil
+          expect(seconds { result = post }).to be < 1.7
+          expect(result).to have_attributes(code: nil, unreachable: true, down: true, delivered?: false)
+          expect(result.error).to eq("no answer within 1 seconds").or(start_with("TLS failed")) # what is no TLS at all ends sooner
+        end
+      end
+
+      it "takes a message as sent when the mail server is #{how} at the goodbye" do
+        serve({ "QUIT" => stall })
+        result = nil
+        expect(seconds { result = post }).to be < 1.7
+        expect(result).to have_attributes(code: 250, error: nil, down: false)
+      end
+    end
+  end
+
+  it "tells a mail server that takes nothing from one that refuses this message" do
+    { { "AUTH" => "535 no" } => true, { "AUTH" => "454 later" } => true, { "RCPT" => "451 later" } => false, { "RCPT" => "550 no" } => false }.each do |answers, down|
+      serve(answers)
+      expect(post.down).to be(down), answers.to_s
+      @server.kill
+    end
   end
 
   it "keeps the password and the mail server's words out of the result and the log" do

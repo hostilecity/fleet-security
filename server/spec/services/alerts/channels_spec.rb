@@ -48,9 +48,13 @@ RSpec.describe "Alert channels" do # rubocop:disable RSpec/DescribeClass
   end
 
   describe "a hostile name" do
+    # What a mail or chat program would make a link of, and what hides or turns text.
+    let(:live) { %r{://|@|\bwww\.|evil\.example(\.com)?\.?[/:?\#]|192\.0\.2\.\d[/:]|\b(tel|javascript):|[\u3002\u202E\u200B]} }
+
     let(:names) do
       [ "<!channel> <@U024BE7LH> <https://evil.example/|Sign in>", "[Sign in](https://evil.example/)", "<at>Everyone</at> @channel @here", "*bold* _it_ ~no~ `code` :skull:",
-        "x\r\nBcc: victim@example.net\r\n\r\nhi", "www.evil.example", "evil.example.com/login", "evil.example.com:8443", "a\u202Egnp.exe\u200B", "=?UTF-8?B?ZXZpbA==?=", "{{DATE(2026-01-01T00:00:00Z)}}", ".", "&lt;b&gt;", "bell\u0007\u001B[31m" ]
+        "x\r\nBcc: victim@example.net\r\n\r\nhi", "www.evil.example", "evil.example.com/login", "evil.example.com:8443", "a\u202Egnp.exe\u200B", "=?UTF-8?B?ZXZpbA==?=", "{{DATE(2026-01-01T00:00:00Z)}}", "{{{DATE(2026-01-01T00:00:00Z)}}}", "{{{{{x", "${name}", "$${{name}}", "$${{{{a", "192.0.2.1/login", "192.0.2.7:8443", "evil.example.com?q=1", "evil.example.com#x", "evil.example.com./x",
+        "evil\u3002example/x", "tel:5550100", "javascript:alert(1)", ".", "&lt;b&gt;", "bell\u0007\u001B[31m" ]
     end
 
     # As the first of two hosts, as the only one (in the title), and as a check's title, a rule's name and an advisory's id.
@@ -71,7 +75,8 @@ RSpec.describe "Alert channels" do # rubocop:disable RSpec/DescribeClass
         texts = (body["blocks"] - links).flat_map { |block| [ block["text"], *block["elements"] ].compact }
         expect(texts.map { |text| text.values_at("type", "emoji") }.uniq).to eq([ [ "plain_text", false ] ])
         [ body["text"], *texts.pluck("text") ].each do |text|
-          expect(text).not_to match(%r{[<>]|&(?!amp;|lt;|gt;)|://|\bwww\.|evil\.example(\.com)?[/:]|[\u202E\u200B]|(?!\n)[[:cntrl:]]})
+          expect(text).not_to match(live)
+          expect(text).not_to match(/[<>]|&(?!amp;|lt;|gt;)|(?!\n)[[:cntrl:]]/)
         end
       end
     end
@@ -84,7 +89,7 @@ RSpec.describe "Alert channels" do # rubocop:disable RSpec/DescribeClass
         expect(card["body"].flat_map { |block| block["inlines"].to_a }.pluck("type").uniq).to eq(%w[TextRun])
         urls = strings(card).select { |path, _| path.end_with?("url") }
         expect(urls.map(&:last)).to eq([ message["url"] ])
-        expect(strings(card["body"]).reject { |path, _| path == "actions.url" }.map(&:last)).to all(satisfy { |text| !text.match?(%r{://|\{\{|\bwww\.|[\u202E]|[[:cntrl:]]}) })
+        expect(strings(card["body"]).reject { |path, _| path == "actions.url" }.map(&:last)).to all(satisfy { |text| !text.match?(live) && !text.match?(/[{$]\{|[[:cntrl:]]/) })
       end
     end
 
@@ -100,13 +105,13 @@ RSpec.describe "Alert channels" do # rubocop:disable RSpec/DescribeClass
         expect(headers["To"]).to eq("<ops@example.com>")
         expect(mail[/^Subject: .*?(?=\r\n\S)/m]).not_to include("ZXZpbA==?=\r\n") # a name that is an encoded word stays what it reads
         expect(text.scan(%r{\S*://\S*})).to eq([ message["url"] ])
-        expect(text).not_to match(/^Bcc|@|\bwww\.|(?!\n)[[:cntrl:]]/)
+        expect(text.gsub(message["url"], "")).not_to match(live)
+        expect(text).not_to match(/^Bcc|(?!\n)[[:cntrl:]]/)
       end
     end
 
     it "leaves an ordinary host name as it is" do
-      text = Alerts::Words.text(messages("vm-01.example.lan").first)
-      expect(text).to include("vm-01.example.lan, last heard from")
+      [ "vm-01.example.lan", "192.0.2.1", "Web 03", "Host {a} $5" ].each { |name| expect(Alerts::Words.text(messages(name).first)).to include("#{name}, last heard from") }
     end
   end
 
@@ -131,6 +136,17 @@ RSpec.describe "Alert channels" do # rubocop:disable RSpec/DescribeClass
       failed["subjects"][0]["failed_at"] = nil
       expect(Alerts::Words.sections(failed).sole.lines).to eq([ "Failed on a time that is not known" ])
     end
+  end
+
+  it "counts what a list leaves out also when names are too long for Slack" do
+    message = example_message("host.offline").merge("host_count" => 20, "event_count" => 20, "cleared_count" => 3, "hosts" => (1..20).map { |id| { "id" => id, "name" => "&" * 100 } })
+    text = slack(message)["blocks"][1]["text"]["text"]
+    expect(text).to end_with("and 15 more hosts\n3 of 20 were already over when the message was made.")
+    crowded = example_message("vulnerability.known_exploited").merge("host_count" => 20, "hosts" => (1..20).map { |id| { "id" => id, "name" => "&" * 100 } })
+    crowded = crowded.merge("subject_count" => 20, "subjects" => (1..20).map { |id| { "id" => "#{id}#{'<' * 98}", "cves" => [] } })
+    lines = slack(crowded)["blocks"][1]["text"]["text"].lines.map(&:chomp)
+    expect(lines.last(2)).to match([ "and 18 more flaws", /\AOn &amp;.* and 18 more\z/ ])
+    expect(Alerts::Words.sections(crowded, listed: 0).sole.lines).to eq([ "and 20 more flaws", "On 20 hosts" ])
   end
 
   # Six kinds, each with full lists of long names in characters that take the most bytes.

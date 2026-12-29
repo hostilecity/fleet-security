@@ -237,6 +237,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
   create_table "alert_digest_entries", primary_key: ["alert_rule_id", "alert_batch_id"], force: :cascade do |t|
     t.bigint "alert_rule_id", null: false
     t.bigint "alert_batch_id", null: false
+    t.datetime "events_before"
     t.index ["alert_batch_id"], name: "index_alert_digest_entries_on_alert_batch_id"
   end
 

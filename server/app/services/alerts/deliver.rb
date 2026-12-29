@@ -6,10 +6,13 @@ module Alerts
   #   again, with the same id, so a receiver that keeps the ids it has handled takes it once. Order is not promised.
   # - Retries: TRIES in all, after RETRY_AFTER, about a day; then it is failed, and logged. A delivery older than EXPIRES
   #   (its destination was paused, or had too many waiting) fails unsent: old news is not sent as new.
-  # - One run at a time, one request at a time, for at most BUDGET; the next minute's run goes on. The destination tried
-  #   longest ago goes first, and one that does not answer is left alone for the rest of the run, so a dead destination
-  #   costs a run one timeout. A few of them delay the others by a run or two, never for good.
-  # - Rate limits: a chat or a mail server gets at most one message in GAP. One that answers 429 or 503 with Retry-After gets nothing before
+  # - One run at a time, one request at a time, for at most BUDGET; the next minute's run goes on.
+  # - A destination belongs to a server: the one mail server for every email address, the host and port of its URL for the
+  #   others. A server that does not answer, or takes longer than SLOW, is left alone for the rest of the run with all its
+  #   destinations, so it costs a run one try. Servers with a message that failed before go after all others, so several dead
+  #   ones delay each other and not the rest. Among equals the one tried longest ago goes first.
+  # - Rate limits: a chat's server and the mail server get at most one message in GAP, however many channels or addresses are
+  #   there. Another destination goes meanwhile, so a chat slows no webhook. Only a test goes at once. A destination that answers 429 or 503 with Retry-After gets nothing before
   #   that is over, REST_MAX at most. A mail server that refuses a message for good is not asked again.
   module Deliver
     LOCK_KEY = 0x616c6476 # "aldv"
@@ -19,6 +22,7 @@ module Alerts
     EXPIRES = 2.days
     BUDGET = 45
     GAP = 1 # second
+    SLOW = 3 # seconds
     REST_MAX = 1.hour
 
     module_function
@@ -30,13 +34,17 @@ module Alerts
       tried = 0
       SessionLock.hold(LOCK_KEY.to_s) do |still_held|
         stop_at = clock + budget
-        resting = []
-        while clock < stop_at && (delivery = next_due(resting))
+        resting = Set.new
+        while clock < stop_at && (destination, wait = next_destination(resting))
           still_held.call
+          next sleep(wait) if wait.positive?
+          next unless (delivery = AlertDelivery.due(Time.current).where(alert_destination: destination).order(:next_attempt_at, :id).first) # sent or deleted meanwhile
           next give_up!(delivery) if over?(delivery)
 
-          leave_a_gap(delivery.alert_destination)
-          resting << delivery.alert_destination_id if attempt!(delivery).unreachable
+          started = clock
+          result = attempt!(delivery)
+          resting << destination.id if result.unreachable
+          resting << server(destination) if result.down || clock - started > SLOW
           tried += 1
         end
       end
@@ -55,18 +63,25 @@ module Alerts
                             state: "sending", next_attempt_at: now + ABANDONED, created_at: now) # never due, so no job sends it too
     end
 
-    def next_due(resting)
-      AlertDelivery.due(Time.current).where.not(alert_destination_id: resting).includes(:alert_destination).references(:alert_destination)
-                   .order(Arel.sql("alert_destinations.last_attempt_at NULLS FIRST, alert_deliveries.next_attempt_at, alert_deliveries.id")).first
+    # The destination whose turn it is, and how many seconds it has to wait: 0 unless every healthy one with something due is
+    # inside its GAP, which is a shorter wait than a dead one costs. nil when nothing is due. There are at most Setup::MAX_DESTINATIONS.
+    def next_destination(resting)
+      now = Time.current
+      due = AlertDelivery.due(now).group(:alert_destination_id).minimum(:next_attempt_at)
+      return if due.empty?
+
+      all = AlertDestination.all.to_a
+      failing = AlertDelivery.where(state: %w[pending sending], attempts: 1..).distinct.pluck(:alert_destination_id).to_set
+      failing = all.select { |destination| failing.include?(destination.id) }.to_set { |destination| server(destination) }
+      waits = all.group_by { |destination| server(destination) }
+               .transform_values { |there| there.filter_map(&:last_attempt_at).max.then { |last| last ? (GAP - (now - last)).clamp(0, GAP) : 0 } }
+
+      all.select { |destination| due.key?(destination.id) && !resting.include?(destination.id) && !resting.include?(server(destination)) }
+         .map { |destination| [ destination, destination.paced? ? waits.fetch(server(destination)) : 0 ] }
+         .min_by { |destination, wait| [ failing.include?(server(destination)) ? 1 : 0, wait, destination.last_attempt_at.to_f, due.fetch(destination.id).to_f, destination.id ] }
     end
 
-    # The destination tried longest ago comes first, so this waits only when no other has anything due.
-    def leave_a_gap(destination)
-      return if destination.webhook? || destination.last_attempt_at.nil?
-
-      wait = GAP - (Time.current - destination.last_attempt_at)
-      sleep(wait.clamp(0, GAP)) if wait.positive?
-    end
+    def server(destination) = destination.email? ? "the mail server" : destination.address
 
     def over?(delivery) = delivery.attempts >= TRIES || delivery.created_at < EXPIRES.ago
 
@@ -118,6 +133,6 @@ module Alerts
 
     def clock = Process.clock_gettime(Process::CLOCK_MONOTONIC)
 
-    private_class_method :next_due, :leave_a_gap, :over?, :give_up!, :attempt!, :outcome, :send_to, :log_failed, :clock
+    private_class_method :next_destination, :server, :over?, :give_up!, :attempt!, :outcome, :send_to, :log_failed, :clock
   end
 end

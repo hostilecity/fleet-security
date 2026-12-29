@@ -5,7 +5,7 @@
 # FLEET_TLS_KEY_FILE are PEM files, passed on as FLEET_TLS_CERT_BASE64 and FLEET_TLS_KEY_BASE64. Without NAME_FILE nothing
 # changes. A value given both ways, or a file that is empty or cannot be read, stops the container, and names the setting,
 # never the value. `docker exec` does not come through here: run a command there as `bin/docker-entrypoint bin/rails ...`.
-for name in SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_SECRET FLEET_TLS_CERT FLEET_TLS_KEY; do
+for name in SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_SECRET FLEET_SMTP_PASSWORD FLEET_TLS_CERT FLEET_TLS_KEY; do
   from="${name}_FILE"
   file="${!from:-}"
   [ -n "$file" ] || continue

@@ -26,9 +26,10 @@ module Alerts
       { "$schema": "http://adaptivecards.io/schemas/adaptive-card.json", type: "AdaptiveCard", version: "1.4", body: [ *digest, *parts, line(Words.reason(message), size: "Small", isSubtle: true) ] }
     end
 
-    # {{…}} is a card's own function for dates, wherever it stands.
+    # {{DATE(…)}} is a function of a card's own text and ${…} an expression of a card's template, wherever they stand. A space
+    # after every { or $ that another { follows leaves neither, however many stand together.
     def line(text, separator: false, **look)
-      { type: "RichTextBlock", inlines: [ { type: "TextRun", text: text.gsub("{{", "{ {"), **look } ], **(separator ? { separator: true } : {}) }
+      { type: "RichTextBlock", inlines: [ { type: "TextRun", text: text.gsub(/[{$](?=\{)/) { |sign| "#{sign} " }, **look } ], **(separator ? { separator: true } : {}) }
     end
 
     private_class_method :card, :line

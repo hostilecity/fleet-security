@@ -19,10 +19,12 @@ module Alerts
     class DeadlineExceeded < StandardError; end
 
     # code: the HTTP status, or nil without an answer. error: nil when it was delivered. unreachable: the destination takes
-    # nothing now (no answer, or it asked to wait), so its other deliveries can wait too. rest: the seconds it asked to be left
+    # nothing now (no answer, or it asked to wait), so its other deliveries can wait too. down: that holds for the whole server
+    # behind it (no answer, no connection, a mail server that refuses before it has heard of the message), so for every
+    # destination there. rest: the seconds it asked to be left
     # alone, or nil. final: it refused this message for good, so there is no use in trying again.
-    Result = Data.define(:code, :error, :unreachable, :rest, :final) do
-      def initialize(code:, error:, unreachable:, rest: nil, final: false) = super
+    Result = Data.define(:code, :error, :unreachable, :down, :rest, :final) do
+      def initialize(code:, error:, unreachable:, down: false, rest: nil, final: false) = super
 
       def delivered? = error.nil?
     end
@@ -140,7 +142,7 @@ module Alerts
     # Retry-After in seconds; its other form, a date, is not used by the chats, and is left out.
     def seconds(text) = (text.to_i if text.to_s.match?(/\A\d{1,9}\z/))
 
-    def failure(error) = Result.new(code: nil, error: error.truncate(300), unreachable: true)
+    def failure(error) = Result.new(code: nil, error: error.truncate(300), unreachable: true, down: true)
 
     private_class_method :signed, :deliver, :connected, :connection, :result, :seconds
   end

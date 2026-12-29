@@ -26,7 +26,7 @@ A server installed with Docker Compose ([self-host.md](self-host.md)) takes the 
 
 Keep a copy of each with your other secrets (GitHub never shows a secret again), never in git.
 
-**As files.** The image also reads `SECRET_KEY_BASE`, `FLEET_ENCRYPTION_KEY`, `DATABASE_PASSWORD` and `GOOGLE_CLIENT_SECRET` from the file that `NAME_FILE` names, and the certificate and its key from the PEM files that `FLEET_TLS_CERT_FILE` and `FLEET_TLS_KEY_FILE` name. A value is then not in the container's configuration, where `docker inspect` shows it. Give each one way only: both stop the container, and so does a file that is missing or empty. `docker exec` does not read the files, so run a command there as `bin/docker-entrypoint bin/rails …`. The Compose install works this way; the deploy workflow passes the variables, as before.
+**As files.** The image also reads `SECRET_KEY_BASE`, `FLEET_ENCRYPTION_KEY`, `DATABASE_PASSWORD`, `GOOGLE_CLIENT_SECRET` and `FLEET_SMTP_PASSWORD` from the file that `NAME_FILE` names, and the certificate and its key from the PEM files that `FLEET_TLS_CERT_FILE` and `FLEET_TLS_KEY_FILE` name. A value is then not in the container's configuration, where `docker inspect` shows it. Give each one way only: both stop the container, and so does a file that is missing or empty. `docker exec` does not read the files, so run a command there as `bin/docker-entrypoint bin/rails …`. The Compose install works this way; the deploy workflow passes the variables, as before.
 
 | Setting | Default | |
 |---|---|---|
@@ -188,7 +188,7 @@ Messages about important changes (ADR 0042, ADR 0050, [alerts.md](alerts.md)). D
 | `FLEET_SMTP_PORT` | `587`, or `465` with `tls`, `25` with `off` | |
 | `FLEET_SMTP_TLS` | `starttls` | `starttls` or `tls` (encrypted from the start): both are required and check the certificate, also against `FLEET_ALERTS_CA_FILE`. `off` sends in the clear: anyone on the way can read host names and findings |
 | `FLEET_SMTP_FROM` | required with a host | The sender, one plain email address the mail server accepts |
-| `FLEET_SMTP_USERNAME`, `FLEET_SMTP_PASSWORD` | none | For a mail server that asks for a sign-in; both or neither, and never with `off`. The password is a GitHub secret of the same name. Never stored, logged or shown |
+| `FLEET_SMTP_USERNAME`, `FLEET_SMTP_PASSWORD` | none | For a mail server that asks for a sign-in; both or neither, and never with `off`. The password is a GitHub secret of the same name, or the file `secrets/smtp_password` of the Compose install. Never stored, logged or shown |
 
 A wrong value of any of these stops the boot, naming the setting.
 

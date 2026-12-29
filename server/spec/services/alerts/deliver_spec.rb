@@ -131,14 +131,89 @@ RSpec.describe Alerts::Deliver do
       expect(AlertDelivery.pluck(:state).uniq).to eq([ "delivered" ])
     end
 
-    it "sends a chat one message a second, and a webhook as fast as it takes them" do
-      times = Hash.new { |all, key| all[key] = [] }
-      allow(Alerts::Webhook).to receive(:post) { |url:, **| times[url] << Time.current && result }
-      3.times { [ slack, destination ].each { |to| delivery(to:, body:) } }
-      described_class.run!
-      expect(times[slack.url].each_cons(2).map { |first, second| second - first }).to all(be >= 1)
-      expect(times[destination.url].size).to eq(3)
-      expect(described_class).to have_received(:sleep).twice # only for the chat
+    # When each destination is asked, by name. seconds: how long a try takes there; result: what comes of it.
+    def tries(seconds: {}, results: {})
+      log = []
+      take = lambda do |name|
+        log << [ name, Time.current ]
+        travel(seconds.fetch(name, 0), with_usec: true)
+        results.fetch(name, result)
+      end
+      allow(described_class).to receive(:clock) { Time.current.to_f }
+      allow(Alerts::Webhook).to receive(:post) { |url:, **| take.(AlertDestination.all.find { |to| to.url == url }.name) }
+      allow(Alerts::Email).to receive(:post) { |to:, **| take.(AlertDestination.find_by!(address: to).name) }
+      yield
+      log
+    end
+
+    def gaps(log, *names) = log.select { |name, _| names.include?(name) }.each_cons(2).map { |(_, first), (_, second)| (second - first).round(3) }
+
+    def mailbox(name) = AlertDestination.create!(name:, channel: "email", address: "#{name.downcase}@example.com")
+    def chat(name, address) = AlertDestination.create!(name:, channel: "slack", url: "https://#{address}/services/#{name}", address: "#{address}:443")
+    def hook(name) = AlertDestination.create!(name:, url: "https://#{name.downcase}.example.com/", secret: "s", address: "#{name.downcase}.example.com:443")
+
+    let(:dead) { Alerts::Webhook::Result.new(code: nil, error: "no answer within 10 seconds", unreachable: true, down: true) }
+
+    it "sends one message a second to a mail server or a chat's server, however many addresses or channels are there" do
+      boxes = %w[Ann Bob Cid].map { |name| mailbox(name) }
+      chats = [ chat("One", "chat.example.com"), chat("Two", "chat.example.com") ]
+      elsewhere = chat("Three", "other.example.com")
+      (boxes + chats + [ elsewhere ]).each { |to| 2.times { delivery(to:, body:) } }
+      log = tries { described_class.run! }
+      expect(log.size).to eq(12)
+      expect(gaps(log, "Ann", "Bob", "Cid")).to have_attributes(size: 5).and all(be >= 1)
+      expect(gaps(log, "One", "Two")).to have_attributes(size: 3).and all(be >= 1)
+      expect(log.last[1] - log.first[1]).to be < 6 # they wait side by side, not one after the other
+    end
+
+    it "sends a webhook as fast as it takes messages while a chat and a mail server wait" do
+      quick, slow, box = hook("Quick"), chat("Chat", "chat.example.com"), mailbox("Ann")
+      [ quick, slow, box ].each { |to| 6.times { delivery(to:, body:) } }
+      log = tries { described_class.run! }
+      expect(gaps(log, "Quick")).to eq([ 0 ] * 5)
+      expect(gaps(log, "Chat")).to eq([ 1 ] * 5)
+    end
+
+    it "asks a dead mail server once a run, whichever of its addresses has mail, and sends the rest" do
+      boxes = Array.new(9) { |i| mailbox("Box#{i}") }
+      quick = hook("Quick")
+      (boxes + [ quick ]).each { |to| delivery(to:, body:) }
+      log = tries(seconds: boxes.to_h { |to| [ to.name, 10 ] }, results: boxes.to_h { |to| [ to.name, dead ] }) { described_class.run! }
+      expect(log.map { |name, _| name[/[A-Za-z]+/] }.tally).to eq("Box" => 1, "Quick" => 1)
+    end
+
+    it "does the same for a dead chat and a dead webhook with several destinations at one address" do
+      hooks = Array.new(3) { |i| AlertDestination.create!(name: "Dead#{i}", url: "https://dead.example.com/#{i}", secret: "s", address: "dead.example.com:443") }
+      chats = Array.new(3) { |i| chat("Gone#{i}", "gone.example.com") }
+      (hooks + chats).each { |to| delivery(to:, body:) }
+      names = (hooks + chats).map(&:name)
+      log = tries(seconds: names.to_h { |name| [ name, 10 ] }, results: names.to_h { |name| [ name, dead ] }) { described_class.run! }
+      expect(log.map { |name, _| name[/[A-Za-z]+/] }.tally).to eq("Dead" => 1, "Gone" => 1)
+    end
+
+    it "sends to those that work first, whatever number of dead ones was tried longer ago" do
+      down = Array.new(8) { |i| hook("Dead#{i}") }
+      down.each { |to| delivery(to:, body:, attempts: 1) }
+      quick, talk = hook("Quick"), chat("Chat", "chat.example.com")
+      [ quick, talk ].each { |to| to.update!(last_attempt_at: Time.current) && 3.times { delivery(to:, body:) } }
+      log = tries(seconds: down.to_h { |to| [ to.name, 10 ] }, results: down.to_h { |to| [ to.name, dead ] }) { described_class.run! }
+      expect(log.first(6).map(&:first).tally).to eq("Quick" => 3, "Chat" => 3)
+      expect(log.size).to be > 6 # and the dead ones get what is left of the run
+    end
+
+    it "asks one that answers slowly once a run, so that its backlog holds up nobody" do
+      slow, quick = hook("Slow"), hook("Quick")
+      5.times { [ slow, quick ].each { |to| delivery(to:, body:) } }
+      log = tries(seconds: { "Slow" => 9 }) { described_class.run! }
+      expect(log.map(&:first).tally).to eq("Slow" => 1, "Quick" => 5)
+      expect(AlertDelivery.where(alert_destination: slow, state: "pending").count).to eq(4) # the next runs' work
+    end
+
+    it "leaves a chat that is asked to wait alone, and not the others in its workspace" do
+      busy, free = chat("Busy", "chat.example.com"), chat("Free", "chat.example.com")
+      [ busy, free ].each { |to| 2.times { delivery(to:, body:) } }
+      log = tries(results: { "Busy" => result(code: 429, error: "HTTP 429", unreachable: true) }) { described_class.run! }
+      expect(log.map(&:first).tally).to eq("Busy" => 1, "Free" => 2)
     end
 
     it "leaves one that asks to wait alone for as long as it asks, at most an hour, and not the others" do

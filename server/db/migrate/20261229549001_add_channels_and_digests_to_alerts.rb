@@ -25,6 +25,7 @@ class AddChannelsAndDigestsToAlerts < ActiveRecord::Migration[8.1]
     create_table :alert_digest_entries, primary_key: %i[alert_rule_id alert_batch_id] do |t|
       t.references :alert_rule, null: false, index: false, foreign_key: { on_delete: :cascade }
       t.references :alert_batch, null: false, foreign_key: true
+      t.datetime :events_before # its events from then on are not told: the destination was paused
     end
   end
 end

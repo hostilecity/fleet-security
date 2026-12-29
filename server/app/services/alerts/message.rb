@@ -13,9 +13,10 @@ module Alerts
     module_function
 
     # What batches of one kind say to a rule with these tags and this minimum severity, or nil when it takes none of their
-    # events. before: leaves out the events from then on (when its destination was paused), or nil.
-    def content(kind, batch_ids, tags:, min_severity:, before: nil)
-      about(kind, events(batch_ids, tags:, min_severity:, before:))
+    # events. before: leaves out the events from then on (when its destination was paused), or nil. digest_of: a rule's id, whose
+    # digest entries say so for each batch.
+    def content(kind, batch_ids, **filter)
+      about(kind, events(batch_ids, **filter))
     end
 
     # What a day's batches say, { kind => batch ids }: the totals and first hosts of all of it, and in alerts what each kind
@@ -27,9 +28,10 @@ module Alerts
       about(DIGEST, events(batches.values.flatten, **filter)).merge(subject_count: alerts.sum { |alert| alert[:subject_count] }, subjects: [], alerts:)
     end
 
-    def events(batch_ids, tags:, min_severity:, before:)
+    def events(batch_ids, tags:, min_severity:, before: nil, digest_of: nil)
       events = AlertEvent.where(alert_batch_id: batch_ids, severity: min_severity..)
       events = events.where(occurred_at: ...before) if before
+      events = events.where("NOT EXISTS (SELECT 1 FROM alert_digest_entries e WHERE e.alert_rule_id = ? AND e.alert_batch_id = alert_events.alert_batch_id AND e.events_before <= alert_events.occurred_at)", digest_of) if digest_of
       events = events.where(host_id: Host.where("hosts.tags && ARRAY[?]::varchar[]", tags).select(:id)) if tags.any?
       events
     end

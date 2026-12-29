@@ -17,4 +17,7 @@ class AlertDestination < ApplicationRecord
   # Only a webhook is signed, so only it has a secret.
   def webhook? = channel == "webhook"
   def email? = channel == "email"
+
+  # Chats and mail servers take only so many messages (Alerts::Deliver::GAP).
+  def paced? = !webhook?
 end

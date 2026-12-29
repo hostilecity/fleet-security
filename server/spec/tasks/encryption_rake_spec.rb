@@ -142,7 +142,7 @@ RSpec.describe "encryption:check" do
       with_another_key do
         expect(run(new_key: "ask").lines.map(&:chomp)).to match([
           start_with("lost with the key: the second factor of 1 operator. Removed."), "lost with the key: 1 set-up of a second factor, half done. Removed",
-          start_with("lost with the key: the address and the signing secret of 2 alert destinations. No alert reaches them until"), "encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 6"
+          start_with("lost with the key: the address, and a webhook's signing secret, of 2 alert destinations. No alert reaches them until"), "encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 6"
         ])
         expect(run(new_key: "1")).to include("Second factors removed: 1. Alert destinations it cannot read: 2.")
         expect(second_factor_audits.last.changeset).to include("second_factors_removed" => 1, "alert_destinations_unreadable" => 2)

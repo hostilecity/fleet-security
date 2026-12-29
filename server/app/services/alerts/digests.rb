@@ -14,9 +14,10 @@ module Alerts
       AlertRule.where(paused_at: nil).where("alert_rules.next_digest_at <= :now OR (alert_rules.digest_hour IS NULL AND EXISTS (SELECT 1 FROM alert_digest_entries e WHERE e.alert_rule_id = alert_rules.id))", now:)
     end
 
-    # The batch waits for the rule's next digest. Returns nil: no delivery is made now.
+    # The batch waits for the rule's next digest, without what happened while its destination was paused, as a message sent at
+    # once leaves it out: by the hour the destination may be resumed. Returns nil: no delivery is made now.
     def add!(rule, batch)
-      AlertDigestEntry.insert({ alert_rule_id: rule.id, alert_batch_id: batch.id })
+      AlertDigestEntry.insert({ alert_rule_id: rule.id, alert_batch_id: batch.id, events_before: rule.alert_destination.paused_at })
       nil
     end
 
@@ -27,7 +28,7 @@ module Alerts
 
         entries = AlertDigestEntry.where(alert_rule_id: rule.id)
         batches = AlertBatch.where(id: entries.select(:alert_batch_id), kind: rule.kinds).order(:id).pluck(:kind, :id).group_by(&:first).transform_values { |rows| rows.map(&:last) }
-        content = Message.digest_content(batches.slice(*KINDS.keys), tags: rule.tags, min_severity: rule.min_severity, before: rule.alert_destination.paused_at)
+        content = Message.digest_content(batches.slice(*KINDS.keys), tags: rule.tags, min_severity: rule.min_severity, digest_of: rule.id)
         entries.delete_all
         rule.update_columns(next_digest_at: rule.digest_after(now)) # not a change of the rule, so not its updated_at
         next 0 unless content

@@ -29,7 +29,7 @@ FLEET_SMTP_FROM=fleet@example.com
 FLEET_SMTP_USERNAME=fleet
 ```
 
-The password is the GitHub secret `FLEET_SMTP_PASSWORD`. The server connects with STARTTLS on port 587 and refuses to send without encryption or with a certificate it does not trust. The mail server must accept `FLEET_SMTP_FROM` as a sender, and your domain's SPF, DKIM and DMARC records must allow it, or messages land in spam.
+The password is the GitHub secret `FLEET_SMTP_PASSWORD`. With the Compose install it is a file: [self-host.md](self-host.md#alerts-by-email). The server connects with STARTTLS on port 587 and refuses to send without encryption or with a certificate it does not trust. The mail server must accept `FLEET_SMTP_FROM` as a sender, and your domain's SPF, DKIM and DMARC records must allow it, or messages land in spam.
 
 ### From a shell
 
@@ -84,7 +84,7 @@ Events of one kind are collected for 5 minutes from the first, then sent as one 
 
 A message that is not answered with a `2xx` within 10 seconds is tried 8 times over about a day, then given up. It can arrive twice, and out of order.
 
-A chat and a mail server get at most one message a second. A receiver that answers `429` or `503` and says how long to wait is left alone for that long, an hour at most. A message that a mail server refuses for good is not tried again.
+A chat's server and the mail server get at most one message a second, however many channels or addresses are there. A receiver that is down or slow delays its own messages, and the others' by seconds. A receiver that answers `429` or `503` and says how long to wait is left alone for that long, an hour at most. A message that a mail server refuses for good is not tried again.
 
 **Sent** and **Delivered.** A mail server and Teams only say that they took a message. The pages say **Sent** then: look in the mailbox or channel once, after a test. **Delivered** means that the receiver itself answered.
 

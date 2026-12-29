@@ -14,9 +14,9 @@ module Alerts
     TITLE_MAX = 200
     CVES = 3
     CAUSES = { "update_failed" => "an update failed", "restart_loop" => "the agent kept restarting", "not_confirmed" => "an update was not confirmed in time", "stopped" => "an operator stopped it" }.freeze
-    # Text that programs make a link of, though it leads where it says: a scheme, www., an address with a path or a port, or
-    # a mail address. A bare name such as vm-01.example.lan stays as it is, since that is what most hosts are called.
-    LINKS = %r{://|\bwww\.|\.[[:alnum:]-]{2,}[:/]|@}i
+    # Text that programs make a link of, though it leads where it says: a scheme, www., an address with a path, a port, a
+    # query or a fragment, or a mail address. A bare name such as vm-01.example.lan stays as it is, since that is what most hosts are called.
+    LINKS = %r{://|\bwww[.。．｡]|[.。．｡][[:alnum:]-]{2,}\.?[:/?#]|\b\d{1,3}(?:\.\d{1,3}){3}[:/?#]|@|\b(?:tel|sms|callto|sip|file|data|javascript):}i
     HIDDEN = /[\p{Cf}\p{Co}\p{Cn}]/ # zero-width, and what turns the writing direction
 
     module_function
@@ -100,6 +100,7 @@ module Alerts
     def hosts_line(message, listed)
       total = message["host_count"].to_i
       return if total <= 1
+      return "On #{count(total, 'host')}" if listed.zero? # a list there is no room for
 
       "On #{names(message['hosts'], total, first: listed) { |host| clean(host['name']) }}"
     end
@@ -159,7 +160,7 @@ module Alerts
     # One line of text that hides nothing and becomes no link.
     def clean(text, max = NAME_MAX)
       line = text.to_s.scrub("").gsub(/[[:cntrl:]\u2028\u2029]/, " ").gsub(HIDDEN, "").squish.truncate(max, omission: "…")
-      line.match?(LINKS) ? line.gsub("://", "[:]//").gsub(".", "[.]").gsub("@", "[at]") : line
+      line.match?(LINKS) ? line.gsub("://", "[:]//").gsub(/[.。．｡]/, "[.]").gsub("@", "[at]").gsub(/\b(tel|sms|callto|sip|file|data|javascript):/i, '\1[:]') : line
     end
 
     def number(value) = ActiveSupport::NumberHelper.number_to_delimited(value)

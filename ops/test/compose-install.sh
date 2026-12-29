@@ -104,6 +104,10 @@ echo SECRET_KEY_BASE=x >> "$dir/fleet.env"; refused "a secret among the settings
 sed -i 's|^FLEET_POSTGRES_IMAGE=.*|FLEET_POSTGRES_IMAGE=postgres:17|' "$dir/images.env"; refused "an image without a digest" "by its digest"; again
 docker create --name fleet-cmdb "$image" > /dev/null; refused "a server that GitHub Actions deploys" "Use another machine"; docker rm fleet-cmdb > /dev/null
 
+# A mail server for alerts, which asks for a sign-in: nothing connects to it here.
+printf '%s\n' FLEET_SMTP_HOST=mail.example.com FLEET_SMTP_FROM=fleet@example.com FLEET_SMTP_USERNAME=fleet >> "$dir/fleet.env"
+printf 'Pa5s: *%s' "$(openssl rand -hex 12)" > "$dir/secrets/smtp_password"
+
 echo "== up, the guide's step 3"
 export DOCKER_HOST=tcp://192.0.2.1:2375 # not this machine's: fleet takes no notice
 out="$(cd "$dir" && bash -euc "$(guide 'fleet up' | head -n 1)" 2>&1 < /dev/null)" && rc=0 || rc=$?
@@ -152,7 +156,9 @@ for name in "${names[@]}"; do
     "$(docker inspect -f '{{json .Mounts}}{{json .HostConfig.Binds}}' "$name" | grep -c docker.sock || true) $(docker inspect -f '{{.HostConfig.Privileged}}' "$name") $(docker exec "$name" sed -n 's/^CapEff:[[:space:]]*//p' /proc/1/status) $(docker exec "$name" sed -n 's/^NoNewPrivs:[[:space:]]*//p' /proc/1/status)"
 done
 secrets_in() { docker exec "$1" ls /run/secrets | xargs; }
-expect "the jobs have no certificate and no key" "database_ca database_password encryption_key google_client_secret secret_key_base" "$(secrets_in fleet-security-jobs-1)"
+expect "the jobs have no certificate and no key" "database_ca database_password encryption_key google_client_secret secret_key_base smtp_password" "$(secrets_in fleet-security-jobs-1)"
+expect "the server reads the mail server's password from its file" true \
+  "$(docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails runner 'puts Rails.configuration.x.alerts.smtp.password == File.read("/run/secrets/smtp_password")' | tail -n 1)"
 expect "the superuser's password reaches the database only" "postgres_superuser_password" "$(secrets_in fleet-security-postgres-1)"
 expect "nor has the app it" 0 "$(secrets_in fleet-security-app-1 | grep -c superuser || true)"
 expect "the jobs' memory is limited" "1610612736 1610612736" "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' fleet-security-jobs-1)"
@@ -163,7 +169,7 @@ expect "a container's log cannot fill the disk" "map[max-file:5 max-size:20m]" "
 # leaks FILE...: every line of every secret file, and each file in base64, is nowhere in them
 leaks() {
   local file
-  for file in "$dir"/secrets/{secret_key_base,encryption_key,google_client_secret,database_password,postgres_superuser_password,tls_key.pem}; do
+  for file in "$dir"/secrets/{secret_key_base,encryption_key,google_client_secret,smtp_password,database_password,postgres_superuser_password,tls_key.pem}; do
     [ -e "$file" ] || continue
     { grep -v -e '-----' "$file" || true; base64 -w0 "$file"; echo; } > "$work/patterns"
     if grep -q -F -f "$work/patterns" "$@"; then basename "$file"; fi
@@ -255,7 +261,7 @@ expect "nor a lost one without a terminal" "1 1" "$rc $(factors)"
 in_terminal no
 expect "nor when the person does not agree: the server runs on, with no new key" "1 1 $running no" "$rc $(factors) $(app_id) $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
 contains "  it says for how many" "the second factor of 1 operator. Removed" "$out"
-contains "  and for alerts" "the address and the signing secret of 1 alert destination." "$out"
+contains "  and for alerts" "the address, and a webhook's signing secret, of 1 alert destination." "$out"
 mv "$work/kept" "$dir/secrets/encryption_key" # another person's second factor, made with another key: two keys in one database
 docker exec -e FLEET_ENCRYPTION_KEY_FILE= -e FLEET_ENCRYPTION_KEY="$(openssl rand -hex 32)" fleet-security-app-1 bin/docker-entrypoint bin/rails runner \
   'SecondFactor.create!(operator: Operator.create!(google_uid: "ci-2", email: "third@example.com"), secret: SecondFactors::Totp.generate_secret, enrolled_at: Time.current)' > /dev/null
