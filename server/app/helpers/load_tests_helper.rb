@@ -18,6 +18,7 @@ module LoadTestsHelper
     "process" => [ "the simulated server failed", "It stopped by itself at %<at>s. This says nothing about your real server." ],
     "disk_slow" => [ "the disk was too slow", "It did not answer for 5 seconds at %<at>s." ],
     "disk_used" => [ "the test used too much disk", "It used %<size>s and should have needed %<needed>s." ],
+    "setup_stuck" => [ "the set-up got stuck", "It got no further for %<figure>s minutes." ],
     "setup_time" => [ "the set-up took too long", "It was not done after %<figure>s minutes." ]
   }.freeze
 
@@ -116,11 +117,12 @@ module LoadTestsHelper
   # "about 1 minute", "about 6 minutes".
   def load_test_about(seconds) = "about #{pluralize([ (seconds / 60.0).round, 1 ].max, 'minute')}"
 
-  # What is left of the set-up, from how fast it went so far.
-  def load_test_time_left(run)
-    return "Making the first hosts" if run.hosts_done.zero?
+  # What is left of the set-up, from how long the hosts made so far took.
+  def load_test_time_left(run, check_in)
+    done, took = check_in.report.values_at("hosts_done", "hosts_seconds").map(&:to_i)
+    return "Making the first hosts" if done.zero? || took.zero?
 
-    seconds = (Time.current - run.created_at) / run.hosts_done * (run.hosts - run.hosts_done)
+    seconds = took.fdiv(done) * (run.hosts - done)
     seconds < 60 ? "Less than a minute left" : "#{load_test_about(seconds).upcase_first} left"
   end
 

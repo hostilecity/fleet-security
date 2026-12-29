@@ -6,14 +6,14 @@ RSpec.describe LoadTest::Limits do
   let(:mb) { described_class::MB }
   let(:well) do
     { unanswered: 0, slow: 0, ended: nil, disk_bytes: 100 * gb, disk_free_bytes: 60 * gb, disk_used_bytes: gb, disk_needed_bytes: 2 * gb, memory_free_bytes: 4 * gb,
-      setup: 1, setup_limit: 10, running: nil, minutes: 60 }
+      stuck: 1, running: nil, minutes: 60 }
   end
 
   def broken(**readings) = described_class.broken(**well, **readings)
 
   it "lets a test go on while all is well" do
     expect(broken).to be_nil
-    expect(broken(setup: nil, running: 1)).to be_nil
+    expect(broken(stuck: nil, running: 1)).to be_nil
   end
 
   it "ends it when the real server does not answer for 30 seconds" do
@@ -47,11 +47,11 @@ RSpec.describe LoadTest::Limits do
     expect(broken(ended: :postgres)).to eq([ "process", nil ])
   end
 
-  it "ends it when the set-up takes longer than its limit, and otherwise after its time, counted from the set-up's end" do
-    expect(broken(setup: 9.9)).to be_nil
-    expect(broken(setup: 10)).to eq([ "setup_time", 10 ])
-    expect(broken(setup: nil, running: 59.9)).to be_nil
-    expect(broken(setup: nil, running: 60)).to eq([ "time", 60 ])
+  it "ends it when the set-up got no further for 10 minutes, and otherwise after its time, counted from the set-up's end" do
+    expect(broken(stuck: 9.9)).to be_nil
+    expect(broken(stuck: 10)).to eq([ "setup_stuck", 10 ])
+    expect(broken(stuck: nil, running: 59.9)).to be_nil
+    expect(broken(stuck: nil, running: 60)).to eq([ "time", 60 ])
   end
 
   it "names the real server's trouble before the test's own" do
@@ -68,8 +68,7 @@ RSpec.describe LoadTest::Limits do
   it "says how much disk and time a test needs, by hosts and data" do
     expect(described_class.disk_needed(300, "realistic")).to eq(gb + (600 * mb))
     expect(described_class.disk_needed(1_000, "light")).to eq(gb + (1_000 * 32 * 1024))
-    expect(described_class.setup_minutes(300, "realistic")).to eq(10) # at least
-    expect(described_class.setup_minutes(1_000, "realistic")).to eq(11) # twice what the page says
+    expect(described_class.setup_seconds(1_000, "realistic")).to be > described_class.setup_seconds(1_000, "light")
   end
 
   it "says how many hosts fit" do

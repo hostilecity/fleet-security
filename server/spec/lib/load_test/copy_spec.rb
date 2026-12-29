@@ -11,7 +11,7 @@ RSpec.describe LoadTest::Copy do
   end
 
   before do
-    { "Paths::DATA" => "", "Paths::POSTGRES" => "/postgresql", "Paths::SOCKETS" => "/sockets", "Paths::PROGRESS" => "/hosts-done", "Paths::ANSWER" => "/answer-ms", "Paths::NUMBERS" => "/numbers.json", "Paths::CERTIFICATE" => "/certificate.pem", "Paths::KEY" => "/key.pem", "Copy::LOG" => "/log",
+    { "Paths::DATA" => "", "Paths::POSTGRES" => "/postgresql", "Paths::SOCKETS" => "/sockets", "Paths::PROGRESS" => "/progress.json", "Paths::ANSWER" => "/answer-ms", "Paths::NUMBERS" => "/numbers.json", "Paths::CERTIFICATE" => "/certificate.pem", "Paths::KEY" => "/key.pem", "Copy::LOG" => "/log",
       "Copy::TEMPORARY" => "/tmp" }.each { |name, path| stub_const("LoadTest::#{name}", "#{dir}#{path}") }
   end
 
@@ -35,7 +35,7 @@ RSpec.describe LoadTest::Copy do
     expect(spawned.map { |_, command, _| command }).to eq([ [ "/usr/lib/postgresql/17/bin/postgres", "-D", "#{dir}/postgresql" ], [ Rails.root.join("bin/load-test-fill").to_s, "300", "light" ] ])
     expect(spawned.map(&:last)).to all(eq(chdir: Rails.root.to_s, in: File::NULL, %i[out err] => [ "#{dir}/log", "a" ]))
     expect(File.stat("#{dir}/sockets").mode & 0o777).to eq(0o700)
-    expect(File.read("#{dir}/answer-ms")).to eq("0")
+    expect(File.read("#{dir}/answer-ms")).to eq("0 0")
     expect([ copy.hosts_done, copy.filled ]).to eq([ 0, nil ])
   end
 
@@ -110,10 +110,11 @@ RSpec.describe LoadTest::Copy do
     expect(copy.numbers).to eq(hosts_online: 287, requests_due: 6.1, own_limit: false)
   end
 
-  it "reads how many hosts are done, and notes how fast the real server answers" do
-    File.write("#{dir}/hosts-done", "120")
-    expect(copy.hosts_done).to eq(120)
-    copy.answered(640)
-    expect(File.read("#{dir}/answer-ms")).to eq("640")
+  it "reads how many hosts are done and how long they took, and notes how fast the real server answers" do
+    expect([ copy.hosts_done, copy.hosts_seconds ]).to eq([ 0, 0 ])
+    LoadTest::SetupProgress.write(hosts: 120, writing: 20.4, pausing: 30.3)
+    expect([ copy.hosts_done, copy.hosts_seconds ]).to eq([ 120, 51 ])
+    [ 640, 900, 20 ].each { |milliseconds| copy.answered(milliseconds) }
+    expect(File.read("#{dir}/answer-ms")).to eq("20 900")
   end
 end

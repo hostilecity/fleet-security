@@ -108,6 +108,7 @@ wait "$probe_pid"
 echo "set-up of $hosts realistic hosts: $((SECONDS - began)) s, $(in_test du -sh /data/load-test | cut -f1) of disk"
 echo "the real server's answers before, and during the set-up:"
 cat "$RUNNER_TEMP/probe-before" "$RUNNER_TEMP/probe-during"
+contains "the container's log says what the set-up spent its time on" "set-up: $hosts of $hosts hosts made" "$(docker logs "$test" 2>&1 | grep "set-up:" | tail -n 1)"
 expect "they are all there, half of them Ubuntu" "$hosts $((hosts / 2))" \
   "$(simulated "SELECT count(*) FROM hosts WHERE name LIKE 'sim-%'") $(simulated "SELECT count(*) FROM host_inventories WHERE stable #>> '{os,id}' = 'ubuntu'")"
 expect "with about 4,450 findings each" yes "$(simulated "SELECT CASE WHEN count(*) BETWEEN $hosts * 4400 AND $hosts * 4500 THEN 'yes' ELSE count(*)::text END FROM vulnerability_findings")"
@@ -203,6 +204,7 @@ start 300 realistic
 until_true 120 "it has made some hosts" has_hosts 20
 sudo kill -9 "$(supervisor)"
 ended interrupted "the supervisor killed"
+contains "its log says how far the set-up was" "of 300 hosts made" "$(docker logs "$test" 2>&1 | grep "set-up:" | tail -n 1)"
 
 echo "== the test's PostgreSQL is killed"
 start 300 light

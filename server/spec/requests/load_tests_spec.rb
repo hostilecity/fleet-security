@@ -51,7 +51,7 @@ RSpec.describe "Load test tab", type: :request do
         expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "Other", "Realistic", "Light", "Gradually", "Stay offline", "1 hour", "4 hours" ])
         expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[300 realistic gradual 60])
         expect(page.at_css("input[type=number]").to_h).to include("min" => "1", "max" => "1000")
-        expect(page.at_css(".need").text.squish).to eq("Disk 1.59 GB of 64 GB freeSet-up about 2 minutes")
+        expect(page.at_css(".need").text.squish).to eq("Disk 1.59 GB of 64 GB freeSet-up about 3 minutes")
         expect(page.at_css("button[type=submit].btn")["aria-disabled"]).to be_nil
         expect(text).not_to include("Previous tests")
       end
@@ -59,7 +59,7 @@ RSpec.describe "Load test tab", type: :request do
       it "works the needs out again for other settings, in their frame alone" do
         checked_in
         get "/load-test/need", params: { hosts: "other", other_hosts: "500", data: "light", minutes: "240" }
-        expect(page.at_css("turbo-frame#load_test_need").text.squish).to eq("Disk 1.02 GB of 64 GB freeSet-up about 1 minute Start test")
+        expect(page.at_css("turbo-frame#load_test_need").text.squish).to eq("Disk 1.02 GB of 64 GB freeSet-up about 2 minutes Start test")
         expect(page.at_css("nav")).to be_nil
       end
 

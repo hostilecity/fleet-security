@@ -3,8 +3,9 @@ module LoadTest
   # container is trusted with nothing, so it can choose no text that the dashboard shows.
   module CheckInReport
     # Why the container itself ends a test. The app has reasons of its own (Exchange, LoadTestsController).
-    REASONS = %w[unanswered slow disk disk_used disk_slow memory process setup_time time interrupted].freeze
-    FIGURES = %w[disk disk_used memory setup_time time].freeze # the page shows one
+    # setup_time is from before a set-up could take as long as it needs.
+    REASONS = %w[unanswered slow disk disk_used disk_slow memory process setup_time setup_stuck time interrupted].freeze
+    FIGURES = %w[disk disk_used memory setup_time setup_stuck time].freeze # the page shows one
     WHOLE = { "type" => "integer", "minimum" => 0, "maximum" => 2**53 }.freeze
     SMALL = { "type" => "integer", "minimum" => 0, "maximum" => 2**31 - 1 }.freeze
     CORES = { "type" => "integer", "minimum" => 1, "maximum" => 4096 }.freeze
@@ -23,7 +24,7 @@ module LoadTest
         "cores" => CORES, "deploy_cores" => CORES,
         **BYTES.index_with(WHOLE),
         "answer_ms" => SMALL, "left_bytes" => WHOLE,
-        "run" => WHOLE, "hosts_done" => SMALL, "disk_used_bytes" => WHOLE,
+        "run" => WHOLE, "hosts_done" => SMALL, "hosts_seconds" => SMALL, "disk_used_bytes" => WHOLE,
         "hosts_online" => SMALL, "requests_due" => A_SECOND, "requests_answered" => A_SECOND, "response_ms" => SMALL, "own_limit" => { "type" => "boolean" }, "behind" => { "type" => "boolean" },
         "ended" => {
           "type" => "object",

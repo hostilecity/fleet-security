@@ -4,6 +4,9 @@ module LoadTest
     # An impossible choice of settings, which the page never offers.
     BadSettings = Class.new(StandardError)
 
+    LIKELY = 0.1..10     # of the time that a slow server takes
+    MEASURED_HOSTS = 100 # a smaller set-up says little about how long a host takes
+
     attr_reader :hosts, :data, :minutes, :arrival
 
     def initialize(check_in, hosts: 300, data: Limits::DATA.first, minutes: Limits::MINUTES.first, arrival: Limits::ARRIVALS.first)
@@ -61,7 +64,13 @@ module LoadTest
     # The least memory a server should have for it.
     def smallest_server = Limits::SMALLEST_SERVER.fetch(arrival)
 
-    def setup_seconds = Limits.setup_seconds(hosts, data)
+    # As fast as this server's last set-up with such data was, or as a slow one until there was one. A time that cannot be
+    # right, from a clock that was set for example, says nothing.
+    def setup_seconds
+      last = LoadTestRun.where(data:, hosts: MEASURED_HOSTS..).where.not(running_at: nil).newest_first.first
+      share = last ? (last.running_at - last.created_at) / Limits.setup_seconds(last.hosts, data) : 1
+      Limits.setup_seconds(hosts, data) * (LIKELY.cover?(share) ? share : 1)
+    end
 
     private
 

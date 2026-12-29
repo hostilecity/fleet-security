@@ -9,6 +9,7 @@ require "timeout"
 require_relative "../../app/services/load_test/limits"
 require_relative "copy"
 require_relative "paths"
+require_relative "setup_progress"
 
 module LoadTest
   # Runs in the load test's own container (FR-S.8, ADR 0039; bin/load-test-supervisor), and nowhere else. Plain Ruby without
@@ -79,6 +80,7 @@ module LoadTest
       # Too slow for the time limit, or still busy with the check-in before: slow. A socket nobody listens on is not.
       @slow = @slow.to_i + 1 if e.is_a?(Timeout::Error) || e.message == "HTTP 503"
       forget_ended if ended && e.message == "HTTP 422" # the app cannot read it, and never will
+      note(TIMEOUT_IN_TEST * 1000) unless e.is_a?(DiskTooSlow) || e.message == "HTTP 422" # none is worse than a slow one: the fill pauses for longest
       say "no answer from the app: #{e.class} #{e.message}"
       nil
     end
@@ -89,7 +91,7 @@ module LoadTest
         state:, instance: Socket.gethostname, boot: @boot, cores: Etc.nprocessors, memory_bytes: memory.fetch("MemTotal"), memory_free_bytes: memory.fetch("MemAvailable"),
         disk_bytes: disk, disk_free_bytes: free, deploy_cores: ENV["LOAD_TEST_DEPLOY_CORES"].to_i, deploy_memory_bytes: ENV["LOAD_TEST_DEPLOY_MEMORY_MB"].to_i * Limits::MB,
         limit_bytes: ENV["LOAD_TEST_LIMIT_MB"].to_i * Limits::MB, answer_ms: @answer_ms, left_bytes: (disk_used if @left),
-        **(@run ? { run: @run.fetch("id"), hosts_done: @copy.hosts_done, disk_used_bytes: disk_used, **(numbers ? @copy.numbers : {}) } : {}), ended:
+        **(@run ? { run: @run.fetch("id"), hosts_done: @copy.hosts_done, hosts_seconds: @copy.hosts_seconds, disk_used_bytes: disk_used, **(numbers ? @copy.numbers : {}) } : {}), ended:
       }.compact
     end
 
@@ -125,7 +127,7 @@ module LoadTest
     def start(run, server)
       say "test #{run['id']} starts: #{run['hosts']} hosts, #{run['data']}, #{run['arrival']}"
       @slow = 0
-      @answered_at = @started_at = clock
+      @answered_at = @step_at = clock
       @copy = Copy.new(hosts: run["hosts"], data: run["data"], arrival: run["arrival"], server:)
       @run = run
       @copy.start
@@ -138,20 +140,33 @@ module LoadTest
       now = clock
       ended = @copy.ended
       @output.puts("[load test] #{ended} ended by itself:", @copy.last_lines) if ended
-      @running_at ||= now if @copy.filled
+      if @copy.filled && @running_at.nil?
+        @running_at = now
+        say_set_up
+      end
       figures = report(numbers: false)
       {
         unanswered: now - @answered_at, slow: @slow, ended:, disk_bytes: figures[:disk_bytes], disk_free_bytes: figures[:disk_free_bytes],
         disk_used_bytes: figures[:disk_used_bytes], disk_needed_bytes: Limits.disk_needed(@run["hosts"], @run["data"]), memory_free_bytes: figures[:memory_free_bytes],
-        setup: (minutes_since(@started_at, now) unless @running_at), setup_limit: Limits.setup_minutes(@run["hosts"], @run["data"]),
+        stuck: (minutes_since(last_step(now), now) unless @running_at),
         running: (minutes_since(@running_at, now) if @running_at), minutes: @run["minutes"]
       }
     end
+
+    # When the set-up got on last.
+    def last_step(now)
+      step = SetupProgress.last_step
+      @step, @step_at = step, now if step != @step
+      @step_at
+    end
+
+    def say_set_up = whatever_happens { SetupProgress.line&.then { |line| say(line) } }
 
     # The last check-in tells how it ended, and so does the file, which the next first check-in brings if this one found
     # nobody. Then it exits, whatever happened: the disk may be full and the app gone.
     def end_test(reason, figure = nil)
       say "test #{@run['id']} ends: #{reason}"
+      say_set_up
       ended = { run: @run["id"], reason:, at: Time.now.to_i, figure: }.compact
       whatever_happens { ended.update(hosts_done: @copy.hosts_done, disk_used_bytes: disk_used) }
       whatever_happens do
@@ -184,6 +199,7 @@ module LoadTest
 
     # Deletes everything of a test. Tried again every minute until it is gone; no test starts before that.
     def clean_up
+      say_set_up # of a test that ended with this process
       FileUtils.rm_rf(Paths::DATA)
       FileUtils.rm_rf(Paths::PAGES)
       @cleaned_at = clock
@@ -195,7 +211,12 @@ module LoadTest
       @answered_at = clock
       @answer_ms = (seconds * 1000).round
       @slow = seconds > Limits::SLOW_SECONDS ? @slow.to_i + 1 : 0
-      @copy&.answered(@answer_ms)
+      note(@answer_ms)
+    end
+
+    # For the fill's pauses, and its line in the log.
+    def note(milliseconds)
+      @copy&.answered(milliseconds)
     rescue SystemCallError # no room for the note: the disk's own rule ends the test
       nil
     end

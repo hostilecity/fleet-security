@@ -9,7 +9,7 @@ RSpec.describe LoadTest::Fill, type: :request do
   let(:sleeps) { [] }
 
   before do
-    stub_const("LoadTest::Paths::PROGRESS", "#{dir}/hosts-done")
+    stub_const("LoadTest::Paths::PROGRESS", "#{dir}/progress.json")
     stub_const("LoadTest::Paths::ANSWER", "#{dir}/answer-ms")
     stub_const("LoadTest::Paths::BODIES", "#{dir}/agents.json")
     stub_const("ENV", ENV.to_h.merge("LOAD_TEST_SERVER" => { liveness_seconds: { online: 120, stale: 1200 }, agent_intervals: { heartbeat_seconds: 90 } }.to_json))
@@ -24,7 +24,7 @@ RSpec.describe LoadTest::Fill, type: :request do
     allow(fill).to receive(:make_safe)
     allow(fill).to receive(:sleep) { |seconds| sleeps << seconds }
     done = []
-    allow(fill).to receive(:done).and_wrap_original { |original, hosts| done << hosts; original.call(hosts) }
+    allow(LoadTest::SetupProgress).to receive(:write).and_wrap_original { |original, progress| done << progress[:hosts]; original.call(progress) }
     expect { fill.call }.to output(/\[load test\] the end/).to_stdout
     done
   end
@@ -61,7 +61,9 @@ RSpec.describe LoadTest::Fill, type: :request do
 
     expect([ done.first, done.last ]).to eq([ 0, 25 ])
     expect(done.each_cons(2).map { |a, b| b - a }).to all(be >= 0)
-    expect(File.read("#{dir}/hosts-done")).to eq("25")
+    progress = LoadTest::SetupProgress.read
+    expect(progress).to include(hosts: 25, of: 25, batches: be_between(3, 6), pausing_slow: 0)
+    expect(progress.values_at(:writing, :pausing, :templates)).to all(be_positive)
   end
 
   it "sets the copy up as the real server is: when a host counts as online, and what it asks of agents" do
@@ -143,6 +145,36 @@ RSpec.describe LoadTest::Fill, type: :request do
     end
   end
 
+  # The findings' foreign keys are left out while they are copied. Here every key of the database is asked whether each row has
+  # what it names, and each is as it was.
+  it "leaves every foreign key as it was, and no row without what it names" do
+    connection = ApplicationRecord.connection
+    keys = lambda do
+      connection.select_rows("SELECT conrelid::regclass, conname, pg_get_constraintdef(oid), convalidated FROM pg_constraint WHERE contype = 'f' AND conparentid = 0 ORDER BY 1, 2").map { |table, *key| [ table.to_s, *key ] }
+    end
+    before = keys.call
+    triggers = connection.select_values("SELECT tgrelid::regclass || tgname FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'O'").sort
+    fill(hosts: 12, data: "realistic")
+    expect(keys.call).to eq(before)
+    expect(connection.select_values("SELECT tgrelid::regclass || tgname FROM pg_trigger WHERE NOT tgisinternal AND tgenabled = 'O'").sort).to eq(triggers)
+    expect(before.map(&:first)).to include("vulnerability_findings")
+    orphans = before.to_h do |table, name, definition, _|
+      columns, parent, others = definition.match(/FOREIGN KEY \((.+?)\) REFERENCES (\w+)\((.+?)\)/).captures
+      columns = columns.split(", ")
+      named = columns.map { |column| "c.#{column} IS NOT NULL" }.join(" AND ")
+      same = columns.zip(others.split(", ")).map { |column, other| "p.#{other} = c.#{column}" }.join(" AND ")
+      [ name, connection.select_value("SELECT count(*) FROM #{table} c WHERE #{named} AND NOT EXISTS (SELECT 1 FROM #{parent} p WHERE #{same})") ]
+    end
+    expect(orphans.select { |_, count| count.positive? }).to eq({})
+  end
+
+  it "does not leave the keys out of any other database" do
+    filling = described_class.new(hosts: 1, data: "light")
+    allow(filling).to receive(:run_sql)
+    expect { filling.call }.to raise_error(/writes only to/)
+    expect(filling).not_to have_received(:run_sql)
+  end
+
   it "leaves no job, evaluation run or request behind" do
     fill(hosts: 2, data: "light")
     expect([ SolidQueue::Job.count, HostJobRequest.count, EvaluationRun.where(finished_at: nil).count ]).to eq([ 0, 0, 0 ])
@@ -172,23 +204,53 @@ RSpec.describe LoadTest::Fill, type: :request do
       allow(FleetBenchmark).to receive(:clock) { time }
       made = []
       allow(filling).to receive(:hosts) { |from, to, &block| made << (to - from + 1); time += (to - from + 1) * seconds_a_host; block.call([ from, to ]) }
+      filling.instance_variable_set(:@progress, { hosts: 0, of: 100, batches: 0, writing: 0.0, pausing: 0.0, pausing_slow: 0.0 })
       filling.send(:batches)
       made
     end
 
-    it "grow and shrink to about a second each, at most doubling" do
-      expect(sizes(0.1)).to eq([ 1, 2, 4, 8 ] + [ 10 ] * 8 + [ 5 ])
-      expect(sizes(3)).to eq([ 1 ] * 100)
-      expect(sizes(0.001)).to eq([ 1, 2, 4, 8, 16, 32, 37 ])
+    it "grow and shrink to about a second each, at most doubling and never under five hosts" do
+      expect(sizes(0.1)).to eq([ 5 ] + [ 10 ] * 9 + [ 5 ])
+      expect(sizes(3)).to eq([ 5 ] * 20)
+      expect(sizes(0.001)).to eq([ 5, 10, 20, 40, 25 ])
     end
 
-    it "are each followed by a pause as long, or four times as long while the real server is slow" do
-      sizes(3)
-      expect(sleeps.drop(1)).to all(eq(3.0))
+    # How long it paused in all, with these answers of the real server, one for each look.
+    def paused(took, *answers)
       sleeps.clear
-      File.write("#{dir}/answer-ms", "501")
+      sizes(1)
+      sleeps.clear
+      allow(filling).to receive(:answer_ms) { answers.size > 1 ? answers.shift : answers.first }
+      filling.send(:pause, took)
+      sleeps.sum
+    end
+
+    it "are each followed by a pause: a quarter as long while the real server is fast, as long when it is not, four times as long while it is slow" do
+      expect([ 0, 100, 101, 500, 501 ].map { |answer| paused(3.0, answer) }).to eq([ 0.75, 0.75, 3.0, 3.0, 12.0 ])
+      expect(sleeps).to all(be <= 0.5)
+    end
+
+    it "pause for longer when the real server slows down meanwhile, and not when it is fast again" do
+      allow(filling).to receive(:answer_ms).and_return(20)
+      sizes(1)
+      sleeps.clear
+      looks = 0
+      allow(filling).to receive(:answer_ms) { (looks += 1) > 2 ? 501 : 20 }
+      filling.send(:pause, 3.0)
+      expect(sleeps.sum).to be_within(0.001).of(12)
+      sleeps.clear
+      looks = 0
+      allow(filling).to receive(:answer_ms) { (looks += 1) > 6 ? 20 : 501 }
+      filling.send(:pause, 3.0)
+      expect(sleeps.sum).to be_between(0.75, 1.5)
+    end
+
+    it "say how much of the pauses was because the real server was slow" do
       sizes(3)
-      expect(sleeps.drop(1)).to all(eq(12.0))
+      expect(LoadTest::SetupProgress.read).to include(hosts: 100, batches: 21, pausing_slow: 0.0, pausing: be_within(0.1).of(75))
+      File.write("#{dir}/answer-ms", "501 501")
+      sizes(3)
+      expect(LoadTest::SetupProgress.read).to include(pausing_slow: be_within(0.1).of(1200), pausing: be_within(0.1).of(1200))
     end
   end
 

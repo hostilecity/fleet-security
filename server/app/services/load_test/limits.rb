@@ -24,6 +24,7 @@ module LoadTest
     SLOW_SECONDS = 1
     SLOW_ANSWERS = 3
     UNANSWERED_SECONDS = 30
+    STUCK_MINUTES = 10         # a set-up may take as long as it needs, but no step of it this long
     HOSTS_GONE = 2             # and this share of the hosts that were online at the start
     HOSTS_GONE_SHARE = 0.05
 
@@ -51,23 +52,21 @@ module LoadTest
       [ room / disk_per_host(data), HOSTS.max ].min.then { |hosts| hosts if hosts >= HOSTS.min }
     end
 
-    # About how long the set-up takes with its pauses, in seconds (measured, docs/backlog/specs/lt-fill.md).
-    def setup_seconds(hosts, data) = 30 + (hosts * (data == "light" ? 0.05 : 0.3))
-
-    # After this long an unfinished set-up ends the test: twice the time shown, and at least 10 minutes.
-    def setup_minutes(hosts, data) = [ (setup_seconds(hosts, data) * 2 / 60.0).ceil, 10 ].max
+    # About how long the set-up takes with its pauses, in seconds, on a server with slow cores: measured with a quarter of a
+    # 2.1 GHz Xeon core (docs/backlog/specs/lt-fill.md). Start corrects it by this server's own last set-up.
+    def setup_seconds(hosts, data) = 60 + (hosts * (data == "light" ? 0.07 : 0.45))
 
     # Why the test must end now, and the figure that says so, or nil. readings: seconds since the real server last answered,
-    # how many answers in a row were slow, whether a process of the test ended, disk and memory in bytes, and the minutes
-    # of the set-up (nil once it is done) and of the test itself (nil until then).
-    def broken(unanswered:, slow:, ended:, disk_bytes:, disk_free_bytes:, disk_used_bytes:, disk_needed_bytes:, memory_free_bytes:, setup:, setup_limit:, running:, minutes:)
+    # how many answers in a row were slow, whether a process of the test ended, disk and memory in bytes, the minutes
+    # since the set-up got on last (nil once it is done), and those of the test itself (nil until then).
+    def broken(unanswered:, slow:, ended:, disk_bytes:, disk_free_bytes:, disk_used_bytes:, disk_needed_bytes:, memory_free_bytes:, stuck:, running:, minutes:)
       if unanswered >= UNANSWERED_SECONDS then [ "unanswered", nil ]
       elsif slow >= SLOW_ANSWERS then [ "slow", nil ]
       elsif disk_free_bytes < disk_reserve(disk_bytes) then [ "disk", disk_free_bytes ]
       elsif memory_free_bytes < MEMORY_LEFT then [ "memory", memory_free_bytes ]
       elsif ended then [ "process", nil ]
       elsif disk_used_bytes > disk_needed_bytes * DISK_OVERRUN then [ "disk_used", disk_used_bytes ]
-      elsif setup && setup >= setup_limit then [ "setup_time", setup_limit ]
+      elsif stuck && stuck >= STUCK_MINUTES then [ "setup_stuck", STUCK_MINUTES ]
       elsif running && running >= minutes then [ "time", minutes ]
       end
     end

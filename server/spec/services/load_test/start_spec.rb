@@ -91,4 +91,23 @@ RSpec.describe LoadTest::Start do
     expect { start(data: "huge").call(operator: load_test_operator) }.to raise_error(LoadTest::Start::BadSettings)
     expect { start(minutes: 6_000).call(operator: load_test_operator) }.to raise_error(LoadTest::Start::BadSettings)
   end
+
+  it "expects a set-up as fast as this server's last one with such data" do
+    slow = LoadTest::Limits.setup_seconds(1_000, "realistic")
+    expect(start({}, hosts: 1_000).setup_seconds).to eq(slow)
+    now = Time.current
+    { 300 => 0.5, 1 => 9, 100 => 2 }.each { |hosts, share| load_test_run(hosts:, created_at: now, running_at: now + (LoadTest::Limits.setup_seconds(hosts, "realistic") * share), state: "finished", end_reason: "time", ended_at: now) }
+    load_test_run(hosts: 300, created_at: now, state: "finished", end_reason: "disk", ended_at: now) # it never ran
+    load_test_run(hosts: 300, data: "light", created_at: now, running_at: now + 1.hour, state: "finished", end_reason: "time", ended_at: now)
+    expect(start({}, hosts: 1_000).setup_seconds).to be_within(0.1).of(slow * 2)
+  end
+
+  it "does not go by a last set-up whose time cannot be right" do
+    usual = LoadTest::Limits.setup_seconds(300, "realistic")
+    now = Time.current
+    { -5 => 1, 0 => 1, 0.09 => 1, 0.11 => 0.11, 9.9 => 9.9, 10.1 => 1, 1_300 => 1 }.each do |took, expected|
+      load_test_run(created_at: now, running_at: now + (usual * took), state: "finished", end_reason: "time", ended_at: now)
+      expect(start({}).setup_seconds).to be_within(0.1).of(usual * expected), took.to_s
+    end
+  end
 end
