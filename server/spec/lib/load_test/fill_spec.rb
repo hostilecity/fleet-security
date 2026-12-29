@@ -69,6 +69,17 @@ RSpec.describe LoadTest::Fill, type: :request do
     expect(progress.values_at(:writing, :pausing, :templates)).to all(be_positive)
   end
 
+  it "lets PostgreSQL look at its tables anew once at each size it passes, and not before the first" do
+    stub_const("LoadTest::Fill::STATISTICS", [ 2, 5, 12, 26 ].freeze)
+    said = []
+    seen = ActiveSupport::Notifications.subscribe("sql.active_record") { |*, payload| said << LoadTest::SetupProgress.read[:hosts] if payload[:sql] == "ANALYZE" }
+    fill(hosts: 25, data: "light")
+    expect(said.size).to eq(3) # 2 and 5 are passed by the first batch, 12 by a later one, and the last is the end's
+    expect(said).to match([ be >= 5, be >= 12, 25 ])
+  ensure
+    ActiveSupport::Notifications.unsubscribe(seen)
+  end
+
   it "sets the copy up as the real server is: when a host counts as online, and what it asks of agents" do
     fill(hosts: 1, data: "light")
     expect(LoadTest::RealServer.settings).to include(liveness_seconds: { online: 120, stale: 1200 }, agent_intervals: { heartbeat_seconds: 90 })

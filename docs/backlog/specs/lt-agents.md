@@ -20,7 +20,7 @@ A choice on the start form (the owner, 2026-12-28), kept with the run (`arrival`
 - **At the real fleet's intervals,** as sporadic as real agents: [LT-HERD](lt-herd.md) says when each sends, and replaced the even spread that this issue began with.
 - **As a real agent sends them:** HTTPS with a new connection each, gzip for packages, the host's own credential, and the bodies that the fill wrote for its distribution ([LT-FILL](lt-fill.md#what-the-simulated-hosts-are-like)). The target is fixed to `127.0.0.1`, where the copy listens with an RSA certificate made for each test.
 - **The copy's jobs run too,** with the real server's processes and threads, and its liveness thresholds and intervals.
-- **None waits for another:** as many requests are open at once as are due.
+- **None waits for another:** as many requests are open at once as are due, up to 2,500 ([LT-LARGER](lt-larger.md)).
 - **Not simulated:** tasks, updates and enrolment.
 
 ## The numbers

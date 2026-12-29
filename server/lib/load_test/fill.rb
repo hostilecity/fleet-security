@@ -20,6 +20,7 @@ module LoadTest
     FAST_ANSWER_MS = 100 # up to this the real server has room
     SLOW_ANSWER_MS = 500 # over this it has none
     LOOK_SECONDS = 0.5   # how often a pause looks again at how fast it answers
+    STATISTICS = [ 50, 200, 1_000, 5_000 ].freeze # after about so many hosts PostgreSQL looks at its tables anew
     ROUNDS = %i[inventory_snapshots config_snapshots package_snapshots status_events receipts audit_entries].freeze
     # Realistic: the benchmark's history and about 4,450 findings on every host. Light: one round of history, and findings on
     # the first 100 hosts. Half of the hosts run Ubuntu, a tenth of those with Pro.
@@ -54,14 +55,16 @@ module LoadTest
     end
 
     def batches
-      write { @mine = "h.id IN (#{template_ids})" } # the templates' own history
+      write { batch { @mine = "h.id IN (#{template_ids})" } } # the templates' own history
       from = 1
       size = BATCH_HOSTS
+      statistics = STATISTICS.dup
       while from <= @o[:hosts]
         to = [ from + size - 1, @o[:hosts] ].min
-        took = write { hosts(from, to) { |ids| @mine = ids.empty? ? "false" : "h.id BETWEEN #{ids.min} AND #{ids.max}" } }
+        took = write { batch { hosts(from, to) { |ids| @mine = ids.empty? ? "false" : "h.id BETWEEN #{ids.min} AND #{ids.max}" } } }
         @progress[:hosts] = to
         step
+        write { run_sql("ANALYZE") } if statistics.reject! { |hosts| hosts <= to }
         from = to + 1
         size = [ [ (size * BATCH_SECONDS / took).floor, size * 2 ].min, BATCH_HOSTS ].max
       end
@@ -100,9 +103,9 @@ module LoadTest
                                               machine: "fleet-benchmark %d", credential: "fb_%010d.benchmark-secret-%010d-0123456789abcdef"))
     end
 
-    # One batch, and the pause after it. The block writes its hosts and says which they are.
-    def write
-      took = seconds { ApplicationRecord.transaction { batch { yield } } }
+    # One piece of the work, and the pause after it.
+    def write(&work)
+      took = seconds { ApplicationRecord.transaction(&work) }
       @progress[:batches] += 1
       @progress[:writing] += took
       pause(took)
@@ -129,6 +132,7 @@ module LoadTest
       end
     end
 
+    # One batch. The block writes its hosts and says which they are.
     def batch
       yield
       @batch_size = @conn.select_value("SELECT count(*) FROM hosts h WHERE #{mine}")

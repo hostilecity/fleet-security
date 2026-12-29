@@ -41,8 +41,8 @@ So for 1,000 hosts about 65 reports an hour are stored as snapshots, evaluated a
 
 ## The numbers
 
-- **One process sends for all agents,** so their requests take turns at one processor. The time that a request waits for its turns and has them is the agents', and so is the time that an answer was there before its thread got to run: the kernel says how long ago it came. The rest, to the answer, is the server's. When the whole process stood still, that time is the agents' too.
-- **No request waits for a slot or is dropped.** Each host has its own connections, so an answer that takes 2 seconds keeps no other request waiting, and one that the agents came to late is still sent.
+- **One process sends for all agents,** so their requests take turns at one processor. The time that a request waits for its turns and has them is the agents', the start of its thread included, and so is the time that an answer was there before its thread got to run: the kernel says how long ago it came. The rest, to the answer, is the server's. When the whole process stood still, that time is the agents' too.
+- **No request is dropped, and none waits for another** until 2,500 are open ([LT-LARGER](lt-larger.md)). So an answer that takes 2 seconds keeps no other request waiting, and one that the agents came to late is still sent.
 - **The server fell behind** when it took over 2 seconds for over 1% of a minute's requests, or did not answer them. **The test's own limit** is when the agents lost over half a second for over 1%. Both can be true.
 - **The time to catch up** (all at once) counts from the moment the agents start until every host was online and the last request was over that was not answered within 2 seconds of when it was due. It is known once a whole minute was answered in time with every host online. The agents' own time is in it, so it never flatters the server.
 - **"Caught up" is not the end of the burst.** The agents spread their first configuration and package reports over 10 minutes, about 200 a minute at 1,000 hosts, and all polls come together every 5. A server can fall behind again, and then the page and the summary say so.
@@ -52,7 +52,7 @@ So for 1,000 hosts about 65 reports an hour are stored as snapshots, evaluated a
 
 - **1,000 hosts at once** are 2,000 requests. Against a stand-in that answers at once, on the same two cores, 95% were over within 6 seconds. All of that was told to be the agents' own.
 - A server that answers faster than that is measured as no faster: its time to catch up is then the agents'.
-- **Above about 1,000 hosts at once** more processes are needed: with 2,000, a tenth of the requests to that stand-in were called the server's fault. [LT-LIMIT](lt-limit.md) adds them. Gradually, one process is enough for about 10,000 hosts, which send 220 requests a second.
+- **Above about 1,000 hosts at once** more processes are needed, so the form takes no more: with 2,000, a tenth of the requests to that stand-in were called the server's fault. [LT-LIMIT](lt-limit.md) adds them. Gradually, one process is enough for about 10,000 hosts, which send 220 requests a second.
 
 ## Measured
 
