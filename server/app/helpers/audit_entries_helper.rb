@@ -90,6 +90,7 @@ module AuditEntriesHelper
     Audit::Actions::SECOND_FACTOR_LOCKED => "Locked after wrong codes",
     Audit::Actions::SECOND_FACTOR_RECOVERY_CODE_USED => "Recovery code used",
     Audit::Actions::SECOND_FACTOR_RESET => "Reset from the console",
+    Audit::Actions::SECOND_FACTOR_ENCRYPTION_KEY_REPLACED => "Encryption key replaced",
     # Finding decisions (VT-OVERRIDES #261).
     Audit::Actions::VULNERABILITY_DECISION_RECORDED => "Finding decision recorded",
     Audit::Actions::VULNERABILITY_DECISION_CHANGED => "Finding decision changed",

@@ -15,11 +15,11 @@ Project structure:
     backlog/        # issues.yml (issue stubs) and specs/ (implementation details, source of truth)
   server/
   agent/
-  ops/              # backup, restore, and restore-drill scripts and the backup timer
+  ops/              # deployment and Docker Compose install, backup, restore, and restore-drill scripts
   .github/
 ```
 
-**Install it:** [server](docs/operations/install-server.md) (deployed by `.github/workflows/cd.yml`), then [agents](docs/operations/install-agent.md). All installation and operations guides, including the [configuration reference](docs/operations/configuration.md) and [troubleshooting](docs/operations/troubleshooting.md): [docs/operations/](docs/operations/README.md).
+**Install it:** the server, [with Docker Compose](docs/operations/self-host.md) or [deployed by GitHub Actions](docs/operations/install-server.md), then [agents](docs/operations/install-agent.md). All installation and operations guides, including the [configuration reference](docs/operations/configuration.md) and [troubleshooting](docs/operations/troubleshooting.md): [docs/operations/](docs/operations/README.md).
 
 **See it:** `cd server && bin/demo` starts it with an example fleet of 40 hosts in about a minute ([the demo server](docs/operations/demo.md)).
 
