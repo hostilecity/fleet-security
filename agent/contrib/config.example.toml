@@ -57,7 +57,8 @@ interval_seconds = 21600
 min_seconds = 3600
 max_seconds = 86400
 
-# How often to ask the server for a task (P3-A02), in seconds; each value within 5..=3600. The agent
+# The longest time between asking the server for a task (P3-A02), in seconds; each value within 5..=3600.
+# Each interval is up to 10% shorter at random, so that hosts do not ask together. The agent
 # polls only while a task type in [tasks] is enabled and implemented by this agent version, and also
 # polls at once when a heartbeat says a task is waiting, so a task normally starts within about one
 # heartbeat; this interval only bounds how late it starts if that hint is missed. The server's

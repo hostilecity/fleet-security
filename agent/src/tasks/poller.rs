@@ -3,8 +3,11 @@
 //!
 //! **When it polls.** Only when the owner enabled a type that this agent implements ([`Poller::polls`]):
 //! with nothing enabled and supported the server offers this host nothing (P3-A01), so there is nothing
-//! to ask for. Then every poll interval (`[task_poll]` in the config, 300 s by default), and within
-//! [`HINT_CHECK`] of a heartbeat carrying the `tasks_available` directive ([`TaskHint`]). The server
+//! to ask for. Then every poll interval (`[task_poll]` in the config, 300 s by default) less a random
+//! part of up to 10%, and within [`HINT_CHECK`] of a heartbeat carrying the `tasks_available`
+//! directive ([`TaskHint`]). After a restart the first poll waits a random time of up to a minute
+//! ([`Poller::first_poll_at`]), so hosts that started together do not poll together, then or later
+//! (#659); neither a hint nor an unreported result waits for it. The server
 //! sends that directive on every heartbeat while a task waits, so a task starts within about one
 //! heartbeat of being created, and the interval only bounds how late it starts when the hint is
 //! missed (#190). After a failure it backs off as every other request does ([`Backoff`], P1-A02).
@@ -83,7 +86,7 @@ use super::settings::TaskSettings;
 use super::wire::{self, Reply, TaskApi};
 use crate::client::ApiError;
 use crate::config::Interval;
-use crate::report::rfc3339;
+use crate::report::{jittered, rfc3339};
 use crate::retry::{Backoff, RetryClass, Rng};
 use crate::shutdown::Shutdown;
 use crate::update::Updater;
@@ -205,6 +208,8 @@ pub struct Poller<'a, R: Rng> {
     /// When the last failed request may be retried.
     retry_after: Option<Instant>,
     backoff: Backoff<R>,
+    /// What shortens each interval.
+    rng: R,
     notes: std::collections::HashSet<String>,
     /// The poll interval the server last asked for (`poll_seconds`), clamped.
     server_interval: Option<Duration>,
@@ -222,6 +227,7 @@ impl<'a, R: Rng> Poller<'a, R> {
         hint: &'a TaskHint,
         interval: Interval,
         backoff: Backoff<R>,
+        rng: R,
     ) -> Self {
         Self {
             state_dir: state_dir.to_owned(),
@@ -236,10 +242,18 @@ impl<'a, R: Rng> Poller<'a, R> {
             next_poll: None,
             retry_after: None,
             backoff,
+            rng,
             notes: Default::default(),
             server_interval: None,
             progress_every: PROGRESS_EVERY,
         }
+    }
+
+    /// Holds the first scheduled poll back to `at` (the startup splay, #659). Results left unreported
+    /// are still sent at once, and a hint still polls at once.
+    pub fn first_poll_at(mut self, at: Instant) -> Self {
+        self.next_poll = Some(at);
+        self
     }
 
     /// Sends progress this often while a task runs (tests).
@@ -303,6 +317,13 @@ impl<'a, R: Rng> Poller<'a, R> {
 
     fn interval(&self) -> Duration {
         self.server_interval.unwrap_or(self.interval.start)
+    }
+
+    /// When to poll next after the poll at `now`: the interval in force, less a random part of up to
+    /// 10%, as the heartbeat's. So never later than the interval, which bounds how late a task starts
+    /// when its hint is missed.
+    fn after_interval(&mut self, now: Instant) -> Instant {
+        now + jittered(self.interval(), &mut self.rng)
     }
 
     /// Opens the ledger, logging what recovery found. `false` if it cannot be opened yet.
@@ -550,7 +571,7 @@ impl<'a, R: Rng> Poller<'a, R> {
                 if self.note(&format!("slot {why}")) {
                     tracing::info!("not polling for tasks: {why}");
                 }
-                self.next_poll = Some(now + self.interval());
+                self.next_poll = Some(self.after_interval(now));
                 return;
             }
             Some(Ok(slot)) => Some(slot),
@@ -592,7 +613,7 @@ impl<'a, R: Rng> Poller<'a, R> {
             }
         }
         match reply.task {
-            None => self.next_poll = Some(now + self.interval()),
+            None => self.next_poll = Some(self.after_interval(now)),
             Some(task) => {
                 // One at a time: after a new task, poll again straight away, in case another is waiting.
                 // A delivery this agent will not take (an id it already has, or one it cannot record)
@@ -600,7 +621,7 @@ impl<'a, R: Rng> Poller<'a, R> {
                 self.next_poll = Some(if self.handle(api, &task, now, wall) {
                     now
                 } else {
-                    now + self.interval()
+                    self.after_interval(now)
                 });
             }
         }
