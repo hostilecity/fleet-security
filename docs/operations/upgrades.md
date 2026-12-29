@@ -4,6 +4,24 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Overview, host list, CVEs, exceptions and alerts in the dashboard, exports, dark theme, and what a host is for (one deploy)
+
+**No step before it,** but deploy the group [below](#new-layout-findings-api-alerts-metrics-sbom-exceptions-and-kernel-and-mount-checks-one-deploy) first. These changes are deployed together. The sixteen migrations run in the order of their numbers, before the server answers. They add four small tables, and columns that are empty or have a constant default, so no row is rewritten. Three things read a table: the checks on `hosts`, four indexes on the hosts' summaries (2 s for all of it with 100,000 hosts), and an index on the advisories (under a second for 60,000). Each part is described in its section below.
+
+**If the deploy stops at a migration** because a lock was not granted within 3 s, run it again. What is done stays done.
+
+**After it, in this order:**
+
+1. Open the dashboard. It opens on the overview, and the host list is at `/hosts`, highest exposure first, 25 hosts a page. Old links and bookmarks with a filter still work.
+2. The list "In this fleet" on **CVEs** fills within 10 minutes.
+3. Until each host's next config report, within 6 hours, a CVE's page counts it among those with software that is not compared.
+4. Tools that check the operator API's answers against their own copy of the schemas need the new copies: a finding has a new field `kev`, and a host has `owner`, `environment`, `criticality` and `internet_exposed`.
+5. If you want them: rules and destinations for alerts under **Alerts**, exceptions under **Exceptions**, each operator's theme in the account menu, and what your hosts are for ([below](#owner-environment-criticality-and-internet-exposure-558)). The commands on the server still work.
+
+**Backups** leave the exported files out from the first run with this version of `ops/backup/backup.sh`.
+
+**Rolling back.** Run the Deploy run before this one again. Leave the database as it is: the older code ignores what is new, and the sections below say what then rests. Links to `/hosts` as a list answer 404 there. A credential with `hosts:context` cannot be replaced there.
+
 ## Owner, environment, criticality and internet exposure (#558)
 
 **No step.** Migrations `20261229005581` to `5` add four empty columns to `hosts` and to `host_compliance_summaries`, their checks, four indexes, and the scope `hosts:context`. No row is rewritten and there is nothing to copy. The checks are validated and the indexes built without blocking reads or writes. Each other lock is given up after 3 s: if a deploy stops there, run it again. No existing credential gains the scope, but one with `hosts:preregister` can from now on also give the four when it creates a host.
