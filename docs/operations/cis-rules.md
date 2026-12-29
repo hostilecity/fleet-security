@@ -234,12 +234,12 @@ In the dashboard, open **Exceptions**, or **Add exception** beside a failing che
 The same from a shell on the server:
 
 ```sh
-bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
-bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
-bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
-bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
-bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
-bin/rails cis_exceptions:end ID=12
+docker exec fleet-cmdb bin/rails cis_exceptions:record RULE=nginx-not-in-use TAG=web UNTIL=2027-06-30 REASON="nginx is what these hosts are for."
+docker exec fleet-cmdb bin/rails cis_exceptions:record RULE=nfs-server-not-in-use VM_HOSTNAME=vm-01.example.lan UNTIL=2027-03-31 REASON="Exports the backup store."
+docker exec fleet-cmdb bin/rails cis_exceptions:list                          # those that need a decision first; ALL=1 for the ended ones too
+docker exec fleet-cmdb bin/rails cis_exceptions:change ID=12 UNTIL=2027-09-30 # or REASON="..."
+docker exec fleet-cmdb bin/rails cis_exceptions:replace ID=12 UNTIL=2027-12-01
+docker exec fleet-cmdb bin/rails cis_exceptions:end ID=12
 ```
 
 - **A tag's exception follows the tag.** Hosts gain and lose it as their tags change, new hosts included.
