@@ -23,7 +23,7 @@ Only the sizes built so far are shown: up to 1,000 here.
 ## Refused before the start
 
 - **Disk:** 1 GB, plus 32 KB a host (light) or 2 MB (realistic), would leave less than 10 GB, or a tenth of the disk if that is more. The page offers light data if that fits, or the most hosts that do.
-- **Memory:** less than 2.5 GB is available: 1.5 GB for the test and 1 GB for the real server. Tests of 300 and of 1,000 realistic hosts took about 1 GB at the most (2 cores, PostgreSQL 16; 976 and 826 MB less available). So at least 1.5 GB stays available, well clear of the automatic stop at 512 MB. The copy's dashboard (LT-SIM-DASH) starts after the fill and fits in the same 1.5 GB with up to two web processes; each further one adds 200 MB. Each later issue adds what it runs, and [LT-WARNING](lt-warning.md) what larger sizes need. A server with under 3.5 GB in all is told that it can never be enough, and to have at least 4 GB.
+- **Memory:** less than 3.5 GB is available: 2.5 GB for the test and 1 GB for the real server. Tests of 300 and of 1,000 realistic hosts, kept online by their agents, took about 1.7 GB at the most with two web processes (2 cores, PostgreSQL 16); each further web or job process adds 200 MB. Hosts that stay offline need no agents and no jobs: 0.9 GB at the most, so 2.5 GB available is enough, 1.5 GB of it for the test. So at least 1 GB stays available, well clear of the automatic stop at 512 MB. Each later issue adds what it runs, and [LT-WARNING](lt-warning.md) what larger sizes need. A server with under 4.5 GB in all (3.5 GB for hosts that stay offline) is told that it can never be enough, and to have at least 6 GB (4 GB).
 - **A resize since the last deploy.** Not said of a check-in from before the app started: the deploy that brought both has seen the new size.
 
 ## The fill
@@ -63,6 +63,15 @@ The rules are ADR 0039's.
 
 - Other `/health` checks do not count: a test cannot cause them, and `failed_jobs` stays red for a day after any failed download.
 - The rules hold from the start of the set-up. The reason is kept as a code with its figure and time.
+
+
+## What the simulated hosts are like
+
+- **They report what the newest released agent does** (`lib/load_test/reports.rb`, version 0.2.1: raise it with each release): recovery mode set up, the agent's process, and what listens and runs.
+- **Their configuration is a real server's,** as it is after its installation (`lib/load_test/facts.json`). Ubuntu's facts are those the agent's own readers give for a stock Ubuntu 26.04; Debian's are the same with what differs there. So 43 of Debian's 71 checks pass, 20 fail and 8 cannot be read; of Ubuntu's 73, 45, 20 and 8.
+- **Every host is evaluated** when the set-up is done, and says its own name. What the agents then report is what is stored, so nothing is evaluated again. "Not evaluated yet" in the simulated fleet means that the copy is behind.
+- **Their findings are judged** by CISA's list, FIRST's scores, Debian's tracker and Ubuntu's triage (`lib/load_test/exploitation.rb`), invented for the 1,500 simulated CVEs. So most are low risk or ignorable, and 45 to 150 a host need attention. No host has a CVE of CISA's list, since all are copies and so all would.
+- **Smaller than a real server's:** FIRST's scores for 1,500 CVEs instead of some 300,000, and 3 entries of CISA's list instead of over 1,000.
 
 ## Test notes
 

@@ -5,18 +5,22 @@
   <% if (notice = load_test_end_notice(@run)) %>
     <div class="notice error" role="alert"><strong><%= notice.first %></strong><p><%= notice.last %></p></div>
   <% end %>
-  <div class="answer<%= " small" if notice %>"><span class="big"><%= number_with_delimiter(@run.hosts_done) %> of <%= pluralize(number_with_delimiter(@run.hosts), "host") %> made</span><span class="detail">The simulated fleet has been removed.</span></div>
+  <% headline, detail = load_test_result(@run) %>
+  <div class="answer<%= " small" if notice %>"><span class="big"><%= headline %></span><span class="detail"><%= detail %></span></div>
   <section class="sheet progress-card" aria-label="Summary"><dl class="facts">
     <dt>Ended</dt><dd><%= load_test_end(@run) %></dd>
     <dt>Lasted</dt><dd><%= distance_of_time_in_words(@run.lasted) %></dd>
+    <% if @run.requests_answered %><dt>Requests answered</dt><dd><%= load_test_a_second(@run.requests_answered) %><%= " of #{load_test_number(@run.requests_due)} that were due" if @run.requests_answered < @run.requests_due %></dd><% end %>
+    <% if @run.response_ms %><dt>Response time</dt><dd>95% within <%= number_with_delimiter(@run.response_ms) %> ms</dd><% end %>
     <dt>Data</dt><dd><%= @run.data.capitalize %></dd>
+    <dt>Hosts come online</dt><dd><%= LoadTestsHelper::ARRIVALS.fetch(@run.arrival) %></dd>
     <% if @run.disk_used_bytes %><dt>Disk used</dt><dd><%= number_to_human_size(@run.disk_used_bytes) %>, now free</dd><% end %>
     <dt>Started by</dt><dd><%= @run.started_by.display_name %></dd>
   </dl></section>
 <% else %>
   <div class="page-head"><div><h1>Load test</h1>
       <p class="run-line"><span class="lamp <%= @run.state == "running" ? "online" : "pending" %>"><%= { "running" => "Running", "stopping" => "Stopping" }.fetch(@run.state, "Setting up") %></span>
-        <span><%= pluralize(number_with_delimiter(@run.hosts), "host") %></span><span><%= @run.data.capitalize %> data</span>
+        <span><%= pluralize(number_with_delimiter(@run.hosts), "host") %></span><span><%= @run.data.capitalize %> data</span><span><%= @run.offline? ? "Hosts stay offline" : "Hosts come online gradually" %></span>
         <% if @run.state == "running" %><span>Started <%= seen_ago(@run.running_at) %></span><span>Stops at <%= load_test_clock(@run.running_at + @run.minutes.minutes) %></span><% end %></p></div>
     <% unless @run.stopping? %><div class="actions"><%= link_to "Open the simulated fleet", load_test_fleet_path, class: "btn" if @run.state == "running" %><%= button_to "Stop test", stop_load_test_run_path(@run), class: "btn danger quiet" %></div><% end %></div>
   <%= render "load_test_runs/progress", run: @run, check_in: @check_in, was: @run.state %>

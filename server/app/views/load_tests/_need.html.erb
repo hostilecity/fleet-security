@@ -10,14 +10,14 @@
     <div class="need short" role="alert"><div><strong>Not enough disk.</strong> <%= pluralize(number_with_delimiter(start.hosts), "host") %> with <%= start.data %> data need <%= number_to_human_size(start.disk_needed) %>. This test can use <%= number_to_human_size(start.disk_room) %>.</div>
       <% if start.fits_with_light_data? || start.hosts_that_fit %>
         <div class="actions">
-          <% if start.fits_with_light_data? %><%= link_to "Use light data (#{number_to_human_size(LoadTest::Limits.disk_needed(start.hosts, 'light'))})", load_test_path(hosts: start.hosts, data: "light", minutes: start.minutes), class: "btn quiet", data: { turbo_frame: "_top" } %><% end %>
-          <% if start.hosts_that_fit %><%= link_to "Use #{pluralize(number_with_delimiter(start.hosts_that_fit), 'host')}", load_test_path(hosts: start.hosts_that_fit, data: start.data, minutes: start.minutes), class: "btn quiet", data: { turbo_frame: "_top" } %><% end %>
+          <% if start.fits_with_light_data? %><%= link_to "Use light data (#{number_to_human_size(LoadTest::Limits.disk_needed(start.hosts, 'light'))})", load_test_path(hosts: start.hosts, data: "light", minutes: start.minutes, arrival: start.arrival), class: "btn quiet", data: { turbo_frame: "_top" } %><% end %>
+          <% if start.hosts_that_fit %><%= link_to "Use #{pluralize(number_with_delimiter(start.hosts_that_fit), 'host')}", load_test_path(hosts: start.hosts_that_fit, data: start.data, minutes: start.minutes, arrival: start.arrival), class: "btn quiet", data: { turbo_frame: "_top" } %><% end %>
         </div>
       <% end %></div>
   <% when :memory %>
     <div class="need short" role="alert"><div><strong>Not enough free memory.</strong> A test needs <%= number_to_human_size(start.memory_needed) %> free. This server has <%= number_to_human_size(start.memory_free) %> free now.</div></div>
   <% when :too_small %>
-    <div class="need short" role="alert"><div><strong>This server has too little memory for a test.</strong> It has <%= number_to_human_size(start.memory) %>. Give it at least <%= number_to_human_size(LoadTest::Limits::SMALLEST_SERVER) %>, then run the Deploy workflow.</div></div>
+    <div class="need short" role="alert"><div><strong>This server has too little memory for a test.</strong> It has <%= number_to_human_size(start.memory) %>. Give it at least <%= number_to_human_size(start.smallest_server) %>, then run the Deploy workflow.</div></div>
   <% when :resized %>
     <div class="need short" role="alert"><div><strong>This server's size has changed.</strong> Run the Deploy workflow, so that load testing knows its new size.</div></div>
   <% else %>

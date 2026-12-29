@@ -2,6 +2,7 @@
 module LoadTestsHelper
   HOST_CHOICES = [ 300, 1_000 ].freeze
   SLOW_MS = 500
+  ARRIVALS = { "gradual" => "Gradually", "offline" => "Stay offline" }.freeze
   # How a test ended, in the list and the summary.
   ENDS = { "time" => "Time limit", "interrupted" => "Interrupted", "deploy" => "Ended by a deploy" }.freeze
   # Why one stopped by itself: the title, and the sentence with its time (%<at>s) and figures.
@@ -41,6 +42,67 @@ module LoadTestsHelper
                                                    needed: number_to_human_size(LoadTest::Limits.disk_needed(run.hosts, run.data))) ]
     end
   end
+
+  OWN_LIMIT = "The simulated hosts could not send any faster. That is the test's own limit, not your server's.".freeze
+
+  # [headline, detail] of a running test. What was seen of the server comes first, and nothing is said before it was.
+  def load_test_now(run)
+    online = run.hosts_online.to_i
+    headline = online >= run.hosts ? "All #{pluralize(number_with_delimiter(run.hosts), 'host')} are online" : "#{pluralize(number_with_delimiter(online), 'host')} online"
+    detail = if run.not_kept_up? then "The server is not keeping up."
+    elsif run.own_limit then OWN_LIMIT
+    elsif run.held? then "The server is keeping up. Its limit is higher."
+    elsif run.judged? then "The server is keeping up."
+    elsif run.all_online_at then "Still measuring."
+    else "They are coming online."
+    end
+    [ headline, detail ]
+  end
+
+  # [headline, detail] of a finished one. Nothing is said of the server's limit but what was seen.
+  def load_test_result(run)
+    hosts = pluralize(number_with_delimiter(run.hosts), "host")
+    data = ", with light data" if run.data == "light"
+    removed = "The simulated fleet has been removed."
+    return [ "#{number_with_delimiter(run.hosts_done)} of #{hosts} made", removed ] if run.hosts_online.nil?
+
+    headline = { all: "All #{hosts} stayed online#{data}", fewer: "This server did not keep up with #{hosts}#{data}", unknown: "Limit not found" }.fetch(load_test_outcome(run))
+    [ headline, "#{load_test_why(run)} #{removed}" ]
+  end
+
+  # What a finished test says of the server.
+  def load_test_outcome(run)
+    if run.kept_all? then :all
+    elsif run.as_asked? && run.not_kept_up? then :fewer
+    else :unknown
+    end
+  end
+
+  # The sentence under the headline.
+  def load_test_why(run)
+    online = "#{pluralize(number_with_delimiter(run.hosts_online), 'host')} #{run.hosts_online == 1 ? 'was' : 'were'} online"
+    if !run.as_asked? then "#{online} when it stopped."
+    elsif run.kept_all? then "Its limit is higher."
+    elsif run.own_limit && !run.not_kept_up? then OWN_LIMIT
+    elsif run.all_online_at.nil? then "The test ended before every host was online. #{online}."
+    elsif run.lowest_online < run.hosts then "At the least, #{number_with_delimiter(run.lowest_online)} were online."
+    elsif run.fell_behind then "They stayed online, but not every request was answered in time."
+    else "The test ended before it had measured for #{LoadTestRun::HOLD.in_minutes.to_i} minutes with every host online."
+    end
+  end
+
+  # In the list of tests.
+  def load_test_kept(run)
+    return "Stayed offline" if run.offline?
+    return "None" if run.hosts_online.nil?
+
+    hosts = number_with_delimiter(run.hosts)
+    { all: "#{hosts} (all)", fewer: "Fewer than #{hosts}", unknown: "Not found" }.fetch(load_test_outcome(run))
+  end
+
+  def load_test_number(value) = number_with_delimiter(value < 10 && value % 1 != 0 ? value.round(1) : value.round)
+
+  def load_test_a_second(value) = "#{load_test_number(value)} a second"
 
   # How the real server is doing during a test. A check that failed before the test does not end it, but is not normal.
   def load_test_real_server(check_in)

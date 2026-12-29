@@ -4,10 +4,14 @@ require Rails.root.join("lib/load_test/copy").to_s
 # A test's own processes (FR-S.8), with stand-ins for PostgreSQL and the fill. The real ones run in Deploy CI.
 RSpec.describe LoadTest::Copy do
   let(:dir) { Dir.mktmpdir }
-  let(:copy) { described_class.new(hosts: 300, data: "light", server: { "web_processes" => 2, "web_threads" => 5 }) }
+  let(:copy) { described_class.new(hosts: 300, data: "light", server:) }
+  let(:server) do
+    { "web_processes" => 2, "web_threads" => 5, "job_processes" => 1, "job_threads" => 4, "realtime_threads" => 1, "evaluation_threads" => 2, "poll_seconds" => 60,
+      "liveness_seconds" => { "online" => 180, "stale" => 900 }, "agent_intervals" => { "heartbeat_seconds" => 120 } }
+  end
 
   before do
-    { "Paths::DATA" => "", "Paths::POSTGRES" => "/postgresql", "Paths::SOCKETS" => "/sockets", "Paths::PROGRESS" => "/hosts-done", "Paths::ANSWER" => "/answer-ms", "Copy::LOG" => "/log",
+    { "Paths::DATA" => "", "Paths::POSTGRES" => "/postgresql", "Paths::SOCKETS" => "/sockets", "Paths::PROGRESS" => "/hosts-done", "Paths::ANSWER" => "/answer-ms", "Paths::NUMBERS" => "/numbers.json", "Paths::CERTIFICATE" => "/certificate.pem", "Paths::KEY" => "/key.pem", "Copy::LOG" => "/log",
       "Copy::TEMPORARY" => "/tmp" }.each { |name, path| stub_const("LoadTest::#{name}", "#{dir}#{path}") }
   end
 
@@ -38,7 +42,10 @@ RSpec.describe LoadTest::Copy do
   it "gives them new keys each time, placeholders, and no feed to ask" do
     settings = copy.settings
     expect(settings).to include("LOAD_TEST_COPY" => "1", "PGHOST" => "#{dir}/sockets", "TMPDIR" => "#{dir}/tmp", "GOOGLE_CLIENT_SECRET" => "none", "LOAD_TEST_SOCKET" => nil,
-                                "WEB_CONCURRENCY" => "2", "RAILS_MAX_THREADS" => "5")
+                                "WEB_CONCURRENCY" => "2", "RAILS_MAX_THREADS" => "5", "JOB_CONCURRENCY" => "1", "JOB_THREADS" => "4",
+                                "JOB_REALTIME_THREADS" => "1", "EVALUATION_THREADS" => "2")
+    expect(JSON.parse(settings["LOAD_TEST_SERVER"])).to eq(server.slice("liveness_seconds", "agent_intervals"))
+    expect(described_class.new(hosts: 1, data: "light", server: { "web_processes" => 1 }).settings["WEB_CONCURRENCY"]).to be_nil # Puma's single mode
     expect(settings.values_at("SECRET_KEY_BASE", "FLEET_ENCRYPTION_KEY").map(&:size)).to eq([ 128, 64 ])
     expect(described_class.new(hosts: 1, data: "light", server: {}).settings["SECRET_KEY_BASE"]).not_to eq(settings["SECRET_KEY_BASE"])
     # Every address the app would fetch from by default is emptied.
@@ -54,16 +61,34 @@ RSpec.describe LoadTest::Copy do
       running(:postgres, "sleep 30")
       running(:fill, "echo filled; exit 0")
       allow(copy).to receive(:run)
+      stub_const("ENV", ENV.to_h.merge("FLEET_AGENT_HOST" => agent_host))
       expect(copy.ended).to be_nil
       wait_for { copy.ended; copy.filled }
       expect([ copy.ended, copy.filled ]).to eq([ nil, true ])
       expect(copy.last_lines).to eq([ "filled\n" ])
-      # What shows the hosts starts when they are all there, on a socket and no port.
-      expect(copy).to have_received(:run).once.with(:dashboard, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{LoadTest::SimulatedPage::SOCKET}")
+      # The copy of the server starts when they are all there. It listens on its socket and the loopback, and nowhere else.
+      expect(copy).to have_received(:run).exactly(3).times
+      expect(copy).to have_received(:run).with(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{LoadTest::SimulatedPage::SOCKET}",
+                                               "--bind", "ssl://127.0.0.1:3443?cert=#{dir}/certificate.pem&key=#{dir}/key.pem&no_tlsv1=true&no_tlsv1_1=true&verify_mode=none")
+      expect(copy).to have_received(:run).with(:jobs, Rails.root.join("bin/jobs").to_s)
+      expect(copy).to have_received(:run).with(:agents, Rails.root.join("bin/load-test-agents").to_s, "300", '{"poll":60,"heartbeat":120}')
+      certificate = OpenSSL::X509::Certificate.new(File.read("#{dir}/certificate.pem"))
+      expect(OpenSSL::SSL.verify_certificate_identity(certificate, agent_host)).to be(true)
+      expect(certificate.check_private_key(OpenSSL::PKey.read(File.read("#{dir}/key.pem")))).to be(true)
+      expect(File.stat("#{dir}/key.pem").mode & 0o777).to eq(0o600)
       Process.kill(:KILL, copy.instance_variable_get(:@processes)[:postgres])
       ended = nil
       wait_for { ended = copy.ended }
       expect(ended).to eq(:postgres)
+    end
+
+    it "starts the dashboard alone when the hosts stay offline" do
+      copy = described_class.new(hosts: 300, data: "light", arrival: "offline", server:)
+      allow(copy).to receive(:run)
+      copy.send(:serve)
+      expect(copy).to have_received(:run).once.with(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{LoadTest::SimulatedPage::SOCKET}")
+      File.write("#{dir}/numbers.json", '{"requests_due":6.1}')
+      expect(copy.numbers).to eq({})
     end
 
     it "names a fill that failed" do
@@ -72,6 +97,17 @@ RSpec.describe LoadTest::Copy do
       wait_for { ended = copy.ended }
       expect([ ended, copy.filled ]).to eq([ :fill, nil ])
     end
+  end
+
+  it "tells the agents' numbers with the hosts online, or what there is of them" do
+    ok, failed = [ true, false ].map { |success| instance_double(Process::Status, success?: success) }
+    answers = [ [ "", failed ], [ "", failed ], [ "287\n", ok ] ]
+    allow(Open3).to receive(:capture2).with(copy.settings, "timeout", "--signal=KILL", "2", "psql", "--username=cmdb", "--dbname=cmdb_production", "--no-psqlrc", "-Atc",
+                                            "SELECT count(*) FROM host_liveness WHERE liveness_status = 'online'", err: File::NULL) { answers.shift }
+    expect(copy.numbers).to eq({})
+    File.write("#{dir}/numbers.json", '{"requests_due":6.1,"own_limit":false}')
+    expect(copy.numbers).to eq(requests_due: 6.1, own_limit: false)
+    expect(copy.numbers).to eq(hosts_online: 287, requests_due: 6.1, own_limit: false)
   end
 
   it "reads how many hosts are done, and notes how fast the real server answers" do

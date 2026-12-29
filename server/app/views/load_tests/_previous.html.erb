@@ -1,9 +1,9 @@
 <h2>Previous tests</h2>
 <div class="table-wrap"><table class="past"><caption class="visually-hidden">Previous tests, newest first</caption>
-  <thead><tr><th scope="col">Started</th><th scope="col">Hosts</th><th scope="col">Data</th><th scope="col">Lasted</th><th scope="col">Ended</th></tr></thead>
+  <thead><tr><th scope="col">Started</th><th scope="col">Hosts</th><th scope="col">Kept online</th><th scope="col">Data</th><th scope="col">Lasted</th><th scope="col">Ended</th></tr></thead>
   <tbody>
     <% runs.each do |run| %>
-      <tr><td data-label="Started"><%= link_to utc(run.created_at), load_test_run_path(run) %></td><td data-label="Hosts"><%= number_with_delimiter(run.hosts) %></td>
+      <tr><td data-label="Started"><%= link_to utc(run.created_at), load_test_run_path(run) %></td><td data-label="Hosts"><%= number_with_delimiter(run.hosts) %></td><td data-label="Kept online"><%= load_test_kept(run) %></td>
         <td data-label="Data"><%= run.data.capitalize %></td><td data-label="Lasted"><%= distance_of_time_in_words(run.lasted) %></td><td data-label="Ended"><%= load_test_end(run) %></td></tr>
     <% end %>
   </tbody></table></div>

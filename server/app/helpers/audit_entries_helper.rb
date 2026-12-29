@@ -186,6 +186,7 @@ module AuditEntriesHelper
     "simulated_hosts" => [ "Simulated hosts", true ],
     "data" => [ "Data", false ],
     "minutes" => [ "Minutes", true ],
+    "arrival" => [ "Hosts come online", false ],
     **TASK_LIMIT_NAMES.transform_values { |label| [ label, true ] },
     **SETTING_NAMES.keys.index_with { [ "Minutes", true ] },
     **INTERVAL_SETTING_NAMES.keys.index_with { [ "Seconds", true ] }

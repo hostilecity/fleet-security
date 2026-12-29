@@ -26,8 +26,8 @@ until_true() {
 }
 is() { [ "$(last state)" = "$1" ]; }
 has_hosts() { [ "$(last hosts_done)" -ge "$1" ]; }
-start() { # start HOSTS DATA: as the operator does
-  contains "a test of $1 $2 hosts starts" "Setting up" "$(operator "start $1 $2 60")"
+start() { # start HOSTS DATA [ARRIVAL]: as the operator does
+  contains "a test of $1 $2 hosts starts" "Setting up" "$(operator "start $1 $2 60 ${3:-gradual}")"
 }
 # The supervisor's process on the runner: Docker's own init is beside it.
 # The first of the two started the other, its watchdog.
@@ -108,11 +108,21 @@ wait "$probe_pid"
 echo "set-up of $hosts realistic hosts: $((SECONDS - began)) s, $(in_test du -sh /data/load-test | cut -f1) of disk"
 echo "the real server's answers before, and during the set-up:"
 cat "$RUNNER_TEMP/probe-before" "$RUNNER_TEMP/probe-during"
-expect "they are all there, offline, half of them Ubuntu" "$hosts $hosts $((hosts / 2))" \
-  "$(simulated "SELECT count(*) FROM hosts WHERE name LIKE 'sim-%'") $(simulated "SELECT count(*) FROM host_liveness WHERE liveness_status = 'offline'") $(simulated "SELECT count(*) FROM host_inventories WHERE stable #>> '{os,id}' = 'ubuntu'")"
+expect "they are all there, half of them Ubuntu" "$hosts $((hosts / 2))" \
+  "$(simulated "SELECT count(*) FROM hosts WHERE name LIKE 'sim-%'") $(simulated "SELECT count(*) FROM host_inventories WHERE stable #>> '{os,id}' = 'ubuntu'")"
 expect "with about 4,450 findings each" yes "$(simulated "SELECT CASE WHEN count(*) BETWEEN $hosts * 4400 AND $hosts * 4500 THEN 'yes' ELSE count(*)::text END FROM vulnerability_findings")"
 expect "PostgreSQL writes as safely as the real one again" "on on on" "$(simulated "SHOW fsync") $(simulated "SHOW full_page_writes") $(simulated "SHOW synchronous_commit")"
-contains "the page shows them" " simulated hosts" "$(operator page)"
+
+echo "-- their agents bring them online (AC-5.1)"
+all_online() { [ "$(last hosts_online)" = "$hosts" ]; }
+until_true 120 "every host is online" all_online
+contains "the page says so" "All $hosts hosts are online" "$(operator page)"
+sleep 120
+expect "two minutes later none was lost, and every request was answered in time" "$hosts $hosts f f" "$(last hosts_online) $(last lowest_online) $(last fell_behind) $(last own_limit)"
+echo "requests a second due and answered, 95% within (ms): $(last requests_due) $(last requests_answered) $(last response_ms); memory $(docker stats --no-stream --format '{{.MemUsage}}' "$test"); load $(cut -d' ' -f1-3 /proc/loadavg)"
+expect "as many requests as real hosts would send" yes "$(last "CASE WHEN requests_due BETWEEN hosts * 0.019 AND hosts * 0.023 THEN 'yes' ELSE requests_due::text END")"
+sent() { simulated "SELECT count(*) > 0 FROM $1_report_receipts WHERE received_at > now() - interval '3 minutes'"; }
+expect "they sent reports of each kind" "t t t" "$(sent inventory) $(sent config) $(sent package)"
 
 echo "== the simulated fleet in its own dashboard (AC-5.3), signed in as an operator"
 site="https://$DASHBOARD:$DEPLOY_HTTPS_PORT"
@@ -126,7 +136,8 @@ expect "signed out, it asks for a sign-in" "302 $site/sign_in" "$(curl -sk --res
 expect "nothing but a GET is passed on" "404 404 404" "$(fleet_code -X POST "$site/load-test/fleet/hosts") $(fleet_code -X DELETE "$site/load-test/fleet/hosts/1") $(fleet_code -X PATCH "$site/load-test/fleet/settings")"
 expect "no way out of it" "404 404 404" "$(fleet_code "$site/load-test/fleet/../fleet/../settings") $(fleet_code "$site/load-test/fleet/%2e%2e/settings") $(fleet_code "$site/load-test/fleet/..%2fsettings")"
 contains "a page that changes things is not available" "Not available in the simulated fleet" "$(fleet "$site/load-test/fleet/settings")"
-expect "the copy has no port, only its two sockets" "" "$(in_test sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '$4 == "0A"')"
+expect "the copy listens on its loopback only, for the agents" "127.0.0.1:3443" "$(in_test sh -c 'cat /proc/net/tcp /proc/net/tcp6' | awk '$4 == "0A" { print $2 }' | sed 's/^0100007F:0D73$/127.0.0.1:3443/' | sort -u | xargs)"
+contains "the simulated dashboard shows them online" "$hosts Online" "$(fleet "$site/load-test/fleet/" | sed -e 's/<[^>]*>/ /g' | xargs -0 | tr -s ' \n' ' ')"
 echo "-- in a browser"
 # shellcheck disable=SC2016 # expanded in the container
 puma='for p in /proc/[0-9]*; do if grep -qa "^puma" "$p/cmdline"; then kill "-$0" "${p#/proc/}"; fi; done'
@@ -138,6 +149,7 @@ in_browser() { # in_browser usual|hostile
 }
 in_browser usual # which stops the test at its end
 ended operator "stopped on request"
+contains "the summary says what was seen: the copy was held up by this check for a while" "This server did not keep up with $hosts hosts They stayed online, but not every request was answered in time." "$(operator page-of-last | sed 's/hostsThey/hosts They/')"
 
 echo "== a copy that has been taken over"
 start 50 light
@@ -167,6 +179,18 @@ expect "a link in the socket's place is not followed" 503 "$(fleet_code "$site/l
 contains "the operator stops it" "Stopping" "$(operator stop)"
 ended operator "a copy taken over"
 contains "the tab lists it" "Previous tests" "$(operator page)"
+
+echo "== hosts that stay offline"
+start 50 light offline
+until_true 120 "it runs" is running
+until_true 60 "its dashboard opens" opens
+sleep 10
+expect "no agents and no jobs run" "" "$(docker top "$test" -o pid,args | grep -E 'load-test-agents|solid-queue|bin/jobs' || true)"
+expect "every host is offline" "50 0" "$(simulated "SELECT count(*), count(*) FILTER (WHERE liveness_status = 'online') FROM host_liveness JOIN hosts ON hosts.id = host_id WHERE name LIKE 'sim-%'" | tr '|' ' ')"
+contains "the page says so" "50 simulated hosts They stay offline." "$(operator page | sed 's/hostsThey/hosts They/')"
+operator stop > /dev/null
+ended operator "one with hosts that stay offline"
+contains "so does the summary, and nothing of a limit" "50 of 50 hosts made" "$(operator page-of-last)"
 
 echo "== stopped in the middle of the set-up"
 start 300 realistic
@@ -223,7 +247,7 @@ docker pause fleet-cmdb > /dev/null # it takes connections and does not answer, 
 until_true 20 "the test ends without being told" in_test sh -c '! [ -e /data/load-test ]'
 docker unpause fleet-cmdb > /dev/null
 ended slow "the real server slow"
-contains "the page says so" "Stopped automatically: your real server was slowing down. At " "$(docker exec -i -e "LOAD_TEST_DO=page" fleet-cmdb bin/rails runner - < <(sed "s#open.call(\"/load-test\")#open.call(\"/load-test/runs/$(last id)\")#" ops/test/load-test-operator.rb) 2> /dev/null | sed 's/down\.At/down. At/')"
+contains "the page says so" "Stopped automatically: your real server was slowing down. At " "$(operator page-of-last | sed 's/down\.At/down. At/')"
 
 echo "== a check that never returns"
 # Stand-ins for du, which measures the disk, and for timeout, which would end it: each hangs while its file in /tmp is there.

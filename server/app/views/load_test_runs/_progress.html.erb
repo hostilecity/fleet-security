@@ -3,7 +3,7 @@
   <% if run.state != was %>
     <p class="muted" data-controller="refresh-after" data-refresh-after-seconds-value="0">One moment.</p>
   <% else %>
-    <div data-controller="evaluation-progress" data-evaluation-progress-url-value="<%= progress_load_test_run_path(run, was: run.state) %>" data-evaluation-progress-seconds-value="3">
+    <div data-controller="evaluation-progress" data-evaluation-progress-url-value="<%= progress_load_test_run_path(run, was: run.state) %>" data-evaluation-progress-seconds-value="2">
       <% if !check_in&.answering? %>
         <%= render "load_tests/not_answering", check_in: %>
       <% elsif run.stopping? && check_in.report["left_bytes"] %>
@@ -12,8 +12,20 @@
         <section class="sheet progress-card" aria-labelledby="stopping"><h2 id="stopping">Removing the simulated fleet</h2>
           <progress aria-labelledby="stopping">Working</progress><p class="count"><span class="muted">This takes a few seconds.</span></p></section>
       <% else %>
-        <% if run.state == "running" %>
-          <div class="answer"><span class="big"><%= pluralize(number_with_delimiter(run.hosts_done), "simulated host") %></span><span class="detail">They are all offline: this version does not bring them online yet.</span></div>
+        <% if run.state == "running" && run.offline? %>
+          <div class="answer"><span class="big"><%= pluralize(number_with_delimiter(run.hosts_done), "simulated host") %></span><span class="detail">They stay offline.</span></div>
+        <% elsif run.state == "running" %>
+          <% headline, detail = load_test_now(run) %>
+          <div class="answer"><span class="big"><%= headline %></span><span class="detail"><%= detail %></span></div>
+          <div class="figures">
+            <div class="figure"><span class="label">Asked for</span><span class="big"><%= number_with_delimiter(run.hosts) %></span><span class="detail">of <%= pluralize(number_with_delimiter(run.hosts), "host") %></span></div>
+            <div class="figure"><span class="label">Requests answered</span>
+              <% if run.requests_answered %><span class="big"><%= load_test_a_second(run.requests_answered) %></span><span class="detail"><%= run.requests_answered < run.requests_due ? "of #{load_test_number(run.requests_due)} that are due" : "all that are due" %></span>
+              <% else %><span class="detail">Not measured yet</span><% end %></div>
+            <div class="figure"><span class="label">Response time</span>
+              <% if run.response_ms %><span class="big"><%= number_with_delimiter(run.response_ms) %> ms</span><span class="detail">95% are faster</span><% else %><span class="detail">Not measured yet</span><% end %></div>
+            <div class="figure"><span class="label">Disk used</span><span class="big"><%= number_to_human_size(run.disk_used_bytes.to_i) %></span><span class="detail"><%= number_to_human_size(check_in.report["disk_free_bytes"]) %> free</span></div>
+          </div>
         <% else %>
           <section class="sheet progress-card" aria-labelledby="setting_up"><h2 id="setting_up">Creating the simulated fleet</h2>
             <progress max="<%= run.hosts %>" value="<%= run.hosts_done %>" aria-labelledby="setting_up"><%= run.hosts_done * 100 / run.hosts %>%</progress>

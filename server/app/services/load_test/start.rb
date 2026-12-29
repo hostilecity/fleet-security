@@ -4,13 +4,14 @@ module LoadTest
     # An impossible choice of settings, which the page never offers.
     BadSettings = Class.new(StandardError)
 
-    attr_reader :hosts, :data, :minutes
+    attr_reader :hosts, :data, :minutes, :arrival
 
-    def initialize(check_in, hosts: 300, data: Limits::DATA.first, minutes: Limits::MINUTES.first)
+    def initialize(check_in, hosts: 300, data: Limits::DATA.first, minutes: Limits::MINUTES.first, arrival: Limits::ARRIVALS.first)
       @check_in = check_in
       @hosts = Integer(hosts.to_s, 10, exception: false)
       @data = data.to_s
       @minutes = Integer(minutes.to_s, 10, exception: false)
+      @arrival = arrival.to_s
     end
 
     # Why it cannot start, or nil: :not_ready, :hosts, :resized, :too_small, :disk or :memory.
@@ -26,13 +27,13 @@ module LoadTest
 
     # The run, or nil when it is refused or another one started at the same moment.
     def call(operator:)
-      raise BadSettings unless Limits::DATA.include?(data) && Limits::MINUTES.include?(minutes)
+      raise BadSettings unless Limits::DATA.include?(data) && Limits::MINUTES.include?(minutes) && Limits::ARRIVALS.include?(arrival)
       return if refused
 
       LoadTestRun.transaction do
-        run = LoadTestRun.create!(hosts:, data:, minutes:, started_by: operator, sizing: report.slice("cores", "memory_bytes", "limit_bytes").merge(RealServer.settings.as_json),
+        run = LoadTestRun.create!(hosts:, data:, minutes:, arrival:, started_by: operator, sizing: report.slice("cores", "memory_bytes", "limit_bytes").merge(RealServer.settings.as_json),
                                   online_at_start: RealServer.online_hosts, failing_at_start: RealServer.failing)
-        Audit.record(actor: operator, action: Audit::Actions::LOAD_TEST_STARTED, target: run, changes: { simulated_hosts: hosts, data:, minutes: })
+        Audit.record(actor: operator, action: Audit::Actions::LOAD_TEST_STARTED, target: run, changes: { simulated_hosts: hosts, data:, minutes:, arrival: })
         run
       end
     rescue ActiveRecord::RecordNotUnique
@@ -55,7 +56,10 @@ module LoadTest
     def memory = report["memory_bytes"]
 
     # What a test needs, and a margin for the real server.
-    def memory_needed = Limits.memory_needed(RealServer.web_processes) + Limits::MEMORY_MARGIN
+    def memory_needed = Limits.memory_needed(arrival, RealServer.web_processes, ProcessSizing.job_processes) + Limits::MEMORY_MARGIN
+
+    # The least memory a server should have for it.
+    def smallest_server = Limits::SMALLEST_SERVER.fetch(arrival)
 
     def setup_seconds = Limits.setup_seconds(hosts, data)
 

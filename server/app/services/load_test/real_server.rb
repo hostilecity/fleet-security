@@ -15,9 +15,13 @@ module LoadTest
         job_processes: ProcessSizing.job_processes, job_threads: ProcessSizing.job_threads,
         realtime_threads: ProcessSizing.realtime_threads, evaluation_threads: ProcessSizing.evaluation_threads,
         liveness_seconds: Setting.liveness_thresholds.transform_values(&:to_i),
+        poll_seconds: Setting.get("tasks.poll_seconds"),
         agent_intervals: Setting.agent_intervals # only those set: agents have their own defaults
       }
     end
+
+    # How often each host reports that it is there. Agents have their own default.
+    def heartbeat_seconds = Setting.agent_intervals.symbolize_keys.fetch(:heartbeat_seconds, 60)
 
     # The number Puma runs, never "auto". 0 is Puma's single mode, which is one process.
     def web_processes = [ Puma.cli_config&.options&.fetch(:workers, 0).to_i, 1 ].max

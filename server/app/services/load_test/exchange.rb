@@ -74,7 +74,8 @@ module LoadTest
     def progress(run)
       run.assign_attributes(updated_at: Time.current, **@report.slice(:hosts_done, :disk_used_bytes))
       run.state = @report[:state] unless run.end_reason
-      run.running_at ||= Time.current if run.state == "running"
+      run.begin!(RealServer.heartbeat_seconds) if run.state == "running"
+      run.measured(@report) unless run.end_reason
       run.save!
     end
 
@@ -86,6 +87,6 @@ module LoadTest
       end
     end
 
-    def go(run) = { command: "run", run: { id: run.id, hosts: run.hosts, data: run.data, minutes: run.minutes } }
+    def go(run) = { command: "run", run: { id: run.id, hosts: run.hosts, data: run.data, minutes: run.minutes, arrival: run.arrival } }
   end
 end
