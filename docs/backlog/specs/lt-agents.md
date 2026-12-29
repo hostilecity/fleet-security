@@ -6,6 +6,13 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 **What the owner gets:** the first whole test. Up to 1,000 hosts come online, the tab shows how the server copes, and a summary stays.
 
+## Hosts come online
+
+A choice on the start form (the owner, 2026-12-28), kept with the run (`arrival`):
+
+- **Gradually,** the default: the agents below run.
+- **Stay offline:** the filled fleet and its dashboard alone, as before this issue, with no agents, no jobs and no agent API. Nothing is measured, so the page and the summary say nothing of the server. A test from before the choice counts as this.
+
 ## The agents
 
 - `lib/load_test/agents.rb`, plain Ruby without Rails: one process, enough for 10,000 active hosts. LT-LIMIT adds more.
@@ -36,7 +43,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 ## Test notes
 
 - Specs over a fake clock for what is due, dropped, and late by whose fault. Bodies validate against the schemas.
-- **Deploy CI:** 300 hosts online within 2 minutes, none lost for 2 more, then LT-FILL's checks.
+- **Deploy CI:** 300 hosts online within 2 minutes, none lost for 2 more, then LT-FILL's checks. 50 that stay offline: no agent and no job process, and every host offline.
 
 ## Open questions
 

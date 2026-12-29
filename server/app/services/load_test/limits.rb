@@ -7,6 +7,7 @@ module LoadTest
     HOSTS = 1..1_000 # the sizes built so far
     DATA = %w[realistic light].freeze
     MINUTES = [ 60, 240 ].freeze
+    ARRIVALS = %w[gradual offline].freeze # how the hosts come online; offline: no agents run, and no jobs
 
     DISK_RESERVE = 10 * GB
     DISK_OVERRUN = 1.5
@@ -15,9 +16,11 @@ module LoadTest
     # processes (2 cores, PostgreSQL 16). It is almost half as much again. Each further web process is 150 MB, and gets 200.
     # So does each further job process.
     MEMORY_NEEDED = 5 * GB / 2
+    # Without agents and jobs the same took 0.9 GB.
+    MEMORY_NEEDED_OFFLINE = 3 * GB / 2
     MEMORY_PROCESS = 200 * MB
     MEMORY_MARGIN = 1 * GB     # kept for the real server when one starts
-    SMALLEST_SERVER = 6 * GB
+    SMALLEST_SERVER = { "gradual" => 6 * GB, "offline" => 4 * GB }.freeze
     SLOW_SECONDS = 1
     SLOW_ANSWERS = 3
     UNANSWERED_SECONDS = 30
@@ -31,8 +34,14 @@ module LoadTest
 
     def disk_per_host(data) = data == "light" ? 32 * 1024 : 2 * MB
 
-    # What a test may use. Its copy runs as many web and job processes as the real server.
-    def memory_needed(web_processes, job_processes) = MEMORY_NEEDED + (([ web_processes - 2, 0 ].max + job_processes - 1) * MEMORY_PROCESS)
+    # What a test may use. Its copy runs as many web and job processes as the real server, and no job
+    # process when the hosts stay offline.
+    def memory_needed(arrival, web_processes, job_processes)
+      more = [ web_processes - 2, 0 ].max
+      return MEMORY_NEEDED_OFFLINE + (more * MEMORY_PROCESS) if arrival == "offline"
+
+      MEMORY_NEEDED + ((more + job_processes - 1) * MEMORY_PROCESS)
+    end
 
     def disk_needed(hosts, data) = GB + (hosts * disk_per_host(data))
 

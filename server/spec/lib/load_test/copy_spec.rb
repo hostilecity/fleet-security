@@ -82,6 +82,15 @@ RSpec.describe LoadTest::Copy do
       expect(ended).to eq(:postgres)
     end
 
+    it "starts the dashboard alone when the hosts stay offline" do
+      copy = described_class.new(hosts: 300, data: "light", arrival: "offline", server:)
+      allow(copy).to receive(:run)
+      copy.send(:serve)
+      expect(copy).to have_received(:run).once.with(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{LoadTest::SimulatedPage::SOCKET}")
+      File.write("#{dir}/numbers.json", '{"requests_due":6.1}')
+      expect(copy.numbers).to eq({})
+    end
+
     it "names a fill that failed" do
       running(:fill, "exit 1")
       ended = nil

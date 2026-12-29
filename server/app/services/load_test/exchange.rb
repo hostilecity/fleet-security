@@ -87,6 +87,6 @@ module LoadTest
       end
     end
 
-    def go(run) = { command: "run", run: { id: run.id, hosts: run.hosts, data: run.data, minutes: run.minutes } }
+    def go(run) = { command: "run", run: { id: run.id, hosts: run.hosts, data: run.data, minutes: run.minutes, arrival: run.arrival } }
   end
 end

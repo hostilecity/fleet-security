@@ -13,6 +13,9 @@ class LoadTestRun < ApplicationRecord
 
   def stopping? = state == "stopping"
 
+  # No agents run, so nothing is measured.
+  def offline? = arrival == "offline"
+
   # It ends for this reason; the first one counts.
   def stop!(reason, at: Time.current, figure: nil, by: nil)
     return if end_reason
@@ -36,7 +39,7 @@ class LoadTestRun < ApplicationRecord
   # The last minute's numbers, and what they mean for the summary.
   def measured(report)
     figures = report.slice(:hosts_online, :requests_due, :requests_answered, :response_ms)
-    return if figures.empty? || online_due_at.nil?
+    return if figures.empty? || online_due_at.nil? || offline?
 
     # One that is missing was not measured in this minute, so the last one no longer counts.
     assign_attributes(requests_due: nil, requests_answered: nil, response_ms: nil, **figures)

@@ -26,8 +26,8 @@ until_true() {
 }
 is() { [ "$(last state)" = "$1" ]; }
 has_hosts() { [ "$(last hosts_done)" -ge "$1" ]; }
-start() { # start HOSTS DATA: as the operator does
-  contains "a test of $1 $2 hosts starts" "Setting up" "$(operator "start $1 $2 60")"
+start() { # start HOSTS DATA [ARRIVAL]: as the operator does
+  contains "a test of $1 $2 hosts starts" "Setting up" "$(operator "start $1 $2 60 ${3:-gradual}")"
 }
 # The supervisor's process on the runner: Docker's own init is beside it.
 # The first of the two started the other, its watchdog.
@@ -179,6 +179,18 @@ expect "a link in the socket's place is not followed" 503 "$(fleet_code "$site/l
 contains "the operator stops it" "Stopping" "$(operator stop)"
 ended operator "a copy taken over"
 contains "the tab lists it" "Previous tests" "$(operator page)"
+
+echo "== hosts that stay offline"
+start 50 light offline
+until_true 120 "it runs" is running
+until_true 60 "its dashboard opens" opens
+sleep 10
+expect "no agents and no jobs run" "" "$(docker top "$test" -o pid,args | grep -E 'load-test-agents|solid-queue|bin/jobs' || true)"
+expect "every host is offline" "50 0" "$(simulated "SELECT count(*), count(*) FILTER (WHERE liveness_status = 'online') FROM host_liveness JOIN hosts ON hosts.id = host_id WHERE name LIKE 'sim-%'" | tr '|' ' ')"
+contains "the page says so" "50 simulated hosts They stay offline." "$(operator page | sed 's/hostsThey/hosts They/')"
+operator stop > /dev/null
+ended operator "one with hosts that stay offline"
+contains "so does the summary, and nothing of a limit" "50 of 50 hosts made" "$(operator page-of-last)"
 
 echo "== stopped in the middle of the set-up"
 start 300 realistic

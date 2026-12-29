@@ -8,7 +8,8 @@ require_relative "paths"
 module LoadTest
   # A test's own processes: a PostgreSQL server, the fill (bin/load-test-fill), and once that is done a copy of the server
   # with as many processes and threads as the real one (server:): the web server, which has the dashboard that shows the
-  # hosts (LoadTest::ReadOnly) and the agent API, and the job workers. Then the simulated agents. They are the
+  # hosts (LoadTest::ReadOnly) and the agent API, and the job workers. Then the simulated agents. When
+  # the hosts stay offline, there is the dashboard alone. They are the
   # supervisor's children, all in the one container, and every file of theirs but the dashboard's socket is in the test's
   # folder. Nothing here ends them: a test ends by the supervisor's exit, with which the kernel ends every process in the
   # container.
@@ -38,9 +39,10 @@ module LoadTest
     # Whether the hosts are all there.
     attr_reader :filled
 
-    def initialize(hosts:, data:, server:)
+    def initialize(hosts:, data:, server:, arrival: "gradual")
       @hosts = hosts
       @data = data
+      @offline = arrival == "offline"
       @server = server
       @processes = {}
     end
@@ -94,6 +96,8 @@ module LoadTest
 
     # What came of the agents' requests in the last minute (AgentNumbers), and how many hosts are online.
     def numbers
+      return {} if @offline
+
       online, status = Open3.capture2(settings, "timeout", "--signal=KILL", "2", "psql", "--username=cmdb", "--dbname=cmdb_production", "--no-psqlrc", "-Atc", ONLINE, err: File::NULL)
       { **(status.success? ? { hosts_online: online.to_i } : {}), **JSON.parse(File.read(Paths::NUMBERS), symbolize_names: true) }
     rescue SystemCallError, JSON::ParserError # none yet
@@ -104,6 +108,8 @@ module LoadTest
 
     # The agent API only on the loopback. Command-line listeners replace those of config/puma.rb.
     def serve
+      return run(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{Paths::PAGES}") if @offline
+
       make_certificate
       run(:web, "bundle", "exec", "puma", "--config", "config/puma.rb", "--bind", "unix://#{Paths::PAGES}",
           "--bind", "ssl://#{LISTEN}?cert=#{Paths::CERTIFICATE}&key=#{Paths::KEY}&no_tlsv1=true&no_tlsv1_1=true&verify_mode=none")

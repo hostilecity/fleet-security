@@ -41,7 +41,7 @@ class LoadTestsController < ApplicationController
 
   # "Other" takes its number from a field of its own.
   def start_from_settings
-    settings = params.permit(:hosts, :other_hosts, :data, :minutes).to_h.symbolize_keys.compact_blank
+    settings = params.permit(:hosts, :other_hosts, :data, :minutes, :arrival).to_h.symbolize_keys.compact_blank
     other = settings.delete(:other_hosts)
     settings[:hosts] = other.to_s if settings[:hosts] == "other"
     LoadTest::Start.new(@check_in, **settings)

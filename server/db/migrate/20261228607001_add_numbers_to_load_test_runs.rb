@@ -13,5 +13,9 @@ class AddNumbersToLoadTestRuns < ActiveRecord::Migration[8.1]
       t.boolean :fell_behind, null: false, default: false # under 99% answered in time, in some minute after all were or should have been online
       t.boolean :own_limit, null: false, default: false # the simulated agents could not send on time
     end
+    # The tests before had no agents. A new one has, unless it says otherwise.
+    add_column :load_test_runs, :arrival, :string, null: false, default: "offline"
+    change_column_default :load_test_runs, :arrival, from: "offline", to: "gradual"
+    add_check_constraint :load_test_runs, "arrival IN ('gradual', 'offline')", name: "load_test_runs_arrival_valid"
   end
 end

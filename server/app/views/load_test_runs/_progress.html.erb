@@ -12,7 +12,9 @@
         <section class="sheet progress-card" aria-labelledby="stopping"><h2 id="stopping">Removing the simulated fleet</h2>
           <progress aria-labelledby="stopping">Working</progress><p class="count"><span class="muted">This takes a few seconds.</span></p></section>
       <% else %>
-        <% if run.state == "running" %>
+        <% if run.state == "running" && run.offline? %>
+          <div class="answer"><span class="big"><%= pluralize(number_with_delimiter(run.hosts_done), "simulated host") %></span><span class="detail">They stay offline.</span></div>
+        <% elsif run.state == "running" %>
           <% headline, detail = load_test_now(run) %>
           <div class="answer"><span class="big"><%= headline %></span><span class="detail"><%= detail %></span></div>
           <div class="figures">

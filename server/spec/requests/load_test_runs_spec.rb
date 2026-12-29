@@ -19,7 +19,7 @@ RSpec.describe "Load test page", type: :request do
     checked_in
     run = load_test_run(state: "setting_up", hosts_done: 100, online_at_start: 14, created_at: 30.seconds.ago)
     get "/load-test/runs/#{run.id}"
-    expect(text(".run-line")).to eq("Setting up 300 hostsRealistic data")
+    expect(text(".run-line")).to eq("Setting up 300 hostsRealistic dataHosts come online gradually")
     expect(text("turbo-frame")).to eq("Creating the simulated fleet 33% 100 of 300 hosts1 minute left The hour starts when this is done. Your real serverNormal Answers in 21 ms 14 of 14 hosts online"
       .sub("1 minute left", "About 1 minute left"))
     expect(page.at_css("form[action='/load-test/runs/#{run.id}/stop']").text).to eq("Stop test")
@@ -70,7 +70,7 @@ RSpec.describe "Load test page", type: :request do
       get "/load-test/runs/#{run.id}"
       sign_in_operator if response.redirect?
       get "/load-test/runs/#{run.id}"
-      expect(text(".run-line")).to eq("Running 300 hostsRealistic data Started 9 minutes agoStops at 15:05 UTC")
+      expect(text(".run-line")).to eq("Running 300 hostsRealistic dataHosts come online gradually Started 9 minutes agoStops at 15:05 UTC")
       expect(text("turbo-frame")).to start_with("0 hosts onlineThe server is not keeping up. Asked for300of 300 hosts Requests answered Not measured yet Response time Not measured yet").and include("Normal Answers in 21 ms")
       expect(page.at_css(".actions a").then { |link| [ link.text, link["href"] ] }).to eq([ "Open the simulated fleet", "/load-test/fleet" ])
     end
@@ -106,6 +106,15 @@ RSpec.describe "Load test page", type: :request do
     expect(page.css(".figure").map { |figure| figure.text.squish }).to include("Requests answered 0 a secondof 6.1 that are due", "Response time Not measured yet")
   end
 
+  it "shows only that the hosts are there when they stay offline" do
+    checked_in
+    run = load_test_run(state: "running", hosts_done: 300, running_at: 10.minutes.ago, online_due_at: 8.minutes.ago, arrival: "offline")
+    get "/load-test/runs/#{run.id}"
+    expect(text(".run-line")).to include("Hosts stay offline")
+    expect(text("turbo-frame")).to eq("300 simulated hostsThey stay offline. Your real serverNormal Answers in 21 ms")
+    expect(page.at_css(".actions a")["href"]).to eq("/load-test/fleet")
+  end
+
   it "stops on request, once, and says so until the container has started afresh" do
     checked_in
     run = load_test_run(state: "running", running_at: Time.current)
@@ -113,7 +122,7 @@ RSpec.describe "Load test page", type: :request do
     expect(response).to redirect_to("/load-test/runs/#{run.id}")
     expect(run.reload).to have_attributes(state: "stopping", end_reason: "operator", stopped_by: operator)
     follow_redirect!
-    expect(text(".run-line")).to eq("Stopping 300 hostsRealistic data")
+    expect(text(".run-line")).to eq("Stopping 300 hostsRealistic dataHosts come online gradually")
     expect(text("turbo-frame")).to eq("Removing the simulated fleet WorkingThis takes a few seconds.")
     expect(page.at_css("form[action$='/stop']")).to be_nil
     post "/load-test/runs/#{run.id}/stop"
@@ -155,7 +164,7 @@ RSpec.describe "Load test page", type: :request do
       run = finished("operator", stopped_by: operator)
       get "/load-test/runs/#{run.id}"
       expect(text).to end_with("Load test of 300 hosts2027-01-01 10:40 UTC New test 300 of 300 hosts madeThe simulated fleet has been removed. EndedStopped by #{operator.display_name} " \
-                         "Lasted9 minutes DataRealistic Disk used1.6 GB, now free Started by#{load_test_operator.display_name}")
+                         "Lasted9 minutes DataRealistic Hosts come onlineGradually Disk used1.6 GB, now free Started by#{load_test_operator.display_name}")
       get "/load-test/runs/#{finished('time', disk_used_bytes: nil).id}"
       expect(text).to include("EndedTime limit").and not_include("Disk used")
       expect(page.at_css("[role=alert]")).to be_nil
@@ -199,6 +208,17 @@ RSpec.describe "Load test page", type: :request do
         get "/load-test"
         expect(text("table.past tbody tr:first-child td[data-label='Kept online']")).to eq("Not found")
       end
+    end
+
+    it "says nothing of the server when the hosts stayed offline" do
+      run = finished("time", arrival: "offline")
+      get "/load-test/runs/#{run.id}"
+      expect([ text(".answer .big"), text(".answer .detail") ]).to eq([ "300 of 300 hosts made", "The simulated fleet has been removed." ])
+      expect(text(".facts")).to include("Hosts come onlineStay offline")
+      expect(text).not_to match(/limit is|not found|keep up/i)
+      checked_in
+      get "/load-test"
+      expect(text("table.past tbody tr:first-child td[data-label='Kept online']")).to eq("Stayed offline")
     end
 
     it "says how many requests were due when not all were answered" do

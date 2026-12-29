@@ -11,7 +11,7 @@ RSpec.describe LoadTest::Start do
     expect(run).to have_attributes(hosts: 300, data: "realistic", minutes: 60, state: "requested", started_by: load_test_operator, online_at_start: 0)
     expect(run.sizing).to include("cores" => 4, "memory_bytes" => 16.gigabytes, "limit_bytes" => 8.gigabytes, "web_processes" => 1)
     expect(AuditEntry.where(action: "load_test.started").sole).to have_attributes(actor_id: load_test_operator.id, target_type: "LoadTestRun", target_id: run.id,
-                                                                                  changeset: { "simulated_hosts" => 300, "data" => "realistic", "minutes" => 60 })
+                                                                                  changeset: { "simulated_hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual" })
   end
 
   it "remembers what already failed, and the hosts online" do
@@ -39,6 +39,11 @@ RSpec.describe LoadTest::Start do
       allow(ProcessSizing).to receive(:job_processes).and_return(jobs)
       expect(start({}).memory_needed).to eq(3.5.gigabytes + more)
     end
+    # No agents and no jobs when the hosts stay offline.
+    allow(LoadTest::RealServer).to receive(:web_processes).and_return(4)
+    offline = start({ memory_free_bytes: 2.5.gigabytes.to_i + 400.megabytes - 1 }, arrival: "offline")
+    expect(offline).to have_attributes(refused: :memory, memory_needed: 2.5.gigabytes + 400.megabytes, smallest_server: 4.gigabytes)
+    expect(start({}).smallest_server).to eq(6.gigabytes)
     # Even then the automatic stop at 512 MB is far away: the test may take all it needs.
     expect(LoadTest::Limits::MEMORY_MARGIN).to be >= 2 * LoadTest::Limits::MEMORY_LEFT
   end

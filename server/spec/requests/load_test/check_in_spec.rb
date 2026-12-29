@@ -31,7 +31,7 @@ RSpec.describe "Load test check-in", type: :request do
     allow(LoadTest::RealServer).to receive(:failing).and_return([])
     run = load_test_run
     check_in
-    expect(response.parsed_body).to include("command" => "run", "run" => { "id" => run.id, "hosts" => 300, "data" => "realistic", "minutes" => 60 })
+    expect(response.parsed_body).to include("command" => "run", "run" => { "id" => run.id, "hosts" => 300, "data" => "realistic", "minutes" => 60, "arrival" => "gradual" })
     check_in(report.merge(state: "setting_up", run: run.id, hosts_done: 0, disk_used_bytes: 0, answer_ms: 12).to_json)
     expect(run.reload.state).to eq("setting_up")
     check_in(report.merge(ended: { run: run.id, reason: "disk", at: Time.current.to_i, figure: 5 }).to_json)

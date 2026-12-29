@@ -48,8 +48,8 @@ RSpec.describe "Load test tab", type: :request do
       it "offers 300 realistic hosts for an hour, sizes up to 1,000, and says what the test needs" do
         checked_in
         get "/load-test"
-        expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "Other", "Realistic", "Light", "1 hour", "4 hours" ])
-        expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[300 realistic 60])
+        expect(page.css("fieldset label").map { |label| label.text.squish }).to eq([ "300", "1,000", "Other", "Realistic", "Light", "Gradually", "Stay offline", "1 hour", "4 hours" ])
+        expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[300 realistic gradual 60])
         expect(page.at_css("input[type=number]").to_h).to include("min" => "1", "max" => "1000")
         expect(page.at_css(".need").text.squish).to eq("Disk 1.59 GB of 64 GB freeSet-up about 2 minutes")
         expect(page.at_css("button[type=submit].btn")["aria-disabled"]).to be_nil
@@ -76,15 +76,23 @@ RSpec.describe "Load test tab", type: :request do
         expect(LoadTestRun.count).to eq(1)
       end
 
+      it "starts one whose hosts stay offline" do
+        checked_in(memory_free_bytes: 2.5.gigabytes.to_i)
+        post "/load-test", params: { hosts: "300", data: "light", minutes: "60" }
+        expect(LoadTestRun.count).to eq(0)
+        post "/load-test", params: { hosts: "300", data: "light", minutes: "60", arrival: "offline" }
+        expect(LoadTestRun.sole).to be_offline
+      end
+
       it "refuses what the disk cannot take, with what would fit" do
         checked_in(disk_free_bytes: 11.gigabytes + 100.megabytes)
-        post "/load-test", params: { hosts: "300", data: "realistic", minutes: "60" }
+        post "/load-test", params: { hosts: "300", data: "realistic", minutes: "60", arrival: "offline" }
         expect(response).to have_http_status(:unprocessable_content)
         expect(LoadTestRun.count).to eq(0)
         expect(page.at_css(".need[role=alert]").text.squish).to eq("Not enough disk. 300 hosts with realistic data need 1.59 GB. This test can use 1.1 GB. Use light data (1.01 GB) Use 50 hosts")
         expect(page.at_css("button[type=submit].btn")["aria-disabled"]).to eq("true")
         get page.css(".need a").last["href"]
-        expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[other realistic 60])
+        expect(page.css("input[checked]").map { |input| input["value"] }).to eq(%w[other realistic offline 60])
         expect(page.at_css("input[type=number]")["value"]).to eq("50")
         checked_in(disk_free_bytes: 9.gigabytes)
         get "/load-test"
@@ -98,14 +106,18 @@ RSpec.describe "Load test tab", type: :request do
         checked_in(memory_bytes: 2.gigabytes, deploy_memory_bytes: 2.gigabytes)
         get "/load-test"
         expect(page.at_css(".need").text.squish).to eq("This server has too little memory for a test. It has 2 GB. Give it at least 6 GB, then run the Deploy workflow.")
+        get "/load-test", params: { arrival: "offline" }
+        expect(page.at_css(".need").text.squish).to include("Give it at least 4 GB")
         checked_in(cores: 8)
         get "/load-test"
         expect(page.at_css(".need").text.squish).to eq("This server's size has changed. Run the Deploy workflow, so that load testing knows its new size.")
         checked_in
         post "/load-test", params: { hosts: "other", other_hosts: "5000", data: "light", minutes: "60" }
         expect(page.at_css(".need").text.squish).to eq("Choose from 1 to 1,000 hosts.")
-        post "/load-test", params: { hosts: "300", data: "none", minutes: "60" }
-        expect(response).to redirect_to("/load-test")
+        [ { data: "none" }, { arrival: "none" } ].each do |wrong|
+          post "/load-test", params: { hosts: "300", data: "light", minutes: "60", **wrong }
+          expect(response).to redirect_to("/load-test")
+        end
         expect(LoadTestRun.count).to eq(0)
       end
 

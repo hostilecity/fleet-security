@@ -2,6 +2,7 @@
 module LoadTestsHelper
   HOST_CHOICES = [ 300, 1_000 ].freeze
   SLOW_MS = 500
+  ARRIVALS = { "gradual" => "Gradually", "offline" => "Stay offline" }.freeze
   # How a test ended, in the list and the summary.
   ENDS = { "time" => "Time limit", "interrupted" => "Interrupted", "deploy" => "Ended by a deploy" }.freeze
   # Why one stopped by itself: the title, and the sentence with its time (%<at>s) and figures.
@@ -92,6 +93,7 @@ module LoadTestsHelper
 
   # In the list of tests.
   def load_test_kept(run)
+    return "Stayed offline" if run.offline?
     return "None" if run.hosts_online.nil?
 
     hosts = number_with_delimiter(run.hosts)

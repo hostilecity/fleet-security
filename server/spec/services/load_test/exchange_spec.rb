@@ -71,6 +71,12 @@ RSpec.describe LoadTest::Exchange do
       expect(run.reload).to have_attributes(hosts_online: 300, requests_due: nil, requests_answered: nil)
     end
 
+    it "is not taken for a test whose hosts stay offline" do
+      run.update!(arrival: "offline")
+      expect(measured(300, behind: true)).to have_attributes(hosts_online: nil, requests_due: nil, not_kept_up?: false)
+      expect(exchange(run, state: "running")[:run]).to include(arrival: "offline")
+    end
+
     it "is not touched any more once the test ends, by a check-in without numbers, or during the set-up" do
       other = load_test_run(state: "finished", end_reason: "operator", ended_at: Time.current)
       other.measured(hosts_online: 300)
@@ -87,7 +93,7 @@ RSpec.describe LoadTest::Exchange do
 
   before { allow(LoadTest::RealServer).to receive(:failing).and_return([]) }
 
-  def told(run) = { command: "run", run: { id: run.id, hosts: 300, data: "realistic", minutes: 60 } }
+  def told(run) = { command: "run", run: { id: run.id, hosts: 300, data: "realistic", minutes: 60, arrival: "gradual" } }
 
   it "waits when there is no test, and ends one the app does not know" do
     expect(exchange).to eq(command: "wait")
