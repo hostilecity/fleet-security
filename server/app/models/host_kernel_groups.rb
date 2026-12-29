@@ -104,13 +104,13 @@ class HostKernelGroups < HostFindingGroups
     )
     row = "PARTITION BY vulnerability_findings.kernel_release, vulnerability_findings.architecture"
     ranked = VulnerabilityFinding.unscoped.from(placed, :vulnerability_findings).select(
-      Arel.sql("vulnerability_findings.id"), Arel.sql("vulnerability_findings.kernel_release"), Arel.sql("count(*) OVER (#{row}) AS row_findings"),
+      Arel.sql("vulnerability_findings.id"), Arel.sql("vulnerability_findings.kernel_release"), Arel.sql("vulnerability_findings.exploit_rank"), Arel.sql("count(*) OVER (#{row}) AS row_findings"),
       Arel.sql("max(vulnerability_findings.updated_at) OVER (#{row}) AS row_updated_at"),
       Arel.sql("dense_rank() OVER (#{row} ORDER BY exploit_rank, severity_rank, advisory_seen, advisory_key COLLATE \"C\") AS row_rank"),
       Arel.sql("row_number() OVER (#{row}, vulnerability_findings.package, vulnerability_findings.bucket_rule, vulnerability_findings.last_fixed_version ORDER BY vulnerability_findings.id) = 1 AS witness"),
       *FIGURES.map { |name, severity| Arel.sql(VulnerabilityFinding.sanitize_sql([ "count(*) FILTER (WHERE advisory_copy = 1 AND severity = ?) OVER (#{row}) AS #{name}", severity ])) }
     )
     kept = VulnerabilityFinding.unscoped.from(ranked, :vulnerability_findings).where("vulnerability_findings.row_rank <= ? OR vulnerability_findings.witness", [ limit, 1 ].max)
-    VulnerabilityFinding.with_details_of(kept, host_id: @host_id, carry: [ "kernel_release", "row_rank", "row_findings", "row_updated_at", *FIGURES.keys ]).preload(:advisory).to_a
+    VulnerabilityFinding.with_details_of(kept, host_id: @host_id, carry: [ "kernel_release", "row_rank", "exploit_rank", "row_findings", "row_updated_at", *FIGURES.keys ]).preload(:advisory).to_a
   end
 end

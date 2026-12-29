@@ -179,8 +179,11 @@ class HostVulnerabilitiesController < ApplicationController
   end
 
   # What an opened row or section needs of the host (#651), without the tab's header. Asked for as a page (a link opened in a
-  # new tab, or the address kept over a sign-in), it leads to the tab with the same filters.
+  # new tab, or the address kept over a sign-in), it leads to the tab with the same filters. In another format than HTML there
+  # is nothing: 406.
   def load_frame
+    raise ActionController::UnknownFormat unless request.format&.html?
+
     @host = Host.includes(:inventory).find(params[:id])
     load_filters
     return redirect_to(vulnerabilities_host_path(@host, link_params)) unless turbo_frame_request?
@@ -232,11 +235,13 @@ class HostVulnerabilitiesController < ApplicationController
   end
 
   # The exploit rank of the host's findings, or of one package's of them (HostExploitRank): the order of every list, and the
-  # EPSS filter. Open findings only, which are the ones it ranks, unless that filter applies to resolved ones too.
+  # EPSS filter. Open findings only, which are the ones it ranks, unless that filter applies to resolved ones too. The known
+  # exploited filter leaves one rank, so it reads no EPSS score.
   def exploit_rank(package = nil)
     @exploit_rank ||= begin
       findings = VulnerabilityFinding.where({ host_id: @host.id, package: }.compact)
-      HostExploitRank.new(@signal == "epss" && @state != "open" ? findings : findings.active)
+      findings = findings.active unless @signal == "epss" && @state != "open"
+      HostExploitRank.new(@signal == "kev" ? nil : findings)
     end
   end
 

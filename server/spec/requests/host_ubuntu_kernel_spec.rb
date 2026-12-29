@@ -206,6 +206,28 @@ RSpec.describe "A Ubuntu host's kernel on the Vulnerabilities tab", :signed_in, 
     expect(listed).to eq([ (84_001..84_005).map { |number| "UBUNTU-CVE-2026-#{number}" } ] * 2)
   end
 
+  # A row of one package has the package page's own order, so its link starts after the last advisory drawn (review of #652).
+  it "links a one-package row to exactly the advisories it does not draw: an image alone, and one a search leaves alone" do
+    at = Time.utc(2026, 12, 1)
+    all = (84_001..84_030).to_a
+    [ [ [ image(22), image(28) ], {} ], [ [ image(22), modules(22), image(28) ], { q: "linux-image" } ] ].each do |packages, params|
+      host = ubuntu_host(packages, running: "7.0.0-22-generic", records: all.index_with("7.0.0-28.28"))
+      finding(host, image(22)[0], 84_030).update_columns(kev: true, first_seen_at: at + 1.day) # last but for its rank
+      get_opened "/hosts/#{host.id}/vulnerabilities", params: params
+      drawn = nested.map { |cells| cells.first[/UBUNTU-CVE-2026-(\d+)/, 1].to_i }
+      expect([ drawn.size, drawn.first ]).to eq([ 25, 84_030 ])
+      more = page.at_css("#kernel_list tr.nested.more")
+      expect(words(more)).to start_with("Open the package page : 5 more findings here match. The first 25 are shown")
+      expect(Rack::Utils.parse_query(URI(more.at_css("a")["href"]).query)["after"]).to start_with("e3,")
+      get more.at_css("a")["href"]
+      expect(page.at_css("#package_page_notice")).to be_nil
+      expect(words(page.at_css("#package_from_tab"))).to start_with("Starting after the first 25 findings")
+      rest = page.css("#package_findings tbody tr").map { |row| row.text[/UBUNTU-CVE-2026-(\d+)/, 1].to_i }
+      expect(rest.size).to eq(5)
+      expect((drawn + rest).sort).to eq(all) # each once
+    end
+  end
+
   it "lists from \"N more\" only what the row counts: its architecture, and the tab's signal filter" do
     stub_const("HostTriageSections::NESTED_MAX", 1)
     host = ubuntu_host([ image(22), modules(22), image(28) ], running: "7.0.0-22-generic", records: (84_001..84_004).index_with("7.0.0-28.28"))

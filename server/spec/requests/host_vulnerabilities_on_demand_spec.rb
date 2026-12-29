@@ -222,6 +222,40 @@ RSpec.describe "Host vulnerabilities on demand", type: :request do
       expect(response).to redirect_to("#{tab}?bucket=low_risk")
     end
 
+    it "refuses another format than HTML at both addresses, however it is asked for" do
+      example
+      { "advisories" => { list: "fix", package: "openssl", arch: "amd64" }, "rules" => { bucket: "low_risk" } }.each do |action, params|
+        [ { "Turbo-Frame" => "x" }, {} ].each do |headers|
+          get "#{tab}/#{action}.json", params:, headers: headers
+          expect([ action, response.status ]).to eq([ action, 406 ])
+          get "#{tab}/#{action}", params: params.merge(format: "json"), headers: headers
+          expect([ action, response.status ]).to eq([ action, 406 ])
+          get "#{tab}/#{action}.nonsense", params:, headers: headers
+          expect([ action, response.status ]).to eq([ action, 406 ])
+          get "#{tab}/#{action}", params:, headers: headers.merge("Accept" => "application/json")
+          expect([ action, response.status ]).to eq([ action, 406 ])
+        end
+        get "#{tab}/#{action}", params:, headers: { "Turbo-Frame" => "x", "Accept" => "text/html, application/xhtml+xml" } # Turbo's own
+        expect([ action, response.status, response.media_type ]).to eq([ action, 200, "text/html" ])
+      end
+    end
+
+    it "reads no EPSS band where every finding listed is known exploited" do
+      example
+      VulnerabilityFinding.where(host:, package: %w[openssl bash]).update_all(kev: true)
+      bands = lambda do |path|
+        sql = []
+        ActiveSupport::Notifications.subscribed(->(*, payload) { sql << payload[:sql] }, "sql.active_record") { load path }
+        expect(response).to have_http_status(:ok)
+        sql.count { |statement| statement.include?("e.band = 'high'") }
+      end
+      row = "advisories?list=fix&package=openssl&arch=amd64"
+      expect([ tab, "#{tab}/#{row}", "#{tab}/package?package=openssl" ].map(&bands)).to eq([ 1, 1, 1 ])
+      expect([ "#{tab}?signal=kev", "#{tab}?signal=kev&state=all", "#{tab}/#{row}&signal=kev", "#{tab}/package?package=openssl&signal=kev" ].map(&bands)).to eq([ 0, 0, 0, 0 ])
+      get tab, params: { signal: "kev" }
+      expect(rows("fix_list")).to eq(%w[openssl])
+    end
+
     it "sends the same statements for an opened row of few findings and of many, from the replica" do
       scan(record(93_001, "bash", fixed: "9-1"))
       statements = lambda do |path|
