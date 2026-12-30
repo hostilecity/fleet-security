@@ -52,19 +52,33 @@
   --tint-warn: #fbf2dc;
   --tint-ok: #e5f2e8;
 
-  /* The instrument: ink in both themes. Code, output and one-time secrets are shown on it. */
+  /* Ink in both themes: code, output and one-time secrets, the door, the bar of a selection. */
   --panel: #12242b;
   --panel-line: #33474f;
   --panel-text: #f0f5f3;
   --panel-muted: #a9bcbd;
   --panel-ok: #8fd19e;
   --panel-warn: #f0cf6a;
-  --lamp-4: #ff6d5a;           /* a host's lamp, by exposure: known exploited */
-  --lamp-3: #f79a4b;           /* exposed, no fix */
-  --lamp-2: #f0cf6a;           /* fixes waiting */
-  --lamp-1: #6ba3b4;           /* low */
-  --lamp-0: #4c7986;           /* minimal */
-  --lamp-off: #7f959a;         /* not evaluated */
+
+  /* The overview's panel of lamps. In light it has no box: the lamps stand on the page (--board is --surface), in line with the
+     sections below, in colours deep enough for it. In dark it is an ink panel, and a known exploited host's lamp glows. */
+  --board: #fbfcfb;
+  --board-edge: transparent;
+  --board-inset: 0px;          /* from its edge to what is in it */
+  --board-line: #c5d0cd;       /* rules between the groups */
+  --board-text: #14252c;
+  --board-muted: #52646a;
+  --board-warn: #7d5a00;       /* the mark of old data */
+  --board-exploited: #b3231b;  /* how many hosts are known exploited */
+  --lamp-4: #d92c20;           /* a host's lamp, by exposure: known exploited */
+  --lamp-3: #d9560c;           /* exposed, no fix */
+  --lamp-2: #cc8000;           /* fixes waiting: as yellow as 3 to 1 on the page allows */
+  --lamp-1: #4b8799;           /* low */
+  --lamp-0: #7a8f94;           /* minimal */
+  --lamp-off: #788988;         /* not evaluated */
+  --lamp-glow: 0px;
+
+  /* Marks and grounds with a meaning of their own */
   --brand-lamp: #2f9a4c;
   --door-lamp: #43b864;
   --qr-ground: #ffffff;      /* a QR code needs a white ground in both themes */
@@ -129,7 +143,21 @@
     --panel-line: #2a3d45;
     --panel-text: #e8f0ee;
     --panel-muted: #9fb2b4;
+    --board: #060e11;
+    --board-edge: #2a3d45;
+    --board-inset: 1.5rem;
+    --board-line: #2a3d45;
+    --board-text: #e8f0ee;
+    --board-muted: #9fb2b4;
+    --board-warn: #f0cf6a;
+    --board-exploited: #e8f0ee;
+    --lamp-4: #ff6d5a;
+    --lamp-3: #f79a4b;
+    --lamp-2: #f0cf6a;
+    --lamp-1: #6ba3b4;
     --lamp-0: #426c79;
+    --lamp-off: #7f959a;
+    --lamp-glow: 14px;
     --shadow-float: 0 8px 28px rgb(0 0 0 / 0.55);
   }
   /* The same values again, for who follows a dark system: CSS cannot share them between the two. The spec holds them equal. */
@@ -161,7 +189,21 @@
       --panel-line: #2a3d45;
       --panel-text: #e8f0ee;
       --panel-muted: #9fb2b4;
+      --board: #060e11;
+      --board-edge: #2a3d45;
+      --board-inset: 1.5rem;
+      --board-line: #2a3d45;
+      --board-text: #e8f0ee;
+      --board-muted: #9fb2b4;
+      --board-warn: #f0cf6a;
+      --board-exploited: #e8f0ee;
+      --lamp-4: #ff6d5a;
+      --lamp-3: #f79a4b;
+      --lamp-2: #f0cf6a;
+      --lamp-1: #6ba3b4;
       --lamp-0: #426c79;
+      --lamp-off: #7f959a;
+      --lamp-glow: 14px;
       --shadow-float: 0 8px 28px rgb(0 0 0 / 0.55);
     }
   }
@@ -898,13 +940,13 @@ dl.answer + .small { margin-bottom: 0; }
 .privacy li + li { margin-top: 0.375rem; }
 
 /* The overview: the panel of lamps, a lamp for each host (or for many), grouped by exposure */
-.instrument { background: var(--panel); color: var(--panel-text); border-radius: var(--radius-panel); padding: 1.25rem 1.5rem 1rem; box-shadow: inset 0 0 0 1px var(--panel-line); }
+.instrument { background: var(--board); color: var(--board-text); border-radius: var(--radius-panel); padding: 1.25rem var(--board-inset) 1rem; box-shadow: inset 0 0 0 1px var(--board-edge); }
 .instrument a { color: inherit; }
-.instrument :focus-visible { outline-color: var(--panel-text); }
+.instrument :focus-visible { outline-color: var(--board-text); }
 .instrument ul { margin: 0; padding: 0; list-style: none; }
 .instrument-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s1) var(--s5); flex-wrap: wrap; margin-bottom: 1.375rem; }
 .instrument-head h2 { font-size: 1.375rem; letter-spacing: -0.01em; line-height: 1.25; margin: 0; padding: 0; border: 0; }
-.instrument-head p { color: var(--panel-muted); font-size: var(--text-sm); margin: 0; }
+.instrument-head p { color: var(--board-muted); font-size: var(--text-sm); margin: 0; }
 .tiers { display: flex; justify-content: space-between; gap: 1.125rem; --rows: 6; }
 .tiers.wide-8 { --rows: 8; } .tiers.wide-10 { --rows: 10; } .tiers.wide-12 { --rows: 12; } .tiers.wide-14 { --rows: 14; } .tiers.wide-16 { --rows: 16; } .tiers.wide-18 { --rows: 18; } .tiers.wide-20 { --rows: 20; }
 .tier-col { flex: none; display: flex; flex-direction: column; justify-content: flex-end; min-width: 6.875rem; }
@@ -913,31 +955,32 @@ dl.answer + .small { margin-bottom: 0; }
 .lamps :is(a, i) { position: relative; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; border-radius: 50%; text-decoration: none; }
 .lamps :is(a, i)::before { content: ""; width: 0.875rem; height: 0.875rem; border-radius: 50%; background: var(--lamp); }
 .tier-col.t4 { --lamp: var(--lamp-4); } .tier-col.t3 { --lamp: var(--lamp-3); } .tier-col.t2 { --lamp: var(--lamp-2); } .tier-col.t1 { --lamp: var(--lamp-1); } .tier-col.t0 { --lamp: var(--lamp-0); } .tier-col.tn { --lamp: var(--lamp-off); }
-.t4 .lamps :is(a, i)::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp) 30%, transparent), 0 0 14px color-mix(in srgb, var(--lamp) 60%, transparent); }
+.t4 .lamps :is(a, i)::before { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp) 30%, transparent), 0 0 var(--lamp-glow) color-mix(in srgb, var(--lamp) 60%, transparent); }
 /* A ring: silent, shown as last known. An unlit socket: not evaluated. */
 .tier-col .lamps .silent::before { background: none; box-shadow: inset 0 0 0 3px var(--lamp); }
 .tier-col.tn .lamps :is(a, i)::before { background: none; box-shadow: inset 0 0 0 1.5px var(--lamp); }
 .lamps a:hover::before { transform: scale(1.2); }
 .lamps a[data-host]:hover::after { content: attr(data-host); position: absolute; z-index: 5; top: calc(100% + 1px); left: 0.25rem; background: var(--surface-raised); color: var(--text); font-size: var(--text-xs); line-height: 1.3; padding: 0.25rem 0.5rem; border-radius: 3px; width: max-content; max-width: 18rem; box-shadow: var(--shadow-float); pointer-events: none; }
 :is(.t0, .tn) .lamps a[data-host]:hover::after { left: auto; right: 0.25rem; }
-.tier-label { display: block; border-top: 1px solid var(--panel-line); padding-top: 0.5rem; text-decoration: none; position: relative; }
+.tier-label { display: block; border-top: 1px solid var(--board-line); padding-top: 0.5rem; text-decoration: none; position: relative; }
 .tier-label::before { content: ""; position: absolute; top: -1px; left: 0; width: 0.875rem; height: 3px; background: var(--lamp); }
 .tn .tier-label::before { background: none; border: 1px solid var(--lamp); }
 .tier-label b { display: block; font-size: var(--text-figure); line-height: 1.1; }
-.tier-label span { display: block; font-size: var(--text-sm); color: var(--panel-muted); white-space: nowrap; }
-.tier-label:hover span { color: var(--panel-text); text-decoration: underline; }
+.t4:has(.lamps) .tier-label b { color: var(--board-exploited); }
+.tier-label span { display: block; font-size: var(--text-sm); color: var(--board-muted); white-space: nowrap; }
+.tier-label:hover span { color: var(--board-text); text-decoration: underline; }
 .instrument .lamp { white-space: normal; }
-.instrument .lamp.stale::before { color: var(--panel-warn); }
-.instrument .instrument-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin-top: 1.125rem; font-size: var(--text-xs); color: var(--panel-muted); }
+.instrument .lamp.stale::before { color: var(--board-warn); }
+.instrument .instrument-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin-top: 1.125rem; font-size: var(--text-xs); color: var(--board-muted); }
 .instrument-key li { display: flex; align-items: center; gap: var(--s2); }
-.instrument-key i { width: 0.6875rem; height: 0.6875rem; border-radius: 50%; background: var(--panel-muted); flex: none; }
-.instrument-key .silent { background: none; box-shadow: inset 0 0 0 2.5px var(--panel-muted); }
-.instrument-key .unlit { background: none; box-shadow: inset 0 0 0 1px var(--panel-muted); }
+.instrument-key i { width: 0.6875rem; height: 0.6875rem; border-radius: 50%; background: var(--board-muted); flex: none; }
+.instrument-key .silent { background: none; box-shadow: inset 0 0 0 2.5px var(--board-muted); }
+.instrument-key .unlit { background: none; box-shadow: inset 0 0 0 1px var(--board-muted); }
 /* A small fleet: every lamp has its name */
 .named .tiers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .named .tier-col { min-width: 0; }
 .instrument.named .lamps { display: block; margin: 0 0 0.75rem; }
-.named .lamps a { display: flex; gap: 0.5rem; width: auto; height: 1.75rem; border-radius: 2px; font-size: var(--text-sm); }
+.named .lamps a { display: flex; gap: 0.5rem; width: auto; min-width: 0; height: 1.75rem; border-radius: 2px; font-size: var(--text-sm); }
 .named .lamps a::before { flex: none; }
 .named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .named .lamps a:hover { text-decoration: underline; }
@@ -1407,7 +1450,7 @@ div.answer.small .big { font-size: 1.5rem; }
 /* Where the groups no longer fit side by side, each is a row. */
 @container main (max-width: 54.4375rem) {
   .tiers, .named .tiers { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .tier-col { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: var(--s3); align-items: start; padding: 0.625rem 0 0.5rem; border-top: 1px solid var(--panel-line); }
+  .tier-col { display: grid; grid-template-columns: 7.25rem minmax(0, 1fr); gap: var(--s3); align-items: start; padding: 0.625rem 0 0.5rem; border-top: 1px solid var(--board-line); }
   .tier-label { order: -1; border: 0; padding: 0; }
   .tier-label::before { display: none; }
   .tier-label b { font-size: 1.375rem; }
@@ -1658,7 +1701,6 @@ dl.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   nav.tabs a:not([aria-current]) { border-bottom-color: Canvas; } /* a transparent line is drawn there */
   .meter { background: Canvas; }
   /* A host's lamp: a disc, a thick ring while it is silent, a thin one while it is not evaluated. The mark over each group says its tier with its name. */
-  .instrument { border: 1px solid CanvasText; }
   :is(.lamps :is(a, i), .tier-label)::before, .instrument-key i { background: CanvasText !important; box-shadow: none !important; }
   .tier-col.tn .lamps :is(a, i)::before, .instrument-key .unlit { background: Canvas !important; border: 1px solid CanvasText; }
   .tier-col .lamps .silent::before, .instrument-key .silent { background: Canvas !important; border: 3px solid CanvasText; }
@@ -1679,6 +1721,5 @@ dl.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .rail, .plain-head, .crumbs, .flow, .actions, .filters, .picker, .toolbar, .views .pop, .bulk, .pick, .skip-link, form:not(:has(table)) { display: none; }
   h1, h2, h3 { break-after: avoid; }
   .app { display: block; background: none; }
-  .instrument { --panel-text: var(--text); --panel-muted: var(--text-muted); background: none; box-shadow: inset 0 0 0 1px var(--line-strong); }
   .codes, .token, .terminal, pre.code, pre.output { background: none; color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
 }

@@ -56,6 +56,12 @@ RSpec.describe "Stylesheet" do
     expect(css).to include(".fleet .c-name > .moved { display: none; }", ".sorted.in-heading { display: none; }")
   end
 
+  # Review of #676: a name in a row that cannot shrink pushed a phone's page sideways, and at any width ran over the next lamp.
+  it "ends a long host name on the overview's panel before the next lamp" do
+    expect(css).to match(/^\.named \.lamps a \{ display: flex;[^}]* min-width: 0;/)
+    expect(css).to include(".lamps li { display: grid; min-width: 0; }", ".named .tier-col { min-width: 0; }", ".named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }")
+  end
+
   it "gives a dark system the dark theme's own values" do
     expect(tokens(follows_system)).to eq(tokens(dark))
     expect([ dark, follows_system ]).to all(include("color-scheme: dark;"))
@@ -84,8 +90,8 @@ RSpec.describe "Stylesheet" do
   end
 
   # WCAG 2.1 AA: 4.5 to 1 for text (1.4.3), 3 to 1 for the edges of controls and for shapes that mean something (1.4.11). The
-  # lines between things (--line, --panel-line) mean nothing by themselves, so they have no minimum. --line also fills the
-  # Ignorable share of a bar, which is quiet on purpose: what is left of the bar, with its number in words beside it.
+  # lines between things (--line, --panel-line, --board-line) mean nothing by themselves, so they have no minimum. --line also fills
+  # the Ignorable share of a bar, which is quiet on purpose: what is left of the bar, with its number in words beside it.
   describe "contrast" do
     def luminance(hex)
       red, green, blue = hex.delete("#").scan(/../).map { |part| (value = part.hex / 255.0) <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055)**2.4 }
@@ -104,6 +110,7 @@ RSpec.describe "Stylesheet" do
 
     let(:names) { themes[:light].keys }
     let(:grounds) { names.grep(/\A--(surface|tint)/) }
+    let(:lamps) { names.grep(/\A--lamp-(?!glow)/) }
     let(:texts) { %w[--text --text-muted --accent --accent-hover] + names.grep(/\A--status-/) }
 
     it "is computed as WCAG defines it" do
@@ -118,13 +125,31 @@ RSpec.describe "Stylesheet" do
         expect(too_low(theme, texts, grounds, 4.5)).to eq([])
         expect(too_low(theme, %w[--on-accent], %w[--accent --accent-hover], 4.5)).to eq([])
         expect(too_low(theme, %w[--panel-text --panel-muted --panel-ok --panel-warn], %w[--panel], 4.5)).to eq([])
+        expect(too_low(theme, %w[--board-text --board-muted --board-warn --board-exploited], %w[--board], 4.5)).to eq([])
       end
 
       it "is enough for the edges of controls, the lamps, and the brand's mark, #{theme}" do
         expect(too_low(theme, %w[--line-strong], grounds, 3)).to eq([])
-        expect(too_low(theme, names.grep(/\A--lamp-/) + %w[--door-lamp], %w[--panel], 3)).to eq([])
+        expect(lamps.size).to eq(6)
+        expect(too_low(theme, lamps, %w[--board], 3)).to eq([])
+        expect(too_low(theme, %w[--door-lamp], %w[--panel], 3)).to eq([])
         expect(too_low(theme, %w[--brand-lamp], %w[--surface-rail --surface], 3)).to eq([])
       end
+    end
+
+    # Its lamps are checked against --board, so that has to be what is behind them; they have no rim to stand out by instead.
+    it "has the overview's panel on the page itself in light, and every lamp in its own colour" do
+      expect(themes[:light].fetch("--board")).to eq(themes[:light].fetch("--surface"))
+      expect(rules).to match(/^\.instrument \{ background: var\(--board\);/)
+      expect(rules).to match(/^\.lamps :is\(a, i\)::before \{[^}]*background: var\(--lamp\); \}/)
+      { **(0..4).to_h { |tier| [ "t#{tier}", "--lamp-#{tier}" ] }, "tn" => "--lamp-off" }.each { |group, lamp| expect(rules).to include(".tier-col.#{group} { --lamp: var(#{lamp}); }") }
+    end
+
+    # The ratios above are of colours as written: what fades a part of the panel would lower them unseen.
+    it "has nothing that fades the overview's panel or a lamp on it" do
+      panel = /\.(?:instrument|tiers\b|tier-|lamps|named|t[0-4n]\b)|#panel\b/
+      faded = rules.scan(/([^{};]+)\{([^{}]*)\}/).select { |selector, body| selector.match?(panel) && body.match?(/(?:\A|[\s;])(?:opacity|filter|backdrop-filter|mix-blend-mode|mask(?:-image)?):/) }
+      expect(faded.map { |selector, _| selector.strip }).to eq([])
     end
 
     it "is enough for the simulated fleet's banner and bar, which are the same in both themes" do
@@ -149,8 +174,8 @@ RSpec.describe "Stylesheet" do
 
     it "is checked for every colour, so a new one is given its minimum here" do
       colours = names.select { |name| themes[:light][name].match?(/\A#\h+\z/) }
-      checked = texts + grounds + names.grep(/\A--(panel(?!-line)|lamp-)/) + %w[--on-accent --line-strong --door-lamp --brand-lamp --sim --sim-text --sim-line --sim-bar]
-      expect(colours - checked).to match_array(%w[--line --panel-line --qr-ground])
+      checked = texts + grounds + lamps + names.grep(/\A--(panel|board)(?!-line)/) + %w[--on-accent --line-strong --door-lamp --brand-lamp --sim --sim-text --sim-line --sim-bar]
+      expect(colours - checked).to match_array(%w[--line --panel-line --board-line --qr-ground])
     end
   end
 end
