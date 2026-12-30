@@ -850,9 +850,8 @@ jobs:
           pinned() { sed -n "s|^  $1: '\{0,1\}\([^']*\)'\{0,1\}\$|\1|p" .github/workflows/agent-vm.yml; }
           build="$(pinned DEBIAN_IMAGE_BUILD)" sha512="$(pinned DEBIAN_IMAGE_SHA512)" base="$(pinned DEBIAN_CLOUD_BASE)"
           [ -n "$build" ] && [ "${#sha512}" = 128 ] && [ -n "$base" ]
-          echo "sha512=$sha512" >> "$GITHUB_OUTPUT"
-          echo "url=$base/$build/debian-13-genericcloud-amd64-$build.qcow2" >> "$GITHUB_OUTPUT"
-          echo "name=debian-13-genericcloud-amd64-$build.qcow2" >> "$GITHUB_OUTPUT"
+          name="debian-13-genericcloud-amd64-$build.qcow2"
+          printf '%s\n' "sha512=$sha512" "url=$base/$build/$name" "name=$name" >> "$GITHUB_OUTPUT"
 
       - name: Restore the Debian image from the cache
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0

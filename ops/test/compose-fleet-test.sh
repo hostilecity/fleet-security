@@ -331,11 +331,12 @@ contains "init shows its fingerprint" "$(openssl x509 -in "$dir/ca.pem" -noout -
 contains "  and what to compare on each machine" "$(sha256sum "$dir/ca.pem" | cut -d' ' -f1)" "$out"
 contains "  and says to move the key away" "Move it off this machine" "$out"
 expect "no key in a docker command line or in the output" 0 "$(grep -c -F -f <(grep -hv -e '-----' "$dir/authority/current/ca.key" "$dir/secrets/tls_key.pem") "$STUB/calls" <(printf '%s' "$out") | awk -F: '{ n += $NF } END { print n }')"
-before="$(tree)$(cat "$dir/ca.pem" "$dir/authority/current/ca.key")"
+whole() { tree; cat "$dir/ca.pem" "$dir/authority/current/ca.key"; }
+before="$(whole)"
 run init < /dev/null
-expect "a second init changes nothing" "0 same" "$rc $([ "$before" = "$(tree)$(cat "$dir/ca.pem" "$dir/authority/current/ca.key")" ] && echo same)"
+expect "a second init changes nothing" "0 " "$rc $(diff <(echo "$before") <(whole))"
 run cert init < /dev/null
-expect "nor does cert init" "0 same" "$rc $([ "$before" = "$(tree)$(cat "$dir/ca.pem" "$dir/authority/current/ca.key")" ] && echo same)"
+expect "nor does cert init" "0 " "$rc $(diff <(echo "$before") <(whole))"
 before="$(cat "$dir/ca.pem" "$dir/authority/current/ca.key" "$dir"/secrets/*)"; run up < /dev/null
 expect "it starts with it" "0 same" "$rc $([ "$before" = "$(cat "$dir/ca.pem" "$dir/authority/current/ca.key" "$dir"/secrets/*)" ] && echo same)"
 contains "  and says from when it is renewed" "From $(date -u -d "$(openssl x509 -in "$dir/$certificate" -noout -enddate | cut -d= -f2) - 60 days" +%F) on" "$out"
