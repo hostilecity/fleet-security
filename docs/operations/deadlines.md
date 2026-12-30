@@ -1,8 +1,19 @@
 # Deadlines
 
-How long a finding with a fix may stay open, and what is overdue (FR-6.8, [ADR 0051](../decisions/0051-deadlines.md)). **Off until you set it:** there is no default. No page of the dashboard shows deadlines yet. They are in the commands below and in the [operator API](../api/operator/README.md#deadlines-get-deadlines).
+How long a finding with a fix may stay open, and what is overdue (FR-6.8, [ADR 0051](../decisions/0051-deadlines.md)). **Off until you set it:** there is no default. Set them in **Settings > Deadlines**. They are also in the commands below and in the [operator API](../api/operator/README.md#deadlines-get-deadlines).
 
-## Set, show, turn off
+## In the dashboard
+
+**Settings > Deadlines** has the days for each finding, and shorter ones for a tag. Saving and turning off ask for a code from your authenticator app, since longer days make overdue work disappear. While the server works the hosts out, the page counts them instead of showing figures.
+
+- **Overview:** overdue findings are second under "Do next", after known exploited flaws. "Deadlines" has the three counts.
+- **Hosts:** the filter "Deadline" lists the hosts with overdue findings, or with some whose deadline is not known. A host can be in both.
+- **A host's Vulnerabilities tab:** each row has the most pressing deadline of its findings. The filter "Deadline" is also in the tab's export.
+- **A CVE:** each affected host's deadline.
+
+Nothing of this is shown while no deadlines are set.
+
+## Commands: set, show, turn off
 
 In the app container:
 

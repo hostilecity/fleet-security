@@ -76,16 +76,13 @@ module Deadlines
       Result.new(**COUNTS.zip(values).to_h, because:, stale: binds[:exploited_stale] || HostComplianceSummary.exists?(enrollment_state: "active", distribution: binds[:stale]))
     end
 
-    # The ids of UNKNOWN_HOSTS as a subquery, for the host list.
-    def self.unknown_hosts_sql(policy, now: Time.current) = ApplicationRecord.sanitize_sql_array([ UNKNOWN_HOSTS, binds(policy, now:) ])
-
+    # What SQL and UNKNOWN_HOSTS are asked with.
     def self.binds(policy, now:)
       old = Advisories::Freshness.statuses(now:, refused: false).select(&:stale).map(&:ecosystem)
       exploited_stale = policy.exploited_days? && Deadlines.exploited_stale?(now:)
       { policy: policy.id, now:, reported_since: now - Setting.vulnerability_badges[:report_max_age], stale: old.presence || [ "" ], exploited_stale:,
         flags_pending: policy.exploited_days? && !exploited_stale && flags_pending? }
     end
-    private_class_method :binds
 
     # Whether a finding can be on CISA's list without its flag saying so.
     def self.flags_pending? = TriageSignalChange.exists?(kind: %w[kev kev_all]) || EvaluationRun.exists?(kind: %w[triage advisories], state: %w[queued running failed])

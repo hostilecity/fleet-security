@@ -8,8 +8,8 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 
 ## Slices
 
-1. **Built (#551):** the policy, the deadlines, their history, the audit, the commands and the operator API. No page shows any of it.
-2. **Approved, not built yet:** the pages the mockups draw: Settings, the overview, the host list's filter, a host's Vulnerabilities tab, a CVE's page. Changing the policy there needs its own decision on the second factor.
+1. **Built (#551):** the policy, the deadlines, their history, the audit, the commands and the operator API.
+2. **Built:** the pages the mockups draw: Settings, the overview, the host list's filter, a host's Vulnerabilities tab, a CVE's page.
 
 ## Rules
 
@@ -47,16 +47,35 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 - **Tags can only shorten,** so a tag never gives more time.
 - For operators: [deadlines.md](../../operations/deadlines.md).
 
+## As built (slice 2)
+
+| What | Where |
+|---|---|
+| Settings: Deadlines | `DeadlinePoliciesController`, `DeadlineForm`, `FleetDeadlines` |
+| "Do next", one order for the overview and a host | `NextActionOrder`, `FleetNextActions`, `HostNextActions` |
+| The overview's counts, and why some are not known | `FleetDeadlines`, `DeadlinesHelper` |
+| The host list's filter and its "overdue" tag | `FleetList`, `Deadlines::Totals::UNKNOWN_HOSTS`, `HostDeadlines.overdue` |
+| A host's column and filter | `HostFindingDeadlines` |
+| A CVE's column | `CveDeadlines` |
+
+- **Second factor:** every change of the policy asks for it (`change_deadlines`), as the task limits do. Longer days, or none, make overdue work disappear, which is what pausing an alert rule does too.
+- **The form starts empty,** as approved. The recommended days are one constant (`DeadlineForm::RECOMMENDED`). Whether the form starts with them is the owner's to decide.
+- **A row says the most pressing thing about its findings:** overdue, then not known, then the first day due. Not known goes before a day to come, since that finding may be late already.
+- **Counts wait for the whole fleet.** While hosts that were there when the policy was set are not worked out, there is no count and no action, only how far it is. A host that came later is named as a new host beside the counts.
+- **The pages ask `Deadlines::State`.** The one filter that needs SQL (not known, on a host) is compared with it over random states in `spec/models/host_finding_deadlines_spec.rb`.
+- **Open pages are refreshed** when a batch changed a host's deadlines, not by the daily look.
+
 ## Left out
 
-- Every page, and exports with deadlines.
+- A deadline as a column of an export. The exports of the host list and of a host's findings follow the new filters.
+- A deadline on a host's page for one package. It is not drawn.
 - An alert when a finding becomes overdue: this spec never asked for one. `finding_deadlines.overdue_since` is set once, so it is easy to add.
 - The daily history through the operator API. REPORT-EXEC reads the table.
 - Setting the policy through the operator API.
 
 ## Tests
 
-- `spec/services/deadlines/`: every rule above through real reports and imports, the policy, the counts, the history. `spec/requests/api/operator/deadlines_spec.rb`, `spec/tasks/deadlines_rake_spec.rb`.
+- `spec/services/deadlines/`: every rule above through real reports and imports, the policy, the counts, the history. `spec/requests/api/operator/deadlines_spec.rb`, `spec/tasks/deadlines_rake_spec.rb`. The pages: `spec/requests/deadline_pages_spec.rb`, `spec/models/host_finding_deadlines_spec.rb`.
 
 ## Open questions
 

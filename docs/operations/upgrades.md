@@ -6,7 +6,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 ## Deadlines (#551)
 
-**No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines** ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.
+**No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines,** in Settings > Deadlines or with the command ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.
 
 - **Clients that validate answers** against their own copy of the v1 schemas need the new one: a finding now also has `deadline`.
 - **Rolling back.** The older code ignores all of it. If you had set deadlines, run `bin/rails deadlines:off` first: otherwise the triggers go on filling `deadline_queue`, which nothing empties there.

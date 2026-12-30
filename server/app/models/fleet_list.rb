@@ -165,6 +165,7 @@ class FleetList
   # host with a finding whose deadline cannot be relied on (Deadlines::Totals), which can be overdue on others.
   DEADLINE_FILTERS = { "overdue" => "Overdue", "unknown" => "Not known" }.freeze
   OVERDUE = "#{ACTIVE} AND summaries.host_id = ANY (ARRAY(SELECT late.host_id FROM host_deadlines late WHERE late.policy_id = :policy AND (late.overdue > 0 OR late.next_due_at < :now)))".freeze
+  DEADLINE_UNKNOWN = "summaries.host_id = ANY (ARRAY(#{Deadlines::Totals::UNKNOWN_HOSTS}))".freeze
 
   FILTERS = %i[q exposure status terminated findings deadline work distribution baseline tag restarts recovery fix silent].freeze
   # The query parameters of a list: an old link to the front page with any of them is one to the list.
@@ -263,7 +264,7 @@ class FleetList
     scope = scope.where(EXPLOITED_FIX, rules: [ VulnerabilityQuickWins::F1, VulnerabilityQuickWins::F2 ]) if exploited_fix?
     scope = scope.where(VulnerabilityQuickWins::HOSTS_WAITING, source: fix, profiles: VulnerabilityQuickWins::PROFILES) if fix && !exploited_fix?
     scope = scope.where(OVERDUE, policy: deadline_policy.id, now:) if deadline == "overdue"
-    scope = scope.where("summaries.host_id = ANY (ARRAY(#{Deadlines::Totals.unknown_hosts_sql(deadline_policy, now:)}))") if deadline == "unknown"
+    scope = scope.where(DEADLINE_UNKNOWN, Deadlines::Totals.binds(deadline_policy, now:)) if deadline == "unknown"
     scope = scope.where(silent == SILENT_OR_NOT_EVALUATED ? UNHEARD : SILENT, silent_since:) if silent
     scope
   end
