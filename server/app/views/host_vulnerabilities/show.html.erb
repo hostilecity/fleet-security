@@ -12,7 +12,7 @@
 <% if @pro_services.present? %><p class="muted" id="pro_state"><%= @summary.pro_moving? ? pro_state(@summary.baseline) : pro_state_words(@pro_services, @pro_contract_expires) %> <%= link_to "Baseline", host_path(@host, anchor: "baseline") %></p><% end %>
 <%# Not evaluated also while the inventory names a release outside the fleet profile, before the next match says so (HostSummary). %>
 <% evaluated = @summary.vulnerabilities_evaluated? %>
-<% filtered = @severity || @query.present? || @debian || @ubuntu_chip || @pro_fix || @signal %>
+<% filtered = @severity || @query.present? || @debian || @ubuntu_chip || @pro_fix || @signal || @deadline %>
 <% unless evaluated %>
   <%= render "host_vulnerabilities/not_evaluated", host: @host, evaluation: @evaluation, context: @context, open_count: @state_counts["open"], summary: @summary %>
 <% end %>
@@ -83,8 +83,9 @@
         <%= link_to "Show them", vulnerabilities_host_path(@host, link_params.except(:bucket, :rule).merge(pro_fix: HostVulnerabilitiesController::PRO_FIX, bucket: "attention", anchor: "attn")) unless @pro_fix %></p>
     <% end %>
   <% end %>
+  <% deadlines_waiting = @deadline == "overdue" && !@deadlines.worked_out? %>
   <%# No export of a filter that cannot be applied: it would read as "none". %>
-  <% exportable = @state_counts[@state].positive? && !HostFindingFilter.unknown?(signal: @signal, evidence: @listening, signals: @signals, triaged: @debian || @ubuntu_chip, triage: @triage_status) %>
+  <% exportable = @state_counts[@state].positive? && !HostFindingFilter.unknown?(signal: @signal, evidence: @listening, signals: @signals, triaged: @debian || @ubuntu_chip, triage: @triage_status) && !deadlines_waiting %>
   <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "toolbar", html: { role: "search" }, id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <% if @state != "open" %><%= hidden_field_tag :state, @state, id: nil %><% end %>
     <% if @debian %><%= hidden_field_tag :debian, @debian, id: nil %><% end %>
@@ -93,12 +94,15 @@
     <% if @bucket %><%= hidden_field_tag :bucket, @bucket, id: nil %><% end %>
     <% if @rule %><%= hidden_field_tag :rule, @rule, id: nil %><% end %>
     <span class="search"><%= icon(:search) %><%= label_tag :q, "Package or advisory", class: "visually-hidden" %><%= search_field_tag :q, @query, placeholder: "Package or advisory", maxlength: HostVulnerabilitiesController::QUERY_MAX %></span>
-    <% chosen = [ @severity, @signal, @debian, @ubuntu_chip, (@state unless @state == "open") ].compact.size %>
+    <% chosen = [ @severity, @signal, @deadline, @debian, @ubuntu_chip, (@state unless @state == "open") ].compact.size %>
     <details class="pop left" id="filter_menu" data-controller="keep-open menu floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary class="btn quiet"><%= icon(:filter) %>Filter<% if chosen.positive? %> <span class="n"><%= chosen %><span class="visually-hidden"> in use</span></span><% end %></summary>
       <div class="pop-panel filters">
         <label>Severity<%= select_tag :severity, options_for_select([ [ "All severities", "" ] ] + Advisory::SEVERITIES.map { |s| [ s.capitalize, s ] }, @severity) %></label>
         <% if @state != "resolved" %>
           <label>Signal<%= select_tag :signal, options_for_select([ [ "Any", "" ], [ "Known exploited (KEV)", "kev" ], [ "EPSS high (10% or more, kept until below 7%)", "epss" ], [ "Network, no login, no user action", "network" ], [ "Listening on the network", "listening" ] ], @signal) %></label>
+        <% end %>
+        <% if @state == "open" && @deadlines.on? %>
+          <label>Deadline<%= select_tag :deadline, options_for_select([ [ "Any", "" ] ] + HostFindingDeadlines::FILTERS.invert.to_a, @deadline) %></label>
         <% end %>
         <button class="btn" type="submit">Show findings</button>
         <ul class="chips" aria-label="Filter findings by state" id="state_filters">
@@ -126,7 +130,7 @@
     <span class="muted small" id="open_count"><%= number_with_delimiter(@state_counts["open"]) %> open.<% if @work&.done&.positive? %> <%= number_with_delimiter(@work.cleared) %> cleared in the last 30 days.<% end %></span>
   <% end %>
   <% if filtered || @state != "open" %>
-    <p class="applied" id="applied_filters">Showing <%= [ ("open and resolved findings" if @state == "all"), ("resolved findings" if @state == "resolved"), ("open findings" if @state == "open"), (@severity && "severity #{@severity}"), HostVulnerabilitiesHelper::SIGNAL_FILTERS[@signal],
+    <p class="applied" id="applied_filters">Showing <%= [ ("open and resolved findings" if @state == "all"), ("resolved findings" if @state == "resolved"), ("open findings" if @state == "open"), (@severity && "severity #{@severity}"), HostVulnerabilitiesHelper::SIGNAL_FILTERS[@signal], (@deadline && deadline_filter_words(@deadline).downcase_first),
       ("no security update planned by Debian" if @debian), ("fix deferred or not planned by Ubuntu" if @ubuntu_chip), ("“#{@query}”" if @query.present?) ].compact.join(", ") %>. <%= link_to "Clear", vulnerabilities_host_path(@host, { bucket: @bucket, rule: @rule }.compact) %></p>
   <% end %>
   <%= render "exports/forms", kind: "host_findings", filters: { host_id: @host.id, **link_params } if exportable %>
@@ -139,6 +143,8 @@
   <% elsif @listening %>
     <p class="state-note" id="listening_filter"><%= listening_filter_text(@listening) %></p>
   <% end %>
+  <%# Nothing is listed, and nothing said to be none, before this host's deadlines are worked out. %>
+  <% if deadlines_waiting %><%= render "deadline_policies/working", deadlines: FleetDeadlines.new %><% end %>
   <% if @pro_fix %>
     <p class="muted" id="pro_fix_filter">Showing the findings whose only fix is in Ubuntu Pro, which this host cannot install. <%= link_to "Show every finding", vulnerabilities_host_path(@host, link_params.except(:pro_fix, :bucket)) %></p>
   <% end %>
@@ -150,10 +156,10 @@
       <p class="muted">Evaluated <%= utc(@evaluation.evaluated_at) %>: <%= pluralize(number_with_delimiter(@package_set&.package_count.to_i), "package") %> matched against <% data = Ecosystems.primary(@evaluation.ecosystem) %><%= pluralize(number_with_delimiter(@advisory_count), "#{data} advisory", plural: "#{data} advisories") %>. <%= pluralize(@state_counts["resolved"], "resolved finding") %>.</p></div>
   <% end %>
   <% if @sections && (@state_counts["open"].positive? || filtered) %>
-    <% if filtered && !listening_unknown && !@sections.rows? && @sections.rules&.rows.blank? %>
+    <% if filtered && !listening_unknown && !deadlines_waiting && !@sections.rows? && @sections.rules&.rows.blank? %>
       <p class="muted" id="no_match">No open findings match. <%= link_to "Clear the filters", vulnerabilities_host_path(@host, { state: (@state unless @state == "open") }.compact) %></p>
     <% end %>
-    <%= render "host_vulnerabilities/sections", host: @host, sections: @sections, counts: @bucket_counts, link_params:, open: @query.present?, filtered:, listed: !listening_unknown, update: @update,
+    <%= render "host_vulnerabilities/sections", host: @host, sections: @sections, counts: @bucket_counts, link_params:, open: @query.present?, filtered:, listed: !listening_unknown && !deadlines_waiting, update: @update, deadlines: (@deadlines if @deadlines.on?),
                                                 words: bucket_words(@work, @bucket_counts, @summary, distribution).merge("untriaged" => [ "the background re-triage after an upgrade has not reached them", "Wait" ]),
                                                 untriaged_only: untriaged.positive? && untriaged == @state_counts["open"],
                                                 signals: @signals, triage: @triage, triage_status: @triage_status, triage_os: @triage_os, listeners: @listeners,

@@ -35,7 +35,19 @@
       "known_exploited": false,
       "kev": [],
       "listening": "network",
-      "needs_ubuntu_pro": false
+      "needs_ubuntu_pro": false,
+      "deadline": {
+        "state": "due",
+        "reason": null,
+        "due_at": "2026-12-28T06:15:00Z",
+        "counted_from": "2026-12-21T06:15:00Z",
+        "counted_from_exact": true,
+        "days": 7,
+        "term": "high",
+        "tag": "prod",
+        "overdue_since": null,
+        "ended_at": null
+      }
     },
     {
       "id": 88124,
@@ -61,7 +73,8 @@
       "known_exploited": null,
       "kev": [],
       "listening": null,
-      "needs_ubuntu_pro": false
+      "needs_ubuntu_pro": false,
+      "deadline": null
     }
   ],
   "deleted": [],

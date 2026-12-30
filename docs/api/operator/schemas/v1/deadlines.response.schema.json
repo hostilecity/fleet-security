@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Deadlines",
+  "description": "Body of GET /api/operator/v1/deadlines (scope findings:read): how many days a finding with a fix may stay open, as this server's administrator set it, and the active hosts' open findings by it.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "policy",
+    "counts"
+  ],
+  "properties": {
+    "policy": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "set_at",
+        "days",
+        "tags"
+      ],
+      "description": "null: no deadlines are set, so no finding is on time or overdue.",
+      "properties": {
+        "set_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "days": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "known_exploited",
+            "critical",
+            "high",
+            "medium",
+            "low"
+          ],
+          "properties": {
+            "known_exploited": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 365,
+              "description": "null: no deadline for these."
+            },
+            "critical": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 365,
+              "description": "null: no deadline for these."
+            },
+            "high": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 365,
+              "description": "null: no deadline for these."
+            },
+            "medium": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 365,
+              "description": "null: no deadline for these."
+            },
+            "low": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 1,
+              "maximum": 365,
+              "description": "null: no deadline for these."
+            }
+          },
+          "description": "For every host, by what the finding is. The shorter of two applies."
+        },
+        "tags": {
+          "type": "array",
+          "maxItems": 20,
+          "description": "Shorter days for the hosts with a tag. The shortest of a host's tags applies.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "tag",
+              "days"
+            ],
+            "properties": {
+              "tag": {
+                "type": "string",
+                "maxLength": 32
+              },
+              "days": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "known_exploited",
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "properties": {
+                  "known_exploited": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "critical": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "high": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "medium": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "low": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "counts": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "additionalProperties": false,
+      "required": [
+        "hosts",
+        "hosts_unknown",
+        "hosts_overdue",
+        "overdue",
+        "overdue_known_exploited",
+        "due",
+        "unknown",
+        "hosts_not_worked_out",
+        "unknown_because",
+        "data_stale"
+      ],
+      "description": "null when no deadlines are set.",
+      "properties": {
+        "hosts": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active hosts."
+        },
+        "hosts_unknown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those not evaluated, without a recent report, on old advisory data, or not worked out yet: more may be overdue on them."
+        },
+        "hosts_overdue": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Active hosts with an overdue finding."
+        },
+        "overdue": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open findings past their deadline, as last known."
+        },
+        "overdue_known_exploited": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those known to be exploited."
+        },
+        "due": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open findings whose deadline is to come, on known and recent data."
+        },
+        "unknown": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Open findings with a fix of which that cannot be said. Never read them as on time."
+        },
+        "data_stale": {
+          "type": "boolean",
+          "description": "Whether advisory data or CISA's list is old or missing."
+        },
+        "hosts_not_worked_out": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Those a new policy has not reached yet. Their findings are in none of the counts."
+        },
+        "unknown_because": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "not_worked_out",
+            "host_not_evaluated",
+            "package_report_old",
+            "advisory_data_stale",
+            "start_not_known",
+            "known_exploited_data_stale"
+          ],
+          "properties": {
+            "not_worked_out": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The host, or the finding's place on CISA's list, changed a moment ago."
+            },
+            "host_not_evaluated": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The host is not evaluated."
+            },
+            "package_report_old": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The host sent no recent package report."
+            },
+            "advisory_data_stale": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The advisories for the host's distribution are old."
+            },
+            "start_not_known": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The fix was there before this server recorded when. Each is overdue once the last day it can be due has passed."
+            },
+            "known_exploited_data_stale": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "They would be due sooner if CISA lists them, and its list is old or missing."
+            }
+          },
+          "description": "Why, each finding once, under the first reason that holds. They add up to unknown."
+        }
+      }
+    }
+  }
+}

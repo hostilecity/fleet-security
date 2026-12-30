@@ -14,7 +14,7 @@ module LoadTest
                "data-label" => TEXT }.freeze
     CELL = { "colspan" => /\A\d{1,3}\z/, "rowspan" => /\A\d{1,3}\z/, "scope" => TOKENS }.freeze
     # The filters of the shown pages. A field with another name goes: a password's or a code's, for example.
-    FIELDS = %w[action actor actor_type applies arch baseline batch bucket by cis debian dir distribution exposure facts findings fix from health hide_sign_ins host host_id other other_facts pro_fix q recovery restarts
+    FIELDS = %w[action actor actor_type applies arch baseline batch bucket by cis deadline debian dir distribution exposure facts findings fix from health hide_sign_ins host host_id other other_facts pro_fix q recovery restarts
                 result rule severity signal silent sort state status tag target terminated to triage type vulns work].freeze
     NAME = /\A(?:#{Regexp.union(FIELDS).source})\z/
     ELEMENTS = {

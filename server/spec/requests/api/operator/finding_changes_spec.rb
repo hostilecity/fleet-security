@@ -204,6 +204,7 @@ RSpec.describe "Operator API finding changes", type: :request do
   it "stamps a finding when any column shown of it changes" do
     trigger = ActiveRecord::Base.connection.select_value("SELECT pg_get_triggerdef(oid) FROM pg_trigger WHERE tgname = 'vulnerability_findings_changed'")
     watched = trigger.scan(/old\.(\w+)/).flatten.uniq
-    expect(VulnerabilityFinding.column_names - watched).to match_array(%w[id host_id advisory_id package architecture created_at updated_at changed_tx])
+    # fix_since moves only with bucket, and is shown with the deadline, which is read now.
+    expect(VulnerabilityFinding.column_names - watched).to match_array(%w[id host_id advisory_id package architecture created_at updated_at changed_tx fix_since])
   end
 end

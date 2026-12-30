@@ -82,6 +82,7 @@ Rails.application.routes.draw do
       # API-FINDINGS: the fleet's findings and what changed since, and the answer for one CVE. Any text up to 64 characters
       # reaches the CVE action, which says what an id looks like.
       get "findings", to: "findings#index", format: false
+      get "deadlines", to: "deadlines#show", format: false # #551: how many days a finding with a fix may stay open, and how many are overdue
       get "cves/:id", to: "cves#show", format: false, constraints: { id: %r{[^/]{1,64}} }
       # CIS-TREND (#552): the fleet's daily compliance totals for a range of days.
       get "compliance/daily-totals", to: "compliance_daily_totals#index", format: false
@@ -99,6 +100,9 @@ Rails.application.routes.draw do
   constraints(dashboard_host) do
     # The overview (UX-OVERVIEW #541). The fleet list was here: a link with one of its parameters goes on to it.
     root "overview#show"
+    # The set-up steps on a new server (UX-FIRSTRUN #545), shown in the overview's place: what their own buttons do.
+    post "set-up/advisories", to: "first_runs#advisories", as: :first_run_advisories
+    post "set-up/dismiss", to: "first_runs#dismiss", as: :dismiss_first_run
     resources :hosts, only: %i[index show new create edit update] do
       # #343: retire likely terminated hosts in bulk, from the fleet list's filter. A confirmation page naming every host
       # (GET) and a CSRF-protected POST, as the single Retire (FR-S.4).
@@ -175,6 +179,7 @@ Rails.application.routes.draw do
         post :preview, to: "rules#preview_new", as: :preview_new
         get :import, to: "rule_imports#new"
         post :import, to: "rule_imports#create"
+        post "import/starter", to: "rule_imports#starter", as: :starter_import
         get "import/:token", to: "rule_imports#show", as: :import_preview, constraints: { token: /[A-Za-z0-9_-]{1,64}/ }
         post "import/:token/apply", to: "rule_imports#apply", as: :apply_import, constraints: { token: /[A-Za-z0-9_-]{1,64}/ }
         delete "import/:token", to: "rule_imports#destroy", as: :cancel_import, constraints: { token: /[A-Za-z0-9_-]{1,64}/ }
@@ -223,6 +228,14 @@ Rails.application.routes.draw do
       get "services/:id/remove", action: :confirm_remove, as: :remove_task_setting_service, constraints: { id: /\d+/ }
       post "services/:id/remove", action: :remove_service, constraints: { id: /\d+/ }
       patch "limits", action: :update_limits, as: :task_setting_limits
+    end
+    # Settings: Deadlines (SLA-POLICY #551, mockups enterprise/deadlines*.html): the days to fix a finding. Saving and turning off need the
+    # second factor.
+    scope "settings/deadlines", controller: "deadline_policies" do
+      get "", action: :show, as: :deadline_policy
+      patch "", action: :update
+      get "turn-off", action: :confirm_turn_off, as: :turn_off_deadline_policy
+      post "turn-off", action: :turn_off
     end
     # Settings: Service credentials (OP-CREDS #346, mockup docs/mockups/operator-api): the list, then creating, revoking,
     # and replacing one, each a page (GET) and a CSRF-protected POST that needs the second factor. Creating and replacing

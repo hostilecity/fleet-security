@@ -6,6 +6,9 @@ require "rails_helper"
 RSpec.describe "Overview", :signed_in, type: :request do
   let(:now) { Time.current }
 
+  # Without the set-up steps, which only a new server has (UX-FIRSTRUN, first_run_spec.rb).
+  before { Setting.create!(key: "set_up.existing_server", value: true) }
+
   def words(selector) = page.at_css(selector)&.text&.squish
   def text(node) = node.text.squish
 
@@ -712,7 +715,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
     few = count_queries { get "/" }
     build.(40, 10)
     expect(count_queries { get "/" }).to eq(few)
-    expect(few).to be <= 24
+    expect(few).to be <= 25 # +1: whether there are deadlines (#551)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     get "/"
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started

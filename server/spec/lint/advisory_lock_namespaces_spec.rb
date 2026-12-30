@@ -13,6 +13,7 @@ RSpec.describe "Advisory lock namespaces" do
       259 => "VulnerabilityMatcher::Chunks::SIGNALS_LOCK (transaction)",
       263 => "ComplianceKernelRecountJob::LOCK_KEY (session)",
       320 => "Retention::RemovedFindings::LOCK_KEY (session)",
+      551 => "Deadlines::LOCK_KEY (transaction)",
       1961 => "PackageStoreBackfill::LOCK_KEY (session)",
       3471 => "OperatorApi::V1::HostsController::LINEAGE_LOCK_NAMESPACE (transaction)",
       3472 => "OperatorApi::V1::HostsController::HOSTNAME_LOCK_NAMESPACE (transaction)",

@@ -30,7 +30,7 @@ module LoadTest
       def require_operator!
         return super unless request.env[VIEWER]
 
-        Current.operator = Operator.order(:id).first!
+        Current.operator = Operator.order(:id).first!.tap { |viewer| viewer.set_up_dismissed_at = Time.current } # never saved; the steps would be the real server's
         Current.operator_session = OperatorSession.new(operator: Current.operator) # never saved; some pages ask it for a second factor
       end
     end

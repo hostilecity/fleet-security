@@ -436,6 +436,11 @@ An overview that shows posture, change and next actions; a fleet list and host p
 
 A new administrator is guided to a first evaluated host. A demo server with example data shows the product.
 
+- Until the first host is evaluated, the overview is a list of set-up steps: advisory data, the starter checks, the first agent, its first report, the operator's own second factor, and a backup. Each step's state is what the server has, never what was pressed. Each can be done from its row.
+- The steps end for everyone with the first evaluated host and do not come back. The overview then keeps what is left, a second factor and a backup, until it is there. Each operator can put all of it away.
+- A server that was there before the steps never shows them.
+- A page without a host says that there is none and how to add one. No count of nothing reads as good news.
+
 ### FR-6.4 Fleet-wide vulnerability answers
 
 For any CVE: affected, not affected, or not known, with hosts, fixes, exploitation facts and the data's date. Unknown is never shown as safe.
@@ -474,6 +479,8 @@ Operators can export hosts, findings (the fleet's, a host's, or by a CVE's hosts
 Hosts have an owner, environment, criticality and internet exposure. These order risk by a published rule. A vulnerability decision can cover a tag or the fleet. Findings have deadlines from a policy, and work can be assigned and is closed by evidence.
 
 Built so far (#558): an operator with a shell on the server sets the four on one host or on every host with a tag, and a service credential with `hosts:context` sets them on its own hosts. Each change is audited. A value that is not set is given as `null` or "not set", never as low or not reachable. The operator API's host list can be filtered by each. The dashboard's form and filters follow. No score uses them yet.
+
+**Deadlines** (SLA-POLICY, #551, [ADR 0051](decisions/0051-deadlines.md)). A policy gives the days to fix by known exploitation and severity, shorter for a tag, and is off until an operator sets it. A finding is due that long after its host could first install the fix. A changed policy moves open deadlines in the background and is audited, and never changes one that ended. The settings, the overview, the host list, a host's findings and a CVE's page show them, and overdue work comes second in what to do next. A change in the dashboard needs the second factor. A deadline is not known, never on time or met, while what it rests on is unknown, old or not evaluated. CISA's dates take no part.
 
 ### FR-6.9 Benchmark depth
 

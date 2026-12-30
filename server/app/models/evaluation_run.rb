@@ -19,8 +19,8 @@
 #   remaining batches, whose jobs check its state and do nothing, and it is failed, which ends its progress line. The
 #   page says so, with a button that starts it again (EvaluationRunsController#retry, EvaluationRun.retry!: a run with
 #   batches left carries on from them), and a later run that covers it supersedes it.
-# - Killed (#278): Solid Queue fails the job of a worker that was killed (a deploy's restart past the shutdown timeout,
-#   the OOM killer) without a retry, so after_discard never runs. EvaluationRunWatchJob resumes a run whose jobs are
+# - Killed (#278): Solid Queue fails the job of a worker that was killed (the OOM killer, a power cut)
+#   without a retry, so after_discard never runs. EvaluationRunWatchJob resumes a run whose jobs are
 #   gone from what it recorded (its fan-out again, or its remaining batches), and fails it, with the reason "stopped",
 #   after RESUMES resumes in a row with no progress.
 # - Preparation (#295): a queued run's preparation records a checkpoint as it goes (EvaluationRun::Checkpoint: the

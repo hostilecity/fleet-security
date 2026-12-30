@@ -14,6 +14,13 @@
 <% if list.invalid_cursor? %>
   <div class="notice info" role="status" id="invalid_cursor"><p>That page link no longer points to a place in this list, so it starts from the first page.</p></div>
 <% end %>
+<% if totals.hosts.zero? %>
+  <div class="sheet empty" id="no_active_hosts">
+    <p><strong>No active hosts to show.</strong></p>
+    <p>This page covers active hosts. Install the agent on a VM and approve it to see it here.</p>
+    <%= link_to "Install an agent", agent_install_path, class: "btn" %>
+  </div>
+<% else %>
 
 <p id="decisions_total"><strong><%= pluralize(number_with_delimiter(counts.total), "decision") %> due</strong> on the active hosts, as on the Findings page: <%= number_with_delimiter(counts.undecided) %> without a decision, <%= number_with_delimiter(counts.suspended) %> suspended, <%= number_with_delimiter(counts.lapsed) %> past <%= counts.lapsed == 1 ? "its" : "their" %> last day, <%= number_with_delimiter(counts.ending) %> ending within <%= pluralize(FindingDecisions::EXPIRING_WITHIN, "day") %>.</p>
 <p id="decisions_undecided"><%= pluralize(number_with_delimiter(counts.undecided), "Needs attention advisory", plural: "Needs attention advisories") %>, counted once per host, <%= counts.undecided == 1 ? "has" : "have" %> no decision yet (accepted risks are not due). They are not listed here: each host's Vulnerabilities tab lists its own.<% if counts.undecided.positive? %> <%= link_to "Show the hosts", hosts_path(vulns: "attention", sort: "exposure") %><% end %></p>
@@ -71,3 +78,4 @@
   <% end %>
 <% end %>
 <p class="note">Suspended decisions first, by host name and newest first on each host; then the decisions in force by last day, soonest first. A decision is not work: there may be nothing to do.</p>
+<% end %>

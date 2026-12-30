@@ -69,7 +69,7 @@ for args in "false" "true 1536" "false 1536 false"; do
   # shellcheck disable=SC2086 # several arguments
   deploy -- $args
   expect "deploy.sh … $args: the deploy succeeds with no warning" "0 0" "$rc $(warnings)"
-  expect "the app gets nothing of load testing" "run -d --init --name fleet-cmdb -p 9446:3443 --network fleet-db --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env fleet-cmdb:abc" "$app"
+  expect "the app gets nothing of load testing" "run -d --init --stop-timeout 30 --name fleet-cmdb -p 9446:3443 --network fleet-db --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env fleet-cmdb:abc" "$app"
   expect "nothing of it is built, made or started" "" "$(calls '^(build .*--target loadtest|buildx|create|start|volume create .*loadtest)')"
 done
 expect "what is left of it is removed" "volume rm -f fleet-cmdb_loadtest_app|volume rm -f fleet-cmdb_loadtest_copy|rmi fleet-cmdb-loadtest:abc|rmi fleet-cmdb-loadtest:old1|rmi fleet-cmdb-loadtest:old2" \

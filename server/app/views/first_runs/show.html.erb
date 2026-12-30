@@ -1,0 +1,15 @@
+<% content_for :title, "Set up" %>
+<%# UX-FIRSTRUN (#545, FR-6.3): the approved mockup docs/mockups/enterprise/first-run.html, in the overview's place until the first host is evaluated. Live as the fleet pages. %>
+<%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+<%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<div class="page-head"><div><h1>Set up Fleet Security</h1></div><div class="actions"><%= button_to "Dismiss", dismiss_first_run_path, class: "btn quiet", id: "dismiss_setup" %></div></div>
+<% if @overview.hosts.zero? %>
+  <%= render "first_runs/sockets" %>
+<% else %>
+  <%# With no host yet, the steps say it. %>
+  <%= render "hosts/awaiting_approval", count: @awaiting_approval %>
+  <%= render "overview/panel", overview: @overview, actions: @actions, activity: @activity, freshness: @data_freshness %>
+<% end %>
+<section class="section" aria-labelledby="setup_h" id="setup"><h2 class="visually-hidden" id="setup_h">Steps</h2>
+  <%= render "first_runs/steps", first_run: @first_run %>
+</section>

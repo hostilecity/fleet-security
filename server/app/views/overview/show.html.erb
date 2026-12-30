@@ -17,6 +17,7 @@
   </div>
 <% else %>
   <%= render "overview/panel", overview: @overview, actions: @actions, activity: @activity, freshness: @data_freshness %>
+  <%= render "first_runs/left", first_run: @first_run if @first_run %>
   <div class="columns">
     <%= render "overview/next", actions: @actions, overview: @overview, freshness: @data_freshness, awaiting: @awaiting_approval %>
     <%= render "overview/activity", activity: @activity, overview: @overview %>
@@ -25,6 +26,7 @@
     <%= render "overview/findings", overview: @overview %>
     <%= render "overview/checks", totals: @overview.totals %>
   </div>
+  <%= render "overview/deadlines", deadlines: @deadlines if @deadlines.on? %>
 <% end %>
 <div class="columns">
   <%= render "overview/agents", totals: @overview.totals if @overview.hosts.positive? %>

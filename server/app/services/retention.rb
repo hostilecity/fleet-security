@@ -214,6 +214,8 @@ module Retention
   # When each advisory feed refresh started (P2-S15): only the newest matters, for the cool-down, and it is kept
   # however old, since the cool-down has no upper bound (review of #125).
   register AdvisoryRefreshAttempt, time_column: :started_at, keep_newest: :feed
+  # A finding's deadlines after they ended (SLA-POLICY #551); the daily totals keep the counts for longer.
+  register FindingDeadline, time_column: :ended_at
   # Alerts (FR-6.5, ADR 0042): events once they are over and were told, deliveries once they are done, and then the batches
   # nothing refers to. An event that is not over is kept however old, so its condition is not raised again.
   register AlertEvent, time_column: :cleared_at, only: "alert_events.alert_batch_id IS NOT NULL"

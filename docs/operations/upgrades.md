@@ -14,6 +14,13 @@ docker exec fleet-cmdb curl -s http://localhost:3000/health
 
 From elsewhere on the private network it is on the agents' hostname, such as `https://fleet-vm.example.com/health`. **The dashboard's hostname answers 404 there, on purpose:** it can be reached from the internet, and the state of the server is not for everyone.
 
+## Deadlines (#551)
+
+**No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines,** in Settings > Deadlines or with the command ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.
+
+- **Clients that validate answers** against their own copy of the v1 schemas need the new one: a finding now also has `deadline`.
+- **Rolling back.** The older code ignores all of it. If you had set deadlines, run `bin/rails deadlines:off` first: otherwise the triggers go on filling `deadline_queue`, which nothing empties there.
+
 ## Installing with Docker Compose, and the security documents (#581, #584)
 
 **One check before it, and no migration.** This server's deployment works as before. Three files that it shares with the new installation changed: the container's start script reads a secret from a file when `<NAME>_FILE` names one, the database password reaches PostgreSQL's client in another form, so that any sign in it is taken as it is, and the image can be built for another user number, which stays 1000 here.
@@ -324,7 +331,7 @@ docker exec fleet-cmdb bin/rails rules:prune_stale_results
 
 It prints how many it deleted, and can be run again (`AFTER=<host id>` starts after a host).
 
-**A deploy during the job.** A deploy that stops the jobs container within its shutdown timeout releases the job, and it carries on from where it was once the new container's worker starts. If the worker is killed instead, the job ends failed (Solid Queue's `ProcessExitError`) and is not retried, and nothing enqueues it again at the next boot. Nothing is wrong meanwhile, since the rows left read as before; run `rules:prune_stale_results` as above to finish (the evaluator also drops each host's rows when it next evaluates it).
+**A deploy during the job.** A deploy puts the job back in its queue, and it carries on from where it was once the new container's worker starts ([health-and-jobs.md](health-and-jobs.md#jobs-during-a-deploy-or-a-restart)). If the worker is killed instead (out of memory, a power cut), the job ends failed (Solid Queue's `ProcessExitError` or `ProcessPrunedError`) and is not retried, and nothing enqueues it again at the next boot. Nothing is wrong meanwhile, since the rows left read as before; run `rules:prune_stale_results` as above to finish (the evaluator also drops each host's rows when it next evaluates it).
 
 **Which servers have such rows:** those with hosts on a release some rules don't cover: for example both starter files imported, or a Debian 12 or Ubuntu 26.10 host, another distribution enrolled, or a custom rule with a narrower `applies_to`. Each such host had a stored not applicable row for every rule that cannot apply to it. On the benchmark seed (100,000 hosts, half Ubuntu, both starter files) there were 7.2 million: the measured time is in #412. A million-host fleet has about ten times as many; that figure is extrapolated, not measured.
 

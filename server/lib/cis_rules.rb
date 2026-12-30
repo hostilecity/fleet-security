@@ -33,6 +33,14 @@ module CisRules
   # host is outside the fleet profile or has not reported its os (nil).
   def starter_files(profile) = STARTER_FILES.key?(profile) ? [ STARTER_FILES[profile] ] : STARTER_FILES.values
 
+  # Every starter file as one, to import in one go (UX-FIRSTRUN #545): their rules and platforms, in order. { name:, body: }, checked and
+  # applied as an uploaded file is.
+  def starter_set
+    files = STARTER_FILES.values.map { |file| YAML.safe_load_file(Rails.root.join(file)) }
+    { name: STARTER_FILES.values.map { |file| File.basename(file) }.join(" and "),
+      body: JSON.pretty_generate("format_version" => FORMAT_VERSION, "platforms" => files.flat_map { |file| file.fetch("platforms") }, "rules" => files.flat_map { |file| file.fetch("rules") }) }
+  end
+
   # JSON with object keys sorted at every level, so equal definitions hash equally whatever the file's order.
   def canonical_json(value) = JSON.generate(canonical(value))
 

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_551001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
   enable_extension "pg_trgm"
@@ -524,6 +524,40 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
     t.index ["received_at"], name: "index_config_snapshots_on_received_at"
   end
 
+  create_table "deadline_daily_totals", primary_key: "day", id: :date, force: :cascade do |t|
+    t.datetime "taken_at", null: false
+    t.bigint "policy_id", null: false
+    t.integer "hosts", null: false
+    t.integer "hosts_unknown", null: false
+    t.boolean "data_stale", null: false
+    t.bigint "overdue", null: false
+    t.bigint "overdue_known_exploited", null: false
+    t.bigint "due", null: false
+    t.bigint "unknown", null: false
+    t.bigint "start_unknown", null: false
+    t.bigint "met", null: false
+    t.bigint "missed", null: false
+    t.bigint "ended_unknown", null: false
+    t.integer "hosts_overdue", null: false
+  end
+
+  create_table "deadline_policies", force: :cascade do |t|
+    t.boolean "active", null: false
+    t.jsonb "days", default: {}, null: false
+    t.jsonb "tag_days", default: {}, null: false
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.check_constraint "active = (days <> '{}'::jsonb OR tag_days <> '{}'::jsonb)", name: "deadline_policies_active_with_days"
+    t.check_constraint "jsonb_typeof(days) = 'object'::text AND jsonb_typeof(tag_days) = 'object'::text AND octet_length(tag_days::text) <= 8192", name: "deadline_policies_days_objects"
+  end
+
+  create_table "deadline_queue", force: :cascade do |t|
+    t.bigint "host_id", null: false
+    t.integer "kind", limit: 2, default: 0, null: false
+    t.datetime "queued_at", default: -> { "timezone('UTC'::text, now())" }, null: false
+    t.index ["host_id"], name: "index_deadline_queue_on_host_id"
+  end
+
   create_table "enrollment_tokens", force: :cascade do |t|
     t.bigint "host_id", null: false
     t.string "token_digest", limit: 64, null: false
@@ -629,6 +663,34 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
     t.integer "ignorable_hosts", null: false
     t.integer "part_hosts", default: 0, null: false
     t.integer "pro_hosts", default: 0, null: false
+  end
+
+  create_table "finding_deadlines", force: :cascade do |t|
+    t.bigint "finding_id", null: false
+    t.bigint "host_id", null: false
+    t.bigint "advisory_id", null: false
+    t.datetime "started_at", null: false
+    t.boolean "start_exact", null: false
+    t.boolean "known_exploited", null: false
+    t.string "term", limit: 16, null: false
+    t.string "tag", limit: 32
+    t.integer "days", null: false
+    t.datetime "due_at", null: false
+    t.bigint "policy_id", null: false
+    t.datetime "overdue_since"
+    t.bigint "overdue_policy_id"
+    t.datetime "ended_at"
+    t.string "ended_why", limit: 16
+    t.string "outcome", limit: 8
+    t.index ["ended_at"], name: "index_finding_deadlines_on_ended_at", where: "(ended_at IS NOT NULL)"
+    t.index ["finding_id", "id"], name: "index_finding_deadlines_ended", where: "(ended_at IS NOT NULL)"
+    t.index ["finding_id"], name: "index_finding_deadlines_open", unique: true, where: "(ended_at IS NULL)"
+    t.index ["host_id"], name: "index_finding_deadlines_open_host", where: "(ended_at IS NULL)"
+    t.check_constraint "(ended_at IS NULL) = (ended_why IS NULL) AND (ended_at IS NULL) = (outcome IS NULL)", name: "finding_deadlines_ended"
+    t.check_constraint "(overdue_since IS NULL) = (overdue_policy_id IS NULL)", name: "finding_deadlines_overdue_policy"
+    t.check_constraint "ended_why IS NULL OR (ended_why::text = ANY (ARRAY['fixed'::character varying, 'removed'::character varying, 'withdrawn'::character varying, 'not_affected'::character varying, 'not_due'::character varying, 'policy'::character varying, 'retired'::character varying, 'unknown'::character varying]::text[]))", name: "finding_deadlines_ended_why_valid"
+    t.check_constraint "outcome IS NULL OR (outcome::text = ANY (ARRAY['missed'::character varying, 'unknown'::character varying, 'none'::character varying]::text[])) OR outcome::text = 'met'::text AND start_exact AND (ended_why::text = ANY (ARRAY['fixed'::character varying, 'removed'::character varying]::text[])) AND ended_at <= due_at", name: "finding_deadlines_outcome_valid"
+    t.check_constraint "term::text = ANY (ARRAY['known_exploited'::character varying, 'critical'::character varying, 'high'::character varying, 'medium'::character varying, 'low'::character varying]::text[])", name: "finding_deadlines_term_valid"
   end
 
   create_table "finding_decisions", force: :cascade do |t|
@@ -822,6 +884,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
     t.string "uncompared", limit: 32, array: true
     t.index ["host_id"], name: "index_host_configs_on_host_id", unique: true
     t.index "LEAST(collected_at, received_at)", name: "index_host_configs_matching_by_age", where: "(baseline_state = 0)"
+  end
+
+  create_table "host_deadlines", primary_key: "host_id", id: :bigint, default: nil, force: :cascade do |t|
+    t.bigint "policy_id", null: false
+    t.integer "overdue", null: false
+    t.integer "overdue_known_exploited", null: false
+    t.integer "due", null: false
+    t.integer "due_unless_listed", null: false
+    t.integer "none_unless_listed", null: false
+    t.integer "exploited_days"
+    t.integer "start_unknown", null: false
+    t.datetime "next_due_at"
+    t.datetime "counted_at", null: false
+    t.index ["next_due_at"], name: "index_host_deadlines_on_next_due_at", where: "(next_due_at IS NOT NULL)"
   end
 
   create_table "host_inventories", force: :cascade do |t|
@@ -1133,6 +1209,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
     t.datetime "updated_at", null: false
     t.string "theme", limit: 8, default: "system", null: false
     t.jsonb "list_layouts", default: {}, null: false
+    t.datetime "set_up_dismissed_at"
     t.index ["email"], name: "index_operators_on_email"
     t.index ["email"], name: "index_operators_on_email_trigram", opclass: :gin_trgm_ops, using: :gin
     t.index ["google_uid"], name: "index_operators_on_google_uid", unique: true
@@ -1617,6 +1694,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
     t.integer "listener", limit: 2
     t.boolean "pro_fix", default: false, null: false
     t.bigint "changed_tx", default: -> { "((pg_current_xact_id())::text)::bigint" }, null: false
+    t.datetime "fix_since"
     t.index ["advisory_id"], name: "index_vulnerability_findings_on_advisory_id"
     t.index ["changed_tx", "id"], name: "index_vulnerability_findings_on_changed_tx_and_id"
     t.index ["host_id", "advisory_id", "package", "architecture"], name: "index_vulnerability_findings_unique", unique: true
@@ -1689,6 +1767,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
   add_foreign_key "cis_rule_count_hosts", "hosts"
   add_foreign_key "cis_rule_versions", "cis_rules"
   add_foreign_key "cis_rules", "cis_rule_versions", column: "current_version_id"
+  add_foreign_key "deadline_policies", "operators", column: "created_by_id"
   add_foreign_key "enrollment_tokens", "hosts"
   add_foreign_key "evaluation_batches", "evaluation_runs", on_delete: :cascade
   add_foreign_key "evaluation_runs", "evaluation_runs", column: "superseded_by_id", on_delete: :nullify
@@ -3292,6 +3371,85 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
       $function$
   SQL
 
+  create_function :deadline_policies_guard, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.deadline_policies_guard()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- A policy is never edited or deleted (SLA-POLICY #551, ADR 0051): a change is a new row, so a deadline that ended keeps
+        -- the policy it was judged by.
+        RAISE EXCEPTION 'deadline policies are append-only: record a new one';
+      END;
+      $function$
+  SQL
+
+  create_function :finding_fix_since, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.finding_fix_since()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- When the finding entered Fix available (bucket 1), and NULL while it is not in it (SLA-POLICY #551, ADR 0051): the
+        -- time its deadline counts from, stored whether or not there is a policy. A fix that moves to another version, or from
+        -- "install the new kernel" to "reboot", keeps it. Called by triggers whose WHEN clause lets only a move through.
+        NEW.fix_since := CASE WHEN NEW.bucket = 1 THEN NEW.updated_at END;
+        RETURN NEW;
+      END;
+      $function$
+  SQL
+
+  create_function :finding_deadlines_queue, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.finding_deadlines_queue()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        -- Notes the hosts whose deadlines a change can move (SLA-POLICY #551, ADR 0051), for DeadlineJob. Without a policy in
+        -- force it reads one row and does nothing. It only appends: a row is seen when the change commits, so the job never works
+        -- on a host before its change can be read, and no transaction waits for another here.
+        --
+        -- The queries over a transition table run through EXECUTE, planned for the rows this statement changed, as in
+        -- host_compliance_summaries_changed (#224).
+        --
+        -- kind: 2 when the change can move the day of a deadline that goes on (severity, known exploited, tags), so one that ends
+        -- before the host is worked out is not judged by the old day; 1 when findings only entered or left Fix available.
+        -- queued_at: when the change was made, by the clock that wrote it (updated_at), since it is compared with when a finding resolved.
+        IF NOT COALESCE((SELECT p.active FROM deadline_policies p ORDER BY p.id DESC LIMIT 1), false) THEN
+          RETURN NULL;
+        END IF;
+
+        -- hosts (row; the WHEN clause: its tags changed, or it was retired).
+        IF TG_TABLE_NAME = 'hosts' THEN
+          INSERT INTO deadline_queue (host_id, kind, queued_at) VALUES (NEW.id, 2, NEW.updated_at);
+
+        -- advisories (statement): a new severity moves the deadline of every finding with a fix for it.
+        ELSIF TG_TABLE_NAME = 'advisories' THEN
+          EXECUTE $q$
+            INSERT INTO deadline_queue (host_id, kind, queued_at)
+            SELECT f.host_id, 2, min(n.updated_at)
+              FROM old_rows o JOIN new_rows n ON n.id = o.id JOIN vulnerability_findings f ON f.advisory_id = n.id
+             WHERE o.severity <> n.severity AND f.bucket = 1
+             GROUP BY f.host_id
+          $q$;
+
+        -- vulnerability_findings (statement): one entered or left Fix available, or its known exploited flag changed in it.
+        ELSIF TG_OP = 'INSERT' THEN
+          EXECUTE 'INSERT INTO deadline_queue (host_id, kind, queued_at) SELECT n.host_id, 1, min(n.updated_at) FROM new_rows n WHERE n.bucket = 1 GROUP BY n.host_id';
+        ELSE
+          EXECUTE $q$
+            INSERT INTO deadline_queue (host_id, kind, queued_at)
+            SELECT n.host_id, max(CASE WHEN o.bucket = 1 AND n.bucket = 1 AND o.kev IS DISTINCT FROM n.kev THEN 2 ELSE 1 END), min(n.updated_at)
+              FROM old_rows o JOIN new_rows n ON n.id = o.id
+             WHERE (o.bucket = 1 OR n.bucket = 1) AND (o.bucket, o.kev, o.fix_since) IS DISTINCT FROM (n.bucket, n.kev, n.fix_since)
+             GROUP BY n.host_id
+          $q$;
+        END IF;
+        RETURN NULL;
+      END;
+      $function$
+  SQL
+
   create_trigger :audit_entries_no_update_or_delete, sql_definition: <<-SQL
       CREATE TRIGGER audit_entries_no_update_or_delete BEFORE DELETE OR UPDATE ON public.audit_entries FOR EACH ROW EXECUTE FUNCTION audit_entries_append_only()
   SQL
@@ -3566,5 +3724,37 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
 
   create_trigger :cis_rule_fleet_counts_no_truncate, sql_definition: <<-SQL
       CREATE TRIGGER cis_rule_fleet_counts_no_truncate BEFORE TRUNCATE ON public.cis_rule_fleet_counts FOR EACH STATEMENT EXECUTE FUNCTION cis_rule_counts_truncate_guard()
+  SQL
+
+  create_trigger :finding_deadlines_advisories_update, sql_definition: <<-SQL
+      CREATE TRIGGER finding_deadlines_advisories_update AFTER UPDATE ON public.advisories REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION finding_deadlines_queue()
+  SQL
+
+  create_trigger :finding_deadlines_hosts_update, sql_definition: <<-SQL
+      CREATE TRIGGER finding_deadlines_hosts_update AFTER UPDATE OF tags, enrollment_state ON public.hosts FOR EACH ROW WHEN (((old.tags IS DISTINCT FROM new.tags) OR (((old.enrollment_state)::text = 'retired'::text) IS DISTINCT FROM ((new.enrollment_state)::text = 'retired'::text)))) EXECUTE FUNCTION finding_deadlines_queue()
+  SQL
+
+  create_trigger :finding_deadlines_findings_update, sql_definition: <<-SQL
+      CREATE TRIGGER finding_deadlines_findings_update AFTER UPDATE ON public.vulnerability_findings REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION finding_deadlines_queue()
+  SQL
+
+  create_trigger :finding_fix_since_insert, sql_definition: <<-SQL
+      CREATE TRIGGER finding_fix_since_insert BEFORE INSERT ON public.vulnerability_findings FOR EACH ROW WHEN (((new.bucket = 1) AND (new.fix_since IS NULL))) EXECUTE FUNCTION finding_fix_since()
+  SQL
+
+  create_trigger :finding_fix_since_update, sql_definition: <<-SQL
+      CREATE TRIGGER finding_fix_since_update BEFORE UPDATE ON public.vulnerability_findings FOR EACH ROW WHEN (((old.bucket = 1) IS DISTINCT FROM (new.bucket = 1))) EXECUTE FUNCTION finding_fix_since()
+  SQL
+
+  create_trigger :finding_deadlines_findings_insert, sql_definition: <<-SQL
+      CREATE TRIGGER finding_deadlines_findings_insert AFTER INSERT ON public.vulnerability_findings REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION finding_deadlines_queue()
+  SQL
+
+  create_trigger :deadline_policies_no_truncate, sql_definition: <<-SQL
+      CREATE TRIGGER deadline_policies_no_truncate BEFORE TRUNCATE ON public.deadline_policies FOR EACH STATEMENT EXECUTE FUNCTION deadline_policies_guard()
+  SQL
+
+  create_trigger :deadline_policies_guard, sql_definition: <<-SQL
+      CREATE TRIGGER deadline_policies_guard BEFORE DELETE OR UPDATE ON public.deadline_policies FOR EACH ROW EXECUTE FUNCTION deadline_policies_guard()
   SQL
 end

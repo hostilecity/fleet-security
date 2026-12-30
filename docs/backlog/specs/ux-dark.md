@@ -48,7 +48,7 @@ With `bin/demo` in Chromium:
 
 ## Tests
 
-- `spec/lint/stylesheet_spec.rb`: the contrast of every text and status colour on every surface and tint (4.5 to 1), of control edges, lamps, the brand's mark and the softened parts of bars (3 to 1), in both themes; a new colour fails until it is given its minimum. The two dark blocks are equal, only they are dark, and neither applies to print. The error pages have the same colours.
+- `spec/lint/stylesheet_spec.rb`: the contrast of every text and status colour on every surface and tint (4.5 to 1), of control edges, lamps (on the overview's panel, which in light is the page), the brand's mark and the softened parts of bars (3 to 1), in both themes; a new colour fails until it is given its minimum. The two dark blocks are equal, only they are dark, and neither applies to print. The error pages have the same colours.
 - `spec/requests/theme_spec.rb`: the preference, both answers, refused values, signing out, and pages without an operator, the version, and the control on a page that answers a form or shows a secret. `spec/javascript/theme_controller_spec.rb`: the controller, with old copies of a page, one the browser brings back, a live refresh, and storage that fails.
 
 ## Open questions

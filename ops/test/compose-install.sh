@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs Fleet Security with ops/compose on a machine that has nothing but Docker (FR-6.15, ADR 0049), for real: the
-# server's image, Compose, PostgreSQL, HTTPS. First with the included PostgreSQL, then with an external one over TLS.
+# server's image, Compose, PostgreSQL, HTTPS, with a certificate that is given (compose-authority.sh: one from the internal
+# authority). First with the included PostgreSQL, then with an external one over TLS.
 # Deploy CI runs it, on a machine of its own that is thrown away: it removes the installation's volumes, restarts Docker,
 # and adds two private addresses.
 #
@@ -63,7 +64,7 @@ read_by() { # USER CONTAINER
   leaks "$work/read" | xargs
 }
 init() { run init < <(printf '%s\n' "$@"); }
-answers() { printf '%s\n' "$dashboard" "$agent" "$address" "" 1-ci.apps.googleusercontent.com "" "$google" "$work/$1.pem" "$work/$1.key" admin@example.com; }
+answers() { printf '%s\n' "$dashboard" "$agent" "$address" "" 1-ci.apps.googleusercontent.com "" "$google" given "$work/$1.pem" "$work/$1.key" admin@example.com; }
 containers() { docker ps -aq --filter label=com.docker.compose.project=fleet-security | wc -l; }
 # refused WHAT TEXT: ./fleet up stops, says why, and leaves no container behind
 refused() { run up < /dev/null; expect "refused: $1" "1 0" "$rc $(containers)"; contains "  and says why" "$2" "$out"; }
@@ -164,6 +165,7 @@ expect "nor has the app it" 0 "$(secrets_in fleet-security-app-1 | grep -c super
 expect "the jobs' memory is limited" "1610612736 1610612736" "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' fleet-security-jobs-1)"
 expect "the app's role is not a superuser" "f f t" "$(psql -d postgres -F ' ' -c "SELECT rolsuper, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = 'cmdb'")"
 
+expect "the app and the jobs have 30 s to stop" "30 30" "$(docker inspect -f '{{.Config.StopTimeout}}' fleet-security-app-1 fleet-security-jobs-1 | xargs)"
 expect "a container's log cannot fill the disk" "map[max-file:5 max-size:20m]" "$(docker inspect -f '{{.HostConfig.LogConfig.Config}}' "${names[@]}" | sort -u)"
 
 # leaks FILE...: every line of every secret file, and each file in base64, is nowhere in them
@@ -209,7 +211,7 @@ serial() { openssl s_client -connect "$address:443" -servername "$agent" < /dev/
 renew="$(guide 'new.pem' | sed "s|/root/new|$work/renewed|")"
 touch -d 2001-01-01 renewed.pem renewed.key
 out="$(cd "$dir" && bash -euc "$renew" 2>&1 < /dev/null)" && rc=0 || rc=$?
-expect "./fleet up serves it" "0 $(openssl x509 -noout -serial -in renewed.pem)" "$rc $(serial)"
+expect "./fleet cert reload serves it" "0 $(openssl x509 -noout -serial -in renewed.pem)" "$rc $(serial)"
 
 echo "== the machine restarts"
 systemctl restart docker
@@ -301,12 +303,12 @@ CREATE DATABASE cmdb_production_cache OWNER cmdb;
 CREATE DATABASE cmdb_production_queue OWNER cmdb;
 SQL
 init "$dashboard" "$agent" "$address" "" 1-ci.apps.googleusercontent.com external "$database_address" "" "$google" "$work/other-ca.pem" "$external_password" \
-  "$work/good.pem" "$work/good.key" admin@example.com
+  given "$work/good.pem" "$work/good.key" admin@example.com
 expect "init refuses a database whose certificate another authority signed" "1 no" "$rc $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
 contains "  and says why" "certificate verify failed" "$out"
 expect "  without the password" 0 "$(grep -c -F Secr3t <<< "$out" || true)"
 rm "$dir/secrets/database_ca.pem"
-init "$work/ca.pem" "$work/good.pem" "$work/good.key" admin@example.com
+init "$work/ca.pem" given "$work/good.pem" "$work/good.key" admin@example.com
 expect "and goes on with the right one" 0 "$rc"
 refused "a superuser's role" "the role cmdb is a superuser"
 contains "a missing database" "cmdb_production_cable does not exist" "$out"

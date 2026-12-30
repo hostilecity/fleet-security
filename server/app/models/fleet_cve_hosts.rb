@@ -185,7 +185,11 @@ class FleetCveHosts
   # As FleetCve::BESIDES_COUNTS_SQL counts them.
   def besides(codes, old) = FleetCve::BESIDES & [ *codes, ("baseline_unknown" if codes.nil? || old) ]
 
-  def findings(ids) = VulnerabilityFinding.with_details.where(host_id: ids, advisory_id: @cve.advisories.map(&:id)).active.order(:host_id, :id).group_by(&:host_id)
+  def findings(ids)
+    advisories = @cve.advisories.index_by(&:id)
+    found = VulnerabilityFinding.with_details.where(host_id: ids, advisory_id: advisories.keys).active.order(:host_id, :id).to_a
+    found.each { |finding| finding.association(:advisory).target = advisories.fetch(finding.advisory_id) }.group_by(&:host_id)
+  end
 
   # { host id => its newest decision about an advisory of the CVE that is in force, past its last day, or suspended }.
   def decisions(ids)

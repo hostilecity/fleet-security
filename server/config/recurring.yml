@@ -52,6 +52,10 @@ development:
   alert_sweep:
     class: AlertSweepJob
     schedule: every minute
+  # FR-6.8, ADR 0051: queues the job that works out the hosts' deadlines, when there is something to do.
+  deadline_sweep:
+    class: DeadlineSweepJob
+    schedule: every minute
   # FR-6.5, ADR 0042: alert conditions that come with time: stale advisory data and failed jobs.
   alert_watch:
     class: AlertWatchJob
@@ -143,6 +147,10 @@ production:
   # FR-6.5, ADR 0042: queues the alert jobs that have something to do.
   alert_sweep:
     class: AlertSweepJob
+    schedule: every minute
+  # FR-6.8, ADR 0051: queues the job that works out the hosts' deadlines, when there is something to do.
+  deadline_sweep:
+    class: DeadlineSweepJob
     schedule: every minute
   # FR-6.5, ADR 0042: alert conditions that come with time: stale advisory data and failed jobs.
   alert_watch:
@@ -238,6 +246,10 @@ production:
   compliance_daily_totals:
     class: ComplianceDailyTotalsJob
     schedule: every hour at minute 10
+  # SLA-POLICY (#551): the deadlines' row of the UTC day that just ended, while there is a policy. Hourly for the same reason.
+  deadline_daily_totals:
+    class: DeadlineDailyTotalsJob
+    schedule: every hour at minute 15
   # VT-RISK-PAGE (#263): the recount of each host's findings on kernels that are not running after the upgrade that
   # added them, online and resumable; does nothing once it is finished.
   compliance_kernel_recount:

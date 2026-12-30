@@ -29,6 +29,7 @@ class CvesController < ApplicationController
     @signals = Signals::Freshness.statuses.index_by(&:signal)
     @answers = FleetCves.new(@ids) if @ids.any?
     *@exposed, @more_exposed = ExposedCve.ranked.limit(LISTED + 1).to_a.then { |list| [ *list.first(LISTED), list.size > LISTED ] }
+    @no_hosts = @exposed.empty? && Host.active.none? # no CVE is then no answer (#545)
     @exposed_at = ExposedCves.built_at
     @exposed_cves = FleetCves.new(@exposed.map(&:cve_id))
   end
@@ -58,6 +59,7 @@ class CvesController < ApplicationController
 
     @list = FleetCveHosts::LISTS.key?(params[:hosts]) ? params[:hosts] : @hosts.first_list
     @page = @hosts.page(@list, **KeysetPage.cursor(params)) if @list
+    @deadlines = CveDeadlines.new(@cve, @list == "affected" ? @page.rows : [])
     @fixed = @hosts.recently_fixed(FIXED_NAMED)
     load_update
   end

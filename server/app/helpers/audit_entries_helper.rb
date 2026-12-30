@@ -116,6 +116,9 @@ module AuditEntriesHelper
     Audit::Actions::ALERT_RULE_PAUSED => "Alert rule paused",
     Audit::Actions::ALERT_RULE_RESUMED => "Alert rule resumed",
     Audit::Actions::ALERT_RULE_DELETED => "Alert rule deleted",
+    # Deadlines (#551).
+    Audit::Actions::DEADLINE_POLICY_SET => "Deadlines set",
+    Audit::Actions::DEADLINE_POLICY_TURNED_OFF => "Deadlines turned off",
     # Exports (#556).
     Audit::Actions::EXPORT_REQUESTED => "Export requested",
     Audit::Actions::EXPORT_DOWNLOADED => "Export downloaded",
@@ -125,7 +128,7 @@ module AuditEntriesHelper
   }.freeze
 
   # Groups for the action filter, by the part before the dot. Actions added later group themselves.
-  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules", "export" => "Exports", "load_test" => "Load tests" }.freeze
+  AUDIT_GROUPS = { "host" => "Hosts", "onboarding" => "Onboarding", "operator" => "Operators", "release" => "Agent releases", "rollout" => "Rollouts", "update" => "Agent updates", "setting" => "Settings", "rule" => "CIS-aligned rules", "advisory" => "Advisory data", "signal" => "Exploitation signals", "task" => "Tasks", "task_setting" => "Task settings", "second_factor" => "Second factor", "vulnerability" => "Vulnerability decisions", "service_credential" => "Service credentials", "alert_destination" => "Alert destinations", "alert_rule" => "Alert rules", "deadline_policy" => "Deadlines", "export" => "Exports", "load_test" => "Load tests" }.freeze
 
   SETTING_NAMES = { "liveness.online_threshold_minutes" => "Online threshold", "liveness.stale_threshold_minutes" => "Stale threshold" }.freeze
   INTERVAL_SETTING_NAMES = { "agent.heartbeat_seconds" => "Agent heartbeat interval", "agent.inventory_seconds" => "Agent inventory interval" }.freeze

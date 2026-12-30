@@ -31,11 +31,11 @@ module Exports
 
     # Nothing is known to be exploited while the list of what is was never imported. "Act first" is what is known exploited too.
     EXPLOITED = [ FleetList::EXPLOITED, "act_first" ].freeze
-    def unknown? = (EXPLOITED.include?(params[:exposure]) || params[:fix] == FleetList::EXPLOITED) && never_imported?(Signals::KEV)
+    def unknown? = (EXPLOITED.include?(params[:exposure]) || params[:fix] == FleetList::EXPLOITED) && never_imported?(Signals::KEV) || FleetList.new(params).deadlines_off?
 
     # What a filter of findings leaves out and cannot tell (reviews of #639, R7 and R8, and #671, S2 and S3): hosts that are not evaluated,
     # those not triaged yet, those it judged by what was last known of them, silent or with an old package report, and those whose agent
-    # could not tell whether a reboot is required.
+    # could not tell whether a reboot is required; and, of overdue findings, those whose deadlines are not known (#551).
     def gaps
       hosts = ids_of(FleetList.new(params).scope)
       gaps = last_known_gaps(hosts)
@@ -44,7 +44,8 @@ module Exports
       others = Evidence.active(ids_of(FleetList.new(params.except(*ABOUT_FINDINGS)).scope)).where.not(id: hosts)
       scored = others.where("s.exposure_tier IS NOT NULL")
       host_gaps(**gaps, left_out: others.where("s.exposure_tier IS NULL").where(Evidence::NOT_EVALUATED), left_out_old: Evidence.last_known(scored),
-                not_triaged: others.where("s.exposure_tier IS NULL AND s.vuln_evaluated").where(id: matching_severity), reboot_unknown: reboot_unknown(scored))
+                not_triaged: others.where("s.exposure_tier IS NULL AND s.vuln_evaluated").where(id: matching_severity), reboot_unknown: reboot_unknown(scored),
+                deadline_not_known: deadline_not_known(scored))
     end
 
     def expected_rows(_batch) = FleetList.new(params).total
@@ -61,10 +62,18 @@ module Exports
 
     private
 
-    ABOUT_THE_UNKNOWN = %w[no_exposure not_evaluated].freeze
+    ABOUT_THE_UNKNOWN = %w[no_exposure not_evaluated unknown no_data].freeze
 
     # The filters that read what an evaluation found.
-    ABOUT_FINDINGS = %i[exposure findings work fix].freeze
+    ABOUT_FINDINGS = %i[exposure findings work fix deadline].freeze
+
+    # Hosts that may have an overdue finding and are not in the list of those that have: not worked out yet, or the days are not known for
+    # another reason than those named before.
+    def deadline_not_known(scored)
+      return Host.none unless params[:deadline] == "overdue"
+
+      scored.where(id: ids_of(FleetList.new(params.merge(deadline: "unknown")).scope)).where.not(id: Evidence.last_known(scored).select(:id))
+    end
 
     def findings_filter? = params.slice(*ABOUT_FINDINGS).values.any? { |value| ABOUT_THE_UNKNOWN.exclude?(value) }
 

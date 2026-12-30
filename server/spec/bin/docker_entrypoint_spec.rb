@@ -10,6 +10,7 @@ RSpec.describe "bin/docker-entrypoint" do
       @dir = dir
       FileUtils.cp(Rails.root.join("bin/docker-entrypoint"), File.join(dir, "entrypoint"))
       FileUtils.mkdir(File.join(dir, "bin"))
+      FileUtils.cp(Rails.root.join("bin/tls-matching-key"), File.join(dir, "bin"))
       File.write(File.join(dir, "bin/rails"), "#!/bin/sh\necho \"rails $*\"\n")
       File.chmod(0o755, File.join(dir, "bin/rails"))
       example.run
@@ -84,6 +85,26 @@ RSpec.describe "bin/docker-entrypoint" do
         out, = seen({ "FLEET_TLS_#{part}_FILE" => file("pem", pem) }, "FLEET_TLS_#{part}_BASE64")
         expect(out).to eq([ Base64.strict_encode64(pem), nil ].inspect)
       end
+    end
+
+    it "takes, of two keys, the one of the certificate, so that a replacement that was cut off can start (put_pair in ops/compose/fleet)" do
+      keys = [ OpenSSL::PKey::EC.generate("prime256v1").private_to_pem, OpenSSL::PKey::RSA.new(2048).to_pem, OpenSSL::PKey::EC.generate("prime256v1").to_pem ]
+      certificate = lambda do |key|
+        OpenSSL::X509::Certificate.new.tap do |cert|
+          cert.public_key = key
+          cert.not_before = cert.not_after = Time.now
+          cert.sign(key, OpenSSL::Digest.new("SHA256"))
+        end.to_pem
+      end
+      taken = lambda do |cert, pem|
+        out, err, status = seen({ "FLEET_TLS_CERT_FILE" => file("cert", cert), "FLEET_TLS_KEY_FILE" => file("key", pem) }, "FLEET_TLS_KEY_BASE64")
+        expect(status).to be_success, err
+        Base64.strict_decode64(JSON.parse(out.sub("nil", "null")).first)
+      end
+      keys.each { |key| expect(taken[certificate[OpenSSL::PKey.read(key)], keys.join("\n")]).to eq(key) }
+      other = certificate[OpenSSL::PKey::EC.generate("prime256v1")]
+      expect(taken[other, keys.join]).to eq(keys.join) # none belongs: ServerTls refuses the first
+      expect(taken["not a certificate", keys.join]).to eq(keys.join)
     end
 
     it "stops when a value is given both ways, and never prints it" do

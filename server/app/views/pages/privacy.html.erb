@@ -1,6 +1,6 @@
 <% content_for :title, "Privacy" %>
 <%# Keep this accurate when what the dashboard stores changes: operators (Google ID, email, name, last sign-in, theme,
-    list layouts), their second factors, saved views and exports, operator sessions, the audit log, the session cookie, request logs, and the agents' reports; and what goes to other services (error reports to Sentry: ADR 0035). %>
+    list layouts, when they dismissed the set-up steps), their second factors, saved views and exports, operator sessions, the audit log, the session cookie, request logs, and the agents' reports; and what goes to other services (error reports to Sentry: ADR 0035). %>
 <article class="sheet privacy" aria-labelledby="privacy_heading">
   <h1 id="privacy_heading">Privacy</h1>
   <p class="muted">Last updated 29 December 2026</p>
@@ -14,6 +14,7 @@
     <li>when you last signed in;</li>
     <li id="second_factor">if you set up an authenticator app, its key, encrypted, and your recovery codes in a form that cannot be read back;</li>
     <li>the theme you chose for these pages: light, dark, or your system's;</li>
+    <li id="setup_dismissed">when you put the set-up steps away, if you did;</li>
     <li id="list_choices">the row height and columns you chose for the list of machines, and the views you saved of it, with their names, searches and filters. Only you see your views, and each is kept until you delete it.</li>
   </ul>
 

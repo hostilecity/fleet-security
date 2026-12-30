@@ -22,6 +22,13 @@ for name in SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT
     exit 1
   fi
   case "$name" in
+    FLEET_TLS_KEY)
+      # Two keys: fleet is replacing the certificate, or was cut off while it did (bin/tls-matching-key).
+      if [ "$(grep -c -e '-----BEGIN .*PRIVATE KEY-----' "$file")" -gt 1 ]; then
+        value="$(./bin/tls-matching-key "$file" | base64 | tr -d '\n')"
+      else
+        value="$(base64 < "$file" | tr -d '\n')"
+      fi ;;
     FLEET_TLS_*) value="$(base64 < "$file" | tr -d '\n')" ;;
     *) value="$(< "$file")" ;; # without the newline at its end
   esac

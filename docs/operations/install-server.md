@@ -319,6 +319,7 @@ Release files and the backup status file are in the Docker volume `fleet-cmdb_st
 - **Change a setting:** change the secret or variable in GitHub, then run the workflow.
 - **Renew the certificate:** before it expires (Settings shows when), create a new Origin certificate as in step 1, replace `FLEET_TLS_CERT` and `FLEET_TLS_KEY`, and run the workflow. Agents need nothing.
 - **Roll back:** if `FLEET_JOBS_CONTAINER` is `true` and you go back to a commit from before the jobs container existed, first run `docker stop -t 30 fleet-cmdb-jobs && docker rm fleet-cmdb-jobs` on the VM: that commit's workflow does not know the container and would leave it running new code beside the old app's own jobs. Then open the earlier Deploy run of the commit to go back to and choose **Re-run all jobs**; a run always deploys its own commit. GitHub re-runs only runs up to 30 days old: for an older commit, revert on `main` instead, and the push (or a manual run) deploys the revert. If the newer version migrated the database, the old code may not run on it: then restore the last backup taken before the upgrade ([backup-and-restore.md](backup-and-restore.md#restore)), which loses everything written since. To be safe, take a backup by hand before a deploy you may roll back: `~/.local/share/fleet-cmdb/backup/docker.sh backup`.
+  A deploy of a commit from before #677 kills the jobs that are running, so one of them may be listed as failed afterwards.
   If load testing is on and you go back to a commit from before it existed, see [upgrades.md](upgrades.md#load-testing-604).
 - Two deploys never overlap; a second one waits.
 - **Disk space:** each deploy builds the image on the server and, once the app answers, removes old images and the build cache that no build has used for 3 days (#530). It never touches volumes, containers or images in use. If that fails, the deploy still passes, with a warning on its run.
@@ -329,14 +330,14 @@ Release files and the backup status file are in the Docker volume `fleet-cmdb_st
 
 ## 8. First steps in the dashboard
 
-The server is up but empty. In this order:
+The server is up but empty. Until the first host is evaluated, **Overview** lists what is left to do, with a button for each step. In this order:
 
 1. **Make the first agent release.** Generate the release keys once, then run **Actions > Agent release** ([docs/releases.md](../releases.md#generating-the-keys-once-by-the-owner)). Nothing needs building on your own machine.
 2. **Give the server the release key.** Set the **variable** (not a secret) `FLEET_RELEASE_KEY_CURRENT` to the second line of `agent/release-keys/current.pub`, then run **Actions > Deploy**.
 3. **Import the release** on the **Agents** page, by its version.
 4. **Install agents** on your VMs ([install-agent.md](install-agent.md)). VMs cloned from one template need one extra step: "VMs cloned from one template" in [troubleshooting.md](troubleshooting.md).
-5. **Load the starter rules,** one file per release in the fleet profile: `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml` and `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml` ([cis-rules.md](cis-rules.md)).
-6. **Vulnerability data** downloads every 6 hours by itself. To start now, choose **Data sources > Refresh now** ([health-and-jobs.md](health-and-jobs.md)).
+5. **Load the starter rules:** choose **Add the checks** on the overview, or **Add the starter checks** on **Rules**, and apply the preview. Or on the server, one file per release in the fleet profile: `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml` and `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml` ([cis-rules.md](cis-rules.md)).
+6. **Vulnerability data** downloads every 6 hours by itself. To start now, choose **Import now** on the overview or **Data sources > Refresh now** ([health-and-jobs.md](health-and-jobs.md)).
 7. **For tasks,** set up your second factor under **Settings > Your second factor**, and turn tasks on in each VM ([fleet-operations.md](fleet-operations.md#run-a-task)).
 8. **For a provisioning tool** (optional), create a service credential with only the scopes it needs, under **Settings > Service credentials** (after the second factor) or, for the first one, `docker exec fleet-cmdb bin/rails service_credentials:create NAME="VM console" SCOPES=hosts:preregister,hosts:read` ([fleet-operations.md](fleet-operations.md#service-credentials)).
 

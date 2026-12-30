@@ -48,6 +48,7 @@ RSpec.describe "Privacy page", type: :request do
     get privacy_path
     said = page.at_css("article.privacy").text.squish
     expect(page.at_css("#second_factor").text).to include("its key, encrypted", "cannot be read back")
+    expect(page.at_css("#setup_dismissed").text).to include("when you put the set-up steps away")
     expect(page.at_css("#list_choices").text).to include("row height and columns", "views you saved", "Only you see your views")
     expect(page.at_css("#exports").text).to include("Only you can download them", "deleted after #{Export::KEPT_FOR.in_hours.to_i} hours", "audit log permanently keeps what you asked for, with the searches and filters")
     expect(said).to include("network addresses", "account numbers, home directories and login shells (never passwords)")

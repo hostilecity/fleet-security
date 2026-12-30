@@ -10,13 +10,15 @@
 # role cmdb has CREATEDB, then passes; also against a second PostgreSQL), and the backup lock; then recovers a lost
 # server in the order of backup-and-restore.md, with ops/deploy/deploy.sh (cd.yml's "Build and run") as the deploy,
 # proving that no empty-state set displaces the good one, and that a deploy whose port is held by another program says
-# so and starts no app (#448). Last, it deploys with load testing on (FR-S.8, ops/test/load-test-deploy.sh): its container
+# so and starts no app (#448). Then it deploys and restarts the app while a job runs, which must not fail the job (#677,
+# ops/test/deploy-stop-test.sh). Last, it deploys with load testing on (FR-S.8, ops/test/load-test-deploy.sh): its container
 # has its limits, no secret and no network, and the app starts whatever of it fails; then it runs load tests and ends them in
 # every way (ops/test/load-test-run.sh): nothing of them may be left. Also lints the deploy workflows and ops scripts.
 #
 # A second job, on a machine of its own, installs the server the way other organisations do (FR-6.15, ADR 0049): ops/compose
-# from nothing, as docs/operations/self-host.md says, with the included PostgreSQL and with an external one, and each thing that must be refused. Neither job
-# publishes an image.
+# from nothing, as docs/operations/self-host.md says, with the included PostgreSQL and with an external one, and each thing that must be refused. A third
+# does so with an internal certificate authority, and enrolls a published agent on a Debian 13 VM that has only its ca.pem
+# (ops/test/compose-authority.sh). No job publishes an image.
 #
 # Branch protection may require the "Deploy CI" job. It always runs and passes when nothing it checks changed.
 name: Deploy CI
@@ -55,6 +57,7 @@ jobs:
               - 'docs/operations/self-host.md' # its commands are run
               - '.github/workflows/cd.yml'
               - '.github/workflows/deploy-ci.yml'
+              - '.github/workflows/agent-vm.yml' # its Debian image is used
 
   image:
     name: Image check
@@ -781,6 +784,11 @@ jobs:
           expect "so the next build has it cached" 1 "$(build | grep -A1 -e 'RUN echo first-step' | grep -c CACHED || true)"
           exit "$failed"
 
+      - name: A deploy and a restart while a job runs (#677)
+        env:
+          DEPLOY_HTTPS_PORT: '9443'
+        run: bash ops/test/deploy-stop-test.sh
+
       - name: Load testing (FR-S.8), turned on, failing, and turned off
         env:
           DEPLOY_HTTPS_PORT: '9443'
@@ -803,16 +811,91 @@ jobs:
           persist-credentials: false
 
       - name: Test ops/compose/fleet against a stub docker (its questions, files and refusals)
-        run: sudo bash ops/test/compose-fleet-test.sh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends faketime
+          sudo CI=true bash ops/test/compose-fleet-test.sh
 
       - name: Install from nothing, for real
         run: |
           docker version; docker compose version
           sudo bash ops/test/compose-install.sh
 
+  compose-authority:
+    name: Internal authority with an agent
+    needs: changes
+    if: needs.changes.outputs.deploy == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # A published release, as anyone gets it: the internal authority needs no agent of its own (ADR 0049, section 4).
+      AGENT_VERSION: 0.3.0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install QEMU and minisign
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends minisign qemu-system-x86 qemu-utils genisoimage
+
+      - name: Fetch the agent's release, and check it as the install page says
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/agent" && cd "$RUNNER_TEMP/agent"
+          name="fleet-agent-$AGENT_VERSION-x86_64-unknown-linux-musl"
+          for file in "$name" "$name.manifest.json" "$name.manifest.json.minisig"; do
+            curl -fsSL --retry 3 -O "https://github.com/hostilecity/fleet-security/releases/download/agent-v$AGENT_VERSION/$file"
+          done
+          minisign -V -p "$GITHUB_WORKSPACE/agent/release-keys/current.pub" -m "$name.manifest.json"
+          [ "$(jq -r .version "$name.manifest.json")" = "$AGENT_VERSION" ]
+          echo "$(jq -r .sha256 "$name.manifest.json")  $name" | sha256sum -c -
+          mv "$name" fleet-agent && chmod +x fleet-agent
+
+      - name: Read which Debian image the agent's VM tests use
+        id: debian
+        run: |
+          pinned() { sed -n "s|^  $1: '\{0,1\}\([^']*\)'\{0,1\}\$|\1|p" .github/workflows/agent-vm.yml; }
+          build="$(pinned DEBIAN_IMAGE_BUILD)" sha512="$(pinned DEBIAN_IMAGE_SHA512)" base="$(pinned DEBIAN_CLOUD_BASE)"
+          [ -n "$build" ] && [ "${#sha512}" = 128 ] && [ -n "$base" ]
+          name="debian-13-genericcloud-amd64-$build.qcow2"
+          printf '%s\n' "sha512=$sha512" "url=$base/$build/$name" "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Restore the Debian image from the cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/debian-image
+          key: debian13-genericcloud-${{ steps.debian.outputs.sha512 }}
+
+      - name: Download and verify the Debian image
+        env:
+          NAME: ${{ steps.debian.outputs.name }}
+          URL: ${{ steps.debian.outputs.url }}
+          SHA512: ${{ steps.debian.outputs.sha512 }}
+        run: |
+          set -eu
+          mkdir -p "$RUNNER_TEMP/debian-image"
+          image="$RUNNER_TEMP/debian-image/$NAME"
+          [ -s "$image" ] || curl -fsSL --retry 3 -o "$image" "$URL"
+          echo "$SHA512  $image" | sha512sum -c -
+          echo "VM_IMAGE=$image" >> "$GITHUB_ENV"
+
+      - name: Install with an internal authority, and enroll an agent, for real
+        run: sudo bash ops/test/compose-authority.sh "$RUNNER_TEMP/agent/fleet-agent" "$VM_IMAGE" "$RUNNER_TEMP/authority"
+
+      - name: Upload the VM's console
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: compose-authority-console
+          path: ${{ runner.temp }}/authority
+          if-no-files-found: ignore
+          retention-days: 14
+
   gate:
     name: Deploy CI
-    needs: [changes, image, compose]
+    needs: [changes, image, compose, compose-authority]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -821,8 +904,10 @@ jobs:
           CHANGES: ${{ needs.changes.result }}
           IMAGE: ${{ needs.image.result }}
           COMPOSE: ${{ needs.compose.result }}
+          AUTHORITY: ${{ needs.compose-authority.result }}
         run: |
-          echo "changes=$CHANGES image=$IMAGE compose=$COMPOSE"
+          echo "changes=$CHANGES image=$IMAGE compose=$COMPOSE authority=$AUTHORITY"
           if [ "$CHANGES" != "success" ]; then exit 1; fi
           if [ "$IMAGE" = "failure" ] || [ "$IMAGE" = "cancelled" ]; then exit 1; fi
           if [ "$COMPOSE" = "failure" ] || [ "$COMPOSE" = "cancelled" ]; then exit 1; fi
+          if [ "$AUTHORITY" = "failure" ] || [ "$AUTHORITY" = "cancelled" ]; then exit 1; fi

@@ -22,6 +22,8 @@ module SecondFactors
     "create_task" => "creating a task",
     "cancel_task" => "cancelling a task",
     "change_task_settings" => "changing task settings",
+    # How long a finding with a fix may stay open (SLA-POLICY #551).
+    "change_deadlines" => "changing deadlines",
     "replace_second_factor" => "moving to a new phone",
     "replace_recovery_codes" => "making new recovery codes",
     "add_exceptions" => "adding an exception",

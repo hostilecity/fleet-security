@@ -9,7 +9,7 @@
     <%= overview_bucket_bar(totals) if totals.open.positive? %>
     <% marked = marked_days(overview.days) %>
     <table class="trend"><caption class="visually-hidden">Open findings by what you can do about them</caption>
-      <thead><tr><th scope="col">What you can do</th><th scope="col"><%= overview.days.any? ? "#{FleetOverview::DAYS} days" : "" %></th><th scope="col" class="num">Now</th><th scope="col" class="num">Change</th></tr></thead>
+      <thead><tr><th scope="col">What you can do</th><% if overview.days.any? %><th scope="col"><%= FleetOverview::DAYS %> days</th><% else %><td></td><% end %><th scope="col" class="num">Now</th><th scope="col" class="num">Change</th></tr></thead>
       <tbody>
         <% OverviewHelper::BUCKET_MARKS.each do |bucket, css| %>
           <% name = VulnerabilityTriage::BUCKET_NAMES.fetch(bucket) %>
