@@ -9,6 +9,15 @@ RSpec.describe "config/puma.rb" do
     expect(Integer(puma[/^http_content_length_limit (\S+)$/, 1].delete("_"))).to eq(AgentReleasesController::MAX_UPLOAD_BYTES)
   end
 
+  # #677: Solid Queue inside Puma is told to stop only once the requests have ended, so they must not hold that up. Puma adds
+  # up to 6 s, and Solid Queue 5: together well within the 30 s before Docker kills the container and its jobs.
+  it "ends the requests that hold up a stop" do
+    options = Puma::Configuration.new({ config_files: [ Rails.root.join("config/puma.rb").to_s ] }, {}, ENV).tap(&:clamp).options
+    expect(options[:force_shutdown_after]).to eq(5)
+    expect(SolidQueue.shutdown_timeout).to eq(5.seconds)
+    expect(Rails.root.join("../ops/deploy/deploy.sh").read).to match(/^stop_seconds=30$/)
+  end
+
   # #535: Solid Queue's plugin forks its processes from Puma's main process, which has the app in single mode (0) and,
   # because Puma then preloads it, with 2 workers or more. With 1 it has not, and no background job runs.
   describe "with Solid Queue inside Puma" do

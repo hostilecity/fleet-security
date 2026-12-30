@@ -164,6 +164,7 @@ expect "nor has the app it" 0 "$(secrets_in fleet-security-app-1 | grep -c super
 expect "the jobs' memory is limited" "1610612736 1610612736" "$(docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' fleet-security-jobs-1)"
 expect "the app's role is not a superuser" "f f t" "$(psql -d postgres -F ' ' -c "SELECT rolsuper, rolcreaterole, rolcreatedb FROM pg_roles WHERE rolname = 'cmdb'")"
 
+expect "the app and the jobs have 30 s to stop" "30 30" "$(docker inspect -f '{{.Config.StopTimeout}}' fleet-security-app-1 fleet-security-jobs-1 | xargs)"
 expect "a container's log cannot fill the disk" "map[max-file:5 max-size:20m]" "$(docker inspect -f '{{.HostConfig.LogConfig.Config}}' "${names[@]}" | sort -u)"
 
 # leaks FILE...: every line of every secret file, and each file in base64, is nowhere in them
