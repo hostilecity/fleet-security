@@ -14,7 +14,7 @@ RSpec.describe LoadTest::AgentLoop do
     retries, reports = agent.join("retry.rs").read, agent.join("report/mod.rs").read
     expect(retries).to include("base: Duration::from_secs(#{described_class::BASE})", "cap: Duration::from_secs(5 * 60)", "floor: Duration::from_secs(#{described_class::FLOOR})", "long: Duration::from_secs(30 * 60)",
                                "RATE_LIMITED_MAX: Duration = Duration::from_secs(15 * 60)", "OVERLOADED_MAX: Duration = Duration::from_secs(15 * 60)")
-    expect(reports).to include("INVENTORY_SPLAY: Duration = Duration::from_secs(60)", "REPORT_SPLAY: Duration = Duration::from_secs(10 * 60)", "let spread = (interval / 10)")
+    expect(reports).to include("INVENTORY_SPLAY: Duration = Duration::from_secs(60)", "REPORT_SPLAY: Duration = Duration::from_secs(10 * 60)", "POLL_SPLAY: Duration = INVENTORY_SPLAY", "splay(POLL_SPLAY, poll, rng)", "let spread = (interval / 10)")
     client = agent.join("client.rs").read
     expect(client).to include("CONNECT_TIMEOUT: Duration = Duration::from_secs(#{LoadTest::AgentClient::CONNECT_SECONDS})", "REQUEST_TIMEOUT: Duration = Duration::from_secs(#{LoadTest::AgentClient::REQUEST_SECONDS})")
     # The published first values of SplitMix64 for the seed 1234567.
@@ -36,19 +36,23 @@ RSpec.describe LoadTest::AgentLoop do
     expect(dues("config", interval: 600)).not_to eq(dues("packages", interval: 600))
   end
 
-  it "starts at once after a power cut, with the reports spread as the agent spreads them" do
-    expect(dues("heartbeat", together: true) + dues("poll", interval: 300, together: true)).to all(eq(0))
+  it "starts at once after a power cut, with the polls and reports spread as the agent spreads them" do
+    expect(dues("heartbeat", together: true)).to all(eq(0))
+    # A poll interval that the server set is forgotten in a restart, so a short one does not shorten the wait.
+    [ 300, 10 ].each { |interval| expect(dues("poll", interval:, together: true).minmax).to match([ be < 1, be_between(59, 60) ]) }
     expect(dues("inventory", interval: 900, together: true).minmax).to match([ be < 1, be_between(59, 60) ])
     expect(dues("packages", interval: 21_600, together: true).minmax).to match([ be < 5, be_between(595, 600) ])
     expect(dues("config", interval: 300, together: true).max).to be_between(295, 300)
   end
 
-  it "waits an interval less up to a tenth after an answer, and a whole one between the beginnings of polls" do
+  it "waits an interval less up to a tenth after an answer, and the poller from the beginning of its poll" do
     waits = (1..500).map { |number| agent_loop(number:).then { |one| one.over(answer(200), 2000.0) - 2000 } }
     expect(waits.minmax).to match([ be_between(54, 54.2), be_between(59.8, 60) ])
     expect(agent_loop.over(answer(200), 2009.0, began: 2000.0)).to be > 2060
-    # However long each answer took, those that polled together do so again. So the agent's code has it.
-    expect([ 0, 9 ].map { |took| agent_loop("poll", interval: 300).over(answer(200), 2000.0 + took, began: 2000.0) }).to eq([ 2300, 2300 ])
+    # However long each answer took. So the agent's code has it.
+    polls = [ 0, 9 ].map { |took| (1..500).map { |number| agent_loop("poll", number:, interval: 300).over(answer(200), 2000.0 + took, began: 2000.0) } }
+    expect(polls.first).to eq(polls.last)
+    expect(polls.first.minmax).to match([ be_between(2270, 2271), be_between(2299, 2300) ])
     poller = agent.join("tasks/poller.rs").read
     # A back-off counts from there too, but the poller sleeps for up to 5 seconds of it before it looks again.
     retries = ->(took, failures = 1) { (1..200).map { |number| agent_loop("poll", number:).then { |one| failures.times.map { one.over(LoadTest::AgentClient::NONE, 2000.0 + took, began: 2000.0) }.last } }.minmax }
@@ -56,7 +60,7 @@ RSpec.describe LoadTest::AgentLoop do
     expect(retries.call(30)).to match([ be_between(2031, 2031.1), be_between(2034.9, 2035) ])
     expect(retries.call(30, 5)).to match([ be_between(2031, 2036), be_between(2075, 2080) ])
     expect(poller).to include("HINT_CHECK: Duration = Duration::from_secs(#{described_class::POLLER_LOOKS})", "HINT_CHECK.min(")
-    expect(poller).to include("self.poll_once(api, now, wall);", "None => self.next_poll = Some(now + self.interval())", "self.failed(now, &error);")
+    expect(poller).to include("self.poll_once(api, now, wall);", "None => self.next_poll = Some(self.after_interval(now))", "now + jittered(self.interval(), &mut self.rng)", "self.failed(now, &error);")
   end
 
   describe "without an answer" do

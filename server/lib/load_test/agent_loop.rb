@@ -27,9 +27,9 @@ module LoadTest
   class AgentLoop
     KINDS = %w[heartbeat poll inventory config packages].freeze
     REPORTS = %w[inventory config packages].freeze
-    # How long the first report of each kind waits after a restart, at the most.
-    SPLAYS = { "heartbeat" => 0, "poll" => 0, "inventory" => 60, "config" => 600, "packages" => 600 }.freeze
-    SHORTER = 0.1 # an interval is shorter by up to this share, except the one between polls
+    # How long the first of each kind waits after a restart, at the most.
+    SPLAYS = { "heartbeat" => 0, "poll" => 60, "inventory" => 60, "config" => 600, "packages" => 600 }.freeze
+    SHORTER = 0.1 # an interval is shorter by up to this share
     BASE = 5
     CAP = 300
     POLLER_LOOKS = 5
@@ -51,7 +51,7 @@ module LoadTest
       @changes = changes
       @failures = 0
       @generation = 0
-      @due = now + @random.up_to(together ? [ SPLAYS.fetch(kind), interval ].min : interval)
+      @due = now + @random.up_to(together ? splay : interval)
     end
 
     # Whether the next one is a report that was not taken, sent again as it was.
@@ -69,14 +69,14 @@ module LoadTest
     end
 
     # The server's answer, or that there was none, when it was over and when this turn began: works out when this loop sends
-    # next. The poller counts from its beginning, however long the answer took, so agents that polled together do so again. Only one that failed goes its own way.
+    # next. The poller counts from its beginning, however long the answer took.
     def over(answer, now, began: now)
       over = now
       now = began if kind == "poll"
       if answer.success?
         @failures = 0
         @pending = nil
-        @due = now + @interval - (kind == "poll" ? 0 : @random.up_to(@interval * SHORTER))
+        @due = now + @interval - @random.up_to(@interval * SHORTER)
       else
         @failures += 1
         wait = wait(answer)
@@ -85,6 +85,10 @@ module LoadTest
     end
 
     private
+
+    # At most the interval in the agent's own configuration. For polls that is 5 minutes unless somebody changed it on the host:
+    # a shorter one here is the server's, which the agent does not keep over a restart.
+    def splay = kind == "poll" ? SPLAYS.fetch(kind) : [ SPLAYS.fetch(kind), @interval ].min
 
     # As the agent's Backoff: at random up to 5, 10, 20 seconds and so on, to 5 minutes. Longer when the server says so.
     def wait(answer)

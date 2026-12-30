@@ -11,11 +11,12 @@
 //!
 //! **Startup splay** ([`StartupSplay`], #200). On a restart, each report loop waits a random time
 //! before its startup report: up to [`INVENTORY_SPLAY`] for inventory and up to [`REPORT_SPLAY`] for
-//! the heavier config and package reports, each at most its own interval. So a fleet restarted
-//! together (a mass agent update, a reboot wave after patching) spreads its reports over minutes, not
-//! seconds. The heartbeat is never delayed, nor is a report answering a `report_request` or a task. A
-//! first start (no accepted inventory report on record, so a newly enrolled host) has no splay, so a
-//! new host shows its facts in the dashboard at once.
+//! the heavier config and package reports, each at most its own interval. The task poller's first poll
+//! waits up to [`POLL_SPLAY`] in the same way (#659). So a fleet restarted together (a mass agent
+//! update, a reboot wave after patching) spreads its requests over minutes, not seconds. The heartbeat
+//! is never delayed, nor is a report answering a `report_request` or a task, a task's result, or the
+//! poll a `tasks_available` asks for. A first start (no accepted inventory report on record, so a newly
+//! enrolled host) has no splay, so a new host shows its facts in the dashboard at once.
 //!
 //! The server's `report_request` directive reaches the report loops through [`requests`]: the heartbeat
 //! loop raises one request per episode and the report loops poll for it every [`REQUEST_POLL`]. The
@@ -92,13 +93,18 @@ pub const INVENTORY_SPLAY: Duration = Duration::from_secs(60);
 /// The longest startup splay of the config and package reports (#200).
 pub const REPORT_SPLAY: Duration = Duration::from_secs(10 * 60);
 
-/// How long each report loop waits before its startup report (#200): zero on a first start, and on a
-/// restart a random time in `[0, min(window, interval)]`, drawn separately for each loop.
+/// The longest startup splay of the first task poll (#659): as the inventory report's.
+pub const POLL_SPLAY: Duration = INVENTORY_SPLAY;
+
+/// How long each report loop waits before its startup report (#200), and the poller before its first
+/// poll (#659): zero on a first start, and on a restart a random time in `[0, min(window, interval)]`,
+/// drawn separately for each loop.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct StartupSplay {
     pub inventory: Duration,
     pub config: Duration,
     pub packages: Duration,
+    pub poll: Duration,
 }
 
 impl StartupSplay {
@@ -107,11 +113,18 @@ impl StartupSplay {
         inventory: Duration::ZERO,
         config: Duration::ZERO,
         packages: Duration::ZERO,
+        poll: Duration::ZERO,
     };
 
     /// The splay for this start. `restart` is whether an accepted inventory report is on record;
-    /// `inventory` and `reports` are the inventory and config-report intervals.
-    pub fn new(restart: bool, inventory: Duration, reports: Duration, rng: &mut impl Rng) -> Self {
+    /// `inventory`, `reports` and `poll` are the inventory, config-report and task-poll intervals.
+    pub fn new(
+        restart: bool,
+        inventory: Duration,
+        reports: Duration,
+        poll: Duration,
+        rng: &mut impl Rng,
+    ) -> Self {
         if !restart {
             return Self::NONE;
         }
@@ -119,7 +132,19 @@ impl StartupSplay {
             inventory: splay(INVENTORY_SPLAY, inventory, rng),
             config: splay(REPORT_SPLAY, reports, rng),
             packages: splay(REPORT_SPLAY, reports, rng),
+            poll: splay(POLL_SPLAY, poll, rng),
         }
+    }
+
+    /// The splay for this start of the agent that `config` describes.
+    fn for_start(config: &Config, rng: &mut impl Rng) -> Self {
+        Self::new(
+            Self::is_restart(&config.state_dir),
+            config.inventory.start,
+            config.config_report.start,
+            config.task_poll.start,
+            rng,
+        )
     }
 
     /// Whether this start is a restart: an inventory report was accepted before (its record is in
@@ -200,6 +225,26 @@ fn run_with(
     host: &dyn Host,
     updater: &Updater,
 ) -> bool {
+    // #200, #659: on a restart the startup reports and the first task poll wait a random splay; the
+    // heartbeat does not.
+    let splay = StartupSplay::for_start(config, &mut seeded(10));
+    run_splayed(
+        config, transport, shutdown, started, collector, host, updater, splay,
+    )
+}
+
+/// [`run_with`] with the startup splay given.
+#[allow(clippy::too_many_arguments)]
+fn run_splayed(
+    config: &Config,
+    transport: &(dyn Transport + Sync),
+    shutdown: &Shutdown,
+    started: Instant,
+    collector: &Collector,
+    host: &dyn Host,
+    updater: &Updater,
+    splay: StartupSplay,
+) -> bool {
     let intervals = Intervals::new(config.heartbeat, config.inventory);
     let intervals = &intervals;
     let requests = ReportRequests::new();
@@ -209,19 +254,13 @@ fn run_with(
     // P3-A04: the refresh_reports task asks the report loops through this.
     let refresh = Arc::new(Refresh::new());
     let refresh = &refresh;
-    // #200: on a restart the startup reports wait a random splay; the heartbeat does not.
-    let splay = StartupSplay::new(
-        StartupSplay::is_restart(&config.state_dir),
-        config.inventory.start,
-        config.config_report.start,
-        &mut seeded(10),
-    );
     if splay != StartupSplay::NONE {
         tracing::info!(
             inventory_seconds = splay.inventory.as_secs(),
             config_seconds = splay.config.as_secs(),
             packages_seconds = splay.packages.as_secs(),
-            "restarted: the startup reports wait a random delay so a fleet restarted together does not report together"
+            task_poll_seconds = splay.poll.as_secs(),
+            "restarted: the startup reports and the first task poll wait a random delay so a fleet restarted together does not send them together"
         );
     }
     let started_at = Instant::now();
@@ -276,7 +315,15 @@ fn run_with(
         // polls only when a type is enabled here and implemented (`tasks::IMPLEMENTED`).
         let tasks = spawn_loop(scope, "tasks", || {
             let _stop = StopOnExit(shutdown);
-            tasks_loop(config, transport, shutdown, updater, hint, refresh);
+            tasks_loop(
+                config,
+                started_at + splay.poll,
+                transport,
+                shutdown,
+                updater,
+                hint,
+                refresh,
+            );
         });
         let handles = [
             ("heartbeat", heartbeat),
@@ -463,6 +510,7 @@ fn heartbeat_loop(
 
 fn tasks_loop(
     config: &Config,
+    first_at: Instant,
     transport: &dyn Transport,
     shutdown: &Shutdown,
     updater: &Updater,
@@ -485,7 +533,9 @@ fn tasks_loop(
         hint,
         config.task_poll,
         Backoff::new(RetryPolicy::default(), seeded(9)),
-    );
+        seeded(11),
+    )
+    .first_poll_at(first_at);
     while !shutdown.is_requested() {
         let wait = poller.tick(&api, Instant::now(), SystemTime::now());
         if shutdown.wait(wait) {
@@ -655,7 +705,7 @@ fn seeded(stream: u64) -> SplitMix64 {
 
 /// `interval` minus a random amount up to 10% of it: spreads a fleet's requests without ever waiting
 /// longer than the interval.
-fn jittered(interval: Duration, rng: &mut impl Rng) -> Duration {
+pub(crate) fn jittered(interval: Duration, rng: &mut impl Rng) -> Duration {
     let spread = (interval / 10).as_millis() as u64;
     if spread == 0 {
         return interval;
@@ -852,8 +902,11 @@ pub(crate) mod tests {
         // #200: on a restart each report loop waits uniformly in [0, min(window, interval)].
         let inventory = Duration::from_secs(900);
         let reports = Duration::from_secs(21_600);
+        let poll = Duration::from_secs(300);
         let splays: Vec<StartupSplay> = (0..5_000u64)
-            .map(|seed| StartupSplay::new(true, inventory, reports, &mut SplitMix64::new(seed)))
+            .map(|seed| {
+                StartupSplay::new(true, inventory, reports, poll, &mut SplitMix64::new(seed))
+            })
             .collect();
         let check = |name: &str, of: fn(&StartupSplay) -> Duration, bound: Duration| {
             let values: Vec<Duration> = splays.iter().map(of).collect();
@@ -876,21 +929,37 @@ pub(crate) mod tests {
         check("inventory", |s| s.inventory, INVENTORY_SPLAY);
         check("config", |s| s.config, REPORT_SPLAY);
         check("packages", |s| s.packages, REPORT_SPLAY);
+        check("task poll", |s| s.poll, POLL_SPLAY);
         // Drawn separately, so a host's config and package reports do not arrive together.
         assert!(splays.iter().filter(|s| s.config == s.packages).count() < 10);
-        // Never longer than the interval itself.
-        let short = StartupSplay::new(
-            true,
-            Duration::from_secs(30),
-            Duration::from_secs(120),
-            &mut SplitMix64::new(3),
-        );
-        assert!(short.inventory <= Duration::from_secs(30));
-        assert!(short.config <= Duration::from_secs(120));
-        assert!(short.packages <= Duration::from_secs(120));
-        // A first start has none, so a newly enrolled host shows its facts at once.
+        assert!(splays.iter().filter(|s| s.inventory == s.poll).count() < 10);
+        // Never longer than the interval itself, and over all of it.
+        let short: Vec<StartupSplay> = (0..500u64)
+            .map(|seed| {
+                StartupSplay::new(
+                    true,
+                    Duration::from_secs(30),
+                    Duration::from_secs(120),
+                    Duration::from_secs(10),
+                    &mut SplitMix64::new(seed),
+                )
+            })
+            .collect();
+        let longest = |of: fn(&StartupSplay) -> Duration, bound: u64| {
+            let longest = short.iter().map(of).max().unwrap();
+            let bound = Duration::from_secs(bound);
+            assert!(
+                longest <= bound && longest > bound * 9 / 10,
+                "{longest:?} of {bound:?}"
+            );
+        };
+        longest(|s| s.inventory, 30);
+        longest(|s| s.config, 120);
+        longest(|s| s.packages, 120);
+        longest(|s| s.poll, 10);
+        // A first start has none, so a newly enrolled host shows its facts, and polls, at once.
         assert_eq!(
-            StartupSplay::new(false, inventory, reports, &mut SplitMix64::new(4)),
+            StartupSplay::new(false, inventory, reports, poll, &mut SplitMix64::new(4)),
             StartupSplay::NONE
         );
     }
@@ -903,6 +972,93 @@ pub(crate) mod tests {
         assert!(!StartupSplay::is_restart(&state));
         std::fs::write(state.join(inventory::RECORD_NAME), b"{}").unwrap();
         assert!(StartupSplay::is_restart(&state));
+    }
+
+    #[test]
+    fn the_splay_of_a_start_goes_by_its_state_directory_and_its_own_intervals() {
+        let dir = TempDir::new();
+        let state_dir = dir.path("state");
+        crate::state::ensure_dir(&state_dir).unwrap();
+        let config = Config {
+            state_dir: state_dir.clone(),
+            ..Config::from_toml(&format!(
+                "{}[task_poll]\ninterval_seconds = 10\n",
+                cfg::minimal()
+            ))
+            .unwrap()
+        };
+        let splays = || -> Vec<StartupSplay> {
+            (0..500u64)
+                .map(|seed| StartupSplay::for_start(&config, &mut SplitMix64::new(seed)))
+                .collect()
+        };
+        assert!(splays().iter().all(|s| *s == StartupSplay::NONE));
+        std::fs::write(state_dir.join(inventory::RECORD_NAME), b"{}").unwrap();
+        let longest =
+            |of: fn(&StartupSplay) -> Duration| splays().iter().map(of).max().unwrap().as_secs();
+        assert!((9..=10).contains(&longest(|s| s.poll)));
+        assert!((54..=60).contains(&longest(|s| s.inventory)));
+        assert!((540..=600).contains(&longest(|s| s.config)));
+        assert!((540..=600).contains(&longest(|s| s.packages)));
+    }
+
+    #[test]
+    fn the_first_poll_waits_for_its_splay_when_the_agent_runs() {
+        // Review of #661: the splay reaches the poller. No other loop waits here, so a poll that came
+        // with one of theirs, or at once, is too early.
+        #[derive(Default)]
+        struct FirstPoll(std::sync::Mutex<Option<Instant>>);
+        impl Transport for FirstPoll {
+            fn post(&self, path: &str, _: &serde_json::Value) -> Result<ApiResponse, ApiError> {
+                if path == crate::tasks::wire::POLL_PATH {
+                    self.0.lock().unwrap().get_or_insert_with(Instant::now);
+                }
+                Err(ApiError::Transport("down".into()))
+            }
+            fn post_gzip(&self, _: &str, _: &[u8]) -> Result<ApiResponse, ApiError> {
+                Err(ApiError::Transport("down".into()))
+            }
+            fn get_conditional(&self, _: &str, _: Option<&str>) -> Result<Conditional, ApiError> {
+                Err(ApiError::Transport("down".into()))
+            }
+        }
+        let dir = TempDir::new();
+        let state_dir = dir.path("state");
+        crate::state::ensure_dir(&state_dir).unwrap();
+        let config = Config {
+            state_dir: state_dir.clone(),
+            ..Config::from_toml(&cfg::minimal()).unwrap()
+        };
+        let splay = StartupSplay {
+            poll: Duration::from_secs(2),
+            ..StartupSplay::NONE
+        };
+        let transport = FirstPoll::default();
+        let first = || *transport.0.lock().unwrap();
+        let shutdown = Shutdown::default();
+        let started = Instant::now();
+        thread::scope(|scope| {
+            let runner = scope.spawn(|| {
+                run_splayed(
+                    &config,
+                    &transport,
+                    &shutdown,
+                    started,
+                    &Collector::new(),
+                    &crate::facts::fake::FakeHost::debian13(),
+                    &Updater::inert(&state_dir),
+                    splay,
+                )
+            });
+            let deadline = started + Duration::from_secs(30);
+            while first().is_none() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+            shutdown.request();
+            runner.join().unwrap()
+        });
+        let waited = first().expect("the agent polled") - started;
+        assert!(waited >= splay.poll, "polled after {waited:?}");
     }
 
     #[test]

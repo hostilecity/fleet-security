@@ -372,6 +372,7 @@ impl Rig {
             &self.hint,
             interval,
             Backoff::new(policy, SplitMix64::new(1)),
+            SplitMix64::new(2),
         )
     }
 }
@@ -709,12 +710,236 @@ fn polls_on_the_interval_and_at_once_on_a_hint() {
     rig.hint.raise();
     poller.tick(&server, t0 + Duration::from_secs(11), wall());
     assert_eq!(server.polls.get(), 2);
-    poller.tick(&server, t0 + Duration::from_secs(40), wall());
+    // The next one is an interval later, less at most 10% (#659): 27 to 30 s.
+    poller.tick(&server, t0 + Duration::from_secs(37), wall());
     assert_eq!(server.polls.get(), 2);
     poller.tick(&server, t0 + Duration::from_secs(41), wall());
     assert_eq!(server.polls.get(), 3);
     // A wait never exceeds the hint check, so a hint is never missed for long.
     assert!(poller.tick(&server, t0 + Duration::from_secs(50), wall()) <= HINT_CHECK);
+}
+
+/// An agent's startup splay after a restart, with the default intervals.
+fn restart_splay(seed: u64) -> Duration {
+    let config = crate::config::Config::from_toml(&crate::config::tests::minimal()).unwrap();
+    crate::report::StartupSplay::new(
+        true,
+        config.inventory.start,
+        config.config_report.start,
+        config.task_poll.start,
+        &mut SplitMix64::new(seed),
+    )
+    .poll
+}
+
+#[test]
+fn after_a_restart_the_first_poll_waits_for_its_time_and_comes_then() {
+    // #659.
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let server = Server::with(vec![restart(A)]);
+    let t0 = Instant::now();
+    let mut poller = rig
+        .poller(&executor, None)
+        .first_poll_at(t0 + Duration::from_secs(42));
+    for s in 0..42 {
+        let wait = poller.tick(&server, t0 + Duration::from_secs(s), wall());
+        assert!(wait <= HINT_CHECK, "a wait never hides a hint for long");
+    }
+    assert_eq!(server.polls.get(), 0);
+    poller.tick(&server, t0 + Duration::from_secs(42), wall());
+    assert_eq!(server.polls.get(), 1);
+    assert_eq!(executor.runs(A), 1);
+}
+
+#[test]
+fn a_hint_and_an_unreported_result_do_not_wait_for_the_first_poll() {
+    // #659: the agent stopped with a result not sent yet, and another task waits on the server.
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let server = Server::with(vec![restart(A)]);
+    crash_next_at(Some(Point::Finished));
+    let mut poller = rig.poller(&executor, None);
+    poller.tick(&server, Instant::now(), wall());
+    drop(poller);
+    crash_next_at(None);
+    assert!(server.results().is_empty());
+    let polls = server.polls.get();
+
+    let t0 = Instant::now();
+    let mut poller = rig
+        .poller(&executor, None)
+        .first_poll_at(t0 + Duration::from_secs(60));
+    poller.tick(&server, t0, wall());
+    assert_eq!(server.results().len(), 1, "the result is sent at once");
+    assert_eq!(server.polls.get(), polls, "the poll waits");
+    server.queue.borrow_mut().push_back(restart(B));
+    rig.hint.raise();
+    poller.tick(&server, t0 + Duration::from_secs(1), wall());
+    assert_eq!(server.polls.get(), polls + 1, "the hint does not wait");
+    assert_eq!(executor.runs(B), 1);
+}
+
+#[test]
+fn a_hint_whose_poll_fails_is_retried_after_the_backoff_not_at_the_next_scheduled_poll() {
+    // #659 (review of #661): in the first poll's wait after a restart, and in the middle of an interval.
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let server = Server::default();
+    let t0 = Instant::now();
+    let at = |s: u64| t0 + Duration::from_secs(s);
+    let mut poller = rig.poller(&executor, None).first_poll_at(at(60));
+    for (hinted, id) in [(1, A), (12, B)] {
+        let polls = server.polls.get();
+        server.queue.borrow_mut().push_back(restart(id));
+        server.fail_polls.set(1);
+        rig.hint.raise();
+        poller.tick(&server, at(hinted), wall());
+        assert_eq!(server.polls.get(), polls + 1);
+        assert_eq!(executor.runs(id), 0);
+        // The rig's backoff is at most 2 ms. No second hint comes.
+        poller.tick(&server, at(hinted + 1), wall());
+        assert_eq!(server.polls.get(), polls + 2);
+        assert_eq!(executor.runs(id), 1);
+        // The poll that follows a task finds nothing, so the next one is an interval away.
+        poller.tick(&server, at(hinted + 2), wall());
+        assert_eq!(server.polls.get(), polls + 3);
+        assert!(poller.next_poll.unwrap() > at(hinted + 28));
+    }
+}
+
+#[test]
+fn every_interval_is_the_one_in_force_less_at_most_a_tenth_from_the_poll_that_sets_it() {
+    // #659. `poll_seconds` comes with the poll it first applies after.
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let server = Server::default();
+    let mut poller = rig.poller(&executor, None);
+    let mut now = Instant::now();
+    for (asked, in_force) in [
+        (None, 30),
+        (Some(120), 120),
+        (Some(20), 20),
+        (Some(300), 300),
+        (Some(1), 10), // below the configured minimum
+        (Some(300), 300),
+    ] {
+        server.poll_seconds.set(asked);
+        let whole = Duration::from_secs(in_force);
+        let waits: Vec<Duration> = (0..500)
+            .map(|_| {
+                let polls = server.polls.get();
+                poller.tick(&server, now, wall());
+                assert_eq!(server.polls.get(), polls + 1, "polls when it is due");
+                let wait = poller.next_poll.unwrap() - now;
+                now += wait;
+                wait
+            })
+            .collect();
+        assert!(
+            waits.iter().all(|w| *w >= whole * 9 / 10 && *w <= whole),
+            "{asked:?}: {:?} to {:?}",
+            waits.iter().min(),
+            waits.iter().max()
+        );
+        // Over the whole tenth, not a corner of it.
+        assert!(*waits.iter().min().unwrap() < whole * 91 / 100, "{asked:?}");
+        assert!(*waits.iter().max().unwrap() > whole * 99 / 100, "{asked:?}");
+    }
+}
+
+#[test]
+fn a_poll_an_update_holds_back_and_a_repeated_delivery_wait_a_jittered_interval_too() {
+    // #659: hosts updated together would otherwise poll together afterwards.
+    let jittered = |wait: Duration| {
+        assert!(
+            wait >= Duration::from_secs(27) && wait < Duration::from_secs(30),
+            "{wait:?}"
+        );
+    };
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let updater = Updater::inert(&rig.dir);
+    let server = Server::default();
+    crate::update::record::tests::record()
+        .write(&rig.dir)
+        .unwrap();
+    let t0 = Instant::now();
+    let mut poller = rig.poller(&executor, Some(&updater));
+    poller.tick(&server, t0, wall());
+    assert_eq!(server.polls.get(), 0);
+    jittered(poller.next_poll.unwrap() - t0);
+
+    let rig = Rig::new(all_enabled());
+    let server = Server::with(vec![restart(A)]);
+    let mut poller = rig.poller(&executor, None);
+    poller.tick(&server, t0, wall());
+    server.queue.borrow_mut().push_back(restart(A)); // an id the ledger has
+    let t1 = t0 + Duration::from_secs(1);
+    poller.tick(&server, t1, wall());
+    assert_eq!(executor.runs(A), 1);
+    jittered(poller.next_poll.unwrap() - t1);
+}
+
+/// When each of 1,000 idle agents with the default config polls, for six rounds, in time since they
+/// all started together; `splay` is each one's wait before the first poll, from its number.
+fn rounds_of_a_thousand(splay: impl Fn(u64) -> Duration) -> Vec<Vec<Duration>> {
+    let config = crate::config::Config::from_toml(&crate::config::tests::minimal()).unwrap();
+    let rig = Rig::new(all_enabled());
+    let executor = Counting::new(&["restart_service"]);
+    let server = Server::default();
+    server.poll_seconds.set(Some(server_poll_seconds()));
+    let t0 = Instant::now();
+    let mut rounds = vec![Vec::new(); 6];
+    for agent in 0..1_000u64 {
+        let mut poller = rig
+            .poller_every(&executor, None, config.task_poll)
+            .first_poll_at(t0 + splay(agent));
+        poller.rng = SplitMix64::new(1_000_000 + agent);
+        for round in &mut rounds {
+            // Ticked when it is due: the ticks between do nothing (tested above).
+            let now = poller.next_poll.unwrap();
+            let polls = server.polls.get();
+            poller.tick(&server, now, wall());
+            assert_eq!(server.polls.get(), polls + 1);
+            round.push(now - t0);
+        }
+    }
+    for round in &mut rounds {
+        round.sort();
+    }
+    rounds
+}
+
+#[test]
+fn a_thousand_agents_started_together_poll_spread_out_and_more_in_each_round() {
+    // #659 AC. The spread is what the middle 90% take, so that one early or late agent does not decide.
+    let spread = |round: &[Duration]| round[949] - round[50];
+    let busiest = |round: &[Duration]| {
+        let mut seconds = HashMap::new();
+        for at in round {
+            *seconds.entry(at.as_secs()).or_insert(0) += 1;
+        }
+        seconds.into_values().max().unwrap()
+    };
+    let restarted = rounds_of_a_thousand(restart_splay);
+    let first = &restarted[0];
+    assert!(*first.last().unwrap() <= Duration::from_secs(60));
+    assert!(
+        spread(first) >= Duration::from_secs(30),
+        "{:?}",
+        spread(first)
+    );
+    for round in &restarted {
+        assert!(busiest(round) <= 40, "{} in one second", busiest(round));
+    }
+    // First starts do not wait, so only the intervals spread them.
+    let new = rounds_of_a_thousand(|_| Duration::ZERO);
+    assert_eq!(busiest(&new[0]), 1_000);
+    for rounds in [&restarted, &new] {
+        let spreads: Vec<Duration> = rounds.iter().map(|r| spread(r)).collect();
+        assert!(spreads.windows(2).all(|w| w[1] > w[0]), "{spreads:?}");
+    }
 }
 
 #[test]
@@ -843,7 +1068,8 @@ fn a_known_id_delivered_again_waits_the_interval_instead_of_polling_in_a_loop() 
     *server.claimed.borrow_mut() = Some(restart(A));
     poller.tick(&server, t0 + Duration::from_secs(1), wall());
     let polls = server.polls.get();
-    for s in 2..29 {
+    // An interval of 30 s less at most 10% (#659).
+    for s in 2..28 {
         poller.tick(&server, t0 + Duration::from_secs(s), wall());
     }
     assert_eq!(server.polls.get(), polls, "no poll before the interval");
@@ -948,7 +1174,8 @@ fn the_servers_poll_hint_sets_the_interval_within_the_configured_bounds() {
     let mut poller = rig.poller(&executor, None);
     let t0 = Instant::now();
     poller.tick(&server, t0, wall());
-    for s in 1..120 {
+    // 120 s less at most 10% (#659).
+    for s in 1..108 {
         poller.tick(&server, t0 + Duration::from_secs(s), wall());
     }
     assert_eq!(
@@ -1319,14 +1546,13 @@ fn the_default_task_poll_is_five_minutes_and_matches_the_servers_default() {
 }
 
 #[test]
-fn an_idle_agent_polls_twelve_times_an_hour_at_the_defaults() {
-    // At 0, 300, ..., 3,300 s: 12 an hour, against 120 at the 30 s default before #190. First with
-    // no poll_seconds from the server, so the agent's own default decides, then with the server's.
-    assert_eq!(simulate(None, None, &[], 3_600).polls, 12);
-    assert_eq!(
-        simulate(Some(server_poll_seconds()), None, &[], 3_600).polls,
-        12
-    );
+fn an_idle_agent_polls_twelve_to_fourteen_times_an_hour_at_the_defaults() {
+    // Every 270 to 300 s (#659): 12 to 14 an hour, against 120 at the 30 s default before #190. First
+    // with no poll_seconds from the server, so the agent's own default decides, then with the server's.
+    for hint in [None, Some(server_poll_seconds())] {
+        let polls = simulate(hint, None, &[], 3_600).polls;
+        assert!((12..=14).contains(&polls), "{hint:?}: {polls}");
+    }
 }
 
 #[test]
@@ -1374,7 +1600,7 @@ fn a_missed_hint_costs_one_heartbeat_and_no_hint_at_all_costs_at_most_the_poll_i
         worst = worst.max(start);
     }
     assert!(
-        worst > poll - 10,
+        worst > poll * 9 / 10 - 10,
         "the sweep reached the end of an interval: {worst}"
     );
 }
