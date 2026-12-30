@@ -41,6 +41,31 @@ RSpec.describe "config/puma.rb" do
       expect([ nil, "1", "2" ].map { |count| options(count, in_puma: nil)[:workers] }).to eq([ 0, 1, 2 ])
     end
 
+    # #677: the first interrupt reached a supervisor that was just forked and had no handler of its own yet.
+    it "interrupts a supervisor again that did not take the first interrupt" do
+      options(nil)
+      ready, started = IO.pipe
+      supervisor = fork do
+        interrupts = 0
+        trap(:INT) { exit!(0) if (interrupts += 1) == 2 }
+        started.close
+        sleep
+      end
+      started.close
+      ready.read
+      waits = []
+      plugin = Puma::Plugins.find("solid_queue").new
+      allow(plugin).to receive_messages(solid_queue_pid: supervisor, log: nil)
+      allow(plugin).to receive(:sleep) { |seconds| waits << seconds; Kernel.sleep(0.2) }
+
+      Timeout.timeout(10) { plugin.send(:stop_solid_queue_fork) }
+
+      expect(waits.uniq).to eq([ 8 ])
+      expect { Process.wait(supervisor) }.to raise_error(Errno::ECHILD) # it has ended
+    ensure
+      Process.kill(:KILL, supervisor) rescue nil
+    end
+
     it "refuses what Puma refuses" do
       expect { options("many") }.to raise_error(ArgumentError)
     end

@@ -46,6 +46,7 @@ watch_outage() {
     sleep 0.2
   done
   echo "     without an answer for $((longest / 1000)).$((longest % 1000 / 100)) s"
+  echo "$longest" > "$RUNNER_TEMP/outage"
 }
 
 # during WHAT COMMAND...: runs the command, which replaces or restarts the app, and checks what became of the job.
@@ -61,6 +62,8 @@ during() {
   sleep 1
   rm -f "$RUNNER_TEMP/watch-outage"
   wait "$watcher"
+  # No request or job may hold the stop for longer than about 16 s, and the new app starts in a few.
+  expect "$what: the app was not stopped by Docker's limit" yes "$([ "$(cat "$RUNNER_TEMP/outage")" -lt 25000 ] && echo yes || echo no)"
   [ -n "$(queue "SELECT 1 FROM solid_queue_jobs WHERE $job LIMIT 1")" ] || return 0
   wait_for_job "$before"
   # Solid Queue finds a dead process by its last sign of life, 5 minutes old, and marks its jobs failed: those 5 minutes
@@ -81,7 +84,10 @@ start_job() {
   expect "a job is running" 1 "$(running 2000-01-01)"
 }
 # shellcheck disable=SC2317 # called through during
-deploys() { deploy "$first" false false > /dev/null; expect "the deploy succeeds" 0 "$rc"; }
+deploys() {
+  deploy "$first" false false
+  expect "the deploy succeeds with no warning" "0 0" "$rc $(grep -c 'warning: ' <<< "$out" || true)"
+}
 
 ship "$first"
 queue "DELETE FROM solid_queue_jobs WHERE id IN (SELECT job_id FROM solid_queue_failed_executions)" > /dev/null

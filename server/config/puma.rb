@@ -85,6 +85,27 @@ end
 if ENV["SOLID_QUEUE_IN_PUMA"]
   plugin :solid_queue
 
+  # To stop, the plugin interrupts Solid Queue's supervisor once and waits for it without a limit. A supervisor that was
+  # forked a moment ago still has Puma's signal handler, which drops the interrupt: Puma would wait until Docker kills the
+  # container (#677). A supervisor that took it is gone within its 5 s, so one that is there after 8 did not, and is
+  # interrupted again.
+  Puma::Plugins.find("solid_queue").prepend(Module.new do
+    def stop_solid_queue_fork
+      again = Thread.new do
+        loop do
+          sleep 8
+          Process.kill(:INT, solid_queue_pid)
+        end
+      rescue SystemCallError, TypeError
+        nil # it is gone, or was never started
+      end
+      super
+    ensure
+      again&.kill
+    end
+    private :stop_solid_queue_fork
+  end)
+
   # One process, asked for with WEB_CONCURRENCY=1 or by `auto` on one CPU, is Puma's single mode, as when it is unset
   # (#535). In cluster mode the plugin forks Solid Queue from Puma's main process, and with one worker Puma loads the app
   # only in that worker (from 2 on it preloads it), so no job process would start.
