@@ -1625,7 +1625,7 @@ div.answer.small .big { font-size: 1.5rem; }
   /* A host's lamp: a disc, a thick ring while it is silent, a thin one while it is not evaluated. The mark over each group says its tier with its name. */
   .instrument { border: 1px solid CanvasText; }
   :is(.lamps :is(a, i), .tier-label)::before, .instrument-key i { background: CanvasText !important; box-shadow: none !important; }
-  .tier-col.tn .lamps :is(a, i)::before, .instrument-key .unlit { background: Canvas !important; border: 1px solid CanvasText; }
+  .tier-col.tn .lamps :is(a, i)::before, .sockets .lamps i::before, .instrument-key .unlit { background: Canvas !important; border: 1px solid CanvasText; }
   .tier-col .lamps .silent::before, .instrument-key .silent { background: Canvas !important; border: 3px solid CanvasText; }
   /* What only a ground or a shadow says: what is chosen, what floats, what was added. */
   .theme button[aria-pressed="true"], .seg input:checked + label { background: Highlight; color: HighlightText; forced-color-adjust: none; }
