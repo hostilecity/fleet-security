@@ -942,9 +942,10 @@ dl.answer + .small { margin-bottom: 0; }
 .named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .named .lamps a:hover { text-decoration: underline; }
 /* Set-up steps, and the panel before the first host (UX-FIRSTRUN) */
-.sockets .lamps i::before, .sockets .tier-col.tn .lamps i::before { background: none; box-shadow: inset 0 0 0 1px var(--panel-line); }
+.sockets .lamps i::before, .sockets .tier-col.tn .lamps i::before { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
 .sockets .tiers { --rows: 3; }
-.sockets .tier-label:hover span { color: var(--panel-muted); text-decoration: none; }
+.sockets .tier-label { pointer-events: none; }
+.sockets .t4 .tier-label b { color: inherit; }
 .setup { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 #setup .group-head { margin-top: 0; padding: 0; border: 0; }
 #setup:has(.group-head) { margin-bottom: var(--s6); }
