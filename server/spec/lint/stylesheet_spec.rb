@@ -38,21 +38,22 @@ RSpec.describe "Stylesheet" do
   end
 
   # Review of #637, S6: a caveat goes under the host's name exactly where its column is dropped, so one of the two shows at any width.
-  it "drops a column of the fleet list only together with showing what qualifies the host under its name, and saying so beside its box" do
+  it "drops a column of the fleet list only together with showing what qualifies the host under its name, saying so in the Columns box, and saying the sort its heading showed" do
     display = lambda do |block, value|
-      block.scan(/([^{}]+)\{ display: #{value}; \}/).flat_map { |selector,| selector.scan(/\.(?:c|for)-(cis|tags|version|reports|distribution)\b/).flatten.map { |column| [ selector[/:has\(#density_compact:checked\)/], selector[/\.moved|\.no-room/], column ] } }
+      block.scan(/([^{}]+)\{ display: #{value}; \}/).flat_map { |selector,| selector.scan(/\.(?:c|for)-(cis|tags|version|reports|distribution)\b/).flatten.map { |column| [ selector[/:has\(#density_compact:checked\)/], selector[/\.moved|\.no-room|\.sorted/], column ] } }
     end
     blocks = css.scan(/^@container main \((max-width: [\d.]+rem)\) \{\n(.*?)^\}/m)
     dropped = blocks.flat_map do |width, block|
       display.(block, "none").map do |compact, _, column|
         expect(display.(block, "inline")).to include([ compact, ".no-room", column ]), "#{width} drops #{column} and does not say so"
         expect(display.(block, "block")).to include([ compact, ".moved", column ]), "#{width} drops #{column} and what it says" if FleetLayout::DROPPED.include?(column)
+        expect(display.(block, "flex")).to include([ compact, ".sorted", column ]), "#{width} drops #{column} and does not say that the list is sorted by it" if FleetLayout::COLUMNS.fetch(column).last
         [ compact.present?, column ]
       end
     end
     expect(dropped).to match_array([ true, false ].product(%w[distribution cis tags version reports]))
     expect(blocks.sum { |_, block| display.(block, "block").count { |_, kind,| kind == ".moved" } }).to eq(4) # and nowhere else
-    expect(css).to include(".fleet .c-name > .moved { display: none; }")
+    expect(css).to include(".fleet .c-name > .moved { display: none; }", ".sorted.in-heading { display: none; }")
   end
 
   it "gives a dark system the dark theme's own values" do

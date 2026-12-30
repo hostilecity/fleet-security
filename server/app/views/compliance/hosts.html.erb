@@ -18,7 +18,7 @@
   <%# UB-DASH (#392): how many hosts of each distribution have results, from the totals' own statement. %>
   <p class="muted" id="cis_counted"><%= cis_counted_words(totals) %></p>
   <% if (waiting = cis_pending_words(totals)) %><p class="reason-line" id="cis_pending"><%= waiting %></p><% end %>
-  <%= form_with url: compliance_hosts_path, method: :get, class: "filters", role: "search", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+  <%= form_with url: compliance_hosts_path, method: :get, class: "filters", html: { role: "search" }, data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <label>Search name or hostname<%= search_field_tag :q, @compliance.q, placeholder: "vm-01 or Media server", maxlength: FleetCompliance::QUERY_MAX %></label>
     <label>Tag<%= select_tag :tag, options_for_select(@tags, @compliance.tag), include_blank: "All tags" %></label>
     <%# UB-DASH (#392): visible since the plan once-over (2026-12-07); Data sources' "Hosts using it" links set it. %>

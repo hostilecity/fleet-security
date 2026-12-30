@@ -39,6 +39,7 @@
     <div class="notice" role="note" id="likely_terminated_explainer"><strong>Check that each VM is really gone.</strong>
       <p>“Likely terminated” is a guess from silence: no heartbeat for over <%= pluralize(@terminated_after.in_days.to_i, "day") %>. A VM that is powered off, paused or cut off from the network looks the same. Retiring revokes the credential and cannot be undone; if a VM still exists, uninstall its agent first.</p></div>
   <% end %>
+  <%= fleet_sort_line(@fleet, FleetLayout::COLUMNS.slice(*@layout.columns)) %>
   <%= render "hosts/picks" %>
   <%= render "hosts/pager" %>
 <% end %>

@@ -2,7 +2,7 @@
 <div class="page-head"><div><h1>Alerts</h1></div></div>
 <%= render "alert_rules/tabs" %>
 <% if @list.any? %>
-  <%= form_with url: alert_deliveries_path, method: :get, class: "toolbar", role: "search", "aria-label": "Deliveries" do %>
+  <%= form_with url: alert_deliveries_path, method: :get, class: "toolbar", html: { role: "search", "aria-label": "Deliveries" } do %>
     <div class="search"><%= icon(:search) %><label class="visually-hidden" for="q">Search deliveries</label><%= search_field_tag :q, @list.text, placeholder: "Rule, host or destination", maxlength: AlertDeliveryList::SEARCH_MAX %></div>
     <details class="pop"><summary class="btn quiet"><%= icon(:filter) %>Filter</summary>
       <div class="pop-body">

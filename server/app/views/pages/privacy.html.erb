@@ -1,9 +1,9 @@
 <% content_for :title, "Privacy" %>
-<%# Keep this accurate when what the dashboard stores changes: operators (Google ID, email, name, last sign-in, theme),
-    operator sessions, the audit log, the session cookie, request logs, and the agents' reports; and what goes to other services (error reports to Sentry: ADR 0035). %>
+<%# Keep this accurate when what the dashboard stores changes: operators (Google ID, email, name, last sign-in, theme,
+    list layouts, when they dismissed the set-up steps), their second factors, saved views and exports, operator sessions, the audit log, the session cookie, request logs, and the agents' reports; and what goes to other services (error reports to Sentry: ADR 0035). %>
 <article class="sheet privacy" aria-labelledby="privacy_heading">
   <h1 id="privacy_heading">Privacy</h1>
-  <p class="muted">Last updated 28 December 2026</p>
+  <p class="muted">Last updated 29 December 2026</p>
 
   <p>Fleet Security is a private tool for keeping track of the virtual machines on one network: what is installed on them, how they are set up, and which known security problems affect them. Only people the administrator has added can sign in. Nothing here is sold or shared for advertising, and the site has no analytics or tracking.</p>
 
@@ -12,18 +12,24 @@
   <ul>
     <li>your Google account ID, email address, and name, to check that you are allowed in and to show who is signed in;</li>
     <li>when you last signed in;</li>
-    <li>the theme you chose for these pages: light, dark, or your system's.</li>
+    <li id="second_factor">if you set up an authenticator app, its key, encrypted, and your recovery codes in a form that cannot be read back;</li>
+    <li>the theme you chose for these pages: light, dark, or your system's;</li>
+    <li id="setup_dismissed">when you put the set-up steps away, if you did;</li>
+    <li id="list_choices">the row height and columns you chose for the list of machines, and the views you saved of it, with their names, searches and filters. Only you see your views, and each is kept until you delete it.</li>
   </ul>
 
   <h2>What is recorded while you use it</h2>
   <ul>
-    <li><strong>An audit log</strong> of sign-ins and of the changes you make, such as approving a machine or changing a setting, with the time and your account. It is kept permanently, so every change can be traced.</li>
+    <li><strong>An audit log</strong> of sign-ins, of authenticator codes that were used or wrong (never the code itself), and of the changes you make, such as approving a machine or changing a setting, with the time and your account. It is kept permanently, so every change can be traced.</li>
+    <li id="exports"><strong>Files you export.</strong> Only you can download them here, and they are deleted after 24 hours. The audit log permanently keeps what you asked for, with the searches and filters you used, and that you downloaded it.</li>
     <li><strong>Server logs</strong> of each request (the time, the page, and the network address it came from), used to fix problems.</li>
     <li><strong>One cookie</strong>, which keeps you signed in. It ends when you sign out, or by default after 2 hours without activity or 12 hours in total. Cloudflare's access check (below) sets its own cookie to remember that you passed it. There are no other cookies.</li>
   </ul>
 
   <h2>Information about the machines</h2>
-  <p>A small program on each machine reports how that machine is set up: its name, operating system, installed software, security settings, and the names of its local user accounts (never passwords). This describes the machines, not you, and only signed-in users can see it. Past reports are deleted after 90 days by default; the administrator can change this.</p>
+  <p>A small program on each machine reports how that machine is set up: its name, network addresses, operating system, installed software and security settings. It also reports the machine's local user accounts: their names, account numbers, home directories and login shells (never passwords). Past reports are deleted after 90 days by default; the administrator can change this. The newest ones are kept.</p>
+  <p id="task_output">When someone here runs a task on a machine, such as installing updates, the site keeps what the task printed. That is whatever the programs on the machine wrote, so it can hold more than the reports do. It is kept permanently.</p>
+  <p id="about_people">This is about the machines, but some of it can point to a person, perhaps you: an account or a home directory can have someone's name, and people here can note who a machine belongs to. The audit log keeps such a note permanently, also after it is changed. Only signed-in users can see all this, and tools that they gave access. If alerts are set up, some of it is also sent to the places named below.</p>
 
   <h2>Other services involved</h2>
   <ul>
@@ -31,7 +37,7 @@
     <li><strong>Cloudflare</strong> carries the connection to this site and checks that you are allowed in before the dashboard loads (<a href="https://www.cloudflare.com/privacypolicy/" rel="noopener noreferrer">Cloudflare's privacy policy</a>).</li>
     <% sources = OutsideSources.security_information %>
     <li>The server downloads <%= "public security information (from #{sources.to_sentence}) and " if sources.any? %>agent updates (from GitHub). Nothing about you is sent to them.</li>
-    <li id="alerts">If the administrator sets up <strong>alerts</strong>, the server sends messages about the machines to the addresses the administrator chose, such as a chat or an on-call service: a machine's name and what is wrong with it, for example a known security problem or that it stopped reporting. Nothing about you is in them.</li>
+    <li id="alerts">If the administrator sets up <strong>alerts</strong>, the server sends messages about the machines to the addresses the administrator chose, such as a chat, an on-call service or a mailbox: a machine's name and what is wrong with it, for example a known security problem or that it stopped reporting. Nothing about your account here is in them. The site stores each web address encrypted, except the server's name and port in it. A mailbox's email address is stored as it is, and can be a person's. The server's name and port, or the email address, are also in the audit log, permanently. The messages it sent are kept for 90 days by default.</li>
     <% if OutsideSources.error_reports? %>
       <li id="error_reports"><strong>Sentry</strong> receives a report when something goes wrong on the server: the kind of error, where in the code it happened, the address of the page and of the page you came from, and your browser's type, language and operating system. It does not receive your network address, your cookies, your sign-in details, or anything you typed (<a href="https://sentry.io/privacy/" rel="noopener noreferrer">Sentry's privacy policy</a>).</li>
     <% end %>
