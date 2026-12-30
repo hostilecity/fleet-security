@@ -22,6 +22,7 @@ Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). The 
 
 - **One direction, not several.** The brand's own idea, signal lamps on an equipment panel, taken further. One accent (petrol), calm surfaces, rules one pixel wide instead of boxes, and status colours used for status only.
 - **The panel** (`panel.html`) is the overview's first element: every active host is a lamp, grouped by exposure tier.
+  - In light it has no box: its sentence, lamps and figures stand on the page, in line with the sections below. In dark it is an ink panel (decided 2026-12-29, below).
   - Up to 24 hosts each lamp has its name. Up to 200 there is one lamp a host. Above that one lamp stands for a fixed number of hosts (100 at 10,000), rounded up per group, so one known exploited host always lights a lamp.
   - Filled: heard from in the last day (a stale agent among them; the Agents section counts those). A ring: silent for longer, shown as last known. An unlit socket: not evaluated, in a group of its own, never counted as low.
   - Where a lamp stands for many hosts it cannot show silence, so each group gives its silent hosts as a number.
@@ -37,7 +38,7 @@ Drawn in [`docs/mockups/enterprise/`](../../mockups/enterprise/index.html). The 
 - **Narrow lists.** A column is hidden by its class, never its position, and the Columns menu says when one has no room. Compact rows keep the Needs attention count (VT-M5 rule 3) and every "as of".
 - **Actions are buttons in forms** (`button_to`) and look the same in menus and rows as links do (`.menu`, `.btn`, `.link-btn`).
 - **Do next** follows the order in UX-OVERVIEW. Reboots only list their hosts, because there is no reboot task (DEC-14). Overdue work is not drawn before SLA-POLICY.
-- **Tokens** are at the top of `enterprise.css`: surfaces, text, lines, accent, status, the panel, type, space, elevation, shape, motion. The dark set replaces colours only. The index lists each text and status colour with its contrast ratio; the lowest is 4.5 for text and 3 for shapes, or better.
+- **Tokens** are at the top of `enterprise.css`: surfaces, text, lines, accent, status, ink (`--panel`), the overview's panel (`--board`, `--lamp`), type, space, elevation, shape, motion. The dark set replaces colours, and for the overview's panel also its inset and its glow. The index lists each text and status colour with its contrast ratio; the lowest is 4.5 for text and 3 for shapes, or better.
 
 ## Decided by the owner (2026-12-27)
 
@@ -51,6 +52,15 @@ His words: "Approve of all of your mockups and yes to your questions". Each of t
 6. **Row height**: comfortable to start with, and the choice is remembered for each operator (UX-FLEET).
 
 - [x] The owner has approved the screens, and the index records what was decided (PR #594, 2026-12-27)
+
+## Decided by the owner (2026-12-29)
+
+His words: "the overview banner being dark on the light theme just clashes". Of three versions shown on the real page (a white panel with a fine border, a tinted panel, no box) he chose the one without a box.
+
+- **Light:** no ground, edge or inset. Lamps are solid, without a rim, in deeper colours: each is at least 3 to 1 on the page. The lowest is fixes waiting (`#cc8000`, 3.08): a brighter yellow does not reach 3, so it is amber, and orange is a little redder to stay apart from it. A known exploited host's lamp keeps its halo, without the glow, and the number of such hosts is red while there are any.
+- **Dark:** as it was.
+- **Print and forced colours:** no box in either. Print is always light. The shapes are the same: a disc, a thick ring while silent, a thin one while not evaluated.
+- **Not changed:** the sign-in page's panel, code, output, one-time secrets and the bar of a selection stay ink in both themes (`--panel`).
 
 ## Checked (2026-12-27)
 
