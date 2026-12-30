@@ -14,7 +14,7 @@ module OperatorApi
       include ListParameters
       include Evidence
 
-      FILTERS = %w[state bucket severity known_exploited cisa_due_before package cve].freeze
+      FILTERS = %w[state bucket severity known_exploited cisa_due_before overdue package cve].freeze
       FOLLOWED = %w[package].freeze
       PARAMETERS = [ *FILTERS, "limit", "cursor", "updated_since" ].freeze
       LISTENING = { 1 => "loopback", 2 => "network" }.freeze
@@ -63,8 +63,18 @@ module OperatorApi
           "state" => choice(query, "state", FleetFindings::STATES.keys), "bucket" => choice(query, "bucket", FleetFindings::BUCKETS.keys),
           "severity" => choice(query, "severity", Advisory::SEVERITIES), "known_exploited" => flag(query, "known_exploited"),
           "cisa_due_before" => day_parameter(query, "cisa_due_before"),
+          "overdue" => overdue_parameter(query),
           "package" => package_parameter(query), "cve" => (cve_parameter(query["cve"]) if query.key?("cve"))
         }.compact
+      end
+
+      # overdue=true, and nothing else: what it leaves out is not all on time. Without a policy an empty list would read as if
+      # nothing were overdue, so it is refused.
+      def overdue_parameter(query)
+        return unless query.key?("overdue")
+
+        invalid!("overdue must be true. A finding it leaves out is not known to be on time.") unless query["overdue"] == "true"
+        DeadlinePolicy.current ? true : raise(OperatorApi::InvalidRequest.new("No deadlines are set on this server, so nothing can be overdue."))
       end
 
       # A page by id. The place to follow changes from is the first page's: what changes while the client reads on is above
@@ -106,8 +116,9 @@ module OperatorApi
       def listed(page, findings)
         cves = findings.to_h { |finding| [ finding.id, AdvisoryCves.of(finding.advisory_id, finding.aliases) ] }
         kev = KevEntry.where(cve_id: cves.values.flatten.uniq).index_by(&:cve_id)
+        deadlines = Deadlines::State.new(findings, caveats: @evidence.transform_values { |host| host[:caveats].map { |caveat| caveat["code"] } })
         {
-          findings: findings.map { |finding| finding_json(finding, cves.fetch(finding.id), kev) },
+          findings: findings.map { |finding| finding_json(finding, cves.fetch(finding.id), kev, deadlines[finding]) },
           deleted: page.deleted.map { |key| { id: key.id, host_id: key.host_id } },
           changes_waiting: page.waiting,
           next_cursor: @next_cursor,
@@ -115,15 +126,23 @@ module OperatorApi
         }
       end
 
-      def finding_json(f, cve_ids, kev)
+      def finding_json(f, cve_ids, kev, deadline)
         {
           id: f.id, host_id: f.host_id, advisory_id: f.advisory_id, cve_ids:, severity: f.severity,
           package: f.package, architecture: f.architecture, source_package: f.source, installed_version: f.installed_version, fixed_version: f.fixed_version,
           state: f.state, resolution: f.resolution, first_seen_at: iso(f.first_seen_at), resolved_at: iso(f.resolved_at), reopened_at: iso(f.reopened_at),
           updated_at: iso(f.updated_at), bucket: VulnerabilityTriage.bucket_for(f.bucket), rule: VulnerabilityTriage.rule_for(f.bucket_rule),
           known_exploited: f.kev, kev: kev.values_at(*cve_ids).compact.map { |entry| { cve_id: entry.cve_id, **kev_json(entry) } },
-          listening: LISTENING[f.listener], needs_ubuntu_pro: f.pro_fix
+          listening: LISTENING[f.listener], needs_ubuntu_pro: f.pro_fix,
+          deadline: deadline && deadline_json(deadline)
         }
+      end
+
+      # What Deadlines::State says of it, with the stored deadline it is about, null where there is none.
+      def deadline_json(answer)
+        d = answer.deadline
+        { state: answer.state, reason: answer.reason, due_at: iso(d&.due_at), counted_from: iso(d&.started_at), counted_from_exact: d&.start_exact, days: d&.days, term: d&.term, tag: d&.tag,
+          overdue_since: iso(d&.overdue_since), ended_at: iso(d&.ended_at) }
       end
     end
   end

@@ -9,6 +9,7 @@ module HostNextHelper
 
   def host_action_title(action)
     case action.kind
+    when :overdue then "Fix #{pluralize(number_with_delimiter(action.count), 'overdue finding')}"
     when :update then "Update all packages"
     when :reboot then action.kernel && (release = kernel_target(action.kernel)) ? safe_join([ "Reboot into kernel ", tag.span(release, class: "mono") ]) : "Reboot"
     when :new_kernel then "Install the new kernel, then reboot"
@@ -28,6 +29,7 @@ module HostNextHelper
     work = actions.work
     case action.kind
     when :update then [ update_reason(action), ("Some belong to one kernel, and only a new kernel replaces those." if action.partly), update_held_back(action), update_blocked(action) ]
+    when :overdue then []
     when :reboot
       if work.reboot then [ "A newer kernel is installed, not running.", has_fixes(action) ]
       else [ "The host reports that it needs one#{reboot_packages(work)}. Until then, the old version may still be in use." ]

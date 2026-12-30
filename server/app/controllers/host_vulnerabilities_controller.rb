@@ -77,6 +77,7 @@ class HostVulnerabilitiesController < ApplicationController
       # The package update, for the button in Fix available: whether this host can take it now (UX-HOST #543).
       @update = HostNextActions.new(@host, summary: @summary, work: @work, decisions: @decisions, profile: @words_profile).update
     end
+    load_deadlines(scope) if @sections && @deadlines.on?
     @resolved_groups = (groups(scope.where(state: "resolved"), :resolved) unless @state == "open")
     # Debian's triage for the open and reopened rows drawn on the page (T5); none on the resolved list, nor for a Fix
     # available row's witnesses, which are not drawn (review of #321, N3).
@@ -216,6 +217,9 @@ class HostVulnerabilitiesController < ApplicationController
     # The Pro-only fix line's "Show them" (UB-TRIAGE-RULES #386; approved mockup ubuntu/app-vulns.html#pro_fix_count): the
     # open findings whose only fix is in Ubuntu Pro this host cannot install (the finding's pro_fix flag).
     @pro_fix = params[:pro_fix] == PRO_FIX && @state == "open" ? PRO_FIX : nil
+    # Overdue, or not known (SLA-POLICY #551): only while there are deadlines.
+    @deadlines = HostFindingDeadlines.new(@host)
+    @deadline = params[:deadline] if @state == "open" && HostFindingDeadlines::FILTERS.key?(params[:deadline]) && @deadlines.on?
     # VT-FIXABLE's ?fix=available is gone (#301): the bucket strip is the tab's only "Fix available", and an old link's
     # parameter is ignored like any other unknown one.
   end
@@ -223,12 +227,12 @@ class HostVulnerabilitiesController < ApplicationController
   # The tab's filters, for its links and its frames.
   def link_params
     { state: (@state unless @state == "open"), severity: @severity, signal: @signal, q: @query.presence, debian: @debian, triage: @ubuntu_chip,
-      pro_fix: @pro_fix, bucket: @bucket, rule: @rule }.compact
+      pro_fix: @pro_fix, deadline: @deadline, bucket: @bucket, rule: @rule }.compact
   end
   helper_method :link_params
 
   # Whether a filter narrows the tab's open findings (a bucket or a rule only chooses among them).
-  def filtered? = [ @severity, @query.presence, @signal, @debian, @ubuntu_chip, @pro_fix ].any?
+  def filtered? = [ @severity, @query.presence, @signal, @debian, @ubuntu_chip, @pro_fix, @deadline ].any?
 
   # The chips and the signal over the tab's findings, open and resolved alike under "All".
   def narrowed(scope)
@@ -236,6 +240,7 @@ class HostVulnerabilitiesController < ApplicationController
     scope = scope.where("vulnerability_findings.id = ANY (?::bigint[])", PG::TextEncoder::Array.new.encode(@open.chip_ids)) if chip_filter? && @open
     scope = narrowed_by_chip(scope) unless @open
     scope = scope.where(HostFindingFilter::PRO_FIX_WHERE) if @pro_fix
+    scope = @deadlines.filter(scope, @deadline) if @deadline
     @signal ? with_signal(scope) : scope
   end
 
@@ -257,6 +262,12 @@ class HostVulnerabilitiesController < ApplicationController
       else HostExploitRank.new(findings.active, high_ids: @open&.high_ids) # the tab has read its open findings' already
       end
     end
+  end
+
+  # The deadlines of the rows drawn in Fix available and Needs attention.
+  def load_deadlines(scope)
+    fix = { true => @sections.kernel, false => @sections.packages }.flat_map { |kernel, list| Array(list&.groups).map { |group| [ group, kernel ] } }.to_h
+    @deadlines.load(scope.where(state: %w[open reopened]), fix:, attention: Array(@sections.attention&.groups))
   end
 
   # What the text of an opened row or section depends on besides its findings (#651): the evaluation, the package set, the
@@ -356,13 +367,15 @@ class HostVulnerabilitiesController < ApplicationController
     @debian = params[:debian] == "no_dsa" && @state == "open" ? "no_dsa" : nil
     @ubuntu_chip = params[:triage] == UBUNTU_CHIP && @state == "open" ? UBUNTU_CHIP : nil
     @pro_fix = params[:pro_fix] == PRO_FIX && @state == "open" ? PRO_FIX : nil
+    @deadlines = HostFindingDeadlines.new(@host)
+    @deadline = params[:deadline] if @state == "open" && HostFindingDeadlines::FILTERS.key?(params[:deadline]) && @deadlines.on?
     @arch = params[:arch].to_s if @architectures.include?(params[:arch].to_s) # one of the package's own, never echoed otherwise
     @rule = HostTriageSections.rule_param(params[:rule])
     section = params[:section].to_s
     @section = section if @state == "open" && HostTriageSections::PACKAGE_SECTIONS.include?(section) && (section != "rule" || @rule)
     @rule = nil unless @section == "rule"
     @filters = { state: (@state unless @state == "all"), severity: @severity, signal: @signal, q: @query.presence, debian: @debian,
-                 triage: @ubuntu_chip, pro_fix: @pro_fix, section: @section, rule: @rule, arch: @arch }.compact
+                 triage: @ubuntu_chip, pro_fix: @pro_fix, deadline: @deadline, section: @section, rule: @rule, arch: @arch }.compact
   end
 
   # The package page's findings: the tab's filters in the tab's order, then the architecture.

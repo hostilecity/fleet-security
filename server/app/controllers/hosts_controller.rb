@@ -16,6 +16,7 @@ class HostsController < ApplicationController
     @fleet = FleetList.new(params.permit(*FleetList::PARAMS))
     @layout = FleetLayout.of(current_operator)
     @hosts = @fleet.hosts
+    @deadlines = FleetDeadlines.new(now: @fleet.now) if @fleet.deadline && @fleet.deadline_policy
     # "Likely terminated" (#343): the rows' flag, the count and its warning, from one cutoff; nil while the flag is off.
     @terminated_after = LikelyTerminated.after
     @terminated_cutoff = LikelyTerminated.cutoff(now: @fleet.now, after: @terminated_after)
@@ -97,7 +98,7 @@ class HostsController < ApplicationController
 
     @decisions = HostDecisions.new(@host.id)
     @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions, open:),
-                                          profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff))
+                                          profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff), deadlines: HostFindingDeadlines.new(@host))
   end
 
   # Newest first, each with the changes from the snapshot before it.

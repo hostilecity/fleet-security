@@ -14,6 +14,13 @@ docker exec fleet-cmdb curl -s http://localhost:3000/health
 
 From elsewhere on the private network it is on the agents' hostname, such as `https://fleet-vm.example.com/health`. **The dashboard's hostname answers 404 there, on purpose:** it can be reached from the internet, and the state of the server is not for everyone.
 
+## Deadlines (#551)
+
+**No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines,** in Settings > Deadlines or with the command ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.
+
+- **Clients that validate answers** against their own copy of the v1 schemas need the new one: a finding now also has `deadline`.
+- **Rolling back.** The older code ignores all of it. If you had set deadlines, run `bin/rails deadlines:off` first: otherwise the triggers go on filling `deadline_queue`, which nothing empties there.
+
 ## Installing with Docker Compose, and the security documents (#581, #584)
 
 **One check before it, and no migration.** This server's deployment works as before. Three files that it shares with the new installation changed: the container's start script reads a secret from a file when `<NAME>_FILE` names one, the database password reaches PostgreSQL's client in another form, so that any sign in it is taken as it is, and the image can be built for another user number, which stays 1000 here.

@@ -5,13 +5,14 @@
     listeners (VulnerabilityTriage::HostFacts.listener_coverage), due_elsewhere (decisions due whose advisory has no
     finding in Needs attention), ecosystem (the profile the words follow, words_profile: the distribution's
     name, the controls and the kernel fix note), pro_counted (the Pro-only
-    fix line is drawn above), update (HostNextActions' package update, or nil), untriaged_only (no finding has a bucket yet),
+    fix line is drawn above), update (HostNextActions' package update, or nil), deadlines (its HostFindingDeadlines, or nil), untriaged_only (no finding has a bucket yet),
     listed (false while a filter cannot be applied, so nothing is listed). A closed Low risk or Ignorable has its counts here, and loads
     its rows when it is opened (#651). %>
 <% listed = local_assigns.fetch(:listed, true) %>
 <% ecosystem = local_assigns[:ecosystem] %>
 <% distribution = Ecosystems.family(ecosystem) || "Debian" %>
 <% common = { host:, sections:, signals:, triage:, triage_status:, triage_os:, link_params:, open:, distribution:, ecosystem: } %>
+<% due = local_assigns[:deadlines] %>
 <% kept = ->(n, total) { n if filtered && n != total } %>
 <% closed = lambda do |name|
      tag.div(class: "bucket closed", id: HostVulnerabilitiesHelper::BUCKET_IDS.fetch(name)) do
@@ -24,11 +25,14 @@
   <% fix = sections.kernel.finding_count + sections.packages.finding_count %>
   <div class="bucket-box">
   <%# Outside the disclosure, so that closing it hides no action: over the heading's right end where there is room, above it on a phone. %>
-  <% if update && !update.blocked && !update.task %>
-    <p class="bucket-action"><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %></p>
+  <% updatable = update && !update.blocked && !update.task %>
+  <% overdue = due.overdue if due %>
+  <% if updatable || overdue.to_i.positive? %>
+    <p class="bucket-action"><% if overdue.to_i.positive? %><%= link_to "#{number_with_delimiter(overdue)} overdue", vulnerabilities_host_path(host, link_params.except(:bucket, :rule).merge(deadline: "overdue", anchor: "fix")), id: "overdue_link" %><% end %>
+    <% if updatable %><%= link_to "Update all packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn small", id: "update_packages" %><% end %></p>
   <% end %>
   <details class="bucket" id="fix" open>
-    <summary><%= bucket_head("fix", counts["fix"], words["fix"], kept: kept.(fix, counts["fix"])) %></summary>
+    <summary><%= bucket_head("fix", counts["fix"], words["fix"], kept: kept.(fix, counts["fix"])) %><% if due && overdue.zero? && due.start_unknown.positive? %> <span class="kept" id="fix_deadlines"><%= number_with_delimiter(due.start_unknown) %> had their fix before we recorded when</span><% end %></summary>
     <div class="inner">
       <%= render "host_vulnerabilities/page_notice", groups: sections.kernel, id: "kernel_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
       <%= render "host_vulnerabilities/page_notice", groups: sections.packages, id: "fix_page_notice", first_page: vulnerabilities_host_path(host, link_params) %>
@@ -36,10 +40,10 @@
         <p class="muted" id="fix_none"><%= filtered ? "No findings in Fix available match." : "Nothing here: no package upgrade or kernel step would clear a finding." %></p>
       <% else %>
         <% if sections.kernel.package_count.positive? %>
-          <%= render "host_vulnerabilities/bucket_groups", **common, groups: sections.kernel, id: "kernel_list", caption: "Fix available: the running kernel", action: :kernel, cursor: "kernel", pager_label: "Kernel pages", anchor: "fix" %>
+          <%= render "host_vulnerabilities/bucket_groups", **common, due:, groups: sections.kernel, id: "kernel_list", caption: "Fix available: the running kernel", action: :kernel, cursor: "kernel", pager_label: "Kernel pages", anchor: "fix" %>
         <% end %>
         <% if sections.packages.package_count.positive? %>
-          <%= render "host_vulnerabilities/bucket_groups", **common, groups: sections.packages, id: "fix_list", caption: "Fix available, by package", action: :upgrade, cursor: "fix", pager_label: "Fix available pages", anchor: "fix" %>
+          <%= render "host_vulnerabilities/bucket_groups", **common, due:, groups: sections.packages, id: "fix_list", caption: "Fix available, by package", action: :upgrade, cursor: "fix", pager_label: "Fix available pages", anchor: "fix" %>
         <% end %>
       <% end %>
     </div>
@@ -57,8 +61,8 @@
       <% if attention.groups.empty? %>
         <p class="muted" id="attention_none"><%= filtered ? "No findings in Needs attention match." : "Nothing here." %></p>
       <% else %>
-        <div class="table-wrap" tabindex="0" role="region" aria-label="Needs attention, by advisory"><table id="attention_list" class="findings by-package stack"><caption class="visually-hidden">Needs attention, by advisory</caption>
-          <thead><tr><th scope="col">Package and advisory</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here, and the decision</th><th scope="col" class="num">Findings</th></tr></thead><tbody>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Needs attention, by advisory"><table id="attention_list" class="findings by-package stack<%= " due-list" if due %>"><caption class="visually-hidden">Needs attention, by advisory</caption>
+          <thead><tr><th scope="col">Package and advisory</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here, and the decision</th><% if due %><th scope="col">Deadline</th><% end %><th scope="col" class="num">Findings</th></tr></thead><tbody>
           <% attention.groups.each do |group| %>
             <% first = group.findings.first %>
             <% names = group.findings.map(&:package).uniq %>
@@ -70,6 +74,7 @@
               <td class="versions" data-label="Installed, then fixed in"><span class="mono installed"><%= versions.one? ? versions.first : "Several" %></span><span class="state-note"><%= safe_join(group.findings.map { |finding| no_fix_words(finding) }.uniq(&:to_s), tag.br) %></span></td>
               <td data-label="Why it is here, and the decision"><div class="signals"><%= advisory_signals(group, sections) %></div><%= safe_join(group.findings.map { |f| triage_reason(f, sections, signals, pro_counted:) }.uniq(&:to_s)) %>
                 <div class="decision"><%= decision_cell(host, group.advisory, sections.decisions) %></div></td>
+              <% if due %><td class="c-due" data-label="Deadline"><%= deadline_cell(due[group], due, pro: group.findings.all?(&:pro_fix)) %></td><% end %>
               <td class="num" data-label="Findings"><%= number_with_delimiter(group.findings.size) %></td></tr>
           <% end %>
           </tbody></table></div>

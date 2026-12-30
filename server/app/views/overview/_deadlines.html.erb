@@ -1,0 +1,14 @@
+<%# What is overdue by the days in Settings: Deadlines (SLA-POLICY #551; approved mockup overview-deadlines.html). %>
+<section aria-labelledby="deadlines_h" id="deadlines">
+  <div class="group-head"><h2 id="deadlines_h">Deadlines</h2><%= link_to "Change", deadline_policy_path, class: "small", "aria-label": "Change deadlines" %></div>
+  <% if deadlines.working? %>
+    <%= render "deadline_policies/working", deadlines: %>
+  <% else %>
+    <% totals = deadlines.totals %>
+    <dl class="agents three">
+      <div><dt><span class="sev critical">Overdue</span></dt><dd class="figure"><%= deadline_overdue_figure(totals) %></dd></div>
+      <div><dt>Due later</dt><dd class="figure"><%= number_with_delimiter(totals.due) %></dd></div>
+      <div><dt><span class="not-eval">Not known</span></dt><dd class="figure"><%= number_with_delimiter(totals.unknown) %></dd><% if (words = deadline_reasons_line(deadlines)) %><dd class="small muted"><%= words %></dd><% end %></div>
+    </dl>
+  <% end %>
+</section>

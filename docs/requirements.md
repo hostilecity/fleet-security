@@ -475,6 +475,8 @@ Hosts have an owner, environment, criticality and internet exposure. These order
 
 Built so far (#558): an operator with a shell on the server sets the four on one host or on every host with a tag, and a service credential with `hosts:context` sets them on its own hosts. Each change is audited. A value that is not set is given as `null` or "not set", never as low or not reachable. The operator API's host list can be filtered by each. The dashboard's form and filters follow. No score uses them yet.
 
+**Deadlines** (SLA-POLICY, #551, [ADR 0051](decisions/0051-deadlines.md)). A policy gives the days to fix by known exploitation and severity, shorter for a tag, and is off until an operator sets it. A finding is due that long after its host could first install the fix. A changed policy moves open deadlines in the background and is audited, and never changes one that ended. The settings, the overview, the host list, a host's findings and a CVE's page show them, and overdue work comes second in what to do next. A change in the dashboard needs the second factor. A deadline is not known, never on time or met, while what it rests on is unknown, old or not evaluated. CISA's dates take no part.
+
 ### FR-6.9 Benchmark depth
 
 CIS-aligned checks cover every recommendation that can be read without new privilege in the main agent unit, and the docs publish what is and is not covered.

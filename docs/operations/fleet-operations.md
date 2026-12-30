@@ -71,7 +71,7 @@ Also add or remove the address in the Cloudflare Access policy ([install-server.
 
 ## Reset an operator's second factor
 
-Each operator sets up their own authenticator app under **Settings > Your second factor**, and needs it to create or cancel tasks and change task settings (P3-S09). A lost phone with saved recovery codes needs nothing from you: a recovery code works anywhere a 6-digit code is asked for, including moving to a new phone. With neither phone nor recovery code, only the console can reset it, on purpose, so someone who took over an operator's Google session cannot reset it from the dashboard:
+Each operator sets up their own authenticator app under **Settings > Your second factor**, and needs it to create or cancel tasks, change task settings (P3-S09) and change deadlines. A lost phone with saved recovery codes needs nothing from you: a recovery code works anywhere a 6-digit code is asked for, including moving to a new phone. With neither phone nor recovery code, only the console can reset it, on purpose, so someone who took over an operator's Google session cannot reset it from the dashboard:
 
 ```sh
 docker exec fleet-cmdb bin/rails second_factor:reset EMAIL=someone@example.com

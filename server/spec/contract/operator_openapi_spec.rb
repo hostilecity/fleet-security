@@ -85,8 +85,10 @@ RSpec.describe OperatorApi::OpenApi do
     end
     documented = operations.select { |name, _| name.start_with?("GET ") }.to_h { |name, operation| [ name.delete_prefix("GET "), Array(operation["parameters"]).select { |p| p["in"] == "query" }.pluck("name") ] }
     without, with = documented.partition { |_, names| names.empty? }
-    expect(without.map(&:first)).to contain_exactly("/hosts/{id}", "/hosts/{id}/compliance") # these two ignore a query string
+    # The two of a host ignore a query string, and /deadlines refuses any.
+    expect(without.map(&:first)).to contain_exactly("/hosts/{id}", "/hosts/{id}/compliance", "/deadlines")
     every = documented.values.flatten.uniq
+    expect(every.select { |name| takes.("/deadlines", [ name ]) }).to eq([])
     with.each do |path, names|
       # GET /hosts takes hostname without limit, and limit only with all=true.
       base = path == "/hosts" ? %w[all] : []

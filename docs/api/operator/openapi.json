@@ -233,6 +233,50 @@
         }
       }
     },
+    "/deadlines": {
+      "get": {
+        "operationId": "getDeadlines",
+        "summary": "Read how many days a finding with a fix may stay open, and how many are overdue",
+        "description": "Scope: `findings:read`.",
+        "security": [
+          {
+            "serviceCredential": [
+              "findings:read"
+            ]
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deadlines",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/deadlines.response"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/error-400"
+          },
+          "401": {
+            "$ref": "#/components/responses/error-401"
+          },
+          "403": {
+            "$ref": "#/components/responses/error-403"
+          },
+          "422": {
+            "$ref": "#/components/responses/error-422"
+          },
+          "429": {
+            "$ref": "#/components/responses/error-429"
+          },
+          "500": {
+            "$ref": "#/components/responses/error-500"
+          }
+        }
+      }
+    },
     "/findings": {
       "get": {
         "operationId": "listFindings",
@@ -314,6 +358,18 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "required": false,
+            "description": "true lists the open findings past their deadline. A finding it leaves out is not known to be on time.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
             }
           },
           {
@@ -1087,6 +1143,18 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "overdue",
+            "in": "query",
+            "required": false,
+            "description": "true lists the open findings past their deadline. A finding it leaves out is not known to be on time.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
             }
           },
           {
@@ -3555,6 +3623,284 @@
           }
         ]
       },
+      "deadlines.response": {
+        "title": "Deadlines",
+        "description": "Body of GET /api/operator/v1/deadlines (scope findings:read): how many days a finding with a fix may stay open, as this server's administrator set it, and the active hosts' open findings by it.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "policy",
+          "counts"
+        ],
+        "properties": {
+          "policy": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "set_at",
+              "days",
+              "tags"
+            ],
+            "description": "null: no deadlines are set, so no finding is on time or overdue.",
+            "properties": {
+              "set_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "days": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "known_exploited",
+                  "critical",
+                  "high",
+                  "medium",
+                  "low"
+                ],
+                "properties": {
+                  "known_exploited": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "critical": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "high": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "medium": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  },
+                  "low": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ],
+                    "minimum": 1,
+                    "maximum": 365,
+                    "description": "null: no deadline for these."
+                  }
+                },
+                "description": "For every host, by what the finding is. The shorter of two applies."
+              },
+              "tags": {
+                "type": "array",
+                "maxItems": 20,
+                "description": "Shorter days for the hosts with a tag. The shortest of a host's tags applies.",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "tag",
+                    "days"
+                  ],
+                  "properties": {
+                    "tag": {
+                      "type": "string",
+                      "maxLength": 32
+                    },
+                    "days": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "known_exploited",
+                        "critical",
+                        "high",
+                        "medium",
+                        "low"
+                      ],
+                      "properties": {
+                        "known_exploited": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 365,
+                          "description": "null: no deadline for these."
+                        },
+                        "critical": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 365,
+                          "description": "null: no deadline for these."
+                        },
+                        "high": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 365,
+                          "description": "null: no deadline for these."
+                        },
+                        "medium": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 365,
+                          "description": "null: no deadline for these."
+                        },
+                        "low": {
+                          "type": [
+                            "integer",
+                            "null"
+                          ],
+                          "minimum": 1,
+                          "maximum": 365,
+                          "description": "null: no deadline for these."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "counts": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "hosts",
+              "hosts_unknown",
+              "hosts_overdue",
+              "overdue",
+              "overdue_known_exploited",
+              "due",
+              "unknown",
+              "hosts_not_worked_out",
+              "unknown_because",
+              "data_stale"
+            ],
+            "description": "null when no deadlines are set.",
+            "properties": {
+              "hosts": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Active hosts."
+              },
+              "hosts_unknown": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Those not evaluated, without a recent report, on old advisory data, or not worked out yet: more may be overdue on them."
+              },
+              "hosts_overdue": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Active hosts with an overdue finding."
+              },
+              "overdue": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open findings past their deadline, as last known."
+              },
+              "overdue_known_exploited": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Those known to be exploited."
+              },
+              "due": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open findings whose deadline is to come, on known and recent data."
+              },
+              "unknown": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Open findings with a fix of which that cannot be said. Never read them as on time."
+              },
+              "data_stale": {
+                "type": "boolean",
+                "description": "Whether advisory data or CISA's list is old or missing."
+              },
+              "hosts_not_worked_out": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Those a new policy has not reached yet. Their findings are in none of the counts."
+              },
+              "unknown_because": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "not_worked_out",
+                  "host_not_evaluated",
+                  "package_report_old",
+                  "advisory_data_stale",
+                  "start_not_known",
+                  "known_exploited_data_stale"
+                ],
+                "properties": {
+                  "not_worked_out": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The host, or the finding's place on CISA's list, changed a moment ago."
+                  },
+                  "host_not_evaluated": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The host is not evaluated."
+                  },
+                  "package_report_old": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The host sent no recent package report."
+                  },
+                  "advisory_data_stale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The advisories for the host's distribution are old."
+                  },
+                  "start_not_known": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The fix was there before this server recorded when. Each is overdue once the last day it can be due has passed."
+                  },
+                  "known_exploited_data_stale": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "They would be due sooner if CISA lists them, and its list is old or missing."
+                  }
+                },
+                "description": "Why, each finding once, under the first reason that holds. They add up to unknown."
+              }
+            }
+          }
+        }
+      },
       "enrollment-token.request": {
         "title": "New token request",
         "description": "Body of POST /api/operator/v1/hosts/:id/enrollment_token (scope hosts:preregister): an empty object, {}. The endpoint takes no options; any field is refused (422 invalid_request).",
@@ -3880,7 +4226,8 @@
                 "known_exploited",
                 "kev",
                 "listening",
-                "needs_ubuntu_pro"
+                "needs_ubuntu_pro",
+                "deadline"
               ],
               "properties": {
                 "id": {
@@ -4069,6 +4416,130 @@
                 "needs_ubuntu_pro": {
                   "type": "boolean",
                   "description": "The only fix is in Ubuntu Pro, and the host cannot install it."
+                },
+                "deadline": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "reason",
+                    "due_at",
+                    "counted_from",
+                    "counted_from_exact",
+                    "days",
+                    "term",
+                    "tag",
+                    "overdue_since",
+                    "ended_at"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "overdue",
+                        "due",
+                        "unknown",
+                        "none",
+                        "met",
+                        "missed"
+                      ],
+                      "description": "overdue: its day has passed. due: its day is to come, on known and recent data. unknown: it cannot be said, and reason says why; never read it as on time. none: it has no deadline. met and missed: how the last deadline of a resolved finding ended."
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "not_worked_out",
+                        "host_not_evaluated",
+                        "package_report_old",
+                        "advisory_data_stale",
+                        "known_exploited_data_stale",
+                        "start_not_known",
+                        "no_fix",
+                        "not_needed",
+                        "no_days",
+                        "retired",
+                        null
+                      ],
+                      "description": "Why it is unknown (the first six) or none. null otherwise. not_needed: the fix is for something the host does not use, such as a kernel that is not running."
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When it is due by the days set now. With counted_from_exact false, at the latest."
+                    },
+                    "counted_from": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When the fix became available for this host."
+                    },
+                    "counted_from_exact": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "false: the fix was there before the server recorded when, so counted_from is only the latest it can be."
+                    },
+                    "days": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "description": "The days allowed."
+                    },
+                    "term": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "known_exploited",
+                        "critical",
+                        "high",
+                        "medium",
+                        "low",
+                        null
+                      ],
+                      "description": "Which of the days set apply."
+                    },
+                    "tag": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 32,
+                      "description": "The host's tag they are for, null for those of every host."
+                    },
+                    "overdue_since": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "The first time it was overdue, also by days that were set or a severity that held before."
+                    },
+                    "ended_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When a deadline that is over ended."
+                    }
+                  },
+                  "description": "The deadline this server's administrator set (GET /deadlines), read now: a change of it alone is not a change of the finding. Not CISA's date, which is in kev. null when no deadlines are set, and for a finding that resolved before it had one."
                 }
               },
               "allOf": [
@@ -4393,7 +4864,8 @@
                 "known_exploited",
                 "kev",
                 "listening",
-                "needs_ubuntu_pro"
+                "needs_ubuntu_pro",
+                "deadline"
               ],
               "properties": {
                 "id": {
@@ -4582,6 +5054,130 @@
                 "needs_ubuntu_pro": {
                   "type": "boolean",
                   "description": "The only fix is in Ubuntu Pro, and the host cannot install it."
+                },
+                "deadline": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "additionalProperties": false,
+                  "required": [
+                    "state",
+                    "reason",
+                    "due_at",
+                    "counted_from",
+                    "counted_from_exact",
+                    "days",
+                    "term",
+                    "tag",
+                    "overdue_since",
+                    "ended_at"
+                  ],
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "overdue",
+                        "due",
+                        "unknown",
+                        "none",
+                        "met",
+                        "missed"
+                      ],
+                      "description": "overdue: its day has passed. due: its day is to come, on known and recent data. unknown: it cannot be said, and reason says why; never read it as on time. none: it has no deadline. met and missed: how the last deadline of a resolved finding ended."
+                    },
+                    "reason": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "not_worked_out",
+                        "host_not_evaluated",
+                        "package_report_old",
+                        "advisory_data_stale",
+                        "known_exploited_data_stale",
+                        "start_not_known",
+                        "no_fix",
+                        "not_needed",
+                        "no_days",
+                        "retired",
+                        null
+                      ],
+                      "description": "Why it is unknown (the first six) or none. null otherwise. not_needed: the fix is for something the host does not use, such as a kernel that is not running."
+                    },
+                    "due_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When it is due by the days set now. With counted_from_exact false, at the latest."
+                    },
+                    "counted_from": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When the fix became available for this host."
+                    },
+                    "counted_from_exact": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ],
+                      "description": "false: the fix was there before the server recorded when, so counted_from is only the latest it can be."
+                    },
+                    "days": {
+                      "type": [
+                        "integer",
+                        "null"
+                      ],
+                      "minimum": 1,
+                      "description": "The days allowed."
+                    },
+                    "term": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "enum": [
+                        "known_exploited",
+                        "critical",
+                        "high",
+                        "medium",
+                        "low",
+                        null
+                      ],
+                      "description": "Which of the days set apply."
+                    },
+                    "tag": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "maxLength": 32,
+                      "description": "The host's tag they are for, null for those of every host."
+                    },
+                    "overdue_since": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "The first time it was overdue, also by days that were set or a severity that held before."
+                    },
+                    "ended_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ],
+                      "format": "date-time",
+                      "description": "When a deadline that is over ended."
+                    }
+                  },
+                  "description": "The deadline this server's administrator set (GET /deadlines), read now: a change of it alone is not a change of the finding. Not CISA's date, which is in kev. null when no deadlines are set, and for a finding that resolved before it had one."
                 }
               },
               "allOf": [

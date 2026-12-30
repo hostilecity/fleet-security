@@ -180,7 +180,8 @@
           "known_exploited",
           "kev",
           "listening",
-          "needs_ubuntu_pro"
+          "needs_ubuntu_pro",
+          "deadline"
         ],
         "properties": {
           "id": {
@@ -369,6 +370,130 @@
           "needs_ubuntu_pro": {
             "type": "boolean",
             "description": "The only fix is in Ubuntu Pro, and the host cannot install it."
+          },
+          "deadline": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "required": [
+              "state",
+              "reason",
+              "due_at",
+              "counted_from",
+              "counted_from_exact",
+              "days",
+              "term",
+              "tag",
+              "overdue_since",
+              "ended_at"
+            ],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "overdue",
+                  "due",
+                  "unknown",
+                  "none",
+                  "met",
+                  "missed"
+                ],
+                "description": "overdue: its day has passed. due: its day is to come, on known and recent data. unknown: it cannot be said, and reason says why; never read it as on time. none: it has no deadline. met and missed: how the last deadline of a resolved finding ended."
+              },
+              "reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "not_worked_out",
+                  "host_not_evaluated",
+                  "package_report_old",
+                  "advisory_data_stale",
+                  "known_exploited_data_stale",
+                  "start_not_known",
+                  "no_fix",
+                  "not_needed",
+                  "no_days",
+                  "retired",
+                  null
+                ],
+                "description": "Why it is unknown (the first six) or none. null otherwise. not_needed: the fix is for something the host does not use, such as a kernel that is not running."
+              },
+              "due_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When it is due by the days set now. With counted_from_exact false, at the latest."
+              },
+              "counted_from": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When the fix became available for this host."
+              },
+              "counted_from_exact": {
+                "type": [
+                  "boolean",
+                  "null"
+                ],
+                "description": "false: the fix was there before the server recorded when, so counted_from is only the latest it can be."
+              },
+              "days": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "minimum": 1,
+                "description": "The days allowed."
+              },
+              "term": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "known_exploited",
+                  "critical",
+                  "high",
+                  "medium",
+                  "low",
+                  null
+                ],
+                "description": "Which of the days set apply."
+              },
+              "tag": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 32,
+                "description": "The host's tag they are for, null for those of every host."
+              },
+              "overdue_since": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "The first time it was overdue, also by days that were set or a severity that held before."
+              },
+              "ended_at": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "format": "date-time",
+                "description": "When a deadline that is over ended."
+              }
+            },
+            "description": "The deadline this server's administrator set (GET /deadlines), read now: a change of it alone is not a change of the finding. Not CISA's date, which is in kev. null when no deadlines are set, and for a finding that resolved before it had one."
           }
         },
         "allOf": [

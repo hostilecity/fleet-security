@@ -1,4 +1,4 @@
-<%# The hosts of one answer, a page at a time (FleetCveHosts). locals: cve, list, page, figures, sources, first_list %>
+<%# The hosts of one answer, a page at a time (FleetCveHosts). locals: cve, list, page, figures, sources, first_list, deadlines (CveDeadlines, or nil without a policy) %>
 <% count = figures.of(list) %>
 <% hosts = pluralize(cve_number(count), "host") %>
 <% title = { "affected" => "Affected hosts", "not_known" => "Not known on #{hosts}", "not_affected" => "Not affected: #{hosts}", "last_known" => "Not affected as last known: #{hosts}", "fixed" => "Fixed on #{hosts}" }.fetch(list) %>
@@ -8,14 +8,15 @@
     <p class="small muted" id="no_hosts">No host now.</p>
   <% elsif list == "affected" %>
     <div class="table-wrap" role="region" aria-label="Affected hosts table" tabindex="0"><table class="middle" id="affected_hosts"><caption class="visually-hidden">Affected hosts</caption>
-      <thead><tr><th scope="col">Host</th><th scope="col">Distribution</th><th scope="col">Installed, then fixed in</th><th scope="col">Reached by</th><th scope="col">What you can do</th></tr></thead>
+      <thead><tr><th scope="col">Host</th><th scope="col">Distribution</th><th scope="col">Installed, then fixed in</th><th scope="col">Reached by</th><th scope="col">What you can do</th><% if deadlines %><th scope="col">Deadline</th><% end %></tr></thead>
       <tbody>
         <% page.rows.each do |row| %>
           <tr><th scope="row"><%= link_to row.host.name, cve_host_path(row, cve.cve_id) %><span class="host-line"><%= row.host.hostname %></span><% if row.last_known? %><span class="state-note"><%= cve_as_of(row) %></span><% end %></th>
             <td><%= distribution_label(row.host) %></td>
             <td><% row.versions.first(3).each do |installed, fixed, pro| %><span class="fix-line mono"><%= installed || "Not known" %></span><span class="host-line"><%= cve_fixed_version(fixed, pro) %></span><% end %><% if row.versions.size > 3 %><span class="state-note"><%= row.versions.size - 3 %> more</span><% end %></td>
             <td><%= cve_reach(row) %></td>
-            <td><%= cve_bucket(row) %><% if (decision = cve_decision(row)) %><span class="decided"><%= decision %></span><% end %></td></tr>
+            <td><%= cve_bucket(row) %><% if (decision = cve_decision(row)) %><span class="decided"><%= decision %></span><% end %></td>
+            <% if deadlines %><td class="c-due"><%= deadline_cell(deadlines[row], deadlines, pro: row.findings.all?(&:pro_fix), reported_at: deadlines.reported_at(row)) %></td><% end %></tr>
         <% end %>
       </tbody>
     </table></div>

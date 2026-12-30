@@ -411,6 +411,15 @@ The second way to install the server, for other organisations: `ops/compose`. Th
 | J7 | A stolen secrets directory (I) | Each secret is a file for its container's user only, in a directory for root only; `up` refuses wider rights. The containers run as two user numbers that no account on the machine has, or `fleet` refuses: whoever has a container's number reads its settings and files through `/proc`, whatever the files' rights. None is in `docker inspect`, a command line or a log. The jobs get no certificate key, and the superuser's password reaches the database only. **Left over:** root on the machine, everyone who may use Docker there, and an account that gets one of the two numbers later or that a directory service does not list. Copies in backups come with that slice | ADR 0049 | Built (#581, slice 1), except backups | `ops/test/compose-install.sh` "no secret in docker inspect", "no secret in a log", "a secret others can read", "the superuser's password reaches the database only", "the machine's other accounts", "an account with the containers' number"; `spec/bin/docker_entrypoint_spec.rb` |
 | J8 | A lost or regenerated key locks operators out (D) | No file in `secrets/` is ever replaced by `fleet`; `up` stops when one is missing, and `init` makes no new key over a database from before; `up` compares the key with a check value in the database, and refuses another. `init` ends with what to copy away. The check reads every encrypted value, and giving up a key names what is lost before anyone agrees. **Left over:** losing the only copy means setting up second factors again, and deleting the alert destinations and making them again; no alert is sent until then | ADR 0049 | Built (#581, slice 1) | `ops/test/compose-install.sh` "refusals over existing data", "another encryption key stops up", "the second directory does not take over", "init makes no new keys over the external database's data"; `spec/tasks/encryption_rake_spec.rb` "with alert destinations", "knows every encrypted column there is" |
 
+### 6.17 Deadlines (ADR 0051)
+
+| ID | Threat | Mitigation | Source | Status | Proof |
+|---|---|---|---|---|---|
+| Y1 | Someone lengthens or turns off the deadlines so that nothing is overdue (T, R) | In the dashboard with the second factor (`change_deadlines`), or with a shell on the server; audited with the days before and after. Policies are only added, which the database enforces. A deadline keeps since when it was overdue and by which policy; ended ones and past daily totals never change | ADR 0051 | Built (#551) | `spec/services/deadlines/policy_spec.rb`, `sync_spec.rb` "a new policy", `daily_totals_spec.rb`, `spec/requests/deadline_pages_spec.rb` "needs the second factor" |
+| Y2 | A compromised VM hides an overdue finding: it stays silent, reports the package as fixed, or lets it come and go (T) | Silence makes a day to come unknown and leaves overdue as it is. A false report resolves the finding, as everywhere (6.3): **residual.** A finding that returns gets a new deadline, and the missed one stays for the retention period | ADR 0051 | Built (#551) | `sync_spec.rb` "how it ends", `spec/requests/api/operator/deadlines_spec.rb` |
+| Y3 | A deadline reads safer than the evidence: "due" or "met" on unknown or old data (T) | Due and met need known, recent data, else `unknown` with the reason; the database refuses a "met" without a known start. An `overdue=true` list is refused without a policy | ADR 0051, FR-6.4 | Built (#551) | `deadlines_spec.rb`, `sync_spec.rb` |
+| Y4 | Many reports, or changed tags, keep the job busy (D) | Triggers only append host ids and lock nothing. One job at a time, 40 s a minute, 100 hosts a transaction, a fixed number of statements | ADR 0051 | Built (#551) | `sync_spec.rb` "takes a fixed number of statements" |
+
 ## 7. STRIDE by component
 
 An index of the rows above, so each component's owner can check coverage.
@@ -426,6 +435,7 @@ An index of the rows above, so each component's owner can check coverage.
 | Server: load testing (ADR 0039) | T2, T3, T14, T18 | T1, T4, T10, T14 | — | T1, T6, T14, T15 | T4, T5, T7, T8, T9, T11, T12, T13, T16, T19 | T1, T2, T14, T17 |
 | Server: alert webhooks (ADR 0042) | W5, W7 | W5, W7 | W10, W11 | W1, W4, W6 | W8, W9, W11, W12 | W1, W2, W3 |
 | Server: exports (ADR 0047) | — | X5 | — | X1, X2, X3 | X4 | X3 |
+| Server: deadlines (ADR 0051) | — | Y1, Y2, Y3 | Y1 | — | Y4 | — |
 | Server: Compose install (ADR 0049) | J3, J5, J6 | — | — | J4, J7 | J4, J8 | — |
 | PostgreSQL | C13 | C14, A3 | A3 | C13 | — | — |
 | Agent: poller and ledger | — | C7, R2, L2, L3, L7, L8 | A3 | — | D5 | — |

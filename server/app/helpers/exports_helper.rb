@@ -27,6 +27,7 @@ module ExportsHelper
     "left_out_old" => [ "is not in it: it is silent or its package report is old, so whether it matches now is not known",
                         "are not in it: they are silent or their package reports are old, so whether they match now is not known" ],
     "reboot_unknown" => [ "is not in it: whether it needs a reboot is not known, so whether it matches is not known", "are not in it: whether they need a reboot is not known, so whether they match is not known" ],
+    "deadline_not_known" => [ "is not in it: whether it has overdue findings is not known", "are not in it: whether they have overdue findings is not known" ],
     "undecided" => [ "finding is not in it: whether it matches is not known", "findings are not in it: whether they match is not known" ]
   }.freeze
 

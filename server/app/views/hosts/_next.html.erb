@@ -7,7 +7,7 @@
       <% actions.to_a.each_with_index do |action, i| %>
         <li id="next_<%= action.kind %>"><span class="place" aria-hidden="true"><%= i + 1 %></span>
           <div><p class="what"><%= host_action_title(action) %></p>
-            <p class="why"><% if action.known_exploited? %><span class="tier t4">Known exploited</span> <% end %><%= safe_join(host_action_reasons(action, actions), " ") %></p></div>
+            <p class="why"><% if action.known_exploited? %><span class="tier t4">Known exploited</span> <% elsif action.kind == :overdue %><span class="tag crit">Overdue</span> <% end %><%= safe_join(host_action_reasons(action, actions), " ") %></p></div>
           <% case action.kind %>
           <% when :update %>
             <% unless action.blocked || action.task %><%= link_to "Update packages", new_task_confirm_path(type: HostNextActions::UPDATE, target: { host_ids: [ host.id ] }), class: "btn#{' quiet' unless action.known_exploited?}", id: "update_packages" %><% end %>
@@ -16,6 +16,8 @@
               <div class="pop-panel"><%= render "hosts/steps/#{action.kind}", actions: %></div></details>
           <% when :identity, :recovery, :restart_loop %>
             <%= link_to "What to do", "##{dom_id(host, { identity: :machine_id_mismatch }.fetch(action.kind, action.kind))}", class: "btn quiet" %>
+          <% when :overdue %>
+            <%= link_to "Show", vulnerabilities_host_path(host, deadline: "overdue", anchor: "fix"), class: "btn quiet", "aria-label": "Show the overdue findings" %>
           <% when :decide %>
             <%= link_to "Review", vulnerabilities_host_path(host, anchor: "attn"), class: "btn quiet" %>
           <% end %></li>

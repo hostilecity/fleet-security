@@ -106,6 +106,7 @@ module OverviewHelper
     when :update then "Update all packages on #{hosts}"
     when :package then action.source ? safe_join([ "Update the #{action.hosts == 1 ? 'host' : hosts} with an old ", action.source ]) : "Update all packages on #{hosts}"
     when :flaw then "#{hosts} #{action.hosts == 1 ? 'has' : 'have'} a known exploited flaw"
+    when :overdue then "Fix #{pluralize(number_with_delimiter(action.findings), 'overdue finding')} on #{hosts}"
     when :reboot then "Reboot #{hosts} to finish #{action.hosts == 1 ? 'its' : 'their'} updates"
     when :new_kernel then "Install the new kernel on #{hosts}"
     when :silent then "Check #{hosts} silent for over a day"
@@ -130,10 +131,18 @@ module OverviewHelper
     when :update then [ "#{fixes_for(action.findings)} in #{action.source}#{', more than any other package' if action.most}.", left_out_reason(action) ]
     when :package then [ "#{fixes_for(action.findings)}#{', more than any other package' if action.most}.", (up_to(limit) if action.updatable?), left_out_reason(action) ]
     when :flaw then [ action.unranked ? "The update that fixes it is not ranked yet." : "No fix yet: decide, or put a control in place." ]
+    when :overdue then [ overdue_reason(action) ]
     when :reboot then [ ("Clears #{clears}." if clears), "No update needed." ]
     when :new_kernel then [ ("#{fixes_for(action.findings)}#{', more than any other update' if action.most}." if clears), "Done on the host: no task installs new packages." ]
     when :silent then [ silent_reason(action.hosts, overview.totals.likely_terminated) ]
     end.compact
+  end
+
+  # "38 of them on Media server.", or its name alone where it is the only one. None yet when the counts were just taken again.
+  def overdue_reason(action)
+    return if action.on.nil?
+
+    action.hosts == 1 ? "On #{action.on.name}." : "#{number_with_delimiter(action.on.overdue)} of them on #{action.on.name}."
   end
 
   def fixes_for(findings) = findings == 1 ? "Has the fix for 1 finding" : "Has fixes for #{number_with_delimiter(findings)} findings"
