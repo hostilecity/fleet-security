@@ -1,6 +1,6 @@
 # "Do next" on the overview (UX-OVERVIEW #541, FR-6.2): up to MAX actions in a published order, each with its hosts and what it clears.
 #
-# 1. A known exploited flaw, those with a fix first. 2. Overdue findings: none until deadlines exist (SLA-POLICY). 3. Reboots that finish
+# 1. A known exploited flaw, those with a fix first. 2. Overdue findings, while there are deadlines (SLA-POLICY #551). 3. Reboots that finish
 # an update. 4. The update that clears the most findings. 5. Hosts silent for over a day. 6. Data out of date.
 #
 # What an action says is what it does. The update task covers every package of a host, on at most `limit` hosts (the setting in Settings:
@@ -26,12 +26,12 @@ class FleetNextActions
 
   # kind: update (all packages of host_ids), package (hosts to update, more than one update takes or none that can take it; with a fix in
   # source, or for what is known exploited), flaw (known exploited, and no update to name: unranked, or no fix), reboot, new_kernel,
-  # silent, or data. filter: the host list's parameters. cves and sources: what is known exploited and where its fix is. left_silent and
+  # overdue, silent, or data. on: for overdue findings, the host with the most and how many (FleetDeadlines::Worst). filter: the host list's parameters. cves and sources: what is known exploited and where its fix is. left_silent and
   # left_out: hosts with the same fix waiting that are silent, or cannot take the update task. unfixed: on the first action for what is
   # known exploited, how many more hosts have such a flaw that nothing fixes yet; 0 when only the hosts an action is for have one, or
   # when they are too many to count; nil without one.
-  Action = Data.define(:kind, :hosts, :host_ids, :filter, :known_exploited, :source, :sources, :cves, :findings, :most, :left_silent, :left_out, :unranked, :unfixed) do
-    def initialize(kind:, hosts: 0, host_ids: [], filter: {}, known_exploited: false, source: nil, sources: [], cves: [], findings: nil, most: false, left_silent: 0, left_out: 0, unranked: false, unfixed: nil) = super
+  Action = Data.define(:kind, :hosts, :host_ids, :filter, :known_exploited, :source, :sources, :cves, :findings, :most, :left_silent, :left_out, :unranked, :unfixed, :on) do
+    def initialize(kind:, hosts: 0, host_ids: [], filter: {}, known_exploited: false, source: nil, sources: [], cves: [], findings: nil, most: false, left_silent: 0, left_out: 0, unranked: false, unfixed: nil, on: nil) = super
 
     # Whether any of its hosts can take the update task.
     def updatable? = kind == :update || (kind == :package && left_silent + left_out < hosts)
@@ -77,12 +77,13 @@ class FleetNextActions
 
   attr_reader :limit
 
-  # overview: its FleetOverview. freshness: DataFreshness. limit: the most hosts one update task takes.
-  def initialize(overview:, freshness:, limit: TaskSettings.max_hosts_per_batch)
+  # overview: its FleetOverview. freshness: DataFreshness. deadlines: FleetDeadlines. limit: the most hosts one update task takes.
+  def initialize(overview:, freshness:, deadlines: FleetDeadlines.new, limit: TaskSettings.max_hosts_per_batch)
     @limit = limit
     @overview = overview
     @totals = overview.totals
     @freshness = freshness
+    @deadlines = deadlines
   end
 
   def to_a
@@ -91,11 +92,14 @@ class FleetNextActions
       urgent, later = kernels.partition(&:known_exploited)
       first = [ known_exploited, *urgent ].compact
       first = first.empty? ? [ flaw_without_fix ].compact : [ first.first.with(unfixed:), *first.drop(1) ]
-      NextActionOrder.sort([ *first, *later.select { |action| action.kind == :reboot }, quick_win(later), silent, data ].compact, &:known_exploited).first(MAX)
+      NextActionOrder.sort([ *first, overdue, *later.select { |action| action.kind == :reboot }, quick_win(later), silent, data ].compact, &:known_exploited).first(MAX)
     end
   end
 
   def any? = to_a.any?
+
+  # Whether the published order has overdue findings in it.
+  def deadlines? = @deadlines.on?
 
   # Whether findings with a fix wait that no ranked package has: no build yet (a new server, an index an operator has to build), or they
   # came since. Those that a reboot or a new kernel clears are not an update's.
@@ -207,6 +211,13 @@ class FleetNextActions
     rest = waiting.hosts - waiting.ready
     Action.new(kind: update ? :update : :package, hosts: update ? waiting.ready : waiting.hosts, host_ids: update ? waiting.ready_ids : [], filter: { fix: waiting.source }, known_exploited:,
                source: waiting.source, sources:, findings: update ? waiting.ready_findings : waiting.findings, most: most && (!update || rest.zero?), left_silent: waiting.silent, left_out: rest - waiting.silent)
+  end
+
+  # Not while the hosts are worked out by a new policy: a part of them is no count of the fleet.
+  def overdue
+    return unless @deadlines.counted? && @deadlines.totals.overdue.positive?
+
+    Action.new(kind: :overdue, hosts: @deadlines.totals.hosts_overdue, findings: @deadlines.totals.overdue, filter: { deadline: "overdue" }, on: @deadlines.worst)
   end
 
   def silent = (Action.new(kind: :silent, hosts: @totals.silent, filter: { silent: "day" }) if @totals.silent.positive?)

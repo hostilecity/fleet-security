@@ -1,0 +1,11 @@
+<%# locals: (deadlines:) %>
+<% if deadlines.working? %>
+  <%= render "deadline_policies/working", deadlines: %>
+<% else %>
+  <% totals = deadlines.totals %>
+  <dl class="readout three" id="deadline_figures">
+    <div id="overdue"><dt>Overdue</dt><dd class="big"><%= deadline_overdue_figure(totals) %></dd><% if totals.hosts_overdue.positive? %><dd>On <%= pluralize(number_with_delimiter(totals.hosts_overdue), "host") %></dd><% end %></div>
+    <div id="due_later"><dt>Due later</dt><dd class="big"><%= number_with_delimiter(totals.due) %></dd></div>
+    <div id="not_known"><dt>Not known</dt><dd class="big"><%= number_with_delimiter(totals.unknown) %></dd><% deadline_reasons(deadlines).each do |words| %><dd><%= words %></dd><% end %></div>
+  </dl>
+<% end %>

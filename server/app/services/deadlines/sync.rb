@@ -166,12 +166,14 @@ module Deadlines
                 term_hosts: columns[0], terms: columns[1], term_days: columns[2], term_tags: columns[3],
                 policy: policy.id, policy_from: policy.created_at, now: @now, exploited_stale: Deadlines.exploited_stale?(now: @now),
                 **held(hosts.map(&:first), policy) }
-      run(END_SQL, binds)
-      run(OPEN_SQL, binds) if terms.any?
+      moved = run(END_SQL, binds)
+      moved += run(OPEN_SQL, binds) if terms.any?
       counted = policy.active ? fleet.map(&:first) : []
       run(COUNT_SQL, binds) if counted.any?
       gone = hosts.map(&:first) - counted
-      HostDeadlines.where(host_id: gone).delete_all if gone.any?
+      moved += HostDeadlines.where(host_id: gone).delete_all if gone.any?
+      # The open pages, unless this was a routine look that found nothing.
+      FleetBroadcast.hosts_changed(@host_ids) if moved.positive? || @replaced
     end
 
     private
@@ -180,6 +182,7 @@ module Deadlines
     def held(ids, newest)
       worked_out_by = HostDeadlines.where(host_id: ids).pluck(:host_id, :policy_id).to_h
       since = DeadlinePolicy.where(id: (worked_out_by.values.min || newest.id)..).order(:id).pluck(:id, :created_at, :days, :tag_days)
+      @replaced = ids.any? { |id| worked_out_by[id] != newest.id }
       replaced = worked_out_by.transform_values { |id| since.find { |later, _| later > id }&.second }
       { held_hosts: ids, moved_at: ids.map { |id| @moved_at[id] }, replaced_at: ids.map { |id| replaced[id] },
         shortest: since.flat_map { |_, _, days, tag_days| [ days, *tag_days.values ].flat_map(&:values) }.min || 0 }

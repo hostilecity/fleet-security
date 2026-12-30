@@ -53,12 +53,15 @@ module Deadlines
       return Answer.new(state: "unknown", reason: "not_worked_out") if finding.bucket.nil?
       return without_fix(finding) unless finding.bucket == FIX
 
-      term = @policy.term_for(tags:, severity: finding.severity, known_exploited: finding.kev)
+      term = @policy.term_for(tags:, severity: severity(finding), known_exploited: finding.kev)
       reason = unknown(finding, deadline, tags, term)
       return Answer.new(state: reason ? "unknown" : "none", reason: reason || "no_days") unless term
 
       Answer.new(state: reason ? "unknown" : "due", reason:, deadline:)
     end
+
+    # Selected with the finding, or its advisory's.
+    def severity(finding) = finding.respond_to?(:severity) ? finding.severity : finding.advisory.severity
 
     # On old data there may be a fix by now. An Ignorable finding can have one that the host does not need.
     def without_fix(finding)

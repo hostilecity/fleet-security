@@ -1,0 +1,48 @@
+<%# Settings: Deadlines (SLA-POLICY #551): approved mockups docs/mockups/enterprise/deadlines.html, -off, -first-day and -working. %>
+<% content_for :title, "Deadlines" %>
+<% turbo_exempts_page_from_cache %>
+<% policy = @deadlines.policy %>
+<% if request.get? %>
+  <%= turbo_refreshes_with method: :morph, scroll: :preserve %>
+  <%= turbo_stream_from FleetBroadcast::STREAM, id: "fleet_stream", data: { turbo_permanent: true } %>
+<% end %>
+<%= crumbs([ "Settings", settings_path ]) %>
+<div class="page-head"><div><h1>Deadlines</h1><p>Days to fix a finding, from when its host could first install the fix.</p></div>
+  <% if policy %><div class="actions"><%= link_to "Turn off", turn_off_deadline_policy_path, class: "btn quiet", id: "turn_off" %></div><% end %></div>
+<%= render "figures", deadlines: @deadlines if policy %>
+<%= form_with url: deadline_policy_path, method: :patch, class: "deadline-form", id: "deadline_form",
+      data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+  <%# Enter saves, whatever button stands first. %>
+  <button class="visually-hidden" type="submit" tabindex="-1" aria-hidden="true">Save</button>
+  <% if @error || @form.problems.any? && action_name == "update" %>
+    <div class="notice error" role="alert"><strong>Not saved.</strong><p><%= @error || "Check the highlighted #{'field'.pluralize(@form.problems.size)}." %></p></div>
+  <% end %>
+  <% problems = action_name == "update" ? @form.problems : {} %>
+  <div class="table-wrap" role="region" aria-label="Days to fix table" tabindex="0">
+    <table class="days-table"><caption class="visually-hidden">Days to fix</caption>
+      <thead><tr><th scope="col">Finding</th><th scope="col">Every host</th>
+        <% @form.tags.each do |tag| %><th scope="col">Tagged <%= tag %> <button class="btn quiet small" type="submit" name="remove" value="<%= tag %>" formaction="<%= columns_deadline_policy_path %>" formnovalidate data-turbo="false" aria-label="Remove the days for <%= tag %>">Remove</button></th><% end %></tr></thead>
+      <tbody>
+        <% DeadlinePolicy::TERMS.each do |term| %>
+          <tr><th scope="row"><%= deadline_term(term) %></th>
+            <% [ nil, *@form.tags ].each do |tag| %>
+              <% id = [ "days", tag, term ].compact.join("_") %>
+              <% problem = problems[[ term, tag ]] %>
+              <td><span class="days"><%= text_field_tag tag ? "tag_days[#{tag}][#{term}]" : "days[#{term}]", @form.text(term, tag), id:, inputmode: "numeric", maxlength: 3, autocomplete: "off",
+                    autofocus: (@added && tag == @added && term == DeadlinePolicy::TERMS.first) || problem && [ term, tag ] == problems.keys.first,
+                    "aria-label": "Days, #{deadline_term_name(term).downcase}, #{tag ? "tagged #{tag}" : 'every host'}", "aria-invalid": ("true" if problem), "aria-describedby": ("#{id}_error" if problem) %><span class="muted">days</span></span>
+                <% if problem %><p class="error-text" id="<%= id %>_error"><%= problem %></p><% end %></td>
+            <% end %></tr>
+        <% end %>
+      </tbody></table>
+  </div>
+  <p class="small muted"><%= @form.tags.any? ? "Empty: no deadline, or the days of every host." : "Empty: no deadline." %></p>
+  <%= render "second_factors/prompt", result: second_factor_result, heading: :h2 %>
+  <div class="actions">
+    <% if @tags.present? %>
+      <details class="pop" id="add_tag" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary class="btn quiet"><%= icon(:plus) %>Shorter for a tag</summary>
+        <div class="pop-menu from-left"><% @tags.each do |tag| %><button type="submit" name="add" value="<%= tag %>" formaction="<%= columns_deadline_policy_path %>" formnovalidate data-turbo="false"><%= tag %></button><% end %></div></details>
+    <% end %>
+    <span class="grow"></span><button class="btn" type="submit"><%= policy ? "Save" : "Turn on" %></button></div>
+<% end %>
+<% if policy %><p class="small muted" id="set_by">Set <%= @set_by ? "by #{@set_by.display_name}" : "on the command line" %> <%= deadline_set_when(policy.created_at, @deadlines.now) %>. <%= link_to "Audit entries", audit_path(action: Audit::Actions::DEADLINE_POLICY_SET) %></p><% end %>

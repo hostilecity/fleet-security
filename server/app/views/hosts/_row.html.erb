@@ -7,7 +7,7 @@
   <% shown.each_key do |key| %>
     <td class="c-<%= key %>" role="cell"><%= case key
       when "exposure" then fleet_list_exposure(host, row, @fleet, @scores)
-      when "work" then fleet_list_work(row, @scores)
+      when "work" then safe_join([ fleet_list_work(row, @scores), overdue_tag(@fleet.overdue[host.id]) ].compact)
       when "cis" then fleet_list_checks(row, @rules_defined)
       when "distribution" then fleet_list_distribution(host)
       when "agent" then fleet_list_agent(host, @fleet, cutoff: @terminated_cutoff)

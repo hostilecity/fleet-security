@@ -20,7 +20,7 @@ module Deadlines
     # - due_open, none_open: of a host's deadlines to come, and of its findings without days, those that an old or missing CISA list
     #   leaves open.
     # hosts is MATERIALIZED: inlined, its reason is worked out once for each sum, and compiling that took 0.9 s.
-    SQL = <<~SQL.squish.freeze
+    HOSTS = <<~SQL.squish.freeze
       WITH names AS MATERIALIZED (SELECT n.name FROM kev_entries k CROSS JOIN LATERAL unnest(#{AdvisoryCves.forms_sql('k.cve_id')}) n(name) WHERE :flags_pending),
       listed AS MATERIALIZED (SELECT DISTINCT a.id FROM advisories a CROSS JOIN LATERAL unnest(a.aliases || a.advisory_id) u(name) JOIN names n ON n.name = u.name WHERE :flags_pending),
       late AS MATERIALIZED (
@@ -37,7 +37,7 @@ module Deadlines
           FROM host_deadlines d JOIN finding_deadlines o ON o.host_id = d.host_id AND o.ended_at IS NULL WHERE d.policy_id = :policy AND d.next_due_at < :now GROUP BY d.host_id),
       waiting AS MATERIALIZED (SELECT DISTINCT q.host_id FROM deadline_queue q WHERE q.kind > 0),
       hosts AS MATERIALIZED (
-        SELECT COALESCE(c.overdue, d.overdue) AS overdue, COALESCE(c.overdue_known_exploited, d.overdue_known_exploited) AS overdue_known_exploited, COALESCE(c.due, d.due) AS due,
+        SELECT s.host_id, COALESCE(c.overdue, d.overdue) AS overdue, COALESCE(c.overdue_known_exploited, d.overdue_known_exploited) AS overdue_known_exploited, COALESCE(c.due, d.due) AS due,
                COALESCE(c.start_unknown, d.start_unknown) AS start_unknown, #{HOST_REASON} AS reason,
                CASE WHEN :exploited_stale THEN COALESCE(c.due_unless_listed, d.due_unless_listed, 0) ELSE 0 END AS due_open, CASE WHEN :exploited_stale THEN COALESCE(d.none_unless_listed, 0) ELSE 0 END AS none_open,
                COALESCE(l.due, 0) AS late_due, COALESCE(l.start, 0) AS late_start, COALESCE(l.due + l.start + l.without, 0) AS late
@@ -49,6 +49,9 @@ module Deadlines
           LEFT JOIN passed c ON c.host_id = d.host_id
           LEFT JOIN waiting w ON w.host_id = s.host_id
          WHERE s.enrollment_state = 'active')
+    SQL
+    SQL = <<~SQL.squish.freeze
+      #{HOSTS}
       SELECT count(*), count(reason), count(*) FILTER (WHERE reason = 1), count(*) FILTER (WHERE overdue > 0), sum(overdue), sum(overdue_known_exploited),
              sum(due - due_open - late_due) FILTER (WHERE reason IS NULL),
              COALESCE(sum(due + start_unknown + none_open) FILTER (WHERE reason = 1), 0) + COALESCE(sum(late) FILTER (WHERE reason IS DISTINCT FROM 1), 0) + COALESCE(sum(late - late_due - late_start) FILTER (WHERE reason = 1), 0),
@@ -57,6 +60,9 @@ module Deadlines
         FROM hosts
     SQL
 
+    # The hosts with a deadline that is not known: those behind unknown and hosts_unknown.
+    UNKNOWN_HOSTS = "#{HOSTS} SELECT host_id FROM hosts WHERE reason IS NOT NULL OR start_unknown + due_open + none_open + late > 0".freeze
+
     # A count each; because: { reason => how many of unknown }, every reason of State::UNKNOWN. stale: a source the deadlines
     # depend on is old or missing for some host.
     Result = Data.define(*COUNTS, :because, :stale) do
@@ -64,14 +70,22 @@ module Deadlines
     end
 
     def self.load(policy, now: Time.current)
-      old = Advisories::Freshness.statuses(now:, refused: false).select(&:stale).map(&:ecosystem)
-      exploited_stale = policy.exploited_days? && Deadlines.exploited_stale?(now:)
-      binds = { policy: policy.id, now:, reported_since: now - Setting.vulnerability_badges[:report_max_age], stale: old.presence || [ "" ], exploited_stale:,
-                flags_pending: policy.exploited_days? && !exploited_stale && flags_pending? }
+      binds = binds(policy, now:)
       values = ApplicationRecord.connection.select_rows(ApplicationRecord.sanitize_sql_array([ SQL, binds ])).first.map(&:to_i)
       because = State::UNKNOWN.zip(values.drop(COUNTS.size)).to_h
-      Result.new(**COUNTS.zip(values).to_h, because:, stale: exploited_stale || HostComplianceSummary.exists?(enrollment_state: "active", distribution: old))
+      Result.new(**COUNTS.zip(values).to_h, because:, stale: binds[:exploited_stale] || HostComplianceSummary.exists?(enrollment_state: "active", distribution: binds[:stale]))
     end
+
+    # The ids of UNKNOWN_HOSTS as a subquery, for the host list.
+    def self.unknown_hosts_sql(policy, now: Time.current) = ApplicationRecord.sanitize_sql_array([ UNKNOWN_HOSTS, binds(policy, now:) ])
+
+    def self.binds(policy, now:)
+      old = Advisories::Freshness.statuses(now:, refused: false).select(&:stale).map(&:ecosystem)
+      exploited_stale = policy.exploited_days? && Deadlines.exploited_stale?(now:)
+      { policy: policy.id, now:, reported_since: now - Setting.vulnerability_badges[:report_max_age], stale: old.presence || [ "" ], exploited_stale:,
+        flags_pending: policy.exploited_days? && !exploited_stale && flags_pending? }
+    end
+    private_class_method :binds
 
     # Whether a finding can be on CISA's list without its flag saying so.
     def self.flags_pending? = TriageSignalChange.exists?(kind: %w[kev kev_all]) || EvaluationRun.exists?(kind: %w[triage advisories], state: %w[queued running failed])

@@ -97,7 +97,7 @@ class HostsController < ApplicationController
 
     @decisions = HostDecisions.new(@host.id)
     @actions = HostNextActions.new(@host, summary: @summary, decisions: @decisions, work: HostVulnerabilityWork.new(@host.id, decisions: @decisions, open:),
-                                          profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff))
+                                          profile: @summary.vulnerability_evaluation&.ecosystem, terminated: LikelyTerminated.host?(@host, cutoff: LikelyTerminated.cutoff), deadlines: HostFindingDeadlines.new(@host))
   end
 
   # Newest first, each with the changes from the snapshot before it.

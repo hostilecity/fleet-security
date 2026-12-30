@@ -53,10 +53,10 @@ module Exports
 
     private
 
-    ABOUT_THE_UNKNOWN = %w[no_exposure not_evaluated].freeze
+    ABOUT_THE_UNKNOWN = %w[no_exposure not_evaluated unknown].freeze
 
     # The filters that read what an evaluation found.
-    ABOUT_FINDINGS = %i[exposure findings work fix].freeze
+    ABOUT_FINDINGS = %i[exposure findings work fix deadline].freeze
 
     def findings_filter? = params.slice(*ABOUT_FINDINGS).values.any? { |value| ABOUT_THE_UNKNOWN.exclude?(value) }
     def unscored = Evidence.active(ids_of(FleetList.new(params.except(*ABOUT_FINDINGS)).scope)).where("s.exposure_tier IS NULL")

@@ -15,7 +15,7 @@ class HostNextActions
   UPDATE = "apply_package_updates".freeze
   RULES = { update: %w[F1 F2], reboot: %w[K1], new_kernel: %w[K2] }.freeze
 
-  # kind: identity, recovery or restart_loop (the agent's trouble), offline, update, reboot, new_kernel, decide, silent, verify (silent for so long that it may be gone) or retire. known_exploited: the
+  # kind: identity, recovery or restart_loop (the agent's trouble), offline, update, reboot, new_kernel, overdue, decide, silent, verify (silent for so long that it may be gone) or retire. known_exploited: the
   # flaws it is for (HostSummary::KnownExploited). blocked: why the host cannot take the update. task: the one under way. away: "stale" or
   # "offline" when it is not heard from now. held_back: the last update, when it held packages back (its task).
   Action = Data.define(:kind, :known_exploited, :findings, :count, :blocked, :task, :kernel, :partly, :away, :held_back) do
@@ -25,14 +25,15 @@ class HostNextActions
 
   attr_reader :work, :decisions
 
-  # work: its HostVulnerabilityWork, with decisions, its HostDecisions. terminated: whether it is likely terminated.
-  def initialize(host, summary:, work:, decisions:, profile:, terminated: false)
+  # work: its HostVulnerabilityWork, with decisions, its HostDecisions. terminated: whether it is likely terminated. deadlines: its HostFindingDeadlines, where the overdue ones are said.
+  def initialize(host, summary:, work:, decisions:, profile:, terminated: false, deadlines: nil)
     @host = host
     @summary = summary
     @work = work
     @decisions = decisions
     @table = profile && VulnerabilityTriage::Applicability.for(profile)
     @terminated = terminated
+    @deadlines = deadlines
   end
 
   def to_a
@@ -81,8 +82,10 @@ class HostNextActions
     return [] unless known?
 
     changes = [ update, new_kernel ].compact.sort_by.with_index { |action, i| [ -action.findings, i ] }
-    [ reboot, *changes, decide ].compact
+    [ overdue, reboot, *changes, decide ].compact
   end
+
+  def overdue = (Action.new(kind: :overdue, count: @deadlines.overdue) if @deadlines&.on? && @deadlines.overdue.positive?)
 
   def find_update
     upgrades = @work.upgrades.reject { |upgrade| versioned(upgrade).size == upgrade.packages.size }

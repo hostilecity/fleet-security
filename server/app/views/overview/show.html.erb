@@ -25,6 +25,7 @@
     <%= render "overview/findings", overview: @overview %>
     <%= render "overview/checks", totals: @overview.totals %>
   </div>
+  <%= render "overview/deadlines", deadlines: @deadlines if @deadlines.on? %>
 <% end %>
 <div class="columns">
   <%= render "overview/agents", totals: @overview.totals if @overview.hosts.positive? %>

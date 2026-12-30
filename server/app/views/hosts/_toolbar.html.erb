@@ -16,6 +16,7 @@
       <label>Exposure<%= select_tag :exposure, options_for_select(FleetList::EXPOSURE_FILTERS.map { |key, (label, _)| [ label, key ] }, @fleet.exposure), include_blank: "Any" %></label>
       <label>Agent<%= select_tag :status, fleet_agent_options(@fleet, @terminated_after), include_blank: "Any" %></label>
       <label>Findings<%= select_tag :findings, fleet_findings_options(@fleet.findings), include_blank: "Any" %></label>
+      <% if @fleet.deadline_policy %><label>Deadline<%= select_tag :deadline, options_for_select(FleetList::DEADLINE_FILTERS.invert, @fleet.deadline), include_blank: "Any" %></label><% end %>
       <label>Work<%= select_tag :work, options_for_select(FleetList::WORK_FILTERS.map { |key, (label, _)| [ label, key ] }, @fleet.work), include_blank: "Any" %></label>
       <label>Distribution<%= select_tag :distribution, options_for_select(FleetDistributions.options, @fleet.distribution), include_blank: "Any" %></label>
       <label>Baseline<%= select_tag :baseline, options_for_select(FleetList::BASELINE_FILTERS.invert, @fleet.baseline), include_blank: "Any" %></label>

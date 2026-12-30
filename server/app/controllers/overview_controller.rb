@@ -10,7 +10,8 @@ class OverviewController < ApplicationController
   def show
     @overview = FleetOverview.new
     @data_freshness = DataFreshness.keep(DataFreshness.read) # the navigation says the same
-    @actions = FleetNextActions.new(overview: @overview, freshness: @data_freshness)
+    @deadlines = FleetDeadlines.new(now: @overview.now)
+    @actions = FleetNextActions.new(overview: @overview, freshness: @data_freshness, deadlines: @deadlines)
     @activity = FleetActivity.new
     @awaiting_approval = OnboardingRequest.awaiting.count
   end

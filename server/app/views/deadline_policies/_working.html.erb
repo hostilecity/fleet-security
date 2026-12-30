@@ -1,0 +1,2 @@
+<%# locals: (deadlines:) %>
+<div class="notice info" role="status" id="deadlines_working"><strong>Working out the deadlines.</strong><p><%= number_with_delimiter(deadlines.progress[:done]) %> of <%= pluralize(number_with_delimiter(deadlines.progress[:hosts]), "host") %> done.</p></div>

@@ -1,0 +1,12 @@
+<%# Turning deadlines off: nothing is overdue any more, so it asks for the second factor. %>
+<% content_for :title, "Turn off deadlines" %>
+<% turbo_exempts_page_from_cache %>
+<%= crumbs([ "Settings", settings_path ], [ "Deadlines", deadline_policy_path ]) %>
+<section class="confirm" aria-labelledby="page_title">
+  <h1 id="page_title">Turn off deadlines?</h1>
+  <p>Nothing is overdue from then on.</p>
+  <%= form_with url: turn_off_deadline_policy_path, method: :post do %>
+    <%= render "second_factors/prompt", result: second_factor_result, heading: :h2 %>
+    <div class="actions"><button class="btn danger" type="submit">Turn off</button><%= link_to "Cancel", deadline_policy_path, class: "btn quiet" %></div>
+  <% end %>
+</section>

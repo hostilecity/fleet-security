@@ -161,7 +161,12 @@ class FleetList
             "WHERE quiet.enrollment_state = 'active' AND quiet.status_rank IN (1, 2) AND heard.last_seen_at < :silent_since " \
             "UNION SELECT summaries.host_id FROM host_compliance_summaries summaries WHERE #{UNSCORED}))".freeze
 
-  FILTERS = %i[q exposure status terminated findings work distribution baseline tag restarts recovery fix silent].freeze
+  # SLA-POLICY (#551), while there are deadlines: the hosts behind the overview's counts. Overdue also on old data; not known is every
+  # host with a finding whose deadline cannot be relied on (Deadlines::Totals), which can be overdue on others.
+  DEADLINE_FILTERS = { "overdue" => "Overdue", "unknown" => "Not known" }.freeze
+  OVERDUE = "#{ACTIVE} AND summaries.host_id = ANY (ARRAY(SELECT late.host_id FROM host_deadlines late WHERE late.policy_id = :policy AND (late.overdue > 0 OR late.next_due_at < :now)))".freeze
+
+  FILTERS = %i[q exposure status terminated findings deadline work distribution baseline tag restarts recovery fix silent].freeze
   # The query parameters of a list: an old link to the front page with any of them is one to the list.
   PARAMS = [ *FILTERS, :vulns, :health, :sort, :dir, :after, :before ].freeze
   # A saved view's: what the list shows, never a page of it.
@@ -194,6 +199,8 @@ class FleetList
     @terminated_cutoff = @terminated_asked && LikelyTerminated.cutoff(now:)
     @terminated = @terminated_cutoff && @terminated_asked
     @fix = params[:fix].to_s.match?(FIX_FORMAT) ? params[:fix] : nil
+    @deadline_asked = params[:deadline].presence_in(DEADLINE_FILTERS.keys)
+    @deadline = @deadline_asked && deadline_policy && @deadline_asked
     @silent = params[:silent].presence_in(SILENT_FILTERS.keys)
     read_sort(params)
     @cursor = KeysetPage.cursor(params)
@@ -219,6 +226,18 @@ class FleetList
   # Whether the list was asked for likely terminated hosts while that flag is off, so it shows every host instead.
   def terminated_off? = @terminated_asked.present? && terminated.nil?
 
+  # The deadlines in force, or nil: a filter for them then filters nothing.
+  def deadline_policy
+    return @deadline_policy if defined?(@deadline_policy)
+
+    @deadline_policy = DeadlinePolicy.current
+  end
+
+  # { host id => overdue findings } of this page's hosts that have any.
+  def overdue
+    @overdue ||= deadline_policy ? HostDeadlines.overdue(hosts.map(&:id), deadline_policy, now:) : {}
+  end
+
   def exploited_fix? = fix == EXPLOITED
 
   def self.base_scope = Host.in_fleet.joins(FleetCompliance::SUMMARIES).joins(LIVENESS).where(IN_FLEET).select(*COLUMNS)
@@ -243,6 +262,8 @@ class FleetList
     scope = scope.where(LikelyTerminated::FILTER_SQL, cutoff: @terminated_cutoff) if terminated
     scope = scope.where(EXPLOITED_FIX, rules: [ VulnerabilityQuickWins::F1, VulnerabilityQuickWins::F2 ]) if exploited_fix?
     scope = scope.where(VulnerabilityQuickWins::HOSTS_WAITING, source: fix, profiles: VulnerabilityQuickWins::PROFILES) if fix && !exploited_fix?
+    scope = scope.where(OVERDUE, policy: deadline_policy.id, now:) if deadline == "overdue"
+    scope = scope.where("summaries.host_id = ANY (ARRAY(#{Deadlines::Totals.unknown_hosts_sql(deadline_policy, now:)}))") if deadline == "unknown"
     scope = scope.where(silent == SILENT_OR_NOT_EVALUATED ? UNHEARD : SILENT, silent_since:) if silent
     scope
   end
@@ -370,8 +391,8 @@ class FleetList
   end
 
   # What a saved view keeps, as a query string in one order, so the same list is always the same string. A filter for likely terminated
-  # hosts stays in it while that flag is off.
-  def view_query = { **list_params, terminated: @terminated_asked }.compact.sort.to_h.to_query
+  # hosts stays in it while that flag is off, and one for deadlines while there are none.
+  def view_query = { **list_params, terminated: @terminated_asked, deadline: @deadline_asked }.compact.sort.to_h.to_query
 
   def aria_sort(column)
     return "none" unless sort == column

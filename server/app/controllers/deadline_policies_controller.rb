@@ -1,0 +1,65 @@
+# Settings: Deadlines (SLA-POLICY #551, FR-6.8, ADR 0051; approved mockups docs/mockups/enterprise/deadlines*.html): the days in which a
+# finding with a fix has to be fixed, and what is overdue by them. There are none until an operator saves them here (or on the command
+# line). Longer days, or none, make overdue work disappear, so every change needs the second factor, as the task limits do.
+# Deadlines checks, writes and audits each.
+class DeadlinePoliciesController < ApplicationController
+  require_second_factor "change_deadlines", only: %i[update turn_off]
+
+  def show
+    @form = DeadlineForm.of(DeadlinePolicy.current)
+    load_page
+  end
+
+  # Adds the column of a tag or takes one away, with everything else as it was typed. Saves nothing.
+  def columns
+    @added = params[:add] if params[:add].present?
+    @form = DeadlineForm.from(params)
+    @form = @added ? @form.with_tag(@added) : @form.without_tag(params[:remove])
+    load_page
+    render :show
+  end
+
+  def update
+    @form = DeadlineForm.from(params)
+    return refuse if @form.problems.any?
+
+    changed = Deadlines.set_policy!(days: @form.given_days, tag_days: @form.given_tag_days, actor: current_operator)
+    redirect_to deadline_policy_path, notice: changed ? "Deadlines saved." : "Nothing was different, so nothing was changed."
+  rescue Deadlines::Invalid => e
+    @error = "#{e.message.upcase_first}."
+    refuse
+  end
+
+  def confirm_turn_off
+    redirect_to deadline_policy_path unless DeadlinePolicy.current
+  end
+
+  def turn_off
+    Deadlines.turn_off!(actor: current_operator)
+    redirect_to deadline_policy_path, notice: "Deadlines are off."
+  end
+
+  private
+
+  def load_page
+    @deadlines = FleetDeadlines.new
+    @set_by = @deadlines.policy&.created_by
+    @tags = FleetList.tags - @form.tags if @form.tags.size < DeadlinePolicy::MAX_TAGS
+  end
+
+  def refuse
+    load_page
+    render :show, status: :unprocessable_content
+  end
+
+  # The same page again, with what was typed.
+  def second_factor_refused(result)
+    response.headers["Cache-Control"] = "no-store"
+    status = result.status == :locked ? :too_many_requests : :forbidden
+    return render(:confirm_turn_off, status:) if action_name == "turn_off"
+
+    @form = DeadlineForm.from(params)
+    load_page
+    render :show, status:
+  end
+end

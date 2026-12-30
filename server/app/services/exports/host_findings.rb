@@ -5,7 +5,10 @@ module Exports
     SIZE = 2_000
     DETAILS = FleetFindings::DETAILS.map { |name| "vulnerability_findings.#{name}" } + %w[advisories.advisory_id advisories.aliases advisories.severity]
 
-    def self.filters = %i[host_id state severity q signal bucket debian triage pro_fix]
+    # Whether a finding not triaged yet is overdue is not known.
+    UNDECIDED_DEADLINE = "vulnerability_findings.bucket IS NULL".freeze
+
+    def self.filters = %i[host_id state severity q signal bucket debian triage pro_fix deadline]
 
     def initialize(filters = {})
       super
@@ -21,7 +24,7 @@ module Exports
 
     def conditions
       [ ("Severity: #{params[:severity]}" if params[:severity]), ("Bucket: #{bucket_name}" if params[:bucket]), HostVulnerabilitiesHelper::SIGNAL_FILTERS[params[:signal]]&.upcase_first,
-        ("No security update planned by Debian" if params[:debian]), ("Fix deferred or not planned by Ubuntu" if params[:triage]), ("Fix only in Ubuntu Pro" if params[:pro_fix]), ("Search: #{params[:q]}" if params[:q]) ].compact
+        ("No security update planned by Debian" if params[:debian]), ("Fix deferred or not planned by Ubuntu" if params[:triage]), ("Fix only in Ubuntu Pro" if params[:pro_fix]), ("Deadline: #{HostFindingDeadlines::FILTERS.fetch(params[:deadline]).downcase}" if params[:deadline]), ("Search: #{params[:q]}" if params[:q]) ].compact
     end
 
     def file_stem = [ "findings", slug(@host.name, @host.id), @state, ("filtered" if conditions.any?) ].compact.join("-")
@@ -65,7 +68,7 @@ module Exports
       filters = { "signal" => one_of(HostFindingFilter::SIGNALS, :signal), "bucket" => one_of(HostTriageSections::BUCKETS, :bucket) }
       return filters if @state == "all"
 
-      filters.merge("debian" => one_of(%w[no_dsa], :debian), "triage" => one_of([ HostFindingFilter::UBUNTU_CHIP ], :triage), "pro_fix" => one_of([ HostFindingFilter::PRO_FIX ], :pro_fix))
+      filters.merge("debian" => one_of(%w[no_dsa], :debian), "triage" => one_of([ HostFindingFilter::UBUNTU_CHIP ], :triage), "pro_fix" => one_of([ HostFindingFilter::PRO_FIX ], :pro_fix), "deadline" => (one_of(HostFindingDeadlines::FILTERS.keys, :deadline) if deadlines.on?))
     end
 
     # maybe: with the open findings of which it is not known whether they match.
@@ -75,8 +78,11 @@ module Exports
       scope = maybe(scope, HostFindingFilter.with_signal(scope, params[:signal], evidence), HostFindingFilter::SIGNAL_UNKNOWN[params[:signal]], maybe) if params[:signal]
       scope = maybe(scope, in_bucket(scope), "vulnerability_findings.bucket IS NULL", maybe) if params[:bucket]
       scope = maybe(scope, scope.where(HostFindingFilter::PRO_FIX_WHERE), "vulnerability_findings.bucket IS NULL", maybe) if params[:pro_fix]
+      scope = maybe(scope, deadlines.filter(scope, params[:deadline]), (UNDECIDED_DEADLINE if params[:deadline] == "overdue"), maybe) if params[:deadline]
       params[:debian] || params[:triage] ? by_distribution_triage(scope) : scope
     end
+
+    def deadlines = @deadlines ||= HostFindingDeadlines.new(@host)
 
     def maybe(scope, kept, unknown, maybe) = maybe && unknown ? kept.or(scope.where(unknown)) : kept
 

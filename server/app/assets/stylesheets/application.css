@@ -1559,6 +1559,52 @@ div.answer.small .big { font-size: 1.5rem; }
   table.stack tbody th { display: block; width: 100%; padding: 0.1875rem 0; border: 0; }
   .table-wrap > table.stack.by-package tbody td.num { text-align: left; }
 }
+
+/* ---------- Deadlines (SLA-POLICY #551; approved mockups enterprise/deadlines.html, overview-deadlines.html, host-vulns-deadlines.html) ---------- */
+.tag.crit { border-color: var(--status-critical); color: var(--status-critical); background: var(--tint-critical); }
+.deadline-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s4); max-width: 44rem; margin-bottom: var(--s5); }
+.deadline-form > * { margin: 0; }
+.deadline-form .grow { flex: 1; }
+.deadline-form .error-text { margin: var(--s1) 0 0; }
+.days { display: inline-flex; gap: var(--s2); align-items: center; }
+.days input[type="text"] { width: 4.5rem; text-align: right; }
+.days-table > tbody > tr > * { vertical-align: middle; }
+.days-table tbody th { font-weight: 400; }
+.days-table thead .btn { margin: 0 0 0 var(--s2); }
+.readout.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 44rem; border: solid var(--line); border-width: 1px 0; margin: 0 0 var(--s5); }
+.readout > div { padding: 0.75rem 1.25rem 0.8125rem; min-width: 0; }
+.readout > div + div { border-left: 1px solid var(--line); }
+.readout > div:first-child { padding-left: 0; }
+.readout dt { font-size: var(--text-xs); color: var(--text-muted); }
+.readout dd { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
+.readout dd.big { font-size: 1.25rem; font-weight: 700; line-height: 1.35; color: var(--text); }
+dl.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.bucket-action > a:not(.btn) { margin-right: var(--s3); font-size: var(--text-sm); }
+.bucket-box:has(#overdue_link) > details > summary { padding-right: 18rem; }
+.by-package.due-list > thead th:first-child { width: 24%; }
+.by-package.due-list > thead th:nth-child(3) { width: 20%; }
+.by-package.due-list > thead th:nth-child(5) { width: 15%; }
+@container main (max-width: 42.5rem) {
+  .readout.three, dl.agents.three { grid-template-columns: minmax(0, 1fr); }
+  .readout.three > div, dl.agents.three > div, dl.agents.three > div:nth-child(3) { padding-left: 0; border-left: 0; }
+  .bucket-box:has(#overdue_link) > details > summary { padding-right: var(--s3); }
+  /* Every column of days fits, and a row of findings has its deadline beside the package. */
+  .days-table .days > .muted { display: none; }
+  .days-table :is(th, td) { padding-inline: 0.375rem; }
+  .days-table thead th { white-space: normal; }
+  .days-table thead .btn { display: block; margin: var(--s1) 0 0; }
+  .table-wrap > table.by-package.due-list:not(.stack):has(:is(thead th, td):nth-child(5)) { min-width: 0; }
+  .due-list, .due-list tbody { display: block; width: 100%; }
+  .due-list > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .due-list > tbody > tr:not(.advisories) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s1) var(--s3); padding: 0.75rem 0; }
+  .due-list > tbody > tr:not(.advisories) > :is(th, td) { display: block; width: auto; border: 0; padding: 0; grid-column: 1; }
+  .due-list > tbody > tr:not(.advisories) > .c-due { grid-column: 2; grid-row: 1; text-align: right; max-width: 10rem; }
+  .due-list > tbody > tr:not(.advisories) > td.num { grid-column: 2; grid-row: 2; text-align: right; }
+  .due-list:not(.stack) > tbody > tr > td.num::before { content: "Findings "; color: var(--text-muted); }
+  .due-list > tbody > tr.advisories, .due-list > tbody > tr.advisories > td { display: block; }
+  table.due-list.stack .c-due::before { display: none !important; }
+}
+
 /* Batch numbers stay on one line and host names keep a readable width, except where rows are cards. */
 @container main (min-width: 34.0625rem) {
   :is(#task_list, #batch_tasks, #host_task_history) td[data-label="Batch"] { white-space: nowrap; }

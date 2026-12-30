@@ -1,13 +1,13 @@
 <%# A bucket's package rows (#253's rows and order, HostFindingGroups), each finding under its row with its reason and
     rule id (VT-HOST-TAB #260; UX-HOST #543, approved mockup enterprise/host-vulns.html). locals: host, groups, id, caption, action (:kernel, :upgrade,
     or :none), sections (HostTriageSections), signals, triage, triage_status, triage_os, distribution, link_params,
-    cursor (the section's cursor parameters' prefix), pager_label, open (disclosures open: a text search), anchor.
+    cursor (the section's cursor parameters' prefix), pager_label, open (disclosures open: a text search), anchor, due (HostFindingDeadlines, where the rows have a deadline).
     A kernel release's packages can be one row (HostKernelGroups, #464): a link and one count of findings per row, and
     each advisory once, or once per package where they differ (kernel_verdicts).
     A closed row's advisories are loaded when it is opened (on_demand, #651); a text search opens the rows with them.
     keep-open stops a live refresh from closing a disclosure the operator opened. %>
-<div class="table-wrap" tabindex="0" role="region" aria-label="<%= caption %>"><table id="<%= id %>" class="findings by-package" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><caption class="visually-hidden"><%= caption %></caption>
-  <thead><tr><th scope="col">Package</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here</th><th scope="col" class="num">Findings</th></tr></thead>
+<div class="table-wrap" tabindex="0" role="region" aria-label="<%= caption %>"><table id="<%= id %>" class="findings by-package<%= " due-list" if local_assigns[:due] %>" data-controller="keep-open" data-action="turbo:before-morph-attribute->keep-open#protect"><caption class="visually-hidden"><%= caption %></caption>
+  <thead><tr><th scope="col">Package</th><th scope="col">Worst</th><th scope="col">Installed, then fixed in</th><th scope="col">Why it is here</th><% if local_assigns[:due] %><th scope="col">Deadline</th><% end %><th scope="col" class="num">Findings</th></tr></thead>
   <% groups.groups.each do |group| %>
     <% name = group.merged? ? "the running kernel" : group.key %>
     <tbody>
@@ -24,8 +24,9 @@
         <td><%= severity_tag(group.worst) %><% if group.total > 1 %><span class="state-note"><%= finding_severity_breakdown(group) %></span><% end %></td>
         <td class="versions"><span class="mono installed"><%= group.merged? ? (versions.uniq.one? ? versions.first : "Several") : group.installed_version %></span><% if action != :kernel %><span class="state-note <%= action == :upgrade ? "action" : "fixes" %>"><%= action == :upgrade ? upgrade_action(group, sections) : fixable_count(group) %></span><% end %></td>
         <td><% if action == :kernel %><%= safe_join([ (tag.span("Known exploited", class: "sig kev") if group.loaded.any?(&:kev)), tag.span(kernel_action(group, sections), class: "action") ].compact) %><% elsif action == :upgrade %><%= row_reasons(group, sections, distribution) %><%= kernel_fix_note(group.package, group.fixable, local_assigns[:ecosystem]) %><% else %><%= tag.span("Rule #{sections.rule}", class: "muted") %><% end %></td>
+        <% if local_assigns[:due] %><td class="c-due"><%= deadline_cell(due[group], due) %></td><% end %>
         <td class="num"><%= number_with_delimiter(group.merged? ? group.finding_total : group.total) %><% if group.merged? %><span class="state-note"><%= kernel_row_counts(group) %></span><% end %></td></tr>
-      <tr class="advisories"><td colspan="5">
+      <tr class="advisories"><td colspan="<%= local_assigns[:due] ? 6 : 5 %>">
         <details class="advisories" id="<%= row_id(id, group) %>"<%= " open" if local_assigns[:open] %>>
           <summary><span class="when-closed">Show the <%= pluralize(group.total, "advisory", plural: "advisories") %></span><span class="when-open">Hide the <%= pluralize(group.total, "advisory", plural: "advisories") %></span><span class="visually-hidden"> for <%= name %></span></summary>
           <% if local_assigns[:open] %>
