@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** The owner approved the ten deadline screens in `docs/mockups/enterprise/`, the recommended days, the place of overdue work and the rule for a late listing on 2026-12-29 (PR #665, [ADR 0051](../../decisions/0051-deadlines.md)).
+**Approval.** The owner approved the ten deadline screens in `docs/mockups/enterprise/`, the recommended days, the place of overdue work, the rule for a late listing and a form that opens with the recommended days on 2026-12-29 (PR #665, [ADR 0051](../../decisions/0051-deadlines.md)).
 
 ## Slices
 
