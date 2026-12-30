@@ -29,7 +29,7 @@ RSpec.describe "bin/tls-authority" do
     ca = file("ca.pem")
     run("issue", @directory, input: ca + file("ca.key"))
     out, = run("state", input: "== authority\n#{ca}== certificate\n#{file('tls_certificate.pem')}")
-    expect(values(out)).to include("AUTHORITY_FOR_THESE_HOSTS" => "yes", "AUTHORITY_ENDING" => "no", "CERTIFICATE_SIGNED_BY" => "authority",
+    expect(values(out)).to include("AUTHORITY_FOR_THESE_HOSTS" => "yes", "AUTHORITY_ENDING" => "no", "AUTHORITY_STARTED" => "yes", "CERTIFICATE_SIGNED_BY" => "authority",
                                    "CERTIFICATE_DAYS" => "396", "CERTIFICATE_DUE" => "no", "CERTIFICATE_STARTED" => "yes")
     expect(values(out)["AUTHORITY_FINGERPRINT"]).to eq(OpenSSL::Digest::SHA256.hexdigest(OpenSSL::X509::Certificate.new(ca).to_der).upcase.scan(/../).join(":"))
 

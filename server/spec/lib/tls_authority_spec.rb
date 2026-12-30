@@ -93,15 +93,19 @@ RSpec.describe TlsAuthority do
     late = now + 9.years + 6.months
     tls = authority.issue(names, now: late)
     expect(tls.not_after).to eq(authority.certificate.not_after)
-    expect(authority.due?(tls.certificate, now: tls.not_after - 1.day)).to be(false) # a new one would end on the same day
+    expect(authority.due(tls.certificate, now: tls.not_after - 1.day)).to eq("too_late") # a new one would end on the same day
     expect(authority.ending?(now: late)).to be(true)
     expect(authority.ending?(now: now + 8.years)).to be(false)
   end
 
   it "renews from 60 days before the end" do
     certificate = authority.issue(names, now:).certificate
-    expect(authority.due?(certificate, now: certificate.not_after - 61.days)).to be(false)
-    expect(authority.due?(certificate, now: certificate.not_after - 60.days)).to be(true)
+    expect(authority.due(certificate, now: certificate.not_after - 61.days)).to eq("no")
+    expect(authority.due(certificate, now: certificate.not_after - 60.days)).to eq("yes")
+  end
+
+  it "knows an authority that was made while the clock was ahead" do
+    expect([ authority.started?(now:), described_class.create(names, now: now + 3.days).started?(now:) ]).to eq([ true, false ])
   end
 
   it "takes full hostnames only, so nothing else gets into its limit" do

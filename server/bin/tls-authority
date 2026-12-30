@@ -31,7 +31,7 @@ def hostnames = %w[FLEET_DASHBOARD_HOST FLEET_AGENT_HOST].map { |name| ENV[name]
 def show(prefix, authority)
   puts "#{prefix}_FOR_THESE_HOSTS=#{authority.for?(hostnames) ? 'yes' : 'no'}", "#{prefix}_NAMES=#{authority.names.join(',')}",
        "#{prefix}_ENDS=#{authority.certificate.not_after.utc.iso8601}", "#{prefix}_FINGERPRINT=#{authority.fingerprint}",
-       "#{prefix}_ENDING=#{authority.ending? ? 'yes' : 'no'}"
+       "#{prefix}_ENDING=#{authority.ending? ? 'yes' : 'no'}", "#{prefix}_STARTED=#{authority.started? ? 'yes' : 'no'}"
 end
 
 def state(parts)
@@ -49,7 +49,7 @@ def state(parts)
   now = Time.now
   puts "CERTIFICATE_ENDS=#{certificate.not_after.utc.iso8601}", "CERTIFICATE_DAYS=#{((certificate.not_after - now) / TlsAuthority::DAY).floor}",
        "CERTIFICATE_RENEWED_FROM=#{(certificate.not_after - TlsAuthority::RENEW_DAYS * TlsAuthority::DAY).utc.strftime('%Y-%m-%d')}",
-       "CERTIFICATE_STARTED=#{certificate.not_before <= now ? 'yes' : 'no'}", "CERTIFICATE_DUE=#{authority.due?(certificate) ? 'yes' : 'no'}"
+       "CERTIFICATE_STARTED=#{certificate.not_before <= now ? 'yes' : 'no'}", "CERTIFICATE_DUE=#{authority.due(certificate)}"
 end
 
 command, directory, *rest = ARGV

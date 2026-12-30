@@ -9,7 +9,7 @@ require_relative "server_tls"
 # The authority can sign for the server's two hostnames only: a critical name constraint in its own certificate says so,
 # and every program that checks certificates holds it to that. The constraint also rules out every IP address, because a
 # list of DNS names alone does not limit those. By the standard's rule (RFC 5280, 4.2.1.10) a permitted name includes the names
-# below it. It is for servers only (extended key usage), so it is no good for signing mail or programs either.
+# below it. The agent (rustls) holds a trusted authority to its limit, but not to its end or its path length. It is for servers only (extended key usage), so it is no good for signing mail or programs either.
 class TlsAuthority
   class Error < StandardError; end
 
@@ -116,8 +116,15 @@ class TlsAuthority
     ServerTls.new(issued.to_pem, server_key.private_to_pem)
   end
 
-  # Whether a certificate of this authority is to be renewed: near its end, and a new one would last longer.
-  def due?(other, now: Time.now) = other.not_after - now <= RENEW_DAYS * DAY && other.not_after < certificate.not_after
+  # Whether a certificate of this authority is near its end: "yes" when it is to be renewed, and "too_late" when the
+  # authority itself ends then, so that a new one would last no longer.
+  def due(other, now: Time.now)
+    return "no" if other.not_after - now > RENEW_DAYS * DAY
+    other.not_after < certificate.not_after ? "yes" : "too_late"
+  end
+
+  # Not when it was made while the clock was ahead. No certificate of it is good for anything until then.
+  def started?(now: Time.now) = certificate.not_before <= now
 
   # Whether it is time to replace the authority: a new certificate would no longer last its full time and be renewed in it.
   def ending?(now: Time.now) = certificate.not_after - now < (CERTIFICATE_DAYS + RENEW_DAYS) * DAY

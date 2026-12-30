@@ -6,7 +6,8 @@
 # The boot's own checks (ServerTls: both parts there, the key belongs to the certificate, and it covers FLEET_AGENT_HOST),
 # and two that the boot leaves out: it is valid today, and it covers FLEET_DASHBOARD_HOST too, unless
 # FLEET_DASHBOARD_BEHIND_PROXY=true says that browsers meet a proxy's certificate. The boot of a server that already runs
-# stays as it is. Prints the certificate's names and its end, never the key. Exits 1 with one line that says what is wrong.
+# stays as it is. Prints the certificate's names and its end, never the key; then "days left: N" from 60 days
+# before the end, and "made by: NAME" for a certificate of an internal authority, which fleet reads. Exits 1 with one line that says what is wrong.
 require "time"
 require_relative "../lib/tls/server_tls"
 
@@ -32,3 +33,8 @@ unless ENV["FLEET_DASHBOARD_BEHIND_PROXY"] == "true" || tls.covers?(dashboard)
 end
 
 puts "certificate: #{tls.names.join(', ')}, valid until #{tls.not_after.utc.iso8601}"
+days = ((tls.not_after - now) / 86_400).floor
+puts "days left: #{days}" if days <= 60
+# Such a certificate can be renewed only with the files of the authority that made it: fleet says so when they are not there.
+issuer = tls.certificate.issuer.to_a.to_h { |name, value, _| [ name, value ] }["CN"].to_s
+puts "made by: #{issuer}" if issuer.start_with?("Fleet Security authority ")

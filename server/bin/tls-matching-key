@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+
+# Prints, of the private keys in a PEM file, the one that belongs to the certificate in FLEET_TLS_CERT_BASE64 (FR-6.15, ADR
+# 0049). bin/docker-entrypoint asks only when FLEET_TLS_KEY_FILE holds more than one: ops/compose/fleet puts the new key
+# beside the old one while it replaces the certificate, so that the server starts whenever that is cut off. When none belongs,
+# it prints them all, and the boot's own check (ServerTls) refuses the pair as ever.
+#
+#   bin/tls-matching-key FILE
+require "base64"
+require "openssl"
+
+pem = File.read(ARGV.fetch(0))
+keys = pem.scan(/-----BEGIN (?:[A-Z]+ )*PRIVATE KEY-----.+?-----END (?:[A-Z]+ )*PRIVATE KEY-----/m)
+own = begin
+  certificate = OpenSSL::X509::Certificate.new(Base64.decode64(ENV["FLEET_TLS_CERT_BASE64"].to_s))
+  keys.find do |key|
+    certificate.check_private_key(OpenSSL::PKey.read(key, ""))
+  rescue OpenSSL::PKey::PKeyError
+    false
+  end
+rescue OpenSSL::X509::CertificateError
+  nil
+end
+puts own || pem

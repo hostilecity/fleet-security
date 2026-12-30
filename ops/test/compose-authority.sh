@@ -210,6 +210,8 @@ echo "$out"
 expect "59 days before, it renews" "0 $(made) other" "$rc $(served) $([ "$(made)" != "$aged" ] && echo other)"
 heartbeat "the agent goes on, with nothing new on its machine"
 mkdir -p /media/usb
+in_guide "$(guide 'tar -cf')"
+expect "the guide's copy of what to keep is made, for root alone" "0 600" "$rc $(stat -c %a /media/usb/fleet-security.tar)"
 in_guide "$(guide 'sudo mv authority')"
 authority_key=/media/usb/ca.key
 expect "the guide's command moves the key away" "0 no yes" "$rc $([ -e "$key" ] && echo yes || echo no) $([ -s /media/usb/ca.key ] && echo yes)"
@@ -238,7 +240,10 @@ expect "the guide's command gives the agent both" "0 2" "$rc $(vm 'grep -c BEGIN
 heartbeat "  and it goes on with the first"
 in_terminal no "$dir/fleet cert switch"
 expect "a person who does not agree changes nothing" "1 $current" "$rc $(served)"
-in_terminal switch "$(guide 'cert switch' | sed "s|\./fleet|$dir/fleet|")"
+mv "$dir/authority/next/ca.key" /media/usb/next.key
+in_terminal switch "$dir/fleet cert switch"
+expect "without the new authority's key nothing changes, and it says how to give it" "1 $current 1" "$rc $(served) $(grep -c -e 'cert switch --authority-key FILE' <<< "$out")"
+in_terminal switch "$dir/fleet cert switch --authority-key /media/usb/next.key"
 echo "$out"
 expect "one who does: the server has a certificate of the new one" "0 $(made) other 200 000" "$rc $(served) $([ "$(made)" != "$current" ] && echo other) $(verified "$dir/ca.pem") $(verified "$work/first-ca.pem")"
 heartbeat "the agent goes over with it"
@@ -251,6 +256,27 @@ in_vm "set -e; cd /root; $(guide 'fleet-agent install --ca-file')"
 expect "and with the new one alone" "0 1" "$rc $(vm 'grep -c BEGIN /etc/fleet-agent/ca.pem')"
 heartbeat "  it goes on"
 expect "the same host all along" 1 "$(psql -c 'SELECT count(*) FROM hosts')"
+
+echo "== the server is lost, and rebuilt from the guide's copy"
+in_guide "$(guide 'tar -cf')"
+current="$(served)"
+docker compose -p fleet-security stop > /dev/null 2>&1; mv "$dir" "$work/lost"
+bash "$repo/ops/compose/package.sh" "$dir" "$(sed -n 's/^FLEET_SERVER_IMAGE=//p' "$work/lost/images.env")" > /dev/null
+in_guide "$(guide 'tar --numeric-owner -xpf')"
+echo "$out"
+expect "the same certificate and authority" "0 $current same" "$rc $(served) $(cmp -s "$dir/ca.pem" "$work/lost/ca.pem" && echo same)"
+heartbeat "the agent goes on" # the database's volume is still there
+run cert renew --now --authority-key /media/usb/next.key < /dev/null
+expect "and it can be renewed" "0 $(made) other" "$rc $(served) $([ "$(made)" != "$current" ] && echo other)"
+
+echo "== Docker restarts the server while the certificate is being replaced"
+current="$(served)"
+{ openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 2> /dev/null; cat "$dir/secrets/tls_key.pem"; } > "$work/two-keys"
+install -o 72310 -g 72310 -m 0400 "$work/two-keys" "$dir/secrets/tls_key.pem"
+docker restart fleet-security-app-1 > /dev/null
+for _ in $(seq 1 60); do [ "$(verified "$dir/ca.pem")" = 200 ] && break; sleep 2; done
+expect "with the new and the old key in the file it starts, with the old certificate" "200 $current" "$(verified "$dir/ca.pem") $(served)"
+expect "  (the running server's file has two)" 2 "$(docker exec fleet-security-app-1 grep -c BEGIN /run/secrets/tls_key)"
 
 echo "== the machine restarts"
 systemctl restart docker

@@ -220,14 +220,34 @@ secret_files() {
 
 there() { [ -e "secrets/$1" ]; }
 
-write_secret() { # NAME UID [replace]: from standard input. Whole or not at all, and never over a file unless told to
+write_secret() { # NAME UID: from standard input. Whole or not at all, and never over a file
   local new
-  ! there "$1" || [ "${3:-}" = replace ] || die "secrets/$1 is already there, and is never replaced"
+  ! there "$1" || die "secrets/$1 is already there, and is never replaced"
   new="$(mktemp secrets/.new.XXXXXX)" # mode 0600
   cat > "$new"
   chown "$2:$2" "$new"
   chmod 0400 "$new"
   mv -f "$new" "secrets/$1"
+}
+
+# put_pair CERTIFICATE KEY: both into secrets/, or neither. All of it is on the disk before anything there changes. Then the key's
+# file holds the new and the old key while the certificate is replaced, and the server takes the one that belongs
+# (server/bin/tls-matching-key). So it can start again whenever this is cut off, even before fleet runs again.
+put_pair() {
+  local new=() file
+  for file in 0 1 2; do new+=("$(mktemp secrets/.new.XXXXXX)"); done
+  cat -- "$2" > "${new[0]}"
+  if there tls_key.pem; then { echo; cat secrets/tls_key.pem; } >> "${new[0]}"; fi
+  cat -- "$1" > "${new[1]}"
+  cat -- "$2" > "${new[2]}"
+  chown "$app_uid:$app_uid" "${new[@]}"
+  chmod 0400 "${new[@]}"
+  sync "${new[@]}"
+  mv -f "${new[0]}" secrets/tls_key.pem
+  sync secrets
+  mv -f "${new[1]}" secrets/tls_certificate.pem
+  sync secrets
+  mv -f "${new[2]}" secrets/tls_key.pem
 }
 
 random_hex() { # BYTES
@@ -308,8 +328,7 @@ settle() {
   if [ -d authority/current/issued ]; then mv -T authority/current/issued authority/.issued; fi
   if [ -d authority/.issued ]; then
     if [ -s authority/.issued/tls_key.pem ] && [ -s authority/.issued/tls_certificate.pem ]; then # else both are in place already
-      write_secret tls_key.pem "$app_uid" replace < authority/.issued/tls_key.pem
-      write_secret tls_certificate.pem "$app_uid" replace < authority/.issued/tls_certificate.pem
+      put_pair authority/.issued/tls_certificate.pem authority/.issued/tls_key.pem
     fi
     rm -rf authority/.issued
   fi
@@ -375,9 +394,27 @@ can_sign() { # current | next
     return 1
   fi
   if ! [ -f "$file" ] || ! grep -q -e 'PRIVATE KEY-----' -- "$file" 2> /dev/null; then
-    problem="the authority's key is not at $file. If you keep it elsewhere: ./fleet cert $([ "$1" = next ] && echo switch || echo renew) --authority-key FILE. If it is lost: ./fleet cert replace"
+    if [ "$1" = next ]; then
+      problem="the next authority's key is not at $file. If you keep it elsewhere: ./fleet cert switch --authority-key FILE. If it is lost, $(another_next)"
+    else
+      problem="the authority's key is not at $file. If you keep it elsewhere: ./fleet cert renew --authority-key FILE. If it is lost: ./fleet cert replace"
+    fi
     return 1
   fi
+  if [ "$1" = next ] && [ "${state[NEXT_STARTED]:-yes}" = no ]; then
+    problem="the next authority was made while this machine's clock was ahead. Check the clock (date), then $(another_next)"
+    return 1
+  fi
+  if [ -n "$authority_key" ] && [[ "$(stat -c %a "$file")" != *00 ]]; then
+    echo "fleet: others on this machine can read $file. Whoever has it can pose as this server" >&2
+  fi
+}
+
+# How to begin again with the next authority. Nothing uses it before cert switch.
+another_next() {
+  local how="rm -r authority/next ca.pem, then ./fleet cert init"
+  if [ -d authority/current ]; then how="rm -r authority/next, then ./fleet cert replace"; fi
+  echo "make another: $how. Its ca.pem then has to go to every machine again"
 }
 
 make_authority() { # current | next
@@ -417,6 +454,11 @@ fingerprints() {
 
 key_advice() { # current | next
   [ -e "authority/$1/ca.key" ] || return 0
+  if [ "$1" = next ]; then
+    echo "  $PWD/authority/next/ca.key is needed for ./fleet cert switch. Move it away after that. If you do it"
+    echo "  before: ./fleet cert switch --authority-key FILE."
+    return 0
+  fi
   echo "  Whoever has $PWD/authority/$1/ca.key can pose as this server. Move it off this machine to a safe place."
   echo "  It is needed again to renew the certificate${state[CERTIFICATE_RENEWED_FROM]:+, from ${state[CERTIFICATE_RENEWED_FROM]} on}."
 }
@@ -424,13 +466,37 @@ key_advice() { # current | next
 # What is worth knowing about the certificate before it is too late, once the state is read.
 remind() {
   local ends="${state[CERTIFICATE_ENDS]:-}"
-  [ "${state[CERTIFICATE_SIGNED_BY]}" = authority ] || return 0
+  if [ "${state[CERTIFICATE_SIGNED_BY]:-other}" != authority ]; then remind_other; return 0; fi
   if [ -n "${1:-}" ]; then
     echo "fleet: THE CERTIFICATE ENDS ON $ends, in ${state[CERTIFICATE_DAYS]} days, and could not be renewed: $1. When it ends, no agent reaches the server" >&2
   else
     echo "  The certificate lasts until $ends. From ${state[CERTIFICATE_RENEWED_FROM]} on, ./fleet cert renew or ./fleet up renews it$([ -e authority/current/ca.key ] || echo ", with the authority's key, which is not on this machine")."
   fi
   [ "${state[AUTHORITY_ENDING]}" = no ] || echo "fleet: the authority itself ends on ${state[AUTHORITY_ENDS]}. Replace it before that: ./fleet cert replace" >&2
+}
+
+# What check_certificate found about a certificate that is not of the authority here.
+remind_other() {
+  local days made_by
+  days="$(sed -n 's/^days left: //p' <<< "$certificate_report")" made_by="$(sed -n 's/^made by: //p' <<< "$certificate_report")"
+  if [ -n "$made_by" ]; then
+    echo "fleet: THIS CERTIFICATE CANNOT BE RENEWED${days:+, AND ENDS IN $days DAYS}. \"$made_by\" made it, and that authority is not in authority/current. $(put_authority_back)" >&2
+  elif [ -n "$days" ]; then
+    echo "fleet: THE CERTIFICATE YOU GAVE ENDS IN $days DAYS. When it ends, no agent reaches the server. Replace its files, then run ./fleet cert reload" >&2
+  fi
+}
+
+put_authority_back() {
+  echo -n "Put your copy of authority/ back (docs/operations/self-host.md)"
+  if [ -d authority/current ]; then
+    echo ". If it is lost: ./fleet cert replace"
+  elif [ -d authority/next ]; then
+    echo ". If it is lost, go over to the next one: ./fleet cert switch"
+  elif [ -s ca.pem ]; then
+    echo ", or only its certificate, if ca.pem here is still the one that fleet wrote: install -d -m 0700 authority authority/current && cp ca.pem authority/current/ca.pem. If the key is lost as well: ./fleet cert replace after that"
+  else
+    echo ". If it is lost: ./fleet cert init makes a new one"
+  fi
 }
 
 # For up: renews a certificate of the authority when it is due. A given one is never touched. While the present one is valid, a
@@ -443,8 +509,8 @@ renew_if_due() {
   [ "${state[CERTIFICATE_SIGNED_BY]}" = authority ] || return 0
   authority_fits
   certificate_started
-  [ "${state[CERTIFICATE_DUE]}" = yes ] || return 0
-  if sign current; then
+  [ "${state[CERTIFICATE_DUE]}" != no ] || return 0
+  if signs_longer && sign current; then
     take_signed
     say "the certificate was renewed, until ${state[CERTIFICATE_ENDS]}"
   elif [ "${state[CERTIFICATE_DAYS]}" -ge 0 ]; then
@@ -454,8 +520,13 @@ renew_if_due() {
   fi
 }
 
+signs_longer() {
+  [ "${state[CERTIFICATE_DUE]:-yes}" != too_late ] || { problem="its authority ends on that day too. Replace it now: ./fleet cert replace"; return 1; }
+}
+
 authority_fits() {
   [ "${state[AUTHORITY_FOR_THESE_HOSTS]}" = yes ] || die "the authority can sign for $(names_of AUTHORITY) only, and $settings_file has other hostnames. New hostnames need a new authority: ./fleet cert replace"
+  [ "${state[AUTHORITY_STARTED]}" = yes ] || die "the authority is not valid yet by this machine's clock ($(date -u +%FT%TZ)). Either the clock is wrong now: set it. Or it was wrong when the authority was made. Then make another, bring its ca.pem to every machine, and go over to it: ./fleet cert replace, then ./fleet cert switch"
 }
 
 certificate_started() {
@@ -538,8 +609,7 @@ ask_certificate() {
     ask_path "$certificate_prompt"
     certificate="$answer"
     ask_path "$key_prompt"
-    write_secret tls_certificate.pem "$app_uid" replace < "$certificate"
-    write_secret tls_key.pem "$app_uid" replace < "$answer"
+    put_pair "$certificate" "$answer"
     asked=yes
   done
 }
@@ -575,7 +645,9 @@ first_certificate() {
 }
 
 refuse_other_ca_pem() {
-  if ! [ -d authority ] && [ -e ca.pem ]; then die "there is a file ca.pem here that fleet did not write, and it needs that name. Move yours away"; fi
+  if ! [ -d authority/current ] && ! [ -d authority/next ] && [ -e ca.pem ]; then
+    die "there is a file ca.pem here and no authority, and fleet needs that name. If it is yours, move it away. If fleet wrote it, the authority was here before. $(put_authority_back)"
+  fi
 }
 
 ask_secret() { # SECRET PROMPT
@@ -699,7 +771,11 @@ replace_key() { # the profile's options, if any
   stopped="./fleet up"
 }
 
-check_certificate() { compose run --rm -T --no-deps certificate-check < /dev/null; }
+certificate_report='' # what bin/tls-check says about it
+check_certificate() {
+  certificate_report="$(compose run --rm -T --no-deps certificate-check < /dev/null)" || return 1
+  grep '^certificate: ' <<< "$certificate_report" || true
+}
 
 init() {
   local key email answer
@@ -712,8 +788,8 @@ init() {
   read_file "$settings_file" settings
   refuse_misplaced
   [ -d secrets ] || mkdir -m 0700 secrets
-  settle
   check_authority
+  settle
 
   ask_setting FLEET_DASHBOARD_HOST "Hostname of the dashboard, for example fleet.example.com" valid_hostname
   if [[ "$(setting FLEET_DASHBOARD_HOST)" =~ \.(lan|local|localdomain|internal|intranet|corp|home|private|arpa|test)$ ]]; then
@@ -756,6 +832,9 @@ init() {
   say "ready. Two things now:"
   echo "  1. Copy $PWD/secrets to a safe place away from this server. No backup holds it, and without it a restored"
   echo "     database is of little use: every second factor must be set up again."
+  if [ -d authority/current ]; then
+    echo "     Copy fleet.env and authority/ with it. Without authority/current/ca.pem and ca.key the certificate cannot be renewed."
+  fi
   echo "  2. Run ./fleet up"
   if [ -n "${state[AUTHORITY_FINGERPRINT]:-}" ]; then
     echo
@@ -787,8 +866,8 @@ prepare() { # what every command but init needs
   refuse_misplaced
   check_settings
   check_images
-  settle
   check_authority
+  settle
   check_secrets
   export_settings
 }
@@ -833,7 +912,7 @@ up() {
   say "running: https://$(setting FLEET_DASHBOARD_HOST)"
   if external; then echo "  The audit log's guard is a step for your database's administrator: docs/operations/self-host.md."; fi
   echo "  Backups are not set up by this version. Until you have some, a lost disk is a lost server."
-  if [ -d authority/current ]; then remind "$certificate_problem"; fi
+  remind "$certificate_problem"
 }
 
 admin() {
@@ -853,12 +932,20 @@ prepare_authority() {
   check_settings
   check_images
   [ -d secrets ] || die "there is no secrets/ here: run ./fleet init first"
-  settle
   check_authority
+  settle
   export_settings
 }
 
+# cert renew, with a certificate that the authority here did not sign.
+refuse_other_certificate() {
+  check_certificate || true
+  if grep -q '^made by: ' <<< "$certificate_report"; then remind_other; die "nothing was renewed"; fi
+  die "the certificate in use was given to this server and not made here. Replace its files, then run ./fleet cert reload (docs/operations/self-host.md)"
+}
+
 need_authority() {
+  if ! [ -d authority/current ] && ! [ -d authority/next ] && there tls_certificate.pem; then check_certificate || true; remind_other; fi
   [ -d authority/current ] || die "this server has no authority of its own$([ -d authority/next ] && echo " in use yet: ./fleet cert switch" || echo ". ./fleet cert init makes one")"
 }
 
@@ -888,7 +975,7 @@ cert_init() {
   if [ -d authority/current ] || [ -d authority/next ]; then
     read_state
     if [ "${state[AUTHORITY_FOR_THESE_HOSTS]:-yes}${state[NEXT_FOR_THESE_HOSTS]:-yes}" != yesyes ]; then
-      die "there is an authority already, for $(names_of "$([ -d authority/current ] && echo AUTHORITY || echo NEXT)") only. It is not overwritten. New hostnames need a new one: ./fleet cert replace"
+      die "there is an authority already, for $(names_of "$([ -d authority/current ] && echo AUTHORITY || echo NEXT)") only. It is not overwritten. New hostnames need a new one: $(if [ -d authority/current ]; then echo "./fleet cert replace"; else another_next; fi)"
     fi
     if there tls_certificate.pem || ! [ -d authority/current ]; then
       say "there is an authority already, and nothing was changed"
@@ -914,7 +1001,9 @@ cert_init() {
 
 before_switch() {
   fingerprints
-  echo "  Agents that trust the present certificate through a ca_file of your own need both: add ca.pem to that file."
+  if [ "${state[CERTIFICATE_SIGNED_BY]}" != authority ]; then
+    echo "  Agents that trust the present certificate through a ca_file need both: add ca.pem to that file, and do not replace it."
+  fi
   key_advice next
   echo "  When every agent has it, and has been restarted: ./fleet cert switch"
 }
@@ -927,12 +1016,12 @@ cert_replace() {
     say "a second authority is made. The server keeps the certificate of the first, and ca.pem holds both"
   fi
   read_state
-  [ "${state[NEXT_FOR_THESE_HOSTS]}" = yes ] || die "authority/next can sign for $(names_of NEXT) only, and $settings_file has other hostnames. Nothing uses it yet: remove authority/next and run this again"
+  [ "${state[NEXT_FOR_THESE_HOSTS]}" = yes ] || die "authority/next can sign for $(names_of NEXT) only, and $settings_file has other hostnames. Nothing uses it yet, so $(another_next)"
   before_switch
 }
 
 cert_switch() {
-  local problem='' answer
+  local problem='' answer new_agent_host=''
   prepare_authority
   if ! [ -d authority/next ]; then
     if ! [ -d authority/current ] || ! serves_others; then die "there is no second authority to go over to: ./fleet cert replace makes one"; fi
@@ -941,11 +1030,16 @@ cert_switch() {
     return 0
   fi
   read_state
-  [ "${state[NEXT_FOR_THESE_HOSTS]}" = yes ] || die "authority/next can sign for $(names_of NEXT) only, and $settings_file has other hostnames"
+  [ "${state[NEXT_FOR_THESE_HOSTS]}" = yes ] || die "authority/next can sign for $(names_of NEXT) only, and $settings_file has other hostnames. Nothing was changed. Correct them, or $(another_next)"
   can_sign next || die "nothing was changed: $problem"
+  if [ -d authority/current ] && [[ ",${state[AUTHORITY_NAMES]}," != *",$(setting FLEET_AGENT_HOST),"* ]]; then new_agent_host=yes; fi
   [ -t 0 ] || die "cert switch asks before it changes anything, so run it in a terminal"
   echo "The server gets a certificate of the new authority. An agent without the present ca.pem no longer reaches it, until"
   echo "someone brings the file to that machine."
+  if [ -n "$new_agent_host" ]; then
+    echo "THE AGENTS' HOSTNAME CHANGES WITH IT, to $(setting FLEET_AGENT_HOST). EVERY agent loses the server now, also one with the"
+    echo "present ca.pem, until it is enrolled again there: fleet-agent install --reenroll --server https://$(setting FLEET_AGENT_HOST) --ca-file ca.pem"
+  fi
   if [ -d authority/current ]; then echo "The old authority is removed here, with its key. It cannot be brought back."; fi
   echo "What \"sha256sum\" must say about /etc/fleet-agent/ca.pem on every machine, unless you added it to a file of yours:"
   echo "  $(sha256sum ca.pem | cut -d' ' -f1)"
@@ -957,7 +1051,8 @@ cert_switch() {
   serve_certificate
   fingerprints
   echo "  ca.pem holds the new authority alone now. If the old one's key may be in other hands, bring this file to every"
-  echo "  machine at once: until then its agent trusts the old one too. Destroy other copies of the old key."
+  echo "  machine at once and restart its agent. Until both are done it trusts the old one too. Destroy other copies of the old key."
+  echo "  Make a new copy of fleet.env, secrets/ and authority/: an older one has the old authority."
   key_advice current
 }
 
@@ -967,12 +1062,12 @@ cert_renew() { # [now]
   need_authority
   read_state
   if ! there tls_certificate.pem && ! there tls_key.pem; then wanted=now; state[CERTIFICATE_SIGNED_BY]=authority; fi
-  [ "${state[CERTIFICATE_SIGNED_BY]}" = authority ] || die "the certificate in use was given to this server and not made here. Replace its files, then run ./fleet cert reload (docs/operations/self-host.md)"
+  [ "${state[CERTIFICATE_SIGNED_BY]}" = authority ] || refuse_other_certificate
   authority_fits
   [ -n "$wanted" ] || certificate_started
+  signs_longer || die "the certificate ends on ${state[CERTIFICATE_ENDS]}, and $problem"
   if [ -z "$wanted" ] && [ "${state[CERTIFICATE_DUE]}" = no ]; then
-    say "nothing to renew"
-    remind
+    if [ -t 1 ]; then say "nothing to renew"; remind; elif [ "${state[AUTHORITY_ENDING]}" = yes ]; then remind > /dev/null; fi # a weekly job stays silent
     if serves_others; then serve_certificate; fi # a run that was cut off renewed it
     return 0
   fi
@@ -986,6 +1081,8 @@ cert_renew() { # [now]
 cert_reload() {
   prepare
   serve_certificate
+  if [ -d authority/current ]; then read_state; fi
+  remind
 }
 
 cert_show() {
@@ -994,7 +1091,8 @@ cert_show() {
   check_certificate || true
   case "${state[CERTIFICATE_SIGNED_BY]:-other}" in
     authority) echo "  Signed by this server's own authority, which can sign for $(names_of AUTHORITY) only and ends on ${state[AUTHORITY_ENDS]}."; remind ;;
-    *) echo "  It was given to this server. To renew it, replace its files and run ./fleet cert reload." ;;
+    *) grep -q '^made by: ' <<< "$certificate_report" || echo "  It was given to this server. To renew it, replace its files and run ./fleet cert reload."
+      remind ;;
   esac
   if [ -d authority/next ]; then echo "  Another authority is ready, and nothing uses it yet: ./fleet cert switch"; fi
   if [ -d authority/current ] || [ -d authority/next ]; then fingerprints; fi

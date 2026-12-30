@@ -48,7 +48,7 @@ It asks for the names, the address, the sign-in client, the database, the certif
 - **Settings** are in `fleet.env`. Any other setting of [configuration.md](configuration.md) may be added there, unless it is a secret. Two do not work here yet: `FLEET_ALERTS_CA_FILE`, since `compose.yaml` gives the container no such file, and `FLEET_LOAD_TEST`, since it needs a container that this installation does not have.
 - **Secrets** are files in `secrets/`. `init` makes the session key, the encryption key and the database passwords. It never replaces one. `smtp_password` stays empty unless you want [alerts by email](#alerts-by-email).
 
-With an internal certificate, `init` ends with two more things to do before the first agent: [below](#an-authority-of-its-own).
+With an internal certificate, `init` ends with more to do before the first agent, and there is [more to copy](#what-to-keep).
 
 **Copy `secrets/` to a safe place away from the server now.** No backup will hold it. Without the encryption key a restored database makes everyone set up their second factor again, and every alert destination has to be made again.
 
@@ -77,7 +77,7 @@ Only if you answered `internal`. `fleet` made two things:
 | `ca.pem` | The authority's certificate. No secret | On every machine with an agent, and in every browser that opens the dashboard directly |
 | `authority/current/ca.key` | Its key. **Whoever has it can pose as this server** | In a safe place away from the server. It is needed only to renew the certificate |
 
-The authority can sign for your two hostnames, for names below them, and for nothing else. So a stolen key cannot be used against people who trust `ca.pem` anywhere but here. No running service can read the key.
+The authority can sign for your two hostnames, for names below them, and for nothing else. So a stolen key cannot be used against people who trust `ca.pem` anywhere but here. **If your dashboard has a short name such as `example.com`, "below them" is every name of your organisation.** Take a longer one, or bring a certificate. No running service can read the key.
 
 **Before the first agent,** take `ca.pem` to each machine with your own tools (your provisioning tool, or `scp` from your workstation), and compare it there with what `init` showed. `sudo ./fleet cert show` shows it again.
 
@@ -91,11 +91,28 @@ Then install the agent as [install-agent.md](install-agent.md) says, with that f
 sudo ./fleet-agent install --server https://agent.fleet.example.com --ca-file ca.pem
 ```
 
-**Move the key away,** for example to a USB stick that stays in a safe. Then copy it a second time: without it you have to replace the authority on every machine.
+### What to keep
+
+Three things, away from the server: `fleet.env`, `secrets/` and `authority/`. From `authority/`, both `current/ca.pem` and `current/ca.key` are needed: without either of them the certificate cannot be renewed, and the authority has to be replaced on every machine. Copy them **before you move the key away,** and again after you have replaced the authority. This copy opens everything, so keep it in a safe, for example on a USB stick, and make a second one:
+
+```sh
+sudo sh -c 'umask 077 && tar -cf /media/usb/fleet-security.tar -C /opt/fleet-security fleet.env secrets authority'
+```
+
+Then move the key away:
 
 ```sh
 sudo mv authority/current/ca.key /media/usb/ca.key
 ```
+
+**To rebuild the server from it,** do [step 1](#1-build-the-image-and-the-directory) on the new machine, but not `init`. Then:
+
+```sh
+sudo tar --numeric-owner -xpf /media/usb/fleet-security.tar -C /opt/fleet-security
+sudo ./fleet up
+```
+
+The server has the same certificate and authority, so agents and browsers trust it as before. If its address changed, correct `FLEET_BIND_ADDRESS` in `fleet.env` first. This brings back no data: with an empty database, let yourself in with `./fleet admin`, and enroll every machine again.
 
 ### Renew it
 
@@ -106,7 +123,7 @@ The certificate lasts 397 days, and can be renewed from 60 days before its end. 
   ```sh
   sudo ./fleet cert renew --authority-key /media/usb/ca.key
   ```
-- **With the key left on the server,** a weekly job can do it. It does nothing until the certificate is due, then restarts the server, which is away for about half a minute. If it cannot renew it fails, and cron sends its text by mail if mail is set up:
+- **With the key left on the server,** a weekly job can do it. It does nothing and says nothing until the certificate is due, then restarts the server, which is away for about half a minute. If it cannot renew it fails, and cron sends its text by mail if mail is set up:
 
   ```sh
   echo '17 4 * * 1 root /opt/fleet-security/fleet cert renew' | sudo tee /etc/cron.d/fleet-certificate
@@ -116,7 +133,7 @@ If it cannot be renewed, the server keeps running with the present certificate u
 
 ### Replace it
 
-Do this when the key was lost or may be in other hands, when a hostname changes, or when `fleet` says that the authority is near its end (it lasts 10 years).
+Do this when the key was lost or may be in other hands, when a hostname changes, or when `fleet` says that the authority is near its end (it lasts 10 years; agents do not notice that end by themselves, and only a new `ca.pem` stops them trusting it).
 
 1. **Make a second authority.** The server keeps its certificate. `ca.pem` now holds both.
 
@@ -134,11 +151,19 @@ Do this when the key was lost or may be in other hands, when a hostname changes,
    ```sh
    sudo ./fleet cert switch
    ```
-4. **Bring `ca.pem` to every machine once more,** as in step 2. It now holds the new authority only. Do it at once if the old key may be in other hands: until then, the agents trust that one too. Move the new key away.
 
-If you change your mind before step 3, delete `authority/next`. If a hostname changes, change it in `fleet.env` first: `./fleet up` refuses it until step 3 is done, and the running server keeps its old names until then. Run `sudo ./fleet up` after step 3. The agents also have to be told the new address (`sudo fleet-agent install --reenroll --server …`).
+   It needs the new authority's key, `authority/next/ca.key`, so leave that there until now. If you moved it away: `sudo ./fleet cert switch --authority-key /media/usb/next.key`.
+4. **Bring `ca.pem` to every machine once more, and restart the agent,** as in step 2. It now holds the new authority only. Do it at once if the old key may be in other hands: until both are done, the agent trusts that one too. Then [copy what to keep](#what-to-keep) again, and move the new key away.
 
-**From a given certificate to an authority of its own:** `sudo ./fleet cert init` makes it and changes nothing else. Go on with step 2. If your agents already trust an authority of yours through a `ca_file`, they need one file with both.
+If you change your mind before step 3, delete `authority/next`.
+
+**If a hostname changes,** change it in `fleet.env` first. `./fleet up` refuses it until step 3 is done, and the running server keeps its old names until then. Run `sudo ./fleet up` after step 3. **A new name for the agents cuts off every agent at step 3, also those that have the new `ca.pem`:** the server no longer answers to the old name. Each machine has to be enrolled again, with your approval in the dashboard:
+
+```sh
+sudo fleet-agent install --reenroll --server https://new-agent-name.example.com --ca-file ca.pem
+```
+
+**From a given certificate to an authority of its own:** `sudo ./fleet cert init` makes it and changes nothing else. Go on with step 2. If your agents already trust an authority of yours through a `ca_file`, they need one file with both, so add `ca.pem` to it.
 
 ## Keep the agent API private
 
@@ -226,7 +251,8 @@ A mail server that asks for no sign-in needs neither the user name nor the passw
 
 - **A secret is missing,** or the encryption key is not the one the database's data was made with. Put your copy of `secrets/` back. Only if the key is lost for good: `sudo ./fleet up --new-encryption-key`, in a terminal. It names everything that is lost with the key, the second factors and the alert destinations, with how many, and does nothing until you type `remove`. It refuses when the key is the right one. It is also the way out when the stored secrets were made with two keys, which `./fleet up` tells you with both numbers. It makes a new key if there is none, and records what it did in the audit log. **Until a person has set up a new second factor, their Google account alone is enough to set one up in their name,** so ask everyone to do it at once. **Alert destinations stay in the list, but no alert reaches them:** delete each with its rules, and make them again. Until then `./fleet up` says how many are left.
 - **"The certificate could not be renewed".** The authority's key is not there, is another one, or the clock is not synchronised. `fleet` says which. While the certificate is valid this stops nothing.
-- **"The certificate is not valid yet".** The machine's clock is wrong now, or it was when the certificate was made. Check `date` first. If it is right: `sudo ./fleet cert renew --now`.
+- **"This certificate cannot be renewed".** The authority's files are not on this server, as after a rebuild from `secrets/` alone. [Put your copy of `authority/` back](#what-to-keep). If there is none, `fleet` says how to make another authority.
+- **"The certificate is not valid yet".** The machine's clock is wrong now, or it was when the certificate was made. Check `date` first. If it is right: `sudo ./fleet cert renew --now`. If `fleet` says it of the authority, that has to be made anew: [replace it](#replace-it).
 - **"The authority can sign for … only".** The hostnames in `fleet.env` were changed. [Replace the authority](#replace-it).
 - **An account has the number 72310 or 72311.** Give that account another number, or use another machine.
 - **"There is a database from before".** An earlier installation left its data in the Docker volume `fleet-security_postgres`. Use that installation's `secrets/`, or remove the volume if you mean to start over.

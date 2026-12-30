@@ -805,7 +805,10 @@ jobs:
           persist-credentials: false
 
       - name: Test ops/compose/fleet against a stub docker (its questions, files and refusals)
-        run: sudo bash ops/test/compose-fleet-test.sh
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends faketime
+          sudo CI=true bash ops/test/compose-fleet-test.sh
 
       - name: Install from nothing, for real
         run: |

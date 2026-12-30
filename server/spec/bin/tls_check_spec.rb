@@ -40,6 +40,16 @@ RSpec.describe "bin/tls-check" do
     expect(out).to match(/\Acertificate: fleet\.example\.com, agent\.fleet\.example\.com, valid until \d{4}-\S+Z\n\z/)
   end
 
+  it "says how many days are left from 60 days before the end, and which internal authority made it" do
+    expect(check(certificate(to: 61.days.from_now)).first).not_to include("days left")
+    expect(check(certificate(to: 60.days.from_now + 1.minute)).first).to end_with("days left: 60\n")
+    made = certificate.tap do |cert|
+      cert.issuer = OpenSSL::X509::Name.new([ [ "CN", "Fleet Security authority 2026-12-29 1234abcd" ] ])
+      cert.sign(key, OpenSSL::Digest.new("SHA256"))
+    end
+    expect(check(made).first).to end_with("made by: Fleet Security authority 2026-12-29 1234abcd\n")
+  end
+
   it "accepts a wildcard" do
     expect(check(certificate(names: %w[*.example.com *.fleet.example.com])).last).to be_success
   end

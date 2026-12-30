@@ -3,7 +3,7 @@
 # second or an interrupted run does, and each refusal that needs no container. It proves nothing about Compose, the images
 # or the database: ops/test/compose-install.sh and compose-authority.sh run the real thing. Deploy CI runs all three. The internal
 # authority's program, server/bin/tls-authority, is the real one here too, run by this machine's ruby. Needs root (chown), flock,
-# ruby and openssl.
+# ruby and openssl, and faketime for a clock that was ahead.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run this as root" >&2; exit 2; }
 
@@ -324,6 +324,9 @@ CHECK
 inside() { fresh; cp "$root/real-check" "$STUB/check"; init "${internal[@]}"; [ "$rc" = 0 ] || { echo "FAIL init with an authority: $out"; exit 1; }; }
 certificate="secrets/tls_certificate.pem"
 signed_by() { openssl verify -purpose sslserver -CAfile "$dir/$1" "$dir/$certificate" > /dev/null 2>&1 && echo yes || echo no; }
+# What the container would do with the files as they are now: the entrypoint, then bin/tls-check. Docker may start it at any time.
+# shellcheck disable=SC1091 # made by the test
+startable() { (set -a; . "$dir/fleet.env"; set +a; cd "$repo/server" && FLEET_TLS_CERT_FILE="$dir/$certificate" FLEET_TLS_KEY_FILE="$dir/secrets/tls_key.pem" bin/docker-entrypoint bin/tls-check > /dev/null 2>&1) && echo starts || echo down; }
 pair() { [ "$(openssl x509 -in "$dir/$certificate" -noout -pubkey)" = "$(openssl pkey -in "$dir/secrets/tls_key.pem" -pubout 2> /dev/null)" ] && echo pair || echo torn; }
 serial() { openssl x509 -in "$dir/$certificate" -noout -serial; }
 authorities() { grep -c BEGIN "$dir/ca.pem" || true; }
@@ -371,7 +374,7 @@ lasts 59; first="$(serial)"; : > "$STUB/calls"; run up < /dev/null
 expect "59 days before, up renews it, with a new key, and restarts the server" "0 yes pair renewed 1" "$rc $(signed_by ca.pem) $(pair) $([ "$(serial)" = "$first" ] || echo renewed) $(restarts)"
 expect "  for 397 days" "$(date -u -d '+397 days -1 hour' +%F)" "$(date -u -d "$(openssl x509 -in "$dir/$certificate" -noout -enddate | cut -d= -f2)" +%F)"
 first="$(serial)"; : > "$STUB/calls"; run cert renew < /dev/null
-expect "cert renew has nothing to do then" "0 $first 0" "$rc $(serial) $(restarts)"
+expect "cert renew has nothing to do then, and is silent, for cron" "0 $first 0 " "$rc $(serial) $(restarts) $out"
 run cert renew --now < /dev/null
 expect "  unless told to" "0 renewed 1" "$rc $([ "$(serial)" = "$first" ] || echo renewed) $(restarts)"
 lasts 59; mkdir "$root/usb" 2> /dev/null || true; mv "$dir/authority/current/ca.key" "$root/usb/key"; first="$(serial)"; : > "$STUB/calls"; run up < /dev/null
@@ -399,6 +402,24 @@ inside; run up < /dev/null; lasts 59; first="$(serial)"; exec 8>> "$dir/.lock"; 
 expect "not while another fleet runs" "1 $first" "$rc $(serial)"
 exec 8>&-
 
+inside; run up < /dev/null; first="$(serial)"
+cat > "$root/bin/mktemp" <<STUB
+#!/usr/bin/env bash
+if [ -e "\$STUB/full" ] && [[ "\$*" = secrets/* ]]; then
+  echo x >> "\$STUB/files"
+  [ "\$(wc -l < "\$STUB/files")" -lt "\$(cat "\$STUB/full")" ] || { file="\$($(command -v mktemp) "\$@")"; rm "\$file"; ln -s /dev/full "\$file"; echo "\$file"; exit; }
+fi
+exec $(command -v mktemp) "\$@"
+STUB
+chmod +x "$root/bin/mktemp"
+for n in 1 2 3; do
+  echo "$n" > "$STUB/full"; : > "$STUB/files"; run cert renew --now < /dev/null
+  expect "a disk that is full at file $n of the new pair: the old one stays, whole" "1 $first pair starts" "$rc $(serial) $(pair) $(startable)"
+done
+rm "$STUB/full"; run up < /dev/null
+expect "  and with space again, up takes the new one" "0 renewed pair" "$rc $([ "$(serial)" = "$first" ] || echo renewed) $(pair)"
+rm "$root/bin/mktemp"
+
 echo "== a clock that is wrong"
 cat > "$root/bin/timedatectl" <<'STUB'
 #!/usr/bin/env bash
@@ -413,6 +434,76 @@ lasts 59; first="$(serial)"; echo no > "$STUB/synchronised"; run up < /dev/null
 expect "  nor is a valid certificate renewed, and the server starts" "0 $first" "$rc $(serial)"
 contains "  and up says why" "clock is not synchronised yet" "$out"
 rm "$root/bin/timedatectl"
+
+if faketime="$(command -v faketime)"; then
+  # An authority and its certificate, both made while the clock was three days ahead.
+  # shellcheck disable=SC1091 # made by the test
+  ahead() { rm -rf "$root/ahead"; mkdir "$root/ahead"; (set -a; . "$dir/fleet.env"; set +a; "$faketime" '+3 days' ruby "$repo/server/bin/tls-authority" make "$root/ahead" && cat "$root/ahead/ca.pem" "$root/ahead/ca.key" | "$faketime" '+3 days' ruby "$repo/server/bin/tls-authority" issue "$root/ahead"); }
+  inside; ahead; cp "$root"/ahead/ca.* "$dir/authority/current/"; for part in certificate key; do cat "$root/ahead/tls_$part.pem" > "$dir/secrets/tls_$part.pem"; done
+  refuses "an authority made while the clock was ahead" "Then make another, bring its ca.pem to every machine, and go over to it: ./fleet cert replace, then ./fleet cert switch"
+  run cert renew --now < /dev/null; contains "  cert renew says the same" "./fleet cert replace, then ./fleet cert switch" "$out"
+  run cert replace < /dev/null; expect "  the advice works: cert replace" 0 "$rc"
+  in_a_terminal switch cert switch; run up < /dev/null; expect "  cert switch, and it starts" "0 yes" "$rc $(signed_by ca.pem)"
+  inside; run cert replace < /dev/null; ahead; cp "$root"/ahead/ca.* "$dir/authority/next/"; in_a_terminal switch cert switch
+  contains "a next one made so is not gone over to" "rm -r authority/next, then ./fleet cert replace" "$out"
+else
+  echo "no faketime here: authorities made while the clock was ahead are left out"; [ -z "${CI:-}" ] || failed=1
+fi
+
+echo "== the advice that is printed works"
+advised() { (cd "$dir" && bash -euc "$1" > /dev/null 2>&1); } # COMMANDS, as root in the directory
+inside; run up < /dev/null; run cert replace < /dev/null; before="$(cat "$dir/ca.pem")"; mv "$dir/authority/next/ca.key" "$root/usb/next"
+in_a_terminal switch cert switch
+contains "the next authority's key is elsewhere: it says how to give it" "./fleet cert switch --authority-key FILE" "$out"
+contains "  and what to do when it is lost" "rm -r authority/next, then ./fleet cert replace. Its ca.pem then has to go to every machine again" "$out"
+cp -a "$dir" "$root/no-next-key"
+in_a_terminal switch cert switch --authority-key "$root/usb/next"
+expect "  with it, the switch is made" "0 yes" "$rc $(signed_by ca.pem)"
+rm -rf "$dir"; mv "$root/no-next-key" "$dir"; advised "rm -r authority/next"; run cert replace < /dev/null; advised_rc="$rc"; in_a_terminal switch cert switch
+expect "  without it, another one is made and gone over to" "0 0 yes changed" "$advised_rc $rc $(signed_by ca.pem) $([ "$before" = "$(cat "$dir/ca.pem")" ] || echo changed)"
+ready; run up < /dev/null; run cert init < /dev/null; rm "$dir/authority/next/ca.key"; in_a_terminal switch cert switch
+contains "the same beside a given certificate names cert init" "rm -r authority/next ca.pem, then ./fleet cert init" "$out"
+advised "rm -r authority/next ca.pem"; run cert init < /dev/null; advised_rc="$rc"; cp "$root/real-check" "$STUB/check"; in_a_terminal switch cert switch
+expect "  which works" "0 0 yes" "$advised_rc $rc $(signed_by ca.pem)"
+
+lost() { inside; run up < /dev/null; if [ "$#" -gt 0 ]; then lasts "$1"; fi; cp -a "$dir/authority" "$root/kept-authority"; rm -rf "$dir/authority"; }
+rm -rf "$root/kept-authority"; lost 3; run up < /dev/null
+expect "a server without its authority/ starts with 3 days left" 0 "$rc"
+contains "  and says that the certificate cannot be renewed" "THIS CERTIFICATE CANNOT BE RENEWED, AND ENDS IN 2 DAYS" "$out"
+for action in show reload renew; do run cert "$action" < /dev/null; contains "  so does cert $action" "THIS CERTIFICATE CANNOT BE RENEWED" "$out"; done
+command="$(grep -o 'install -d -m 0700 .* authority/current/ca.pem' <<< "$out" | head -n 1)"; advised "$command"
+cp "$root/kept-authority/current/ca.key" "$root/usb/key"; run cert renew --authority-key "$root/usb/key" < /dev/null
+expect "  the command it gives and the key are enough to renew" "0 yes 396" "$rc $(signed_by ca.pem) $((($(date -d "$(openssl x509 -in "$dir/$certificate" -noout -enddate | cut -d= -f2)" +%s) - $(date +%s)) / 86400))"
+rm -rf "$root/kept-authority"; lost; rm "$dir/ca.pem"; run up < /dev/null
+contains "it says so long before the end too" "THIS CERTIFICATE CANNOT BE RENEWED. " "$out"
+cp -a "$root/kept-authority" "$dir/authority"; run up < /dev/null
+expect "  and no more once authority/ is back" "0 0" "$rc $(grep -c 'CANNOT BE' <<< "$out" || true)"
+rm -rf "$dir/authority" "$dir/ca.pem"; run cert init < /dev/null; advised_rc="$rc"
+contains "all of it lost: cert init makes another, which joins what the agents have" "add ca.pem to that file, and do not replace it" "$out"
+run up < /dev/null; contains "  up then names cert switch" "go over to the next one: ./fleet cert switch" "$out"
+in_a_terminal switch cert switch; expect "  which works" "0 0 yes" "$advised_rc $rc $(signed_by ca.pem)"
+rm -rf "$root/kept-authority"
+inside; run up < /dev/null; chmod 0666 "$root/usb/key"; cp "$dir/authority/current/ca.key" "$root/usb/key"; run cert renew --now --authority-key "$root/usb/key" < /dev/null
+expect "a key elsewhere that everyone can read works" 0 "$rc"
+contains "  with a warning" "others on this machine can read $root/usb/key" "$out"
+in_the_guide() { awk -v text="$1" '/^ *```/ { if (inside && index(block, text)) { printf "%s", block; exit } inside = !inside; block = ""; next } inside { sub(/^ +/, ""); block = block $0 "\n" }' "$repo/docs/operations/self-host.md" | sed -e 's/^sudo //' -e "s|/media/usb|$root/usb|g" -e "s|/opt/fleet-security|$dir|g"; }
+inside; run up < /dev/null; first="$(serial)"; advised "$(in_the_guide 'tar -cf')"; expect "the guide's copy is for root alone" "600 0" "$(stat -c '%a %u' "$root/usb/fleet-security.tar")"
+rm -rf "$dir/fleet.env" "$dir/secrets" "$dir/authority" "$dir/ca.pem"; rm -rf "$STUB/volume"; advised "$(in_the_guide 'tar --numeric-owner -xpf')"; run up < /dev/null
+expect "  and is enough on an empty server: the same certificate" "0 $first yes" "$rc $(serial) $(signed_by ca.pem)"
+lasts 59; run up < /dev/null; expect "  which is renewed as before" "0 yes other" "$rc $(signed_by ca.pem) $([ "$(serial)" = "$first" ] || echo other)"
+
+# An authority that ends in 20 days, and its certificate with it.
+inside; run up < /dev/null
+openssl req -x509 -new -key "$dir/authority/current/ca.key" -subj "$(openssl x509 -in "$dir/ca.pem" -noout -subject -nameopt compat | sed 's/^subject= *//')" -days 20 \
+  -addext "nameConstraints=critical,permitted;DNS:fleet.example.com,permitted;DNS:agent.fleet.example.com" -out "$root/short.pem" 2> /dev/null
+cp "$root/short.pem" "$dir/authority/current/ca.pem"; lasts 20; run up < /dev/null
+contains "at the authority's own end, up says that only another helps" "its authority ends on that day too. Replace it now: ./fleet cert replace" "$out"
+run cert renew < /dev/null; expect "  and the weekly job fails" 1 "$rc"
+run cert replace < /dev/null; in_a_terminal switch cert switch; expect "  the advice works" "0 yes" "$rc $(signed_by ca.pem)"
+ready; cat > "$STUB/check" <<'CHECK'
+echo "certificate: fleet.example.com, valid until soon"; echo "days left: 12"
+CHECK
+run up < /dev/null; contains "a given certificate near its end: up says so, and what to do" "THE CERTIFICATE YOU GAVE ENDS IN 12 DAYS" "$out"
 
 echo "== a given certificate is never replaced"
 ready; run up < /dev/null; given="$(cat "$dir/$certificate")"
@@ -455,7 +546,9 @@ expect "  and the old key is gone" "current" "$(find "$dir/authority" -mindepth 
 
 inside; run up < /dev/null; put FLEET_AGENT_HOST other.fleet.example.com; run cert replace < /dev/null
 expect "another hostname: a second authority, for the new names" "0 2" "$rc $(authorities)"
-in_a_terminal switch cert switch; run up < /dev/null
+in_a_terminal switch cert switch
+contains "  cert switch says that every agent must enroll again" "fleet-agent install --reenroll --server https://other.fleet.example.com --ca-file ca.pem" "$out"
+run up < /dev/null
 expect "  and after the switch it starts with them" "0 yes 1" "$rc $(signed_by ca.pem) $(openssl x509 -in "$dir/$certificate" -noout -ext subjectAltName | grep -c other.fleet.example.com)"
 
 echo "== cut off at any step, by a kill that nothing can catch"
@@ -482,6 +575,7 @@ cut_off() {
     echo "$n" > "$STUB/kill-at"; : > "$STUB/steps"
     "${@:2}"
     if [ "$(steps)" -lt "$n" ]; then break; fi # it got through
+    [ "$(startable)" = starts ] || bad+=" $n(cannot start before fleet runs again)"
     rm "$STUB/kill-at"; run up < /dev/null
     [ "$rc $(signed_by ca.pem) $(pair) $(find "$dir" -name '.new*' -o -name .issued -o -name .old -o -name issued | wc -l)" = "0 yes pair 0" ] || bad+=" $n($rc $(signed_by ca.pem) $(pair) $(find "$dir/authority" -mindepth 1 -maxdepth 1 -printf '%f '))"
     [ "$(tail -n 1 "$STUB/labels")" = "$(cd "$dir" && stat -c '%n %i %y %z' secrets/* | sha256sum | cut -c1-16)" ] || bad+=" $n(old files served)"
