@@ -6,6 +6,9 @@ require "rails_helper"
 RSpec.describe "Overview", :signed_in, type: :request do
   let(:now) { Time.current }
 
+  # Without the set-up steps, which only a new server has (UX-FIRSTRUN, first_run_spec.rb).
+  before { Setting.create!(key: "set_up.existing_server", value: true) }
+
   def words(selector) = page.at_css(selector)&.text&.squish
   def text(node) = node.text.squish
 

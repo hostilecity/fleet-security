@@ -74,6 +74,12 @@ RSpec.describe "Stylesheet" do
     expect(css.sub(screens, "")).not_to match(/data-theme|prefers-color-scheme|color-scheme: dark/)
   end
 
+  # Review of #676: a filled lamp is a host that was heard from, so what stands for none is empty there too.
+  it "leaves the empty sockets, a host not evaluated and the key's unlit mark empty in forced colours" do
+    empty = css[/^ *([^{}\n]+)\{ background: Canvas !important; border: 1px solid CanvasText; \}/, 1].to_s
+    expect(empty.split(/,(?![^(]*\))/).map(&:strip)).to include(".sockets .lamps i::before", ".tier-col.tn .lamps :is(a, i)::before", ".instrument-key .unlit")
+  end
+
   it "prints no colour on its way to another" do
     expect(css[/^@media print \{.*?^\}/m]).to include("*, *::before, *::after { transition: none !important; }")
   end

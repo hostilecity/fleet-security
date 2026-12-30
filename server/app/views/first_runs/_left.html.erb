@@ -1,0 +1,5 @@
+<%# What is left of the set-up once a host is evaluated, on the overview (approved mockup first-run-left.html). local: first_run. %>
+<section aria-labelledby="setup_h" id="setup">
+  <div class="group-head"><h2 id="setup_h">Finish setting up</h2><%= button_to "Dismiss", dismiss_first_run_path, class: "as-link", id: "dismiss_setup" %></div>
+  <%= render "first_runs/steps", first_run: %>
+</section>

@@ -142,6 +142,7 @@ module FleetDemo
 
     def start
       @operators = Operators.create!
+      Setting.create!(key: "set_up.existing_server", value: true) # a company that has long set its server up
       Facts::RULES.each_value { |file| CisRules::Import.call(Rails.root.join(file).read, actor: Audit::SYSTEM, source: "rules_import") }
     end
 

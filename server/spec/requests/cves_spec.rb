@@ -176,6 +176,7 @@ RSpec.describe "CVEs", :signed_in, type: :request do
     end
 
     it "lists the CVEs with the most affected hosts, known exploited first, and says when they were counted" do
+      create(:host, :active)
       get "/cves"
       expect(words(page.at_css("#none_exposed"))).to start_with("Not counted yet.")
       2.times { |i| vm!("Web #{i}") }

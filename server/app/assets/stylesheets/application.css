@@ -984,6 +984,22 @@ dl.answer + .small { margin-bottom: 0; }
 .named .lamps a::before { flex: none; }
 .named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .named .lamps a:hover { text-decoration: underline; }
+/* Set-up steps, and the panel before the first host (UX-FIRSTRUN) */
+.sockets .lamps i::before, .sockets .tier-col.tn .lamps i::before { background: none; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 22%, transparent); }
+.sockets .tiers { --rows: 3; }
+.sockets .tier-label { pointer-events: none; }
+.sockets .t4 .tier-label b { color: inherit; }
+.setup { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+#setup .group-head { margin-top: 0; padding: 0; border: 0; }
+#setup:has(.group-head) { margin-bottom: var(--s6); }
+.as-link { min-height: 1.5rem; background: none; border: 0; padding: 0; font: inherit; font-size: var(--text-xs); color: var(--accent); text-decoration: underline; cursor: pointer; }
+.setup > li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 var(--s4); padding: 1rem 0; border-bottom: 1px solid var(--line); align-items: start; }
+.setup .state .icon { display: block; width: 1.5rem; height: 1.5rem; }
+.setup .state { color: var(--text-muted); }
+.setup .done .state { color: var(--status-ok); }
+.setup :is(.now, .going) .state { color: var(--accent); }
+.setup h3 { font-size: 1rem; margin: 0; }
+.setup p { color: var(--text-muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 /* Below it: actions, changes, trends, figures */
 #panel { margin-bottom: var(--s6); }
 .columns > :is(section, div > section) > .group-head { margin: 0; }
@@ -1684,6 +1700,8 @@ dl.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .nav a { min-height: 2.5rem; }
   .main { padding: 1.25rem 1.25rem 3rem; }
   .instrument { margin-inline: -1.25rem; border-radius: 0; padding: 1.125rem 1.25rem; }
+  .setup > li { grid-template-columns: 1.5rem minmax(0, 1fr); }
+  .setup > li > .act { grid-column: 2; justify-self: start; margin-top: var(--s3); }
   .door { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .door-panel { order: -1; min-height: 9rem; }
   .door-form { padding: 1.25rem 1.5rem; }
@@ -1702,7 +1720,7 @@ dl.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .meter { background: Canvas; }
   /* A host's lamp: a disc, a thick ring while it is silent, a thin one while it is not evaluated. The mark over each group says its tier with its name. */
   :is(.lamps :is(a, i), .tier-label)::before, .instrument-key i { background: CanvasText !important; box-shadow: none !important; }
-  .tier-col.tn .lamps :is(a, i)::before, .instrument-key .unlit { background: Canvas !important; border: 1px solid CanvasText; }
+  .tier-col.tn .lamps :is(a, i)::before, .sockets .lamps i::before, .instrument-key .unlit { background: Canvas !important; border: 1px solid CanvasText; }
   .tier-col .lamps .silent::before, .instrument-key .silent { background: Canvas !important; border: 3px solid CanvasText; }
   /* What only a ground or a shadow says: what is chosen, what floats, what was added. */
   .theme button[aria-pressed="true"], .seg input:checked + label { background: Highlight; color: HighlightText; forced-color-adjust: none; }

@@ -1,6 +1,7 @@
 # Importing a rules file from the dashboard (P2-D06, FR-2.2; approved mockups rules-import.html, rules-import-preview.html,
 # rules-import-errors.html; owner decision Q13).
 #
+# - starter: the same, for the starter checks this server came with.
 # - create: the uploaded file is checked as a whole by the import's own checks (CisRules::ImportPlan, which uses
 #   RuleFile.parse). A file with any problem lists every problem with its JSON Pointer and stores nothing. A valid
 #   file is kept as a RuleImportPreview (15 minutes, one per operator, in the database) and its preview shown: the
@@ -24,18 +25,16 @@ class RuleImportsController < ApplicationController
     file = params[:file]
     return refuse("Choose a YAML or JSON rules file to check.") unless file.is_a?(ActionDispatch::Http::UploadedFile)
 
-    @filename = RuleImportPreview.display_filename(file.original_filename)
+    filename = file.original_filename
     # One byte past the limit, so an oversized file is refused without reading it all (as rules:import does).
     body = (file.read(CisRules::RuleFile::MAX_BYTES + 1) || "").force_encoding(Encoding::UTF_8)
-    disable_missing = params[:disable_missing] == "1"
-    result = CisRules::ImportPlan.call(body, disable_missing:)
-    unless result.ok?
-      @problems = result.errors
-      return render(:errors, status: :unprocessable_content)
-    end
+    preview(filename, body, disable_missing: params[:disable_missing] == "1")
+  end
 
-    preview = RuleImportPreview.store!(operator: current_operator, filename: @filename, body:, disable_missing:, rules_digest: result.plan.state_digest)
-    redirect_to import_preview_rules_path(preview.token)
+  # The starter checks this server came with (UX-FIRSTRUN #545), previewed as an uploaded file is. They never disable a rule.
+  def starter
+    CisRules.starter_set => { name:, body: }
+    preview(name, body, disable_missing: false)
   end
 
   def show
@@ -57,7 +56,8 @@ class RuleImportsController < ApplicationController
     return gone if result == :gone
     return refuse_file(result.errors.map { |text| CisRules::RuleFile::Problem.new(pointer: text.split(": ", 2).first, message: text.split(": ", 2).last) }) unless result.ok?
 
-    redirect_to rules_path, notice: applied_notice(result)
+    FirstRun.changed! if result.changed?
+    redirect_to setting_up? ? root_path : rules_path, notice: applied_notice(result)
   rescue CisRules::Import::Stale
     # Nothing was written. The same file is previewed again against the rules as they are, under a new token, so a
     # form from the earlier preview (another tab) cannot apply it without its new preview being shown.
@@ -70,10 +70,31 @@ class RuleImportsController < ApplicationController
 
   def destroy
     @preview.destroy!
+    return redirect_to(starter_back, notice: "Cancelled. No check was added.") if starter?
+
     redirect_to import_rules_path, notice: "Import cancelled. The uploaded file was discarded; nothing was imported."
   end
 
   private
+
+  # Checks the file, keeps it, and shows its preview; or lists what is wrong with it.
+  def preview(filename, body, disable_missing:)
+    @filename = RuleImportPreview.display_filename(filename)
+    result = CisRules::ImportPlan.call(body, disable_missing:)
+    unless result.ok?
+      @problems = result.errors
+      return render(:errors, status: :unprocessable_content)
+    end
+
+    preview = RuleImportPreview.store!(operator: current_operator, filename: @filename, body:, disable_missing:, rules_digest: result.plan.state_digest)
+    redirect_to import_preview_rules_path(preview.token)
+  end
+
+  # Whether these are the starter checks, added at the set-up steps: the operator goes back to them.
+  def setting_up? = starter? && FirstRun.for(current_operator, overview: FleetOverview.new)&.left? == false
+
+  def starter? = @preview&.filename == CisRules.starter_set[:name]
+  def starter_back = setting_up? ? root_path : rules_path
 
   def load_preview
     @preview = RuleImportPreview.for_operator(current_operator, params[:token])
@@ -81,6 +102,9 @@ class RuleImportsController < ApplicationController
   end
 
   def gone
+    @preview ||= RuleImportPreview.find_by(operator: current_operator, token: params[:token].to_s) # expired and not deleted yet
+    return redirect_to(starter_back, alert: "That preview is no longer there. Start again if the checks are missing.") if starter?
+
     redirect_to import_rules_path, alert: "That preview has expired, was already applied or cancelled, or was replaced by a later upload. Nothing was imported. Upload the file again."
   end
 

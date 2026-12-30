@@ -30,10 +30,10 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
     expect(chart.flat_map { |svg| svg.element_children.map(&:name) }.uniq - %w[title desc line text polyline circle]).to be_empty, "unexpected content in a chart on #{path}"
     # The bars (#550, UX-OVERVIEW #541) and the overview's lines: shapes drawn from counts, with no text inside.
     expect(doc.css("svg.stack-bar *, svg.spark *").map(&:name).uniq - %w[rect line polyline circle]).to be_empty, "unexpected content in a drawing on #{path}"
-    # The navigation's icons (UX-SHELL), and the few on a page's own controls (#542, #543, #548, #550): constant markup, each exactly one of the helper's.
+    # The navigation's icons (UX-SHELL), and the few on a page's own controls (#542, #543, #548, #550) and set-up steps (#545): constant markup, each exactly one of the helper's.
     icons = doc.css("svg.icon")
     expect(icons.map(&:inner_html).uniq - known_icons).to be_empty, "unexpected content in an icon on #{path}"
-    own = doc.css("main svg.icon").reject { |svg| svg.at_xpath("ancestor::summary | ancestor::*[@class='search'] | ancestor::a[contains(@class, 'btn')] | ancestor::*[@id='chips']") }
+    own = doc.css("main svg.icon").reject { |svg| svg.at_xpath("ancestor::summary | ancestor::*[@class='search'] | ancestor::a[contains(@class, 'btn')] | ancestor::*[@id='chips'] | parent::span[@class='state'][ancestor::*[@id='setup']]") }
     expect(own).to be_empty, "an icon outside the navigation and a control on #{path}"
     expect(doc.css("svg:not(.qr):not(.propbar):not(.burndown):not(.icon):not(.stack-bar):not(.spark), svg svg, iframe, object, embed, img[src='x']")).to be_empty, "injected element on #{path}"
     expect(doc.xpath("//@*[starts-with(name(), 'on')]").map(&:name)).to be_empty, "event handler attribute on #{path}"

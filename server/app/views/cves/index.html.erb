@@ -53,7 +53,13 @@
 
 <section class="section" aria-labelledby="fleet_h" id="in_this_fleet">
   <div class="section-head"><h2 id="fleet_h">In this fleet</h2><% if @exposed.any? %><span class="muted"><%= "The first #{@exposed.size}. " if @more_exposed %>Known exploited first, then most hosts. Counted <%= utc(@exposed_at) %></span><% end %></div>
-  <% if @exposed.empty? %>
+  <% if @no_hosts %>
+    <div class="empty" id="no_active_hosts">
+      <p><strong>No active hosts to show.</strong></p>
+      <p>Install the agent on a VM and approve it to see it here.</p>
+      <%= link_to "Install an agent", agent_install_path, class: "btn" %>
+    </div>
+  <% elsif @exposed.empty? %>
     <p class="muted" id="none_exposed"><%= @exposed_at ? "No open finding named a CVE when this was counted, #{utc(@exposed_at)}." : "Not counted yet. It is within the next 10 minutes, then every hour." %></p>
   <% else %>
     <% cves = @exposed_cves.cves.index_by(&:cve_id) %>

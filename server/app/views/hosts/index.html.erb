@@ -30,6 +30,7 @@
   <div class="empty">
     <p><strong>No hosts in the fleet.</strong></p>
     <p>Run the installer on a VM and approve it on the <%= link_to "approval page", onboard_path %>, or <%= link_to "pre-register a host", new_host_path %> for an unattended install.</p>
+    <%= link_to "Install an agent", agent_install_path, class: "btn" %>
   </div>
 <% elsif @hosts.empty? && (@fleet.deadlines_off? || @deadlines&.unfinished?) %>
   <div class="empty"><p><%= link_to "Clear the search and filters", hosts_path %></p></div>

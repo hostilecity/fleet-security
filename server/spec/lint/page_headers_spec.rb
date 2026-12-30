@@ -8,7 +8,7 @@ RSpec.describe "Page headers" do
   tabs = "settings/tabs"
   # Pages with no trail, and why.
   without_trail = {
-    "overview/show" => "an entry", "hosts/index" => "an entry", "risk/show" => "an entry", "cves/index" => "an entry", "compliance/index" => "an entry", "cis_exceptions/index" => "an entry", "rules/index" => "an entry", "tasks/index" => "an entry",
+    "overview/show" => "an entry", "first_runs/show" => "in the overview's place", "hosts/index" => "an entry", "risk/show" => "an entry", "cves/index" => "an entry", "compliance/index" => "an entry", "cis_exceptions/index" => "an entry", "rules/index" => "an entry", "tasks/index" => "an entry",
     "agent_releases/index" => "an entry", "data_sources/show" => "an entry", "load_tests/show" => "an entry", "audit_entries/index" => "an entry",
     "alert_rules/index" => "an entry", "alert_destinations/index" => "a view of an entry", "alert_deliveries/index" => "a view of an entry",
     "sessions/new" => "signed out", "pages/privacy" => "also signed out",

@@ -10,7 +10,7 @@ module NavigationHelper
 
   NAVIGATION = [
     Group.new(label: nil, entries: [
-      Entry.new(label: "Overview", icon: :overview, path: :root_path, covers: %w[overview]),
+      Entry.new(label: "Overview", icon: :overview, path: :root_path, covers: %w[overview first_runs]),
       Entry.new(label: "Hosts", icon: :hosts, path: :hosts_path,
                 covers: %w[hosts host_actions host_configs host_packages host_tasks host_vulnerabilities finding_decisions likely_terminated_retirements approvals saved_views fleet_layouts host_tags])
     ]),
@@ -48,12 +48,16 @@ module NavigationHelper
     data: '<ellipse cx="10" cy="5" rx="6.25" ry="2.25"/><path d="M3.75 5v10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25V5M3.75 10c0 1.25 2.8 2.25 6.25 2.25s6.25-1 6.25-2.25"/>',
     decisions: '<path d="M10 17v-5.5M10 11.5 4.75 7.25V3M10 11.5l5.25-4.25V3M2.75 5l2-2 2 2M13.25 5l2-2 2 2"/>',
     exceptions: '<circle cx="10" cy="10" r="6.75" stroke-dasharray="3.2 2.1"/><path d="M7 10h6"/>',
+    done: '<circle cx="10" cy="10" r="7.5"/><path d="m6.5 10.25 2.5 2.5 4.5-5.25"/>',
     down: '<path d="m5 7.5 5 5 5-5"/>',
     filter: '<path d="M2.5 5h15M5.5 10h9M8.5 15h3"/>',
     findings: '<circle cx="10" cy="10" r="6"/><path d="M10 1.75v4.5M10 13.75v4.5M1.75 10h4.5M13.75 10h4.5"/>',
+    going: '<circle cx="10" cy="10" r="7.5" stroke-dasharray="3.4 2.49"/>',
     hosts: '<rect x="3" y="3.5" width="14" height="5.5"/><rect x="3" y="11" width="14" height="5.5"/><path d="M9.5 6.25h5M9.5 13.75h5"/><g class="solid"><circle cx="6" cy="6.25" r="1.1"/><circle cx="6" cy="13.75" r="1.1"/></g>',
+    later: '<circle cx="10" cy="10" r="7.5"/>',
     load: '<path d="M3.2 14.5a7.5 7.5 0 1 1 13.6 0M10 11.5l3.25-4.25M3.2 14.5h2.3M14.5 14.5h2.3M10 4v2"/>',
     menu: '<path d="M3 5.5h14M3 10h14M3 14.5h14"/>',
+    now: '<circle cx="10" cy="10" r="7.5"/><circle class="solid" cx="10" cy="10" r="3"/>',
     overview: '<rect x="2.5" y="4.5" width="15" height="11"/><g class="solid"><circle cx="6.25" cy="8.25" r="1.2"/><circle cx="10" cy="8.25" r="1.2"/><circle cx="13.75" cy="8.25" r="1.2"/></g><path d="M5 12.25h10"/>',
     plus: '<path d="M10 4v12M4 10h12"/>',
     results: '<path d="m2.75 5.75 1.75 1.75L8 4M2.75 13.25 4.5 15 8 11.5M10.75 6h6.5M10.75 13.5h6.5"/>',
