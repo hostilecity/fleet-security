@@ -103,6 +103,22 @@ RSpec.describe "Operator API deadlines", type: :request do
     end
   end
 
+  # Re-check of #665: CISA lists a flaw, no run has flagged its findings yet, and the host has a reason of its own.
+  it "counts a listed finding under the reason it is shown with, whatever else holds for its host" do
+    policy({ known_exploited: 7, critical: 15 })
+    due, early, without, = findings!(host, "critical", "critical", "low", "critical", rule: "F1", fixed: "2.0")
+    early.update_columns(fix_since: nil)
+    [ due, early, without ].each { |finding| finding.advisory.update_columns(aliases: %w[CVE-2099-0009]) }
+    Deadlines.work!
+    TriageSignalChange.create!(kind: "kev", cve_id: "CVE-2099-0009")
+    [ -> { }, -> { HostPackageSet.update_all(received_at: 9.days.ago) }, -> { SignalImport.update_all(finished_at: 60.days.ago) } ].each do |change| # rubocop:disable Rails/SkipsModelValidations
+      change.call
+      reasons = read!("/findings", "findings.response", state: "active", bucket: "fix")["findings"].filter_map { |finding| finding["deadline"]["reason"] }.tally
+      counted = read!("/deadlines", "deadlines.response")["counts"]["unknown_because"].select { |_, count| count.positive? }
+      expect(counted).to eq(reasons.except("no_days"))
+    end
+  end
+
   it "takes only overdue=true, cannot follow changes with it, and needs findings:read" do
     policy
     read("/findings", { overdue: "false" })

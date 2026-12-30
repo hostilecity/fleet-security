@@ -1,0 +1,43 @@
+{
+  "text": "Data is out of date",
+  "mrkdwn": false,
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false,
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Data is out of date",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "CISA KEV, last updated 20 December 2026, 09:11 UTC",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/data-sources|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Sent by the rule “Everything”.",
+          "emoji": false
+        }
+      ]
+    }
+  ]
+}

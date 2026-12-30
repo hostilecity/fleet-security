@@ -18,6 +18,10 @@ Rails.application.configure do
   config.after_initialize do
     next if ENV["SECRET_KEY_BASE_DUMMY"] # the Docker build precompiles assets without runtime settings
 
+    # The mail server for alerts by email (ADR 0050), or nil: then there is no email destination. Never logged or shown.
+    alerts = Rails.configuration.x.alerts
+    alerts.smtp = Alerts::Email::Settings.from_env(ENV) unless alerts.key?(:smtp)
+
     ca_file = Rails.configuration.x.alerts.ca_file
     raise "FLEET_ALERTS_CA_FILE is not a file this server can read" if ca_file && !File.file?(ca_file)
   end

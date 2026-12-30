@@ -4,12 +4,12 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** The deadline screens in `docs/mockups/enterprise/` are approved by the owner before any view is merged. So are the days, and where overdue work stands under "Do next".
+**Approval.** The owner approved the ten deadline screens in `docs/mockups/enterprise/`, the recommended days, the place of overdue work and the rule for a late listing on 2026-12-29 (PR #665, [ADR 0051](../../decisions/0051-deadlines.md)).
 
 ## Slices
 
 1. **Built (#551):** the policy, the deadlines, their history, the audit, the commands and the operator API. No page shows any of it.
-2. **Waits for the owner:** the pages the mockups draw: Settings, the overview, the host list's filter, a host's Vulnerabilities tab, a CVE's page. Changing the policy there needs its own decision on the second factor.
+2. **Approved, not built yet:** the pages the mockups draw: Settings, the overview, the host list's filter, a host's Vulnerabilities tab, a CVE's page. Changing the policy there needs its own decision on the second factor.
 
 ## Rules
 
@@ -60,8 +60,4 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 
 ## Open questions
 
-For the owner, each with a recommendation, also in the mockups' index:
-
-1. The days. Proposed: known exploited 7, critical 15, high 30, medium 90, low none.
-2. Whether overdue work comes second under "Do next", after known exploited flaws. Recommended: yes, and it changes no other order.
-3. Whether a finding that CISA lists later counts from the fix (as built, recommended) or from the listing.
+None.

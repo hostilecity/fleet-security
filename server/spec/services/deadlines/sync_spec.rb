@@ -335,6 +335,14 @@ RSpec.describe Deadlines do
       end
     end
 
+    it "is not met when the change waits behind more rows than are read at once" do
+      stub_const("Deadlines::QUEUE_ROWS", 1)
+      DeadlineQueueEntry.create!(host_id: host.id) # a routine look, first in the queue
+      travel_to(start + 20.days)
+      advisory(severity: :critical)
+      expect(fix_at(start + 20.days + 30.seconds).outcome).to eq("unknown")
+    end
+
     it "is met within the shortest days there are, and by its own days when the change came after it" do
       travel_to(start + 5.days)
       advisory(severity: :critical)
@@ -494,6 +502,15 @@ RSpec.describe Deadlines do
       at(start + 20.days) { policy({ high: 10 }) }
       expect(deadline).to have_attributes(started_at: start, due_at: start + 10.days)
     end
+  end
+
+  it "works a batch out without compiling its statements" do
+    policy
+    seen = nil
+    allow_any_instance_of(Deadlines::Sync).to receive(:call) { seen = ApplicationRecord.connection.select_value("SHOW jit") } # rubocop:disable RSpec/AnyInstance
+    ApplicationRecord.connection.execute("SET LOCAL jit = on")
+    Deadlines::Sync.next_batch!
+    expect(seen).to eq("off")
   end
 
   describe "a run done twice, or late" do

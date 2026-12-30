@@ -10,7 +10,11 @@
     <p>It is already paused.</p>
     <div class="actions"><%= link_to "Back", alert_rule_path(@rule), class: "btn quiet" %></div>
   <% else %>
+    <% if @rule.digest? %>
+    <p><%= change == "pause" ? "What happens while it is paused is not sent later either." : "It sends nothing from now on. To stop it for a while, pause it instead." %> What it has collected for its next daily message is not sent.</p>
+    <% else %>
     <p><%= change == "pause" ? "What happens while it is paused is not sent later either. Messages it already made are still delivered." : "It sends nothing from now on. Messages it already made are still delivered. To stop it for a while, pause it instead." %></p>
+    <% end %>
     <%= form_with url: public_send(:"#{change}_alert_rule_path", @rule), method: :post, data: { turbo: false } do %>
       <%= render "second_factors/prompt", result: second_factor_result, heading: :h2 %>
       <div class="actions"><button class="btn<%= " danger" if change == "delete" %>" type="submit"><%= change == "delete" ? "Delete rule" : "Pause" %></button><%= link_to "Cancel", alert_rule_path(@rule), class: "btn quiet" %></div>

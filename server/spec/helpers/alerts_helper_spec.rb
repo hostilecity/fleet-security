@@ -5,6 +5,9 @@ RSpec.describe AlertsHelper do
   {
     "HTTP 302: redirects are not followed" => "Answered 302, which sends the message on to another address. That is not followed: enter the final address",
     "no answer within 10 seconds" => "No answer within 10 seconds",
+    "no answer within 10 seconds; it may still have arrived" => "No answer in time. It may still have arrived",
+    "the connection failed (EOFError); it may still have arrived" => "It closed the connection without an answer. It may still have arrived",
+    "not delivered within 2 days; no answer within 10 seconds; it may still have arrived" => "Not delivered within 2 days. No answer within 10 seconds. It may still have arrived",
     "TLS failed: certificate verify failed (self-signed certificate)" => "Its certificate is not trusted: self-signed certificate",
     "TLS failed: SSLError" => "No secure connection could be made",
     "the connection failed (EHOSTUNREACH)" => "This server has no route to it",

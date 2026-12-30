@@ -85,13 +85,34 @@ RSpec.describe Alerts::Dispatch do
     AlertBatch.create!(kind: Alerts::JOB_FAILED, closed_at: 6.minutes.from_now)
     raise_offline([ create(:host) ])
     broken = true
-    allow(Alerts::Message).to receive(:content).and_wrap_original { |original, batch, **options| broken && batch.kind == Alerts::JOB_FAILED ? raise("boom") : original.call(batch, **options) }
+    allow(Alerts::Message).to receive(:content).and_wrap_original { |original, kind, *batches, **options| broken && kind == Alerts::JOB_FAILED ? raise("boom") : original.call(kind, *batches, **options) }
     now = 7.minutes.from_now
     expect { described_class.run!(now:) }.to raise_error("boom")
     expect(AlertDelivery.pluck(:kind)).to eq([ Alerts::HOST_OFFLINE ])
     broken = false
     described_class.run!(now:)
     expect(AlertDelivery.order(:id).pluck(:kind)).to eq([ Alerts::HOST_OFFLINE, Alerts::JOB_FAILED ])
+  end
+
+  it "tells what was written before the clock was set back, without waiting for that time to come again" do
+    alert_rule
+    raise_offline([ create(:host) ])
+    AlertEvent.update_all(occurred_at: 5.hours.from_now)
+    expect(described_class.due?).to be(true)
+    expect(described_class.run!).to eq(1)
+  end
+
+  it "tells what happened before a pause although the clock was set back between the two, and not what came after it" do
+    rule = alert_rule
+    raise_offline([ create(:host) ])
+    AlertEvent.update_all(occurred_at: 5.hours.from_now)
+    rule.alert_destination.update!(paused_at: 1.minute.ago)
+    AlertEvent.create!(kind: Alerts::HOST_OFFLINE, host_id: create(:host).id, severity: 3, occurred_at: Time.current)
+    described_class.run!
+    expect(AlertDelivery.sole.message).to include("event_count" => 1)
+    AlertEvent.create!(kind: Alerts::JOB_FAILED, subject: "KevRefreshJob", severity: 3, occurred_at: 5.hours.from_now)
+    rule.alert_destination.update!(paused_at: 4.hours.from_now) # both before the clock was set back
+    expect(described_class.run!).to eq(0)
   end
 
   it "stops at once when it lost its lock" do

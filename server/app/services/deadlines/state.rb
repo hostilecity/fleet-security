@@ -91,9 +91,9 @@ module Deadlines
       UNKNOWN.find { |reason| found.include?(reason) }
     end
 
-    # The findings that CISA's list names and whose flag does not say so yet.
+    # The findings that CISA's list names and whose flag does not say so yet. Of an old list nothing is said.
     def listed(findings)
-      return Set.new unless @policy.exploited_days?
+      return Set.new if @exploited_stale || !@policy.exploited_days?
 
       ids = findings.filter_map { |finding| finding.id if finding.bucket == FIX && !finding.kev }
       VulnerabilityFinding.joins(:advisory).where(id: ids).where(LISTED_SQL).pluck(:id).to_set

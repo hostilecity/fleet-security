@@ -134,12 +134,14 @@ module Deadlines
     def self.next_batch!(size = BATCH)
       ApplicationRecord.transaction do
         ApplicationRecord.connection.execute(LOCK)
+        # Compiling these statements took longer than running them: 58 s of a first policy's 63 for 10,000 hosts.
+        ApplicationRecord.connection.execute("SET LOCAL jit = off")
         ApplicationRecord.uncached do
-          rows = DeadlineQueueEntry.order(:id).limit(QUEUE_ROWS).pluck(:id, :host_id, :kind, :queued_at)
-          hosts = rows.map(&:second).uniq.first(size)
+          hosts = DeadlineQueueEntry.order(:id).limit(QUEUE_ROWS).pluck(:host_id).uniq.first(size)
           next 0 if hosts.empty?
 
-          rows.select! { |_, host| hosts.include?(host) }
+          # All of their rows, however long the queue: one behind the first QUEUE_ROWS can say that the days changed.
+          rows = DeadlineQueueEntry.where(host_id: hosts).pluck(:id, :host_id, :kind, :queued_at)
           DeadlineQueueEntry.where(id: rows.map(&:first)).delete_all
           new(hosts, moved_at: rows.select { |_, _, kind| kind == DeadlineQueueEntry::MOVED }.group_by(&:second).transform_values { |own| own.map(&:last).min }).call
           hosts.size

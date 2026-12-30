@@ -52,8 +52,10 @@ RSpec.describe "deadlines rake tasks" do
     expect(run("deadlines:set", CRITICAL: 15, TAG: "prod:critical=3")).to match([ "", /TAG is not one of/, 1 ])
     expect { DeadlinesTask.refuse_mistakes!(%w[deadlines:set CRITICAL=15 URGENT=1]) }.to raise_error(SystemExit, /URGENT is not one of/).and output.to_stderr
     expect(DeadlinesTask.refuse_mistakes!(%w[deadlines:set CRITICAL=15 TAGS=prod:high=3 RAILS_ENV=test])).to be_nil
+    expect(run("deadlines:set", CRITICAL: 15, LOG: 1, FLOW: 1).last).to eq(0)
+    run("deadlines:off")
     expect(run("deadlines:set", CRITICAL: 15, TAGS: "prod:critical=5,critical=9")).to match([ "", /tag prod has critical twice/, 1 ])
-    expect(DeadlinePolicy.count).to eq(0)
+    expect(DeadlinePolicy.current).to be_nil
   end
 
   it "says what is wrong, and changes nothing" do

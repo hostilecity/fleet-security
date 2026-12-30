@@ -6,7 +6,7 @@
      "pause" => [ "Pause #{name}?", "Pause", "What happens while it is paused is not sent later either. Messages it was already waiting for are kept, and sent if you resume it within #{days} days." ],
      "resume" => [ "Resume #{name}?", "Resume", "It gets alerts again from now on, and the messages it was waiting for from the last #{days} days." ],
      "replace_secret" => [ "Replace the secret of #{name}?", "Replace secret", "The new secret is shown once. The old one stops working at once: give the new one to the receiver straight away. Messages it refuses until then are tried again." ],
-     "delete" => [ "Delete #{name}?", "Delete destination", "Its address, its secret and its deliveries are deleted. This cannot be undone." ]
+     "delete" => [ "Delete #{name}?", "Delete destination", "Its address#{", its secret" if @destination.webhook?} and its deliveries are deleted. This cannot be undone." ]
    }.fetch(change) %>
 <% content_for :title, title.delete_suffix("?") %>
 <% turbo_exempts_page_from_cache %>

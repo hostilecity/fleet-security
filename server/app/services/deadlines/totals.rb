@@ -13,16 +13,19 @@ module Deadlines
            WHEN p.received_at IS NULL OR p.received_at < :reported_since THEN 3
            WHEN e.ecosystem IS NULL OR e.ecosystem = ANY (ARRAY[:stale]::text[]) THEN 4 END
     SQL
-    # - late: findings that CISA's list names and a triage run has yet to flag. Looked for only while a run or a change
+    # - late: findings that CISA's list names and a triage run has yet to flag: not worked out, whatever else holds for
+    #   their host. Looked for only while a run or a change
     #   waits, in one pass over the advisories: overlapping their aliases with the whole list took 1.4 s for 20,000 of them.
     # - passed: the counts taken again of the hosts one of whose days has passed since they were written (a minute at most).
-    # - due_open, none_open: of a host's deadlines to come, and of its findings without days, those that CISA's list leaves open.
+    # - due_open, none_open: of a host's deadlines to come, and of its findings without days, those that an old or missing CISA list
+    #   leaves open.
     # hosts is MATERIALIZED: inlined, its reason is worked out once for each sum, and compiling that took 0.9 s.
     SQL = <<~SQL.squish.freeze
       WITH names AS MATERIALIZED (SELECT n.name FROM kev_entries k CROSS JOIN LATERAL unnest(#{AdvisoryCves.forms_sql('k.cve_id')}) n(name) WHERE :flags_pending),
       listed AS MATERIALIZED (SELECT DISTINCT a.id FROM advisories a CROSS JOIN LATERAL unnest(a.aliases || a.advisory_id) u(name) JOIN names n ON n.name = u.name WHERE :flags_pending),
       late AS MATERIALIZED (
-        SELECT f.host_id, count(*) FILTER (WHERE o.start_exact AND o.due_at >= :now AND h.exploited_days < o.days) AS due, count(*) FILTER (WHERE o.id IS NULL) AS without
+        SELECT f.host_id, count(*) FILTER (WHERE o.start_exact AND o.due_at >= :now AND h.exploited_days < o.days) AS due,
+               count(*) FILTER (WHERE NOT o.start_exact AND o.due_at >= :now AND h.exploited_days < o.days) AS start, count(*) FILTER (WHERE o.id IS NULL) AS without
           FROM listed l JOIN vulnerability_findings f ON f.advisory_id = l.id AND f.bucket = 1 AND NOT f.kev
           JOIN host_deadlines h ON h.host_id = f.host_id AND h.policy_id = :policy AND h.exploited_days IS NOT NULL
           LEFT JOIN finding_deadlines o ON o.finding_id = f.id AND o.ended_at IS NULL GROUP BY f.host_id),
@@ -36,7 +39,8 @@ module Deadlines
       hosts AS MATERIALIZED (
         SELECT COALESCE(c.overdue, d.overdue) AS overdue, COALESCE(c.overdue_known_exploited, d.overdue_known_exploited) AS overdue_known_exploited, COALESCE(c.due, d.due) AS due,
                COALESCE(c.start_unknown, d.start_unknown) AS start_unknown, #{HOST_REASON} AS reason,
-               COALESCE(CASE WHEN :exploited_stale THEN COALESCE(c.due_unless_listed, d.due_unless_listed) ELSE l.due END, 0) AS due_open, COALESCE(CASE WHEN :exploited_stale THEN d.none_unless_listed ELSE l.without END, 0) AS none_open
+               CASE WHEN :exploited_stale THEN COALESCE(c.due_unless_listed, d.due_unless_listed, 0) ELSE 0 END AS due_open, CASE WHEN :exploited_stale THEN COALESCE(d.none_unless_listed, 0) ELSE 0 END AS none_open,
+               COALESCE(l.due, 0) AS late_due, COALESCE(l.start, 0) AS late_start, COALESCE(l.due + l.start + l.without, 0) AS late
           FROM host_compliance_summaries s
           LEFT JOIN host_deadlines d ON d.host_id = s.host_id AND d.policy_id = :policy
           LEFT JOIN host_vulnerability_evaluations e ON e.host_id = s.host_id
@@ -46,9 +50,10 @@ module Deadlines
           LEFT JOIN waiting w ON w.host_id = s.host_id
          WHERE s.enrollment_state = 'active')
       SELECT count(*), count(reason), count(*) FILTER (WHERE reason = 1), count(*) FILTER (WHERE overdue > 0), sum(overdue), sum(overdue_known_exploited),
-             sum(due - due_open) FILTER (WHERE reason IS NULL),
-             #{(1..4).map { |place| "sum(due + start_unknown + none_open) FILTER (WHERE reason = #{place})" }.join(', ')},
-             sum(start_unknown) FILTER (WHERE reason IS NULL), sum(due_open + none_open) FILTER (WHERE reason IS NULL)
+             sum(due - due_open - late_due) FILTER (WHERE reason IS NULL),
+             COALESCE(sum(due + start_unknown + none_open) FILTER (WHERE reason = 1), 0) + COALESCE(sum(late) FILTER (WHERE reason IS DISTINCT FROM 1), 0) + COALESCE(sum(late - late_due - late_start) FILTER (WHERE reason = 1), 0),
+             #{(2..4).map { |place| "sum(due + start_unknown + none_open - late_due - late_start) FILTER (WHERE reason = #{place})" }.join(', ')},
+             sum(start_unknown - late_start) FILTER (WHERE reason IS NULL), sum(due_open + none_open) FILTER (WHERE reason IS NULL)
         FROM hosts
     SQL
 
@@ -65,11 +70,6 @@ module Deadlines
                 flags_pending: policy.exploited_days? && !exploited_stale && flags_pending? }
       values = ApplicationRecord.connection.select_rows(ApplicationRecord.sanitize_sql_array([ SQL, binds ])).first.map(&:to_i)
       because = State::UNKNOWN.zip(values.drop(COUNTS.size)).to_h
-      # Listed and not flagged yet is a finding not worked out; without a fresh list nothing is known of it.
-      unless exploited_stale
-        because["not_worked_out"] += because["known_exploited_data_stale"]
-        because["known_exploited_data_stale"] = 0
-      end
       Result.new(**COUNTS.zip(values).to_h, because:, stale: exploited_stale || HostComplianceSummary.exists?(enrollment_state: "active", distribution: old))
     end
 

@@ -221,13 +221,24 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_551001) do
 
   create_table "alert_destinations", force: :cascade do |t|
     t.string "name", limit: 100, null: false
-    t.text "url", null: false
-    t.text "secret", null: false
+    t.text "url"
+    t.text "secret"
     t.string "address", limit: 300, null: false
     t.datetime "paused_at"
     t.datetime "last_attempt_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "channel", limit: 16, default: "webhook", null: false
+    t.datetime "rests_until"
+    t.check_constraint "(url IS NULL) = (channel::text = 'email'::text) AND (secret IS NOT NULL) = (channel::text = 'webhook'::text)", name: "alert_destinations_whole"
+    t.check_constraint "channel::text = ANY (ARRAY['webhook'::character varying, 'slack'::character varying, 'teams'::character varying, 'email'::character varying]::text[])", name: "alert_destinations_channel_valid"
+  end
+
+  create_table "alert_digest_entries", primary_key: ["alert_rule_id", "alert_batch_id"], force: :cascade do |t|
+    t.bigint "alert_rule_id", null: false
+    t.bigint "alert_batch_id", null: false
+    t.datetime "events_before"
+    t.index ["alert_batch_id"], name: "index_alert_digest_entries_on_alert_batch_id"
   end
 
   create_table "alert_events", force: :cascade do |t|
@@ -255,8 +266,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_551001) do
     t.bigint "alert_destination_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "digest_hour", limit: 2
+    t.string "digest_time_zone", limit: 64
+    t.datetime "next_digest_at"
     t.index ["alert_destination_id"], name: "index_alert_rules_on_alert_destination_id"
+    t.check_constraint "(digest_hour IS NULL) = (digest_time_zone IS NULL) AND (digest_hour IS NULL) = (next_digest_at IS NULL)", name: "alert_rules_digest_whole"
     t.check_constraint "cardinality(kinds) > 0 AND kinds <@ ARRAY['vulnerability.known_exploited'::character varying, 'host.offline'::character varying, 'cis.failed'::character varying, 'advisory_data.stale'::character varying, 'rollout.halted'::character varying, 'job.failed'::character varying]", name: "alert_rules_kinds_valid"
+    t.check_constraint "digest_hour >= 0 AND digest_hour <= 23", name: "alert_rules_digest_hour_valid"
     t.check_constraint "min_severity >= 1 AND min_severity <= 4", name: "alert_rules_min_severity_valid"
   end
 
@@ -1737,6 +1753,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_551001) do
   add_foreign_key "alert_deliveries", "alert_destinations"
   add_foreign_key "alert_deliveries", "alert_rules", on_delete: :nullify
   add_foreign_key "alert_deliveries", "operators", column: "sent_by_operator_id"
+  add_foreign_key "alert_digest_entries", "alert_batches"
+  add_foreign_key "alert_digest_entries", "alert_rules", on_delete: :cascade
   add_foreign_key "alert_rules", "alert_destinations"
   add_foreign_key "cis_exceptions", "cis_rules"
   add_foreign_key "cis_exceptions", "hosts"
@@ -3715,10 +3733,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_551001) do
       CREATE TRIGGER finding_deadlines_hosts_update AFTER UPDATE OF tags, enrollment_state ON public.hosts FOR EACH ROW WHEN (((old.tags IS DISTINCT FROM new.tags) OR (((old.enrollment_state)::text = 'retired'::text) IS DISTINCT FROM ((new.enrollment_state)::text = 'retired'::text)))) EXECUTE FUNCTION finding_deadlines_queue()
   SQL
 
-  create_trigger :finding_fix_since_update, sql_definition: <<-SQL
-      CREATE TRIGGER finding_fix_since_update BEFORE UPDATE ON public.vulnerability_findings FOR EACH ROW WHEN (((old.bucket = 1) IS DISTINCT FROM (new.bucket = 1))) EXECUTE FUNCTION finding_fix_since()
-  SQL
-
   create_trigger :finding_deadlines_findings_update, sql_definition: <<-SQL
       CREATE TRIGGER finding_deadlines_findings_update AFTER UPDATE ON public.vulnerability_findings REFERENCING OLD TABLE AS old_rows NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION finding_deadlines_queue()
   SQL
@@ -3727,15 +3741,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_551001) do
       CREATE TRIGGER finding_fix_since_insert BEFORE INSERT ON public.vulnerability_findings FOR EACH ROW WHEN (((new.bucket = 1) AND (new.fix_since IS NULL))) EXECUTE FUNCTION finding_fix_since()
   SQL
 
+  create_trigger :finding_fix_since_update, sql_definition: <<-SQL
+      CREATE TRIGGER finding_fix_since_update BEFORE UPDATE ON public.vulnerability_findings FOR EACH ROW WHEN (((old.bucket = 1) IS DISTINCT FROM (new.bucket = 1))) EXECUTE FUNCTION finding_fix_since()
+  SQL
+
   create_trigger :finding_deadlines_findings_insert, sql_definition: <<-SQL
       CREATE TRIGGER finding_deadlines_findings_insert AFTER INSERT ON public.vulnerability_findings REFERENCING NEW TABLE AS new_rows FOR EACH STATEMENT EXECUTE FUNCTION finding_deadlines_queue()
   SQL
 
-  create_trigger :deadline_policies_guard, sql_definition: <<-SQL
-      CREATE TRIGGER deadline_policies_guard BEFORE DELETE OR UPDATE ON public.deadline_policies FOR EACH ROW EXECUTE FUNCTION deadline_policies_guard()
-  SQL
-
   create_trigger :deadline_policies_no_truncate, sql_definition: <<-SQL
       CREATE TRIGGER deadline_policies_no_truncate BEFORE TRUNCATE ON public.deadline_policies FOR EACH STATEMENT EXECUTE FUNCTION deadline_policies_guard()
+  SQL
+
+  create_trigger :deadline_policies_guard, sql_definition: <<-SQL
+      CREATE TRIGGER deadline_policies_guard BEFORE DELETE OR UPDATE ON public.deadline_policies FOR EACH ROW EXECUTE FUNCTION deadline_policies_guard()
   SQL
 end

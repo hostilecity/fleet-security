@@ -47,7 +47,7 @@ module DeadlinesTask
   # A name this task does not know: any NAME=value after the task's name, and before it one that looks like ours.
   def refuse_mistakes!(arguments = ARGV)
     given = arguments.filter_map { |argument| argument[/\A([A-Za-z_]+)=/, 1] } - names - %w[RAILS_ENV RAILS_LOG_LEVEL]
-    near = DidYouMean::SpellChecker.new(dictionary: names)
+    near = DidYouMean::SpellChecker.new(dictionary: names - %w[LOW]) # LOG and FLOW are names of others
     given += ENV.keys.select { |name| !names.include?(name) && (ENV[name].match?(/\A\d+\z/) || name.start_with?("TAG")) && near.correct(name.upcase).any? }
     abort "Nothing was changed: #{given.first} is not one of #{names.join(', ')}." if given.any?
   end
