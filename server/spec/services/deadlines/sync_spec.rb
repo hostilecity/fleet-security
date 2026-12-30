@@ -56,6 +56,22 @@ RSpec.describe Deadlines do
     end
   end
 
+  describe "the open pages" do
+    it "are refreshed when a host's deadlines changed, not by a look that found nothing" do
+      advisory
+      allow(FleetBroadcast).to receive(:hosts_changed)
+      policy
+      work
+      expect(FleetBroadcast).to have_received(:hosts_changed).with([ host.id ]).once
+      described_class.queue_fleet!
+      work
+      expect(FleetBroadcast).to have_received(:hosts_changed).once
+      travel_to(start + 31.days)
+      work # its day has passed
+      expect(FleetBroadcast).to have_received(:hosts_changed).twice
+    end
+  end
+
   describe "when it counts from" do
     it "counts from the fix, not from when the finding was first seen, and keeps that when the fix moves to another version" do
       policy

@@ -368,7 +368,8 @@ RSpec.describe "Host exposure", :signed_in, type: :request do
     # +1: the advisories in the high EPSS band, for the order (#651). 44 since the open findings are read once for the header,
     # the counts, the chip, the band, the work and the exposure (HostOpenFindings).
     # +1: the exceptions due, in the navigation (#550).
-    expect(quiet.first).to eq(45)
+    # +1: whether there are deadlines (#551).
+    expect(quiet.first).to eq(46)
 
     allow(VulnerabilityMatchJob).to receive(:perform_later)
     HostVulnerabilityEvaluation.transaction { VulnerabilityTriage::HostFacts.changed!(host.id) }

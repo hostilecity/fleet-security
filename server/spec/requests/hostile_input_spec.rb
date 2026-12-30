@@ -421,6 +421,22 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
         end
       end
 
+      it "escapes Settings: Deadlines, who set them and the tags offered (#551)" do
+        operator = create(:operator, name: "Someone")
+        Deadlines.set_policy!(days: { high: 30 }, tag_days: { "prod" => { high: 7 } }, actor: operator)
+        operator.update_columns(name: fit(200))
+        secret = enrol_second_factor(Operator.find_by!(email: "operator@example.com")).first
+        get "/settings/deadlines"
+        expect_no_injected_markup("/settings/deadlines")
+        expect_shown_as_text(fit(200), "/settings/deadlines")
+        get "/settings/deadlines/turn-off"
+        expect_no_injected_markup("/settings/deadlines/turn-off")
+        patch "/settings/deadlines", params: { days: { high: text }, tag_days: { text => { high: text }, "prod" => { high: "7" } }, second_factor_code: totp_code(secret) }
+        expect(response).to have_http_status(:unprocessable_content)
+        expect(page.css(".days-table input").map { |input| input["name"] }.uniq.size).to eq(10) # no field for a tag that is none
+        expect(page.xpath("//@*[starts-with(name(), 'on')]")).to be_empty
+      end
+
       it "escapes Settings: Tasks, its removal confirmation, and task settings entries in the audit log (P3-S06)" do
         entry = TaskAllowedService.create!(service: "nginx.service", tag: "web", added_by: hostile_operator, created_at: Time.current)
         AuditEntry.create!(actor_type: "operator", actor_id: hostile_operator.id, action: Audit::Actions::TASK_SETTING_SERVICE_ADDED, target_type: "TaskAllowedService",
@@ -633,7 +649,7 @@ RSpec.describe "Hostile input in every view", :signed_in, type: :request do
                host_vulnerabilities#show host_vulnerabilities#package host_vulnerabilities#advisories host_vulnerabilities#rules finding_decisions#new finding_decisions#edit
                host_actions#confirm_revoke host_actions#confirm_retire host_actions#confirm_reenroll likely_terminated_retirements#new host_tags#edit
                audit_entries#index agent_releases#index agent_installs#show approvals#index approvals#show failed_jobs#index settings#edit sessions#new
-               second_factors#show second_factors#setup second_factors#new_recovery_codes task_settings#show task_settings#confirm_remove
+               second_factors#show second_factors#setup second_factors#new_recovery_codes deadline_policies#show deadline_policies#confirm_turn_off task_settings#show task_settings#confirm_remove
                tasks#index task_creations#type task_creations#parameters task_creations#targets task_creations#confirm task_batches#show
                tasks#show tasks#output task_cancellations#confirm_task task_cancellations#confirm_batch host_tasks#show
                rollouts#new rollouts#confirm_advance rollouts#confirm_halt rollouts#confirm_resume rollouts#confirm_cancel
