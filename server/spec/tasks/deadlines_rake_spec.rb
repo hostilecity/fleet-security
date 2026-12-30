@@ -49,6 +49,7 @@ RSpec.describe "deadlines rake tasks" do
 
   it "refuses a name it does not know, before and after the task's name, and a term given twice for a tag" do
     expect(run("deadlines:set", CRITICAL: 15, HGIH: 30)).to match([ "", /HGIH is not one of KNOWN_EXPLOITED, CRITICAL/, 1 ])
+    expect(run("deadlines:set", CRITICAL: 15, LWO: 5)).to match([ "", /LWO is not one of/, 1 ])
     expect(run("deadlines:set", CRITICAL: 15, TAG: "prod:critical=3")).to match([ "", /TAG is not one of/, 1 ])
     expect { DeadlinesTask.refuse_mistakes!(%w[deadlines:set CRITICAL=15 URGENT=1]) }.to raise_error(SystemExit, /URGENT is not one of/).and output.to_stderr
     expect(DeadlinesTask.refuse_mistakes!(%w[deadlines:set CRITICAL=15 TAGS=prod:high=3 RAILS_ENV=test])).to be_nil
