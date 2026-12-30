@@ -62,7 +62,7 @@ The same command gives the same fleet every time. Only random ids and the dates 
 
 To try creating a task, add the key that `bin/demo` prints to an authenticator app. The demo's agents only send heartbeats, so a new task waits until it expires. The one that is running at the start is timed out after its hour. **Refresh now** on Data sources fails: the demo's feeds do not exist, so real advisories never mix with the invented ones. Agents can still look for a release on GitHub, but refuses it: the demo trusts only a key of its own.
 
-The demo sends no alert outside your machine. Its two receivers do not exist, so the demo answers for them, also when you send one yourself. A destination with any other address is told that the demo sends nothing.
+The demo sends no alert outside your machine. Its two receivers do not exist, so the demo answers for them, also when you send one yourself. A destination with any other address is told that the demo sends nothing. It answers for a mail server too, so an email destination can be tried.
 
 A command that a page names, such as `bin/rails advisories:refresh`, acts on your development server's databases, not the demo's.
 

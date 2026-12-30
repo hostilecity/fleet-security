@@ -49,7 +49,7 @@ case "$*" in
   *"operators:list"*) cat "$STUB/listed" ;;
   *" exec "*psql*) cat >> "$STUB/sql"; [ ! -e "$STUB/no-guard" ] || [[ "$*" != *cmdb_production ]] ;;
   *" stop app jobs") ! [ -e "$STUB/no-stop" ] ;;
-  *" up "*) printf '%s %s %s\n' "$FLEET_BIND_ADDRESS" "$FLEET_DB_HOST:$FLEET_DB_PORT" "$FLEET_DB_SSLMODE" >> "$STUB/up"; touch "$STUB/volume"; echo "$FLEET_SECRETS_CHANGED" >> "$STUB/labels" ;;
+  *" up "*) echo "$FLEET_SMTP_PASSWORD_FILE" > "$STUB/smtp"; printf '%s %s %s\n' "$FLEET_BIND_ADDRESS" "$FLEET_DB_HOST:$FLEET_DB_PORT" "$FLEET_DB_SSLMODE" >> "$STUB/up"; touch "$STUB/volume"; echo "$FLEET_SECRETS_CHANGED" >> "$STUB/labels" ;;
 esac
 STUB
 cat > "$root/bin/getent" <<'STUB'
@@ -90,7 +90,7 @@ put() { sed -i "s|^$1=.*|$1=$2|" "$dir/fleet.env"; }
 echo "== init"
 ready
 expect "every secret is there, for its container's user only" \
-  "database_ca.pem 400 $app_uid database_password 400 $app_uid encryption_key 400 $app_uid google_client_secret 400 $app_uid postgres_superuser_password 400 $postgres_uid secret_key_base 400 $app_uid tls_certificate.pem 400 $app_uid tls_key.pem 400 $app_uid" \
+  "database_ca.pem 400 $app_uid database_password 400 $app_uid encryption_key 400 $app_uid google_client_secret 400 $app_uid postgres_superuser_password 400 $postgres_uid secret_key_base 400 $app_uid smtp_password 400 $app_uid tls_certificate.pem 400 $app_uid tls_key.pem 400 $app_uid" \
   "$(cd "$dir/secrets" && stat -c '%n %a %u' ./* | sed 's|^\./||' | xargs)"
 expect "nobody else can look into the directory" "700 0" "$(stat -c '%a %u' "$dir/secrets")"
 expect "the keys are 64 random bytes and 32, in hex" "128 64 64 64" \
@@ -142,7 +142,22 @@ touch -d 2001-01-01 "$root/given.pem"; install -p -o $app_uid -g $app_uid -m 040
 run up < /dev/null
 expect "and changes with a certificate that is older than the rest" different "$([ "$(label)" = "$first" ] || echo different)"
 
+echo "== the mail server's password, which is optional"
+ready; run up < /dev/null
+expect "without one the server is given none" "0 " "$rc $(cat "$STUB/smtp")"
+rm "$dir/secrets/smtp_password"; run up < /dev/null
+expect "a server from before it: the file is made, empty" "0 0 400 $app_uid" "$rc $(stat -c '%s %a %u' "$dir/secrets/smtp_password")"
+before="$(label)"; echo FLEET_SMTP_USERNAME=fleet >> "$dir/fleet.env"; refuses "a user name without a password" "secrets/smtp_password is empty"
+printf '%s' "$password" | sed 's/example/x/' > "$dir/secrets/smtp_password"; run up < /dev/null
+expect "with both it is read from the file, whatever its signs" "0 /run/secrets/smtp_password" "$rc $(cat "$STUB/smtp")"
+expect "  and the containers are restarted" different "$([ "$(label)" = "$before" ] || echo different)"
+expect "  and it is on no command line and not in the output" 0 "$(grep -c -F 'Secr3t' "$STUB/calls" <(printf '%s' "$out") | awk -F: '{ n += $NF } END { print n }')"
+sed -i /FLEET_SMTP_USERNAME/d "$dir/fleet.env"; refuses "a password without a user name" "there is no FLEET_SMTP_USERNAME"
+echo > "$dir/secrets/smtp_password"; refuses "a password that is an empty line" "secrets/smtp_password is empty"
+ready; chmod 0444 "$dir/secrets/smtp_password"; refuses "a mail password that others can read" "not readable by its container alone"
+
 echo "== admin"
+ready; run up < /dev/null
 run admin second@example.com
 contains "another person" "second@example.com may sign in" "$out"
 echo "second@example.com  never signed in" > "$STUB/listed"
@@ -168,7 +183,7 @@ ready; put FLEET_BIND_ADDRESS fd00:1234::1; refuses "IPv6" "Only IPv4 works for 
 ready; put FLEET_AGENT_HOST fleet.example.com; refuses "one name for both" "must differ"
 ready; put FLEET_AGENT_HOST ""; refuses "no agent hostname" "run ./fleet init"
 ready; echo FLEET_DASHBOARD_URL=http://fleet.example.com >> "$dir/fleet.env"; refuses "plain HTTP" "must start with https://"
-for line in SECRET_KEY_BASE=x DATABASE_PASSWORD=x GOOGLE_CLIENT_SECRET=x FLEET_ENCRYPTION_KEY=x FLEET_TLS_KEY_BASE64=x FLEET_ADVISORY_FEED_TOKEN=x DATABASE_URL=x DIRECT_DATABASE_URL=x; do
+for line in SECRET_KEY_BASE=x DATABASE_PASSWORD=x GOOGLE_CLIENT_SECRET=x FLEET_ENCRYPTION_KEY=x FLEET_TLS_KEY_BASE64=x FLEET_ADVISORY_FEED_TOKEN=x FLEET_SMTP_PASSWORD=x FLEET_SMTP_PASSWORD_FILE=x DATABASE_URL=x DIRECT_DATABASE_URL=x; do
   ready; echo "$line" >> "$dir/fleet.env"; refuses "$line in fleet.env" "Secrets are the files in secrets/"
 done
 ready; echo PGSSLMODE=disable >> "$dir/fleet.env"; refuses "the database's TLS turned off" "cannot be set"
@@ -210,7 +225,7 @@ in_terminal() { : > "$STUB/calls"; out="$(script -qec "'$dir/fleet' up --new-enc
 removed() { grep -c 'key-check NEW_KEY=1' "$STUB/calls" || true; }
 key_there() { [ -e "$dir/secrets/encryption_key" ] && echo yes || echo no; }
 lost="lost with the key: the second factor of 3 operators. Removed
-lost with the key: the address and the signing secret of 2 alert destinations. No alert reaches them
+lost with the key: the address, and a webhook's signing secret, of 2 alert destinations. No alert reaches them
 encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 7"
 ready; echo "encryption key: it belongs to this database" > "$STUB/cost"; in_terminal remove
 expect "the key is the right one: nothing is removed, whatever is typed" "1 0 0" "$rc $(removed) $(grep -c ' stop ' "$STUB/calls" || true)"
@@ -226,7 +241,7 @@ for typed in "" yes Remove; do
   expect "the answer '$typed' removes nothing, and the key made for it is taken back" "1 0 no" "$rc $(removed) $(key_there)"
 done
 contains "  it says what would go, and for how many" "  - the second factor of 3 operators. Removed" "$out"
-contains "  alert destinations too" "  - the address and the signing secret of 2 alert destinations." "$out"
+contains "  alert destinations too" "  - the address, and a webhook's signing secret, of 2 alert destinations." "$out"
 in_terminal remove
 expect "the answer 'remove': a new key is made and taken" "0 1 64" "$rc $(removed) $(wc -c < "$dir/secrets/encryption_key")"
 expect "  after the server with the old key was stopped" "stop NEW_KEY=1 up" "$(sed -n -e 's/.* stop app jobs$/stop/p' -e 's/.*key-check NEW_KEY=1$/NEW_KEY=1/p' -e 's/.* up .* app$/up/p' "$STUB/calls" | xargs)"

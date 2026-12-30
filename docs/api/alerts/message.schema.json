@@ -8,7 +8,7 @@
   "properties": {
     "schema_version": { "const": 1 },
     "id": { "type": "string", "format": "uuid", "description": "The delivery's id, the same on every try: keep it to handle a message once." },
-    "kind": { "enum": ["vulnerability.known_exploited", "host.offline", "cis.failed", "advisory_data.stale", "rollout.halted", "job.failed", "test"] },
+    "kind": { "enum": ["vulnerability.known_exploited", "host.offline", "cis.failed", "advisory_data.stale", "rollout.halted", "job.failed", "test", "digest"] },
     "severity": { "$ref": "#/$defs/severity", "description": "The highest of its events." },
     "created_at": { "type": "string", "format": "date-time", "description": "When the message was made. The X-Fleet-Timestamp header says when this try was sent." },
     "rule": {
@@ -17,7 +17,7 @@
       "required": ["id", "name"],
       "properties": { "id": { "type": "integer" }, "name": { "type": "string" } }
     },
-    "url": { "type": "string", "format": "uri", "description": "The dashboard page about this kind of event." },
+    "url": { "type": "string", "format": "uri", "description": "The dashboard page about this kind of event; for a digest its first page." },
     "first_event_at": { "type": ["string", "null"], "format": "date-time" },
     "last_event_at": { "type": ["string", "null"], "format": "date-time" },
     "event_count": { "type": "integer", "minimum": 0, "description": "Every event the message is about, also those not in the lists." },
@@ -43,7 +43,7 @@
     },
     "subject_count": { "type": "integer", "minimum": 0 },
     "subjects": {
-      "description": "What the events are about besides hosts: at most the first 20, the most severe and most widespread first. Empty for host.offline.",
+      "description": "What the events are about besides hosts: at most the first 20, the most severe and most widespread first. Empty for host.offline, and for a digest, which has them in alerts.",
       "type": "array",
       "maxItems": 20,
       "items": {
@@ -63,6 +63,30 @@
           "version": { "type": "string", "description": "rollout.halted: the agent version it installs." },
           "failed_at": { "type": "string", "format": "date-time", "description": "job.failed." },
           "error_class": { "type": ["string", "null"], "description": "job.failed: the kind of error. Its message is on the failed-jobs page." }
+        }
+      }
+    },
+    "alerts": {
+      "description": "Only for a digest: what each kind has to say, as a message about that kind alone. The counts and hosts beside it are of all of them together, and its subjects list is empty: they are in here.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "required": ["kind", "severity", "url", "first_event_at", "last_event_at", "event_count", "cleared_count", "host_count", "hosts", "subject_count", "subjects"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["vulnerability.known_exploited", "host.offline", "cis.failed", "advisory_data.stale", "rollout.halted", "job.failed"] },
+          "severity": { "$ref": "#/$defs/severity" },
+          "url": { "$ref": "#/properties/url" },
+          "first_event_at": { "$ref": "#/properties/first_event_at" },
+          "last_event_at": { "$ref": "#/properties/last_event_at" },
+          "event_count": { "$ref": "#/properties/event_count" },
+          "cleared_count": { "$ref": "#/properties/cleared_count" },
+          "host_count": { "$ref": "#/properties/host_count" },
+          "hosts": { "$ref": "#/properties/hosts" },
+          "subject_count": { "$ref": "#/properties/subject_count" },
+          "subjects": { "$ref": "#/properties/subjects" }
         }
       }
     }

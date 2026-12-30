@@ -32,7 +32,7 @@ module EncryptionKeyCheck
     }),
     Kind.new(model: "OperatorSession", columns: %i[pending_second_factor_secret], kept: false, loss: ->(count) { "#{count} #{'set-up'.pluralize(count)} of a second factor, half done. Removed" }),
     Kind.new(model: "AlertDestination", columns: %i[url secret], kept: true, loss: lambda { |count|
-      "the address and the signing secret of #{count} alert #{'destination'.pluralize(count)}. No alert reaches #{count == 1 ? 'it' : 'them'} until you delete #{count == 1 ? 'it' : 'each'} with its rules and make them again"
+      "the address, and a webhook's signing secret, of #{count} alert #{'destination'.pluralize(count)}. No alert reaches #{count == 1 ? 'it' : 'them'} until you delete #{count == 1 ? 'it' : 'each'} with its rules and make them again"
     })
   ].freeze
 

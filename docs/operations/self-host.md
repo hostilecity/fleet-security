@@ -46,7 +46,7 @@ sudo ./fleet init
 It asks for the names, the address, the sign-in client, the database, the certificate and the first administrator, and checks each answer. It starts nothing. Interrupted, it goes on where it was. Run again, it asks only for what is missing. A certificate that does not pass is asked for again: give another, or stop and come back later.
 
 - **Settings** are in `fleet.env`. Any other setting of [configuration.md](configuration.md) may be added there, unless it is a secret. Two do not work here yet: `FLEET_ALERTS_CA_FILE`, since `compose.yaml` gives the container no such file, and `FLEET_LOAD_TEST`, since it needs a container that this installation does not have.
-- **Secrets** are files in `secrets/`. `init` makes the session key, the encryption key and the database passwords. It never replaces one.
+- **Secrets** are files in `secrets/`. `init` makes the session key, the encryption key and the database passwords. It never replaces one. `smtp_password` stays empty unless you want [alerts by email](#alerts-by-email).
 
 With an internal certificate, `init` ends with two more things to do before the first agent: [below](#an-authority-of-its-own).
 
@@ -199,6 +199,25 @@ sudo ./fleet cert reload
 It checks the files, then restarts the server and nothing else. If another authority signed the new one, every agent needs that authority's file first.
 
 A bad one is refused, and the running server keeps the old one until it restarts, so put a good one there before that. `sudo ./fleet init` then asks for both files again.
+
+## Alerts by email
+
+Only if you want them ([alerts.md](alerts.md#email)). Add the mail server to `fleet.env`:
+
+```text
+FLEET_SMTP_HOST=mail.example.com
+FLEET_SMTP_FROM=fleet@example.com
+FLEET_SMTP_USERNAME=fleet
+```
+
+Then type its password into `secrets/smtp_password`, press Enter, and start the server again:
+
+```sh
+sudo sh -c 'stty -echo; IFS= read -r password; stty echo; printf %s "$password" > secrets/smtp_password'
+sudo ./fleet up
+```
+
+A mail server that asks for no sign-in needs neither the user name nor the password. Its certificate must be from a public authority: `FLEET_ALERTS_CA_FILE` does not work here yet.
 
 ## When it refuses
 

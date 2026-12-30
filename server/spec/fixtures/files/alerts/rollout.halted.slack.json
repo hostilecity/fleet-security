@@ -1,0 +1,43 @@
+{
+  "text": "An update rollout stopped",
+  "mrkdwn": false,
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false,
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "An update rollout stopped",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Version 0.9.0: an update failed",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/agents|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Sent by the rule “Everything”.",
+          "emoji": false
+        }
+      ]
+    }
+  ]
+}

@@ -62,6 +62,21 @@ RSpec.describe "alerts rake tasks" do
     expect(run("alerts:list").first).to include("No destinations", "No rules, so no alert is raised")
   end
 
+  # ALERT-CHANNELS #549.
+  it "adds a chat and a mailbox, which have no secret, and a rule that sends once a day" do
+    allow(Rails.configuration.x.alerts).to receive(:smtp).and_return(Alerts::Email::Settings.new(host: "mail.example.com", port: 587, tls: "starttls", username: nil, password: nil, from: "fleet@example.com"))
+    allow(Alerts::Email).to receive(:post).and_return(Alerts::Webhook::Result.new(code: 250, error: nil, unreachable: false))
+    chat, = run("alerts:create_destination", NAME: "Chat", CHANNEL: "slack", URL: url)
+    expect(chat).to include("Created destination").and(satisfy { |text| text.exclude?("ecret") })
+    expect(run("alerts:create_destination", NAME: "Ops", CHANNEL: "email", URL: url)[1]).to include("Set EMAIL.")
+    run("alerts:create_destination", NAME: "Ops", CHANNEL: "email", EMAIL: "ops@example.com")
+    id = AlertDestination.find_by!(channel: "email").id
+    expect(run("alerts:create_rule", NAME: "Morning", DESTINATION: id, KINDS: "all", DAILY_AT: 8, TIME_ZONE: "Europe/Berlin").first).to include("to Ops, once a day at 08:00 Europe/Berlin.")
+    expect(run("alerts:test", DESTINATION: id).first).to start_with("Delivered: the mail server took it (250)")
+    expect(run("alerts:list").first).to include("Chat (slack, hooks.example.com:443)", "Ops (email, ops@example.com)")
+    expect(run("alerts:replace_secret", DESTINATION: id)[1]).to include("Nothing was changed: Ops is no webhook")
+  end
+
   it "says what is missing or wrong, and changes nothing" do
     expect(run("alerts:create_destination", NAME: "x")[1]).to include("Set URL.")
     expect(run("alerts:pause")[1]).to include("Set DESTINATION or RULE, not both.")

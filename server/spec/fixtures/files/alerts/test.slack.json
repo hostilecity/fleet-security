@@ -1,0 +1,43 @@
+{
+  "text": "Test message",
+  "mrkdwn": false,
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false,
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Test message",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Alerts for this destination arrive here.",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Sent to test this destination.",
+          "emoji": false
+        }
+      ]
+    }
+  ]
+}

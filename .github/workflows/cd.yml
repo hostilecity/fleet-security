@@ -155,6 +155,7 @@ jobs:
           FLEET_TLS_KEY: ${{ secrets.FLEET_TLS_KEY }}
           FLEET_ADVISORY_FEED_TOKEN: ${{ secrets.FLEET_ADVISORY_FEED_TOKEN }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }} # optional: errors to Sentry (ADR 0035)
+          FLEET_SMTP_PASSWORD: ${{ secrets.FLEET_SMTP_PASSWORD }} # optional: alerts by email (ADR 0050)
           FLEET_DASHBOARD_HOST: ${{ vars.FLEET_DASHBOARD_HOST }}
           FLEET_AGENT_HOST: ${{ vars.FLEET_AGENT_HOST }}
           FLEET_RELEASE_KEY_CURRENT: ${{ vars.FLEET_RELEASE_KEY_CURRENT }}
@@ -170,7 +171,7 @@ jobs:
           if [ "$JOBS_CONTAINER" != true ]; then lines+=(SOLID_QUEUE_IN_PUMA=1); fi
           lines+=("APP_REVISION=$DEPLOY_SHA") # Sentry's release (ADR 0035)
           for name in SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET FLEET_DASHBOARD_HOST FLEET_AGENT_HOST \
-                      PGHOST RAILS_LOG_LEVEL FLEET_RELEASE_KEY_CURRENT FLEET_RELEASE_KEY_NEXT FLEET_ADVISORY_FEED_TOKEN SENTRY_DSN; do
+                      PGHOST RAILS_LOG_LEVEL FLEET_RELEASE_KEY_CURRENT FLEET_RELEASE_KEY_NEXT FLEET_ADVISORY_FEED_TOKEN SENTRY_DSN FLEET_SMTP_PASSWORD; do
             [[ "${!name}" != *$'\n'* ]] || { echo "::error::$name holds a line break"; exit 1; }
             if [ -n "${!name}" ]; then lines+=("$name=${!name}"); fi
           done

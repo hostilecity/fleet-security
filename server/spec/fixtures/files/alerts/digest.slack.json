@@ -1,0 +1,75 @@
+{
+  "text": "Daily digest: 3 alerts",
+  "mrkdwn": false,
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false,
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Daily digest: 3 alerts",
+        "emoji": false
+      }
+    },
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "2 hosts went offline",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "vm-02, last heard from 27 December 2026, 09:45 UTC\nvm-04, last heard from 27 December 2026, 21:14 UTC, already over\n1 of 2 was already over when the message was made.",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/hosts?status=offline|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "A background job failed",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "Failed on 27 December 2026, 09:58 UTC",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/jobs/failed|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Sent by the rule “Every morning”.",
+          "emoji": false
+        }
+      ]
+    }
+  ]
+}

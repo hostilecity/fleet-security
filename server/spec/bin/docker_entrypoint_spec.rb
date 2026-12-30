@@ -55,7 +55,7 @@ RSpec.describe "bin/docker-entrypoint" do
   end
 
   describe "secrets as files" do
-    names = %w[SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_SECRET]
+    names = %w[SECRET_KEY_BASE FLEET_ENCRYPTION_KEY DATABASE_PASSWORD GOOGLE_CLIENT_SECRET FLEET_SMTP_PASSWORD]
     unset = (names + %w[FLEET_TLS_CERT_BASE64 FLEET_TLS_KEY_BASE64]).flat_map { |name| [ name, "#{name}_FILE" ] }.to_h { |name| [ name, nil ] }
 
     def file(name, content) = File.join(@dir, name).tap { |path| File.write(path, content) }
