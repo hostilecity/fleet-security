@@ -49,5 +49,5 @@ class DeadlineForm
     "Fewer than #{fleet}, the days of every host" if fleet && count >= fleet
   end
 
-  def whole(text) = Integer(text, 10, exception: false)&.then { |count| count if DeadlinePolicy::RANGE.cover?(count) }
+  def whole(text) = (text.to_i if text.match?(/\A\d{1,3}\z/) && DeadlinePolicy::RANGE.cover?(text.to_i))
 end

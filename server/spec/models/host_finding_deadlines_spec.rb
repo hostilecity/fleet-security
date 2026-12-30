@@ -40,8 +40,8 @@ RSpec.describe HostFindingDeadlines do
       state = Deadlines::State.new(findings, caveats: described_class.caveats([ host.id ]))
       deadlines = described_class.new(Host.find(host.id))
       open = VulnerabilityFinding.active.where(host_id: host.id).joins(:advisory)
-      shown = findings.reject { |finding| finding.bucket.in?(VulnerabilityTriage::BUCKETS.values_at("low_risk", "ignorable")) }
-      { "overdue" => findings, "unknown" => shown }.each do |filter, among|
+      with_fix = findings.select { |finding| finding.bucket == described_class::FIX }
+      { "overdue" => findings, "unknown" => with_fix }.each do |filter, among|
         expect(deadlines.filter(open, filter).pluck(:id)).to match_array(among.select { |finding| state[finding].state == filter }.map(&:id)), filter
       end
 

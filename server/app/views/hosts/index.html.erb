@@ -13,6 +13,10 @@
 <%= render "hosts/views" %>
 <%= render "hosts/toolbar" %>
 <% if @fleet.terminated_off? %><p class="applied" id="terminated_off">Likely terminated is turned off in <%= link_to "Settings", settings_path %>, so this list leaves no host out for it.</p><% end %>
+<%# Hosts not worked out yet are in no list of overdue ones, so this says how many are left instead of "none" (SLA-POLICY #551). %>
+<% if @fleet.deadlines_off? %><p class="applied" id="deadlines_off">Deadlines are turned off in <%= link_to "Settings", deadline_policy_path %>, so this list is empty.</p>
+<% elsif @deadlines&.working? %><%= render "deadline_policies/working", deadlines: @deadlines %>
+<% elsif @fleet.deadline == "overdue" && @deadlines.hosts_to_come.positive? %><p class="applied" id="deadlines_to_come"><%= deadline_hosts_to_come(@deadlines) %></p><% end %>
 <% if @fleet.kept_findings_filter? && @counts.not_evaluated.positive? %>
   <%# #335: a host not evaluated now is listed for its kept findings only, so the list may leave out hosts that have such findings now. The count is the whole fleet's, so its link is too (review of #336, N1). %>
   <p class="applied" id="vulns_filter_note"><span><%= pluralize(number_with_delimiter(@counts.not_evaluated), "host is", plural: "hosts are") %> not evaluated now and may have findings this list does not show.</span> <%= link_to "Show them", hosts_path(exposure: "not_evaluated") %></p>
@@ -27,6 +31,8 @@
     <p><strong>No hosts in the fleet.</strong></p>
     <p>Run the installer on a VM and approve it on the <%= link_to "approval page", onboard_path %>, or <%= link_to "pre-register a host", new_host_path %> for an unattended install.</p>
   </div>
+<% elsif @hosts.empty? && (@fleet.deadlines_off? || @deadlines&.unfinished?) %>
+  <div class="empty"><p><%= link_to "Clear the search and filters", hosts_path %></p></div>
 <% elsif @hosts.empty? %>
   <% id, words = fleet_empty_words(@fleet, @terminated_after) %>
   <div class="empty" id="<%= id || "no_match" %>">

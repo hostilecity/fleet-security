@@ -6,6 +6,7 @@
   <h1 id="page_title">Turn off deadlines?</h1>
   <p>Nothing is overdue from then on.</p>
   <%= form_with url: turn_off_deadline_policy_path, method: :post do %>
+    <%= hidden_field_tag :policy, @seen, id: nil %>
     <%= render "second_factors/prompt", result: second_factor_result, heading: :h2 %>
     <div class="actions"><button class="btn danger" type="submit">Turn off</button><%= link_to "Cancel", deadline_policy_path, class: "btn quiet" %></div>
   <% end %>

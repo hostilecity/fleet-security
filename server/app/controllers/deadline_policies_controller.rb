@@ -16,20 +16,24 @@ class DeadlinePoliciesController < ApplicationController
     @error = "Give the days for at least one finding." if @form.given_days.empty? && @form.given_tag_days.empty?
     return refuse if @error || @form.problems.any?
 
-    changed = Deadlines.set_policy!(days: @form.given_days, tag_days: @form.given_tag_days, actor: current_operator)
+    changed = Deadlines.set_policy!(days: @form.given_days, tag_days: @form.given_tag_days, actor: current_operator, replacing: seen)
     redirect_to deadline_policy_path, notice: changed ? "Deadlines saved." : "Nothing was different, so nothing was changed."
   rescue Deadlines::Invalid => e
     @error = "#{e.message.upcase_first}."
     refuse
+  rescue Deadlines::Changed
+    show_newer
   end
 
   def confirm_turn_off
-    redirect_to deadline_policy_path unless DeadlinePolicy.current
+    @seen = DeadlinePolicy.current&.id or redirect_to(deadline_policy_path)
   end
 
   def turn_off
-    Deadlines.turn_off!(actor: current_operator)
+    Deadlines.turn_off!(actor: current_operator, replacing: seen)
     redirect_to deadline_policy_path, notice: "Deadlines are off."
+  rescue Deadlines::Changed
+    show_newer
   end
 
   private
@@ -44,7 +48,20 @@ class DeadlinePoliciesController < ApplicationController
     render :show
   end
 
+  # The newest policy when the form was drawn, nil for none: another operator's change since is never overwritten unseen.
+  def seen = params[:policy].to_s.presence&.to_i
+
+  # Instead of what was typed.
+  def show_newer
+    params.delete(:policy)
+    @form = DeadlineForm.of(DeadlinePolicy.current)
+    @newer = true
+    load_page
+    render :show, status: :conflict
+  end
+
   def load_page
+    @seen = params.key?(:policy) ? seen : DeadlinePolicy.newest&.id
     @deadlines = FleetDeadlines.new
     @set_by = @deadlines.policy&.created_by
     @tags = FleetList.tags - @form.tags if @form.tags.size < DeadlinePolicy::MAX_TAGS
@@ -60,6 +77,7 @@ class DeadlinePoliciesController < ApplicationController
   def second_factor_refused(result)
     response.headers["Cache-Control"] = "no-store"
     status = result.status == :locked ? :too_many_requests : :forbidden
+    @seen = seen
     return render(:confirm_turn_off, status:) if action_name == "turn_off"
 
     @form = DeadlineForm.from(params)

@@ -43,6 +43,9 @@ class HostFindingDeadlines
 
   def on? = !policy.nil?
 
+  # Whether the deadlines in force have been worked out for the host. Until then nothing can be said to be overdue, or not to be.
+  def worked_out? = !row.nil?
+
   # How many of the host's findings are overdue, and how many had their fix before its time was recorded; 0 before it is worked out.
   def overdue = counts.fetch(:overdue)
   def start_unknown = counts.fetch(:start_unknown)
@@ -69,7 +72,6 @@ class HostFindingDeadlines
 
   def counts
     @counts ||= begin
-      row = HostDeadlines.find_by(host_id: @host.id, policy_id: policy.id)
       if row.nil? then { overdue: 0, start_unknown: 0 }
       elsif row.next_due_at && row.next_due_at < now # a day has passed since they were counted
         open = FindingDeadline.open.where(host_id: @host.id)
@@ -77,6 +79,12 @@ class HostFindingDeadlines
       else { overdue: row.overdue, start_unknown: row.start_unknown }
       end
     end
+  end
+
+  def row
+    return @row if defined?(@row)
+
+    @row = HostDeadlines.find_by(host_id: @host.id, policy_id: policy.id)
   end
 
   def packages(group) = group.merged? ? group.packages : [ group.package ]
@@ -94,15 +102,13 @@ class HostFindingDeadlines
 
   def caveats = @caveats ||= self.class.caveats([ @host.id ], now:)
 
-  # Deadlines::State's unknown, in SQL (a spec compares the two), over the findings the tab shows a deadline for: not those of Low risk
-  # and Ignorable, which on old data are no more known than the rest.
+  # Deadlines::State's unknown, in SQL (a spec compares the two), over the findings with a fix, as every count of them (Deadlines::Totals).
   def unknown_sql
     return "false" if @host.retired?
 
     reasons = caveats.fetch(@host.id, []).filter_map { |code| Deadlines::State::CAVEATS[code] }
-    moving = reasons.any? || DeadlineQueueEntry.waiting.exists?(host_id: @host.id) || !HostDeadlines.exists?(host_id: @host.id, policy_id: policy.id)
-    [ "vulnerability_findings.bucket IS NULL", ("vulnerability_findings.bucket = #{VulnerabilityTriage::BUCKETS.fetch('attention')}" if (reasons & Deadlines::State::DATA).any?),
-      "(vulnerability_findings.bucket = #{FIX} AND NOT (#{FleetFindings::OVERDUE_SQL}) AND (#{fix_unknown_sql(moving)}))" ].compact.join(" OR ")
+    moving = reasons.any? || DeadlineQueueEntry.waiting.exists?(host_id: @host.id) || !worked_out?
+    "vulnerability_findings.bucket = #{FIX} AND NOT (#{FleetFindings::OVERDUE_SQL}) AND (#{fix_unknown_sql(moving)})"
   end
 
   def fix_unknown_sql(moving)

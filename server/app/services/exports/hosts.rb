@@ -31,12 +31,12 @@ module Exports
 
     # Nothing is known to be exploited while the list of what is was never imported. "Act first" is what is known exploited too.
     EXPLOITED = [ FleetList::EXPLOITED, "act_first" ].freeze
-    def unknown? = (EXPLOITED.include?(params[:exposure]) || params[:fix] == FleetList::EXPLOITED) && never_imported?(Signals::KEV)
+    def unknown? = (EXPLOITED.include?(params[:exposure]) || params[:fix] == FleetList::EXPLOITED) && never_imported?(Signals::KEV) || FleetList.new(params).deadlines_off?
 
     # left_out: hosts that are not evaluated, or not triaged yet, and so in none of the lists a filter of findings makes.
     def gaps
       hosts = ids_of(FleetList.new(params).scope)
-      host_gaps(**last_known_gaps(hosts), left_out: findings_filter? ? unscored.where.not(id: hosts) : Host.none)
+      host_gaps(**last_known_gaps(hosts), left_out: findings_filter? ? unscored.where.not(id: hosts) : Host.none, deadline_not_known: deadline_not_known(hosts))
     end
 
     def expected_rows(_batch) = FleetList.new(params).total
@@ -53,10 +53,18 @@ module Exports
 
     private
 
-    ABOUT_THE_UNKNOWN = %w[no_exposure not_evaluated unknown].freeze
+    ABOUT_THE_UNKNOWN = %w[no_exposure not_evaluated unknown no_data].freeze
 
     # The filters that read what an evaluation found.
     ABOUT_FINDINGS = %i[exposure findings work fix deadline].freeze
+
+    # Hosts that may have an overdue finding and are not in the list of those that have: not worked out yet, or on old data. One that is
+    # not evaluated is in left_out.
+    def deadline_not_known(hosts)
+      return Host.none unless params[:deadline] == "overdue"
+
+      Evidence.active(ids_of(FleetList.new(params.merge(deadline: "unknown")).scope)).where("s.exposure_tier IS NOT NULL").where.not(id: hosts)
+    end
 
     def findings_filter? = params.slice(*ABOUT_FINDINGS).values.any? { |value| ABOUT_THE_UNKNOWN.exclude?(value) }
     def unscored = Evidence.active(ids_of(FleetList.new(params.except(*ABOUT_FINDINGS)).scope)).where("s.exposure_tier IS NULL")

@@ -12,8 +12,12 @@
 <%= render "figures", deadlines: @deadlines if policy %>
 <%= form_with url: deadline_policy_path, method: :patch, class: "deadline-form", id: "deadline_form",
       data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+  <%= hidden_field_tag :policy, @seen, id: nil %>
   <%# Enter saves, whatever button stands first. %>
   <button class="visually-hidden" type="submit" tabindex="-1" aria-hidden="true">Save</button>
+  <% if @newer %>
+    <div class="notice error" role="alert" id="changed_meanwhile"><strong>Not saved.</strong><p>Someone changed the deadlines meanwhile. This is what they are now.</p></div>
+  <% end %>
   <% problems = @refused ? @form.problems : {} %>
   <% if @refused %>
     <div class="notice error" role="alert"><strong>Not saved.</strong><p><%= @error || "Check the highlighted #{'field'.pluralize(@form.problems.size)}." %></p></div>

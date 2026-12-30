@@ -14,7 +14,7 @@ module FleetListHelper
     when :status then "Agent: #{FleetList::STATUSES.fetch(value)}"
     when :terminated then "Agent: Likely terminated"
     when :findings then "Findings: #{FleetList::FINDINGS_FILTERS.dig(value, 0)}"
-    when :deadline then "Deadline: #{FleetList::DEADLINE_FILTERS.fetch(value).downcase}"
+    when :deadline then deadline_filter_words(value)
     when :work then FleetList::WORK_FILTERS.dig(value, 0)
     when :distribution then "Distribution: #{FleetDistributions.name(value)}"
     when :baseline then "Baseline: #{FleetList::BASELINE_FILTERS.fetch(value)}"

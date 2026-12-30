@@ -23,6 +23,7 @@ module ExportsHelper
     "no_result" => [ "has no result yet, so its checks are in the file as not evaluated", "have no result yet, so their checks are in the file as not evaluated" ],
     "not_known" => [ "is not in it: whether it is affected is not known", "are not in it: whether they are affected is not known" ],
     "left_out" => [ "is not in it: it is not evaluated, so whether it matches is not known", "are not in it: they are not evaluated, so whether they match is not known" ],
+    "deadline_not_known" => [ "is not in it: whether it has overdue findings is not known", "are not in it: whether they have overdue findings is not known" ],
     "undecided" => [ "finding is not in it: whether it matches is not known", "findings are not in it: whether they match is not known" ]
   }.freeze
 

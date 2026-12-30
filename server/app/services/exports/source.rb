@@ -33,7 +33,7 @@ module Exports
     def unknown? = false
 
     # What is not known of what was asked for, read as the file ends: { code => { "count", "names" (of hosts, the first NAMED) } }. the codes of
-    # LAST_KNOWN: hosts of which the file has what was last known. not_evaluated, not_known, left_out: hosts, and undecided: findings, that
+    # LAST_KNOWN: hosts of which the file has what was last known. not_evaluated, not_known, left_out, deadline_not_known: hosts, and undecided: findings, that
     # belong in it, or may, and are not; no_result: hosts whose checks have no result (ExportsHelper::GAPS).
     def gaps = {}
 

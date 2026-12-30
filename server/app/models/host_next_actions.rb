@@ -39,7 +39,7 @@ class HostNextActions
   def to_a
     @to_a ||= if @terminated then [ Action.new(kind: :verify), Action.new(kind: :retire) ]
     else
-      [ *trouble, *NextActionOrder.sort(known, &:known_exploited?) ]
+      [ *trouble, *NextActionOrder.sort([ overdue, *known ].compact, &:known_exploited?) ]
     end
   end
 
@@ -82,9 +82,10 @@ class HostNextActions
     return [] unless known?
 
     changes = [ update, new_kernel ].compact.sort_by.with_index { |action, i| [ -action.findings, i ] }
-    [ overdue, reboot, *changes, decide ].compact
+    [ reboot, *changes, decide ].compact
   end
 
+  # Said on old data too: it could only have got worse.
   def overdue = (Action.new(kind: :overdue, count: @deadlines.overdue) if @deadlines&.on? && @deadlines.overdue.positive?)
 
   def find_update

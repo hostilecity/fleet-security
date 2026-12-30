@@ -5,6 +5,11 @@ module DeadlinesHelper
   def deadline_term(term) = term == "known_exploited" ? tag.span("Known exploited", class: "tier t4") : severity_tag(term)
   def deadline_term_name(term) = term.humanize
 
+  # A filter in use, as the host list's chip, a host's tab and an export say it: "Overdue", "Deadline not known".
+  def deadline_filter_words(value)
+    { "overdue" => "Overdue", "unknown" => "Deadline not known", FleetList::NO_DATA => "Deadline not known, no recent data" }.fetch(value)
+  end
+
   # Since when a policy is in force: "a moment ago", "today", "on 1 December".
   def deadline_set_when(time, now)
     return "a moment ago" if time > now - 5.minutes
@@ -71,7 +76,7 @@ module DeadlinesHelper
       number = number_with_delimiter(count)
       case reason
       when :start then "#{number} had their fix before we recorded when#{'. They become overdue once the last possible day has passed.' if deadlines.first_days?}"
-      when :data then safe_join([ "#{number} on ", link_to("hosts without recent data", hosts_path(deadline: "unknown")) ])
+      when :data then safe_join([ "#{number} on ", link_to("hosts without recent data", hosts_path(deadline: FleetList::NO_DATA)) ])
       when :advisories then "#{number} on hosts with old advisories"
       when :listed then "#{number} until CISA’s list is up to date"
       when :waiting then "#{number} not worked out yet"
@@ -82,8 +87,9 @@ module DeadlinesHelper
 
   # The overview's, in one line: "43 had their fix before we recorded when, 24 have no recent data".
   def deadline_reasons_line(deadlines)
-    words = { start: "had their fix before we recorded when", data: "have no recent data", advisories: "have old advisories", listed: "wait for CISA’s list", waiting: "not worked out yet" }
-    [ *deadlines.reasons.map { |reason, count| "#{number_with_delimiter(count)} #{words.fetch(reason)}" }, deadline_hosts_to_come(deadlines) ].compact.join(", ").presence
+    words = { start: [ "had their fix before we recorded when" ], data: [ "has no recent data", "have no recent data" ], advisories: [ "has old advisories", "have old advisories" ],
+              listed: [ "waits for CISA’s list", "wait for CISA’s list" ], waiting: [ "not worked out yet" ] }
+    [ *deadlines.reasons.map { |reason, count| "#{number_with_delimiter(count)} #{count == 1 ? words.fetch(reason).first : words.fetch(reason).last}" }, deadline_hosts_to_come(deadlines) ].compact.join(", ").presence
   end
 
   def deadline_hosts_to_come(deadlines)

@@ -17,6 +17,20 @@ RSpec.describe DeadlineSweepJob do
     expect { described_class.perform_now }.not_to have_enqueued_job(DeadlineJob)
   end
 
+  it "works out a host that joined since, though it has nothing to fix, within the next minute" do
+    Deadlines.set_policy!(days: { high: 30 }, actor: Audit::SYSTEM)
+    DeadlineJob.perform_now
+    joined = enrolled_host.first
+    DeadlineQueueEntry.delete_all # whatever put it there: nothing did for one without a finding
+    expect { described_class.perform_now }.to have_enqueued_job(DeadlineJob).once
+    DeadlineJob.perform_now
+    expect(HostDeadlines.exists?(host_id: joined.id)).to be(true)
+    expect { described_class.perform_now }.not_to have_enqueued_job(DeadlineJob)
+    Deadlines.turn_off!(actor: Audit::SYSTEM)
+    DeadlineJob.perform_now
+    expect { described_class.perform_now }.not_to have_enqueued_job(DeadlineJob)
+  end
+
   it "leaves what does not fit in a slice for the next minute" do
     others = Array.new(2) { enrolled_host.first }
     stub_const("DeadlineJob::SLICE_SECONDS", -1)

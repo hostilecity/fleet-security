@@ -16,6 +16,7 @@ class HostsController < ApplicationController
     @fleet = FleetList.new(params.permit(*FleetList::PARAMS))
     @layout = FleetLayout.of(current_operator)
     @hosts = @fleet.hosts
+    @deadlines = FleetDeadlines.new(now: @fleet.now) if @fleet.deadline && @fleet.deadline_policy
     # "Likely terminated" (#343): the rows' flag, the count and its warning, from one cutoff; nil while the flag is off.
     @terminated_after = LikelyTerminated.after
     @terminated_cutoff = LikelyTerminated.cutoff(now: @fleet.now, after: @terminated_after)

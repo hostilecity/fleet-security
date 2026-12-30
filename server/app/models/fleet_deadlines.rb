@@ -31,6 +31,9 @@ class FleetDeadlines
   def working? = on? && progress[:left].positive?
   def counted? = on? && !working?
 
+  # Whether some host is not worked out yet, one that came since included.
+  def unfinished? = on? && hosts_to_come.positive?
+
   def totals = @totals ||= Deadlines::Totals.load(policy, now:)
   # Hosts that came since the policy was set and have no deadlines yet: their findings are in no count.
   def hosts_to_come = progress[:hosts] - progress[:done]

@@ -30,6 +30,8 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
     sign_in_operator
   end
 
+  # What the form was drawn with.
+  def seen = { policy: DeadlinePolicy.newest&.id.to_s }
   def code = { second_factor_code: totp_code(@secret) }
   def words(selector) = page.at_css(selector)&.text&.squish
 
@@ -97,7 +99,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       expect(figures).to eq([])
       expect(words("#set_by")).to eq("Set by #{operator.display_name} a moment ago. Audit entries")
       expect(AuditEntry.where(action: Audit::Actions::DEADLINE_POLICY_SET).sole.actor_id).to eq(operator.id)
-      patch "/settings/deadlines", params: { days: } # within the five minutes
+      patch "/settings/deadlines", params: { days:, **seen } # within the five minutes
       follow_redirect!
       expect(page.text).to include("Nothing was different, so nothing was changed.")
     end
@@ -111,12 +113,32 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       end
     end
 
+    it "refuses to save or turn off over another operator's change, and shows it" do
+      policy({ high: 30 })
+      get "/settings/deadlines"
+      drawn = page.at_css("#deadline_form input[name=policy]")["value"]
+      policy({ high: 7 })
+      patch "/settings/deadlines", params: { days: { high: "31" }, policy: drawn, **code }
+      expect(response).to have_http_status(:conflict)
+      expect([ words("#changed_meanwhile"), page.at_css("#days_high")["value"], page.at_css("#deadline_form input[name=policy]")["value"] ])
+        .to eq([ "Not saved.Someone changed the deadlines meanwhile. This is what they are now.", "7", DeadlinePolicy.newest.id.to_s ])
+      post "/settings/deadlines/turn-off", params: { policy: drawn }
+      expect(response).to have_http_status(:conflict)
+      patch "/settings/deadlines", params: { days: { high: "31" } } # no word of what it replaces
+      expect(response).to have_http_status(:conflict)
+      expect(DeadlinePolicy.current.days).to eq("high" => 7)
+      patch "/settings/deadlines", params: { days: { high: "31" }, tag_days: { web: { high: "" } }, policy: drawn, add: "prod" } # keeps what it was drawn with
+      expect(page.at_css("#deadline_form input[name=policy]")["value"]).to eq(drawn)
+      patch "/settings/deadlines", params: { days: { high: "31" }, **seen }
+      expect(DeadlinePolicy.current.days).to eq("high" => 31)
+    end
+
     it "says what is wrong beside each field, and keeps what was typed" do
-      patch "/settings/deadlines", params: { days: { critical: "15", high: "soon", medium: "400" }, tag_days: { web: { critical: "15", high: "7" } }, **code }
+      patch "/settings/deadlines", params: { days: { critical: "15", high: "1_5", medium: "400" }, tag_days: { web: { critical: "15", high: "7" } }, **code }
       expect(response).to have_http_status(:unprocessable_content)
       expect(page.css(".days-table .error-text").to_h { |error| [ error["id"], error.text ] })
         .to eq("days_high_error" => "A whole number from 1 to 365", "days_medium_error" => "A whole number from 1 to 365", "days_web_critical_error" => "Fewer than 15, the days of every host")
-      expect(page.css(".days-table [aria-invalid=true]").map { |input| input["value"] }).to match_array(%w[15 soon 400])
+      expect(page.css(".days-table [aria-invalid=true]").map { |input| input["value"] }).to match_array(%w[15 1_5 400])
       patch "/settings/deadlines", params: { days: { critical: "" } }
       expect(response).to have_http_status(:unprocessable_content)
       expect(words(".notice.error")).to eq("Not saved.Give the days for at least one finding.")
@@ -159,7 +181,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       policy
       get "/settings/deadlines/turn-off"
       expect(response).to have_http_status(:ok)
-      post "/settings/deadlines/turn-off", params: code
+      post "/settings/deadlines/turn-off", params: { policy: page.at_css("input[name=policy]")["value"], **code }
       follow_redirect!
       expect(page.text).to include("Deadlines are off.")
       expect(words("#deadline_form > .actions > .btn")).to eq("Turn on")
@@ -210,7 +232,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       get "/settings/deadlines"
       expect(figures.last.drop(1)).to eq([ "6", "1 had their fix before we recorded when. They become overdue once the last possible day has passed.", "2 on hosts without recent data", "1 on hosts with old advisories", "1 until CISA’s list is up to date", "1 not worked out yet" ])
       get "/"
-      expect(words("#deadlines dd.small")).to eq("1 had their fix before we recorded when, 2 have no recent data, 1 have old advisories, 1 wait for CISA’s list, 1 not worked out yet")
+      expect(words("#deadlines dd.small")).to eq("1 had their fix before we recorded when, 2 have no recent data, 1 has old advisories, 1 waits for CISA’s list, 1 not worked out yet")
     end
   end
 
@@ -258,15 +280,15 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
   end
 
   describe "the host list" do
-    it "filters by what is overdue and by what is not known, says how many, and ignores the filter while there are no deadlines" do
+    it "filters by what is overdue and by what is not known, and says how many" do
       other = debian_host(name: "Web 2", packages: [ [ "curl", "8.14.1-2", "curl" ] ])
       advisories(other)
-      get "/hosts", params: { deadline: "overdue" }
-      expect([ fleet_names.size, page.at_css("#filters select[name=deadline]"), fleet_chips ]).to eq([ 2, nil, [] ])
+      get "/hosts"
+      expect([ fleet_names.size, page.at_css("#filters select[name=deadline]"), page.at_css("#deadlines_off") ]).to eq([ 2, nil, nil ])
       policy
       later(start + 31.days)
       get "/hosts", params: { deadline: "overdue" }
-      expect([ fleet_names, fleet_chips, words(".fleet .c-work .tag.crit") ]).to eq([ [ "Web 1" ], [ "Deadline: overdue" ], "1 overdue" ])
+      expect([ fleet_names, fleet_chips, words(".fleet .c-work .tag.crit") ]).to eq([ [ "Web 1" ], [ "Overdue" ], "1 overdue" ])
       expect(page.css("#filters select[name=deadline] option").map(&:text)).to eq([ "Any", "Overdue", "Not known" ])
       get "/hosts", params: { deadline: "unknown" }
       expect(fleet_names).to eq([ "Web 2" ]) # its report is a month old
@@ -280,10 +302,71 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       expect([ fleet_names, words(".fleet .c-work .tag.crit") ]).to eq([ [ "Web 1" ], "1 overdue" ])
     end
 
-    it "keeps the filter in a saved view while there are no deadlines, and gives an export the same words" do
-      expect(FleetList.new(deadline: "overdue").view_query).to eq("deadline=overdue")
+    it "says that deadlines are off to a saved view of them, and lists no host as if it were overdue" do
+      view = SavedView.save_for(operator, page: "hosts", name: "Late", query: "deadline=overdue")
+      get "/hosts", params: view.list_params
+      expect([ fleet_names, fleet_chips, words("#deadlines_off") ]).to eq([ [], [ "Overdue" ], "Deadlines are turned off in Settings, so this list is empty." ])
+      expect(page.text).not_to include("No hosts match")
+      expect { Exports.request!(kind: "hosts", file_format: "csv", filters: { "deadline" => "overdue" }, operator:) }.to raise_error(Exports::Refused, "unknown")
       policy
-      expect(Exports::Hosts.new({ "deadline" => "unknown" }).conditions).to eq([ "Deadline: not known" ])
+      expect(Exports::Hosts.new({ "deadline" => "unknown" }).conditions).to eq([ "Deadline not known" ])
+    end
+
+    it "says how far it is while hosts are worked out, never that none is overdue, and an export says who is missing" do
+      others = Array.new(2) { |i| debian_host(name: "Web #{i + 2}", packages:) }
+      advisories(*others)
+      go(start + 2.days)
+      [ host, *others ].each { |each| report_packages(each, packages) }
+      Deadlines.set_policy!(days: { high: 1 }, actor: operator)
+      get "/hosts", params: { deadline: "overdue" }
+      expect([ fleet_names, words("#deadlines_working") ]).to eq([ [], "Working out the deadlines.0 of 3 hosts done." ])
+      expect(page.text).not_to include("No hosts match")
+      Deadlines::Sync.next_batch!(1)
+      get "/hosts", params: { deadline: "overdue" }
+      expect([ fleet_names, words("#deadlines_working") ]).to eq([ [ "Web 1" ], "Working out the deadlines.1 of 3 hosts done." ])
+      get "/"
+      expect([ page.at_css("#next_overdue"), words("#deadlines_working") ]).to eq([ nil, "Working out the deadlines.1 of 3 hosts done." ]) # one host's count is not the fleet's
+      gaps = Exports::Hosts.new({ "deadline" => "overdue" }).gaps
+      expect(gaps["deadline_not_known"]).to include("count" => 2, "names" => [ "Web 2", "Web 3" ])
+      expect(Exports::Hosts.incomplete?(gaps)).to be(true)
+      Deadlines.work!
+      get "/hosts", params: { deadline: "overdue" }
+      expect([ fleet_names.size, page.at_css("#deadlines_working") ]).to eq([ 3, nil ])
+      expect(Exports::Hosts.new({ "deadline" => "overdue" }).gaps).not_to have_key("deadline_not_known")
+    end
+
+    it "names a host that came since beside an empty list" do
+      policy
+      go(start + 1.minute)
+      debian_host(name: "Web 2", packages:)
+      get "/hosts", params: { deadline: "overdue" }
+      expect([ words("#deadlines_to_come"), page.text.include?("No hosts match") ]).to eq([ "1 new host not worked out yet", false ])
+    end
+
+    it "lists only the hosts without recent data behind their count" do
+      other = debian_host(name: "Web 2", packages:)
+      advisories(other)
+      VulnerabilityFinding.where(host_id: other.id).update_all(fix_since: nil)
+      policy
+      go(start + 5.days)
+      report_packages(other, packages)
+      get "/settings/deadlines"
+      link = page.at_css("#not_known a")
+      expect(link.text).to eq("hosts without recent data")
+      get link["href"]
+      expect([ fleet_names, fleet_chips ]).to eq([ [ "Web 1" ], [ "Deadline not known, no recent data" ] ])
+      expect(page.css("#filters select[name=deadline] option[selected]").map(&:text)).to eq([ "Not known, no recent data" ])
+      get "/hosts", params: { deadline: "unknown" }
+      expect([ fleet_names, page.css("#filters select[name=deadline] option").size ]).to contain_exactly(contain_exactly("Web 1", "Web 2"), 3)
+    end
+
+    it "counts no overdue finding by a policy that is not in force any more" do
+      advisories
+      policy({ high: 1 })
+      later(start + 2.days)
+      expect(FleetList.new.overdue).to eq(host.id => 1)
+      Deadlines.set_policy!(days: { high: 300 }, actor: operator)
+      expect(FleetList.new.overdue).to eq({})
     end
   end
 
@@ -311,7 +394,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       expect([ words("#overdue_link"), page.at_css("#fix_deadlines") ]).to eq([ "1 overdue", nil ])
       get page.at_css("#overdue_link")["href"]
       expect(page.css("#fix_list tr.pkg-group").size).to eq(1)
-      expect(words("#applied_filters")).to eq("Showing open findings, deadline overdue. Clear")
+      expect(words("#applied_filters")).to eq("Showing open findings, overdue. Clear")
       get "/hosts/#{host.id}"
       expect([ words("#next_overdue .what"), page.at_css("#next_overdue a")["href"], page.css("#next li").first["id"] ])
         .to eq([ "Fix 1 overdue finding", "/hosts/#{host.id}/vulnerabilities?deadline=overdue#fix", "next_overdue" ])
@@ -341,6 +424,28 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       Deadlines.set_policy!(days: { high: 1 }, actor: operator)
       get "/hosts/#{host.id}/vulnerabilities"
       expect([ due("openssl"), page.at_css("#overdue_link"), page.at_css("#fix_deadlines") ]).to eq([ [ "Not known", "Not worked out yet" ], nil, nil ])
+      get "/hosts/#{host.id}/vulnerabilities", params: { deadline: "overdue" }
+      expect([ words("#deadlines_working"), page.at_css("#no_match"), page.at_css("#fix_none"), page.at_css("#export_host_findings") ]).to eq([ "Working out the deadlines.0 of 1 host done.", nil, nil, nil ])
+      filters = { "host_id" => host.id.to_s, "deadline" => "overdue" }
+      expect([ Exports::HostFindings.new(filters).unknown?, Exports::HostFindings.new(filters.merge("deadline" => "unknown")).unknown? ]).to eq([ true, false ])
+      Deadlines.turn_off!(actor: operator)
+      expect(Exports::HostFindings.new(filters).unknown?).to be(true)
+    end
+
+    it "has overdue findings under Do next of a host that is not evaluated now, as the overview does" do
+      advisories
+      policy({ high: 1 })
+      later(start + 2.days)
+      HostVulnerabilityEvaluation.where(host_id: host.id).update_all(state: "not_evaluated", reason: "no_advisory_data")
+      HostComplianceSummary.where(host_id: host.id).update_all(vuln_evaluated: false, exposure_tier: nil)
+      get "/hosts/#{host.id}"
+      expect([ words("#next_overdue .what"), words("#next_caveats") ]).to match([ "Fix 1 overdue finding", /\AIts vulnerabilities are not known/ ])
+    end
+
+    it "puts overdue findings after a known exploited flaw and before a reboot" do
+      action = Data.define(:kind, :exploited)
+      kinds = %i[data silent decide new_kernel update reboot overdue].map { |kind| action.new(kind:, exploited: false) } + [ action.new(kind: :decide, exploited: true) ]
+      expect(NextActionOrder.sort(kinds, &:exploited).map(&:kind)).to eq(%i[decide overdue reboot new_kernel update decide silent data])
     end
 
     it "has the words of every reason, and of a fix in Ubuntu Pro alone" do
@@ -368,7 +473,9 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       policy
       later(start + 31.days)
       export = Exports::HostFindings.new({ "host_id" => host.id.to_s, "deadline" => "overdue" })
-      expect([ export.conditions, export.batch(nil).rows.size ]).to eq([ [ "Deadline: overdue" ], 1 ])
+      expect([ export.conditions, export.batch(nil).rows.size, export.gaps ]).to eq([ [ "Overdue" ], 1, {} ])
+      FindingDeadline.open.where(due_at: Time.current..).update_all(start_exact: false) # curl's may be overdue
+      expect(Exports::HostFindings.new({ "host_id" => host.id.to_s, "deadline" => "overdue" }).gaps["undecided"]).to eq("count" => 1)
       get "/hosts/#{host.id}/vulnerabilities/package", params: { package: "openssl", state: "open", deadline: "unknown" }
       expect(page.text).not_to include("DEBIAN-CVE-2026-92001")
     end
@@ -385,6 +492,10 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       get "/cves/CVE-2026-92001"
       expect(page.css("#affected_hosts .c-due").map { |cell| cell.xpath(".//text()").map(&:text) }).to eq([ [ "In 29 days", "1 January 2027" ], [ "Overdue", "1 day, since 2 December" ] ])
       expect(words("#affected")).to end_with("Both have a fix waiting, 1 is overdue")
+      cve = FleetCve.new("CVE-2026-92001")
+      expect(CveDeadlines.new(cve, []).overdue).to eq(1)
+      Host.where(id: other.id).update_all(enrollment_state: "revoked") # no host of the answer any more
+      expect(CveDeadlines.new(cve, []).overdue).to eq(0)
       helper = ApplicationController.helpers
       policy_of = ->(overdue) { instance_double(CveDeadlines, on?: true, overdue:) }
       expect([ helper.cve_overdue_words(policy_of.(1), 1), helper.cve_overdue_words(policy_of.(2), 3), helper.cve_overdue_words(policy_of.(0), 3) ]).to eq([ ", overdue", ", 2 are overdue", nil ])

@@ -63,6 +63,9 @@ module Deadlines
     # The hosts with a deadline that is not known: those behind unknown and hosts_unknown.
     UNKNOWN_HOSTS = "#{HOSTS} SELECT host_id FROM hosts WHERE reason IS NOT NULL OR start_unknown + due_open + none_open + late > 0".freeze
 
+    # The hosts with findings counted under host_not_evaluated and package_report_old.
+    NO_DATA_HOSTS = "#{HOSTS} SELECT host_id FROM hosts WHERE reason IN (2, 3) AND due + start_unknown + none_open - late_due - late_start > 0".freeze
+
     # A count each; because: { reason => how many of unknown }, every reason of State::UNKNOWN. stale: a source the deadlines
     # depend on is old or missing for some host.
     Result = Data.define(*COUNTS, :because, :stale) do

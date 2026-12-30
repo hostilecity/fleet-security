@@ -19,6 +19,9 @@
 module Deadlines
   # A problem with the policy given, in words for whoever typed it.
   class Invalid < StandardError; end
+  # The policy is not the one that was to be replaced: somebody changed it since.
+  class Changed < StandardError; end
+  ANY = Object.new.freeze
 
   # One batch or change of the policy at a time (ADR 0031 lists the locks).
   LOCK_KEY = [ 551, 1 ].freeze
@@ -33,16 +36,17 @@ module Deadlines
 
   # Puts a policy in force, audited. days: { "critical" => 15 }; tag_days: { "prod" => { "critical" => 7 } }. Every host is
   # worked out again in the background; until then its deadlines are not known. Returns it, or nil when it is the one in force.
-  def set_policy!(days:, actor:, tag_days: {})
+  # replacing: the id of the newest policy as whoever changes it saw it, nil for none; raises Changed when there is another by now.
+  def set_policy!(days:, actor:, tag_days: {}, replacing: ANY)
     days = valid_days!(days)
     tag_days = valid_tag_days!(tag_days, days)
     raise Invalid, "give the days for at least one of #{DeadlinePolicy::TERMS.join(', ')}" if days.empty? && tag_days.empty?
 
-    record!({ active: true, days:, tag_days: }, Audit::Actions::DEADLINE_POLICY_SET, actor)
+    record!({ active: true, days:, tag_days: }, Audit::Actions::DEADLINE_POLICY_SET, actor, replacing)
   end
 
   # Ends every deadline. Returns whether there was a policy.
-  def turn_off!(actor:) = !record!({ active: false, days: {}, tag_days: {} }, Audit::Actions::DEADLINE_POLICY_TURNED_OFF, actor).nil?
+  def turn_off!(actor:, replacing: ANY) = !record!({ active: false, days: {}, tag_days: {} }, Audit::Actions::DEADLINE_POLICY_TURNED_OFF, actor, replacing).nil?
 
   # Whether DeadlineJob has something to do: two index probes.
   def due?(now: Time.current)
@@ -67,6 +71,16 @@ module Deadlines
     SQL
   end
 
+  # The hosts that have no counts yet and are in no queue: one that joined since the policy, or came back, with nothing that a trigger
+  # looks at. Without a policy there are none.
+  def queue_missing!
+    connection.exec_update(<<~SQL.squish, "Deadlines missing")
+      INSERT INTO deadline_queue (host_id)
+      SELECT h.id FROM hosts h WHERE h.enrollment_state <> 'retired' AND COALESCE((SELECT p.active FROM deadline_policies p ORDER BY p.id DESC LIMIT 1), false)
+         AND NOT EXISTS (SELECT 1 FROM host_deadlines d WHERE d.host_id = h.id) AND NOT EXISTS (SELECT 1 FROM deadline_queue q WHERE q.host_id = h.id)
+    SQL
+  end
+
   # Every host again, as a routine look (kind 0): a new policy, and once a day, so that nothing a trigger could not see stays wrong for longer.
   def queue_fleet! = connection.exec_update(ENQUEUE_FLEET, "Deadlines queue fleet")
 
@@ -80,11 +94,12 @@ module Deadlines
 
   def connection = ApplicationRecord.connection
 
-  def record!(attributes, action, actor)
+  def record!(attributes, action, actor, replacing)
     DeadlinePolicy.transaction do
       connection.execute(LOCK) # one change at a time, and none in the middle of a batch
       before = DeadlinePolicy.newest
       return nil if before ? before.slice(*attributes.keys).symbolize_keys == attributes : !attributes[:active]
+      raise Changed unless replacing.equal?(ANY) || replacing == before&.id
 
       policy = DeadlinePolicy.create!(**attributes, created_by: (actor if actor.is_a?(Operator)))
       Audit.record(actor:, action:, target: policy, changes: { "days" => [ before&.days || {}, policy.days ], "tag_days" => [ before&.tag_days || {}, policy.tag_days ] })
