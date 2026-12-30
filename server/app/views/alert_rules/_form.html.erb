@@ -1,7 +1,7 @@
 <%# The rule form with what arrives beside it. Turbo is off: "Send test" answers with this page, which is no redirect. %>
 <%# locals: (form:, url:, save:, problems:) %>
 <% errors = alert_problems(problems) %>
-<% first = %i[name kinds tags min_severity destination].find { |field| errors[field] } %>
+<% first = %i[name kinds tags min_severity destination digest].find { |field| errors[field] } %>
 <% invalid = ->(field, id, *others) { { "aria-invalid": ("true" if errors[field]), "aria-describedby": [ ("#{id}_error" if errors[field]), *others ].compact.join(" ").presence, autofocus: first == field } } %>
 <% if errors.any? %>
   <%= tag.div class: "notice error", role: "alert", id: "rule_problems" do %><strong>Nothing was saved.</strong><p><%= errors[:base] || "#{errors.one? ? 'There is a problem' : "There are #{errors.size} problems"} below." %></p><% end %>
@@ -30,6 +30,13 @@
     <div class="field<%= " invalid" if errors[:destination] %>"><label for="destination">Send to</label>
       <%= select_tag :destination, options_for_select(@destinations.map { |d| [ "#{d.name}#{' (paused)' if d.paused_at}", d.id ] }, form.destination_id), required: true, **invalid.(:destination, "destination") %>
       <% if errors[:destination] %><p class="error-text" id="destination_error"><%= errors[:destination] %></p><% end %></div>
+    <div class="pair when-to-send">
+      <div class="field<%= " invalid" if errors[:digest] %>"><label for="digest_hour">When to send</label>
+        <%= select_tag :digest_hour, alert_send_options(form), **invalid.(:digest, "digest") %>
+        <% if errors[:digest] %><p class="error-text" id="digest_error"><%= errors[:digest] %></p><% end %></div>
+      <div class="field zone"><label for="time_zone">Time zone</label>
+        <%= select_tag :time_zone, options_for_select(AlertRule.time_zones, form.time_zone) %></div>
+    </div>
     <div class="actions"><button class="btn" type="submit"><%= save %></button><button class="btn quiet" type="submit" name="send_test" value="1" formnovalidate>Send test</button><%= link_to "Cancel", alerts_path, class: "btn quiet" %></div>
   <% end %>
   <%# One message a ticked kind, shown by the stylesheet, so it follows the form without a script. %>
@@ -37,6 +44,7 @@
     <% AlertsHelper::PREVIEWS.each_with_index do |(_, (title, line)), index| %>
       <div class="message for-<%= index %>"><strong><%= title %></strong><span><%= line %></span><span class="muted">With a link to Fleet Security</span></div>
     <% end %>
-    <p class="small muted">Examples. What changes within <%= Alerts::Dispatch::WINDOW.in_minutes.to_i %> minutes arrives as one message.</p>
+    <p class="small muted at-once">Examples. What changes within <%= Alerts::Dispatch::WINDOW.in_minutes.to_i %> minutes arrives as one message.</p>
+    <p class="small muted once-a-day">Examples. Everything since the last time arrives as one message. On a day without any, nothing is sent.</p>
   </aside>
 </div>

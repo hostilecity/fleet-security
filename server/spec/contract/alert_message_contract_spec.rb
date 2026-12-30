@@ -19,7 +19,7 @@ RSpec.describe "Alert message contract" do # rubocop:disable RSpec/DescribeClass
 
   it "has a valid example for every kind" do
     examples = dir.glob("examples/*.json").to_h { |path| [ path.basename(".json").to_s, JSON.parse(path.read) ] }
-    expect(examples.keys).to match_array(Alerts::KINDS.keys + [ Alerts::TEST ])
+    expect(examples.keys).to match_array(Alerts::KINDS.keys + [ Alerts::TEST, Alerts::DIGEST ])
     expect(schema.value.dig("properties", "kind", "enum")).to match_array(examples.keys)
     examples.each do |kind, message|
       expect(errors(message)).to be_empty, kind
@@ -43,8 +43,9 @@ RSpec.describe "Alert message contract" do # rubocop:disable RSpec/DescribeClass
       Alerts.record!(Alerts::ROLLOUT_HALTED, [ { subject: 7, details: { cause: "stopped", version: "0.9.0" } } ])
       Alerts.record!(Alerts::JOB_FAILED, [ { subject: "KevRefreshJob", details: { failed_at: at, error_class: "RuntimeError" } } ])
     end
+    alert_rule(digest_hour: 7, digest_time_zone: "UTC", next_digest_at: Time.current)
     messages = dispatched_alerts
-    expect(messages.pluck("kind")).to match_array(Alerts::KINDS.keys)
+    expect(messages.pluck("kind")).to match_array(Alerts::KINDS.keys + [ Alerts::DIGEST ])
     messages << JSON.parse(Alerts::Message.body(uid: SecureRandom.uuid, content: Alerts::Message.test_content, rule: nil, now: Time.current))
     messages.each do |message|
       expect(errors(message)).to be_empty, message["kind"]

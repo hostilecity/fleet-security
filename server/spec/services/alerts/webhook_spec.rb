@@ -153,6 +153,16 @@ RSpec.describe Alerts::Webhook do
       expect(post("https://hooks.example.lan:#{tcp.addr[1]}/").error).to eq("the connection failed (ECONNREFUSED)")
     end
 
+    # Second review of #662.
+    it "says that it may have arrived only where the message was sent and nothing was answered" do
+      serve(->(socket) { socket.close })
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/").error).to eq("the connection failed (EOFError); it may still have arrived")
+      @server.kill
+      stub_const("Alerts::Webhook::DEADLINE", 1)
+      @server = Thread.new { tcp.accept && sleep(5) } # no TLS, so no message
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/").error).to eq("no answer within 1 seconds")
+    end
+
     it "reads at most 64 KB of the answer, and gives up on one that never ends" do
       serve(->(socket) { socket.write("HTTP/1.1 200 OK\r\n\r\n") && loop { socket.write("x" * 16_384) } })
       expect(post("https://hooks.example.lan:#{tcp.addr[1]}/")).to have_attributes(code: 200, error: nil)
@@ -160,7 +170,7 @@ RSpec.describe Alerts::Webhook do
       @server.kill
       serve(->(socket) { loop { socket.write("X") && sleep(0.05) } })
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/").error).to eq("no answer within 1 seconds")
+      expect(post("https://hooks.example.lan:#{tcp.addr[1]}/").error).to eq("no answer within 1 seconds; it may still have arrived")
       expect(Process.clock_gettime(Process::CLOCK_MONOTONIC) - started).to be < 4
     end
   end

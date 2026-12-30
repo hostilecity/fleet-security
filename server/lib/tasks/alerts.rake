@@ -3,11 +3,11 @@
 # pages will ask for it (ALERT-UI). A signing secret is printed once, to standard output only.
 # Rake files load before the app, so the descriptions name the kinds and severities as text; the service checks them.
 namespace :alerts do
-  desc "Add a webhook and print its signing secret once: NAME=\"Chat relay\" URL=https://hooks.example.com/fleet"
+  desc "Add a destination; a webhook's signing secret is printed once: NAME=\"Chat relay\" URL=https://hooks.example.com/fleet [CHANNEL=webhook|slack|teams], or CHANNEL=email EMAIL=ops@example.com"
   task create_destination: :environment do
-    issued = AlertsTask.setup { Alerts::Setup.create_destination!(name: AlertsTask.need("NAME"), url: AlertsTask.need("URL"), actor: Audit::SYSTEM) }
+    issued = AlertsTask.setup { Alerts::Setup.create_destination!(name: AlertsTask.need("NAME"), **AlertsTask.place, actor: Audit::SYSTEM) }
     puts "Created destination #{issued.record.id}, #{issued.record.name} (#{issued.record.address})."
-    AlertsTask.print_secret(issued)
+    AlertsTask.print_secret(issued) if issued.secret
     puts "Send a test with: bin/rails alerts:test DESTINATION=#{issued.record.id}"
   end
 
@@ -18,11 +18,11 @@ namespace :alerts do
     AlertsTask.print_secret(issued)
   end
 
-  desc "Add a rule: NAME=\"Exploited\" DESTINATION=1 KINDS=all|vulnerability.known_exploited,host.offline,cis.failed,advisory_data.stale,rollout.halted,job.failed [TAGS=prod,web] [MIN_SEVERITY=low|medium|high|critical]"
+  desc "Add a rule: NAME=\"Exploited\" DESTINATION=1 KINDS=all|vulnerability.known_exploited,host.offline,cis.failed,advisory_data.stale,rollout.halted,job.failed [TAGS=prod,web] [MIN_SEVERITY=low|medium|high|critical] [DAILY_AT=8 TIME_ZONE=Europe/Berlin]"
   task create_rule: :environment do
     rule = AlertsTask.setup do
       Alerts::Setup.create_rule!(name: AlertsTask.need("NAME"), destination: AlertsTask.destination!, kinds: AlertsTask.list("KINDS"), tags: AlertsTask.list("TAGS"),
-                                 min_severity: ENV["MIN_SEVERITY"].presence || "low", actor: Audit::SYSTEM)
+                                 min_severity: ENV["MIN_SEVERITY"].presence || "low", digest_hour: ENV["DAILY_AT"].presence, time_zone: ENV["TIME_ZONE"].presence || "UTC", actor: Audit::SYSTEM)
     end
     puts "Created rule #{rule.id}: #{AlertsTask.words(rule)}."
   end
@@ -31,7 +31,7 @@ namespace :alerts do
   task list: :environment do
     destinations = AlertDestination.order(:id).to_a
     puts destinations.any? ? "Destinations:" : "No destinations. Add one with bin/rails alerts:create_destination."
-    destinations.each { |d| puts "  #{d.id}  #{d.name} (#{d.address})#{', paused' if d.paused_at}, last tried #{d.last_attempt_at&.utc&.iso8601 || 'never'}" }
+    destinations.each { |d| puts "  #{d.id}  #{d.name} (#{d.channel}, #{d.address})#{', paused' if d.paused_at}, last tried #{d.last_attempt_at&.utc&.iso8601 || 'never'}" }
     rules = AlertRule.includes(:alert_destination).order(:id).to_a
     puts rules.any? ? "Rules:" : "No rules, so no alert is raised. Add one with bin/rails alerts:create_rule."
     rules.each { |rule| puts "  #{rule.id}  #{AlertsTask.words(rule)}#{', paused' if rule.paused_at}" }
@@ -54,7 +54,7 @@ namespace :alerts do
   task test: :environment do
     delivery = Alerts::Setup.test!(AlertsTask.destination!, actor: Audit::SYSTEM)
     abort "Not delivered: #{delivery.error}." unless delivery.state == "delivered"
-    puts "Delivered: HTTP #{delivery.response_code}, delivery id #{delivery.uid}."
+    puts "Delivered: #{AlertsTask.answer(delivery)}, delivery id #{delivery.uid}."
   end
 
   desc "List the newest deliveries: [DESTINATION=1] [STATE=pending|sending|delivered|failed] [LIMIT=20]"
@@ -77,6 +77,12 @@ module AlertsTask
   def list(name) = ENV.fetch(name, "").split(",").map(&:strip).compact_blank
 
   def limit = ENV["LIMIT"].present? ? Integer(ENV["LIMIT"], 10, exception: false)&.clamp(1, 1_000) || abort("LIMIT must be a whole number.") : 20
+
+  # What Alerts::Setup takes: the channel, and its URL or email address.
+  def place
+    channel = ENV["CHANNEL"].presence || "webhook"
+    { channel:, url: need(channel == "email" ? "EMAIL" : "URL") }
+  end
 
   def setup
     yield
@@ -108,11 +114,14 @@ module AlertsTask
   def words(rule)
     kinds = rule.kinds.sort == Alerts::KINDS.keys.sort ? "every kind" : rule.kinds.join(", ")
     tags = rule.tags.any? ? ", hosts tagged #{rule.tags.join(' or ')}" : ""
-    "#{rule.name}: #{kinds}#{tags}, #{Alerts::SEVERITIES.key(rule.min_severity)} or worse, to #{rule.alert_destination.name}"
+    "#{rule.name}: #{kinds}#{tags}, #{Alerts::SEVERITIES.key(rule.min_severity)} or worse, to #{rule.alert_destination.name}#{", once a day at #{format("%02d:00", rule.digest_hour)} #{rule.digest_time_zone}" if rule.digest?}"
   end
 
+  # A mail server says only that it took the message.
+  def answer(delivery) = delivery.alert_destination.email? ? "the mail server took it (#{delivery.response_code})" : "HTTP #{delivery.response_code}"
+
   def line(delivery)
-    result = delivery.error || (delivery.response_code && "HTTP #{delivery.response_code}")
+    result = delivery.error || (delivery.response_code && answer(delivery))
     again = "next try #{delivery.next_attempt_at.utc.iso8601}" if delivery.state == "pending"
     [ delivery.created_at.utc.iso8601, delivery.uid, delivery.kind, "to #{delivery.alert_destination.name}", delivery.state, "tries #{delivery.attempts}", result, again ].compact.join("  ")
   end

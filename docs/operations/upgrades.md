@@ -122,6 +122,10 @@ docker exec -i fleet-cmdb bin/rails runner 'CisRule.with_write_lock { CisRule.wh
 - **No existing credential gains a scope.** One with `hosts:read` can now also list the fleet (`GET /hosts?all=true`); it could already read each host by its id.
 - **Rolling back.** The older code ignores all of it: leave it. A credential with one of the new scopes keeps working for its other scopes, but the older code cannot replace it.
 
+## Alerts to Slack, Teams and email (#549)
+
+**No step.** Migration `20261229549001` adds columns to `alert_destinations` and `alert_rules` and the small table `alert_digest_entries`. **Rolling back:** delete Slack, Teams and email destinations and make daily rules send at once first. The older code cannot send to the former, and sends the latter's alerts at once.
+
 ## Alerts in the dashboard (#548)
 
 **No step.** Migrations `20261228548001` and `20261228548002` add two empty columns and a small index to `alert_deliveries`. **Rolling back:** the older code ignores them.

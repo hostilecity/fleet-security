@@ -53,5 +53,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0045](0045-metrics-and-openapi.md) | Prometheus metrics at `/metrics` on the private hostname, for a service credential with `metrics:read`; an OpenAPI document generated from the operator API (proposed; extends 0033) | #580 |
 | [0047](0047-exports-in-the-database.md) | Exports are made by a job and kept in the database for a day, as slices of one gzip file, for the operator who asked (proposed) | #556 |
 | [0049](0049-self-hosted-install.md) | Install the server anywhere with Docker Compose from signed, published images, with a given certificate or an internal authority; no apt repository for the agent; offline bundles signed by each organisation (accepted by the owner 2026-12-28) | #581 |
+| [0050](0050-alert-channels.md) | Alerts to Slack, Microsoft Teams and email, each formatted from the webhook's payload with names where the channel reads no markup; email through one mail server set in the environment; rules can send once a day (proposed; extends 0042) | #549 |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.

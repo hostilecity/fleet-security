@@ -12,4 +12,12 @@ module FleetDemo
       ::Alerts::Webhook::Result.new(code: 200, error: nil, unreachable: false)
     end
   end
+
+  # Likewise in place of the mail server (ALERT-CHANNELS #549): no email leaves the machine.
+  module MailServer
+    def post(**)
+      sleep Receivers::SECONDS
+      ::Alerts::Webhook::Result.new(code: 250, error: nil, unreachable: false)
+    end
+  end
 end

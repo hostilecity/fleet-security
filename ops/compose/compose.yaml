@@ -40,6 +40,7 @@ x-server-settings: &server-settings
   SECRET_KEY_BASE_FILE: /run/secrets/secret_key_base
   FLEET_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
   GOOGLE_CLIENT_SECRET_FILE: /run/secrets/google_client_secret
+  FLEET_SMTP_PASSWORD_FILE: ${FLEET_SMTP_PASSWORD_FILE?start the server with ./fleet up} # empty when there is none
 
 x-certificate-settings: &certificate-settings
   FLEET_TLS_CERT_FILE: /run/secrets/tls_certificate
@@ -51,7 +52,7 @@ services:
     <<: *server
     environment:
       <<: [*server-settings, *certificate-settings]
-    secrets: [secret_key_base, encryption_key, google_client_secret, database_password, database_ca, tls_certificate, tls_key]
+    secrets: [secret_key_base, encryption_key, google_client_secret, smtp_password, database_password, database_ca, tls_certificate, tls_key]
     ports:
       - target: 3443
         published: "443"
@@ -74,7 +75,7 @@ services:
     command: ["./bin/jobs"]
     environment:
       <<: *server-settings
-    secrets: [secret_key_base, encryption_key, google_client_secret, database_password, database_ca]
+    secrets: [secret_key_base, encryption_key, google_client_secret, smtp_password, database_password, database_ca]
     mem_limit: 1536m
     memswap_limit: 1536m
     depends_on:
@@ -124,7 +125,7 @@ services:
     entrypoint: ["./bin/docker-entrypoint", "./bin/rails", "encryption:check"]
     environment:
       <<: *server-settings
-    secrets: [secret_key_base, encryption_key, google_client_secret, database_password, database_ca]
+    secrets: [secret_key_base, encryption_key, google_client_secret, smtp_password, database_password, database_ca]
 
   database-check:
     <<: *hardening
@@ -152,6 +153,7 @@ secrets:
   secret_key_base: { file: secrets/secret_key_base }
   encryption_key: { file: secrets/encryption_key }
   google_client_secret: { file: secrets/google_client_secret }
+  smtp_password: { file: secrets/smtp_password } # empty unless alerts go by email through a mail server that asks for one
   database_password: { file: secrets/database_password }
   database_ca: { file: secrets/database_ca.pem }
   tls_certificate: { file: secrets/tls_certificate.pem }

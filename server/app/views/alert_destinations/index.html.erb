@@ -3,7 +3,7 @@
   <div class="actions"><%= link_to safe_join([ icon(:plus), "Add destination" ]), new_alert_destination_path, class: "btn" %></div></div>
 <%= render "alert_rules/tabs" %>
 <% if @destinations.empty? %>
-  <div class="empty" id="no_destinations"><p><strong>No destinations.</strong></p><p>Add the address of a tool that takes webhooks, such as a chat relay or an on-call service.</p></div>
+  <div class="empty" id="no_destinations"><p><strong>No destinations.</strong></p><p>Add a Slack or Microsoft Teams channel, an email address, or a tool that takes webhooks.</p></div>
 <% else %>
   <div class="table-wrap" role="region" aria-label="Destinations table" tabindex="0"><table class="alerts" id="alert_destinations">
     <caption class="visually-hidden">Destinations</caption>
@@ -11,7 +11,7 @@
     <tbody>
       <% @destinations.each do |destination| %>
         <tr id="<%= dom_id(destination) %>">
-          <th scope="row"><%= link_to destination.name, alert_destination_path(destination) %><span class="host-line"><%= alert_address(destination) %></span></th>
+          <th scope="row"><%= link_to destination.name, alert_destination_path(destination) %><% unless destination.webhook? %><span class="state-note"><%= AlertsHelper::CHANNELS.fetch(destination.channel) %></span><% end %><span class="host-line"><%= alert_address(destination) %></span></th>
           <td><%= alert_used_by(@rules[destination.id]) %></td>
           <td>
             <% if destination.paused_at %><span class="lamp awaiting">Paused</span><% end %>
