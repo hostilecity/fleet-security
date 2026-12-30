@@ -102,6 +102,13 @@ module CvesHelper
     "#{who} #{parts.keys.first}"
   end
 
+  # After them: ", 1 is overdue".
+  def cve_overdue_words(deadlines, affected)
+    return if !deadlines.on? || deadlines.overdue.zero?
+
+    affected == 1 ? ", overdue" : ", #{cve_number(deadlines.overdue)} #{deadlines.overdue == 1 ? 'is' : 'are'} overdue"
+  end
+
   # Under the Not affected figure. A host with the package may never have had an affected version, so it is not said to be fixed.
   # Of a host with other software (Figures' beside), only what the distribution's packages show is said: its nginx may be a
   # vendor's build, which nothing was compared with, and one without the package may have the software from elsewhere.

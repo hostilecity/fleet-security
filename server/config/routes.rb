@@ -225,12 +225,11 @@ Rails.application.routes.draw do
       post "services/:id/remove", action: :remove_service, constraints: { id: /\d+/ }
       patch "limits", action: :update_limits, as: :task_setting_limits
     end
-    # Settings: Deadlines (SLA-POLICY #551, mockups enterprise/deadlines*.html): the days to fix a finding. "days" draws the form with a
-    # tag's column more or less and saves nothing; saving and turning off need the second factor.
+    # Settings: Deadlines (SLA-POLICY #551, mockups enterprise/deadlines*.html): the days to fix a finding. Saving and turning off need the
+    # second factor.
     scope "settings/deadlines", controller: "deadline_policies" do
       get "", action: :show, as: :deadline_policy
       patch "", action: :update
-      match "days", action: :columns, as: :columns_deadline_policy, via: %i[post patch]
       get "turn-off", action: :confirm_turn_off, as: :turn_off_deadline_policy
       post "turn-off", action: :turn_off
     end

@@ -1579,11 +1579,14 @@ div.answer.small .big { font-size: 1.5rem; }
 .readout dd { margin: 0; font-size: var(--text-sm); color: var(--text-muted); }
 .readout dd.big { font-size: 1.25rem; font-weight: 700; line-height: 1.35; color: var(--text); }
 dl.agents.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.bucket-action > a:not(.btn) { margin-right: var(--s3); font-size: var(--text-sm); }
+.bucket-action > a:not(.btn) { display: inline-block; min-height: 1.5rem; line-height: 1.5rem; margin-right: var(--s3); font-size: var(--text-sm); }
 .bucket-box:has(#overdue_link) > details > summary { padding-right: 18rem; }
 .by-package.due-list > thead th:first-child { width: 24%; }
 .by-package.due-list > thead th:nth-child(3) { width: 20%; }
-.by-package.due-list > thead th:nth-child(5) { width: 15%; }
+.by-package.due-list > thead th:nth-child(4) { width: 21%; }
+.by-package.due-list > thead th:nth-child(5) { width: 17%; }
+.due-list .sig { white-space: normal; }
+.main > section#deadlines { margin-bottom: var(--s6); }
 @container main (max-width: 42.5rem) {
   .readout.three, dl.agents.three { grid-template-columns: minmax(0, 1fr); }
   .readout.three > div, dl.agents.three > div, dl.agents.three > div:nth-child(3) { padding-left: 0; border-left: 0; }

@@ -66,6 +66,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       expect(page.text).to include("Empty: no deadline.")
       expect(DeadlinePolicy.count).to eq(0)
       expect(DeadlineForm.new(DeadlineForm::RECOMMENDED, {}).problems).to eq({})
+      expect(page.at_css(".nav a[aria-current]")&.text&.squish).to eq("Settings")
       get "/settings"
       expect(page.css("nav.tabs a").map(&:text)).to include("Deadlines")
     end
@@ -129,18 +130,29 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
     it "adds and removes the days of a tag without saving, and saves them" do
       get "/settings/deadlines"
       expect(page.css("#add_tag button").map(&:text)).to eq(%w[web])
-      post "/settings/deadlines/days", params: { days: { high: "21" }, add: "web" }
+      patch "/settings/deadlines", params: { days: { high: "21" }, add: "web" }
       expect(page.css(".days-table thead th").map { |th| th.text.squish }).to eq([ "Finding", "Every host", "Tagged web Remove" ])
       expect([ page.at_css("#days_high")["value"], page.at_css("#days_web_known_exploited")["autofocus"], page.at_css("#add_tag"), page.at_css("turbo-cable-stream-source") ]).to eq([ "21", "autofocus", nil, nil ])
-      post "/settings/deadlines/days", params: { days: { high: "21" }, tag_days: { web: { high: "7" } }, add: "Not a tag" }
+      patch "/settings/deadlines", params: { days: { high: "21" }, tag_days: { web: { high: "7" } }, add: "Not a tag" }
       expect(page.at_css("#days_web_high")["value"]).to eq("7")
-      post "/settings/deadlines/days", params: { days: { high: "21" }, tag_days: { web: { high: "7" } }, remove: "web" }
+      patch "/settings/deadlines", params: { days: { high: "21" }, tag_days: { web: { high: "7" } }, remove: "web" }
       expect(page.css(".days-table thead th").size).to eq(2)
       expect(DeadlinePolicy.count).to eq(0)
       patch "/settings/deadlines", params: { days: { high: "21" }, tag_days: { web: { high: "7", low: "" } }, **code }
       expect(DeadlinePolicy.current.tag_days).to eq("web" => { "high" => 7 })
       get "/settings/deadlines"
       expect(page.text).to include("Empty: no deadline, or the days of every host.")
+    end
+
+    it "takes every button of the form with its own token" do
+      ActionController::Base.allow_forgery_protection = true
+      get "/settings/deadlines"
+      token = page.at_css("#deadline_form input[name=authenticity_token]")["value"]
+      expect(page.css("#deadline_form button").filter_map { |button| button["formaction"] }).to eq([])
+      patch "/settings/deadlines", params: { authenticity_token: token, add: "web" }
+      expect(page.at_css("#days_web_high")).to be_present
+    ensure
+      ActionController::Base.allow_forgery_protection = false
     end
 
     it "turns off, and goes back when there is nothing to turn off" do
@@ -373,6 +385,9 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       get "/cves/CVE-2026-92001"
       expect(page.css("#affected_hosts .c-due").map { |cell| cell.xpath(".//text()").map(&:text) }).to eq([ [ "In 29 days", "1 January 2027" ], [ "Overdue", "1 day, since 2 December" ] ])
       expect(words("#affected")).to end_with("Both have a fix waiting, 1 is overdue")
+      helper = ApplicationController.helpers
+      policy_of = ->(overdue) { instance_double(CveDeadlines, on?: true, overdue:) }
+      expect([ helper.cve_overdue_words(policy_of.(1), 1), helper.cve_overdue_words(policy_of.(2), 3), helper.cve_overdue_words(policy_of.(0), 3) ]).to eq([ ", overdue", ", 2 are overdue", nil ])
     end
   end
 end

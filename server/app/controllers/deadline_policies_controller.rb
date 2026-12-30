@@ -3,20 +3,12 @@
 # line). Longer days, or none, make overdue work disappear, so every change needs the second factor, as the task limits do.
 # Deadlines checks, writes and audits each.
 class DeadlinePoliciesController < ApplicationController
+  before_action :redraw, only: :update, if: -> { params.key?(:add) || params.key?(:remove) }
   require_second_factor "change_deadlines", only: %i[update turn_off]
 
   def show
     @form = DeadlineForm.of(DeadlinePolicy.current)
     load_page
-  end
-
-  # Adds the column of a tag or takes one away, with everything else as it was typed. Saves nothing.
-  def columns
-    @added = params[:add] if params[:add].present?
-    @form = DeadlineForm.from(params)
-    @form = @added ? @form.with_tag(@added) : @form.without_tag(params[:remove])
-    load_page
-    render :show
   end
 
   def update
@@ -42,6 +34,16 @@ class DeadlinePoliciesController < ApplicationController
 
   private
 
+  # The form's other buttons: adds the column of a tag or takes one away, with everything else as it was typed, instead of the action.
+  # Saves nothing.
+  def redraw
+    @added = params[:add].presence
+    @form = DeadlineForm.from(params)
+    @form = @added ? @form.with_tag(@added) : @form.without_tag(params[:remove])
+    load_page
+    render :show
+  end
+
   def load_page
     @deadlines = FleetDeadlines.new
     @set_by = @deadlines.policy&.created_by
@@ -49,6 +51,7 @@ class DeadlinePoliciesController < ApplicationController
   end
 
   def refuse
+    @refused = true
     load_page
     render :show, status: :unprocessable_content
   end

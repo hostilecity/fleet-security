@@ -20,7 +20,7 @@
 
 <dl class="answer" id="answer">
   <div class="<%= figures.affected.positive? ? "is" : "zero" %>" id="affected"><dt>Affected</dt><dd class="figure"><%= cve_number(figures.affected) %></dd>
-    <dd><% if figures.affected.positive? %><%= cve_work_words(@work, figures.affected) %><% if @deadlines.on? && @deadlines.overdue.positive? %>, <%= cve_number(@deadlines.overdue) %> <%= @deadlines.overdue == 1 ? "is" : "are" %> overdue<% end %><% if (words = cve_last_known(figures.affected_last_known)) %>. <span class="nowrap"><%= words %></span><% end %>
+    <dd><% if figures.affected.positive? %><%= cve_work_words(@work, figures.affected) %><%= cve_overdue_words(@deadlines, figures.affected) %><% if (words = cve_last_known(figures.affected_last_known)) %>. <span class="nowrap"><%= words %></span><% end %>
       <% else %><%= figures.not_affected.positive? ? "No evaluated host" : "No host is known to be" %><% end %></dd></div>
   <div class="<%= "clear" if figures.affected.zero? && figures.not_known.zero? && figures.not_affected.positive? %>" id="not_affected"><dt>Not affected</dt><dd class="figure"><%= cve_number(figures.not_affected) %></dd>
     <dd><% if figures.not_affected.positive? %><%= list_link.(cve_not_affected_words(figures, sources), "not_affected") %><% if (words = cve_last_known(figures.last_known)) %>. <%= list_link.(words, "last_known", class: "nowrap") %><% end %>

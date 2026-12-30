@@ -14,14 +14,14 @@
       data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
   <%# Enter saves, whatever button stands first. %>
   <button class="visually-hidden" type="submit" tabindex="-1" aria-hidden="true">Save</button>
-  <% if @error || @form.problems.any? && action_name == "update" %>
+  <% problems = @refused ? @form.problems : {} %>
+  <% if @refused %>
     <div class="notice error" role="alert"><strong>Not saved.</strong><p><%= @error || "Check the highlighted #{'field'.pluralize(@form.problems.size)}." %></p></div>
   <% end %>
-  <% problems = action_name == "update" ? @form.problems : {} %>
   <div class="table-wrap" role="region" aria-label="Days to fix table" tabindex="0">
     <table class="days-table"><caption class="visually-hidden">Days to fix</caption>
       <thead><tr><th scope="col">Finding</th><th scope="col">Every host</th>
-        <% @form.tags.each do |tag| %><th scope="col">Tagged <%= tag %> <button class="btn quiet small" type="submit" name="remove" value="<%= tag %>" formaction="<%= columns_deadline_policy_path %>" formnovalidate data-turbo="false" aria-label="Remove the days for <%= tag %>">Remove</button></th><% end %></tr></thead>
+        <% @form.tags.each do |tag| %><th scope="col">Tagged <%= tag %> <button class="btn quiet small" type="submit" name="remove" value="<%= tag %>" formnovalidate data-turbo="false" aria-label="Remove the days for <%= tag %>">Remove</button></th><% end %></tr></thead>
       <tbody>
         <% DeadlinePolicy::TERMS.each do |term| %>
           <tr><th scope="row"><%= deadline_term(term) %></th>
@@ -41,7 +41,7 @@
   <div class="actions">
     <% if @tags.present? %>
       <details class="pop" id="add_tag" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary class="btn quiet"><%= icon(:plus) %>Shorter for a tag</summary>
-        <div class="pop-menu from-left"><% @tags.each do |tag| %><button type="submit" name="add" value="<%= tag %>" formaction="<%= columns_deadline_policy_path %>" formnovalidate data-turbo="false"><%= tag %></button><% end %></div></details>
+        <div class="pop-menu from-left"><% @tags.each do |tag| %><button type="submit" name="add" value="<%= tag %>" formnovalidate data-turbo="false"><%= tag %></button><% end %></div></details>
     <% end %>
     <span class="grow"></span><button class="btn" type="submit"><%= policy ? "Save" : "Turn on" %></button></div>
 <% end %>
