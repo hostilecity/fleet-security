@@ -10,7 +10,8 @@
 # role cmdb has CREATEDB, then passes; also against a second PostgreSQL), and the backup lock; then recovers a lost
 # server in the order of backup-and-restore.md, with ops/deploy/deploy.sh (cd.yml's "Build and run") as the deploy,
 # proving that no empty-state set displaces the good one, and that a deploy whose port is held by another program says
-# so and starts no app (#448). Last, it deploys with load testing on (FR-S.8, ops/test/load-test-deploy.sh): its container
+# so and starts no app (#448). Then it deploys and restarts the app while a job runs, which must not fail the job (#677,
+# ops/test/deploy-stop-test.sh). Last, it deploys with load testing on (FR-S.8, ops/test/load-test-deploy.sh): its container
 # has its limits, no secret and no network, and the app starts whatever of it fails; then it runs load tests and ends them in
 # every way (ops/test/load-test-run.sh): nothing of them may be left. Also lints the deploy workflows and ops scripts.
 #
@@ -780,6 +781,11 @@ jobs:
           echo 3 > app
           expect "so the next build has it cached" 1 "$(build | grep -A1 -e 'RUN echo first-step' | grep -c CACHED || true)"
           exit "$failed"
+
+      - name: A deploy and a restart while a job runs (#677)
+        env:
+          DEPLOY_HTTPS_PORT: '9443'
+        run: bash ops/test/deploy-stop-test.sh
 
       - name: Load testing (FR-S.8), turned on, failing, and turned off
         env:
