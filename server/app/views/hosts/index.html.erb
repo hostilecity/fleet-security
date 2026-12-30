@@ -14,7 +14,7 @@
 <%= render "hosts/toolbar" %>
 <% if @fleet.terminated_off? %><p class="applied" id="terminated_off">Likely terminated is turned off in <%= link_to "Settings", settings_path %>, so this list leaves no host out for it.</p><% end %>
 <%# Hosts not worked out yet are in no list of overdue ones, so this says how many are left instead of "none" (SLA-POLICY #551). %>
-<% if @fleet.deadlines_off? %><p class="applied" id="deadlines_off">Deadlines are turned off in <%= link_to "Settings", deadline_policy_path %>, so this list is empty.</p>
+<% if @fleet.deadlines_off? %><p class="applied" id="deadlines_off"><span>Deadlines are turned off in <%= link_to "Settings", deadline_policy_path %>, so this list is empty.</span></p>
 <% elsif @deadlines&.working? %><%= render "deadline_policies/working", deadlines: @deadlines %>
 <% elsif @fleet.deadline == "overdue" && @deadlines.hosts_to_come.positive? %><p class="applied" id="deadlines_to_come"><%= deadline_hosts_to_come(@deadlines) %></p><% end %>
 <% if @fleet.kept_findings_filter? && @counts.not_evaluated.positive? %>

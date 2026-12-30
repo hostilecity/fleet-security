@@ -11,7 +11,9 @@ How long a finding with a fix may stay open, and what is overdue (FR-6.8, [ADR 0
 - **A host's Vulnerabilities tab:** each row has the most pressing deadline of its findings. The filter "Deadline" is also in the tab's export.
 - **A CVE:** each affected host's deadline.
 
-Nothing of this is shown while no deadlines are set.
+Nothing of this is shown while no deadlines are set. A saved view of overdue hosts is then empty and says why.
+
+If another operator changed the deadlines while you had the form open, yours are not saved and you see the new ones. An export of overdue hosts names the hosts whose deadlines are not known.
 
 ## Commands: set, show, turn off
 

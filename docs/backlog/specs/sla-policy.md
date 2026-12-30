@@ -54,14 +54,18 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 | Settings: Deadlines | `DeadlinePoliciesController`, `DeadlineForm`, `FleetDeadlines` |
 | "Do next", one order for the overview and a host | `NextActionOrder`, `FleetNextActions`, `HostNextActions` |
 | The overview's counts, and why some are not known | `FleetDeadlines`, `DeadlinesHelper` |
-| The host list's filter and its "overdue" tag | `FleetList`, `Deadlines::Totals::UNKNOWN_HOSTS`, `HostDeadlines.overdue` |
+| The host list's filter and its "overdue" tag | `FleetList`, `Deadlines::Totals::UNKNOWN_HOSTS`, `NO_DATA_HOSTS`, `HostDeadlines.overdue` |
 | A host's column and filter | `HostFindingDeadlines` |
 | A CVE's column | `CveDeadlines` |
 
 - **Second factor:** every change of the policy asks for it (`change_deadlines`), as the task limits do. Longer days, or none, make overdue work disappear, which is what pausing an alert rule does too.
 - **The form starts empty,** as approved. The recommended days are one constant (`DeadlineForm::RECOMMENDED`). Whether the form starts with them is the owner's to decide.
 - **A row says the most pressing thing about its findings:** overdue, then not known, then the first day due. Not known goes before a day to come, since that finding may be late already.
-- **Counts wait for the whole fleet.** While hosts that were there when the policy was set are not worked out, there is no count and no action, only how far it is. A host that came later is named as a new host beside the counts.
+- **Counts wait for the whole fleet.** While hosts that were there when the policy was set are not worked out, there is no count and no action, only how far it is. A host that came later is named as a new host beside the counts, and `DeadlineSweepJob` queues it within a minute (`Deadlines.queue_missing!`), also when it has nothing to fix.
+- **A filter never says "none" of what is not worked out.** The host list and a host's tab then say how far it is. An export of overdue findings of a host that is not worked out is refused, and one of overdue hosts names those whose deadlines are not known, so its name says that it is not complete.
+- **A list by deadline while there are none** says that they are off and lists no host.
+- **Two operators:** the form holds the policy it was drawn with. When there is another by then, nothing is saved and the form shows the new one (`Deadlines::Changed`).
+- **"Not known" as a filter** has the findings with a fix only, as every count has.
 - **The pages ask `Deadlines::State`.** The one filter that needs SQL (not known, on a host) is compared with it over random states in `spec/models/host_finding_deadlines_spec.rb`.
 - **Open pages are refreshed** when a batch changed a host's deadlines, not by the daily look.
 
