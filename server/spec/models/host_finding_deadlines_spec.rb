@@ -6,7 +6,7 @@ RSpec.describe HostFindingDeadlines do
   include ActiveSupport::Testing::TimeHelpers
 
   let(:now) { Time.utc(2026, 12, 20, 12) }
-  let(:host) { create(:host, :active, tags: %w[web]) }
+  let(:host) { enrolled_host(tags: %w[web]).first }
 
   before { travel_to(now) }
 
@@ -16,6 +16,7 @@ RSpec.describe HostFindingDeadlines do
   def random_host(random)
     import_kev(kev_file("CVE-2026-91000")) if random.rand < 0.7
     AdvisoryImport.create!(origin: "file", source: "x", feed: "debian", full: true, state: "succeeded", ecosystems: [ "Debian:13" ], started_at: now, finished_at: now) if random.rand < 0.8
+    record_inventory(host) if random.rand < 0.9
     package_set!(host, at: pick(random, [ now - 1.hour, now - 1.hour, now - 20.days ]))
     vulns_evaluated!(host) if random.rand < 0.9
     25.times do |i|
@@ -55,6 +56,24 @@ RSpec.describe HostFindingDeadlines do
       expect(listed).to be(true) if findings.any? { |finding| finding.bucket == described_class::FIX && state[finding].state == "unknown" }
       expect(findings.any? { |finding| finding.bucket == described_class::FIX && state[finding].state == "unknown" }).to be(true) if listed && Deadlines::Totals.load(DeadlinePolicy.current).hosts_unknown.zero?
     end
+  end
+
+  it "says a row is not known while CISA's list names one of its findings that is not flagged yet, though another is due first" do
+    record_inventory(host)
+    AdvisoryImport.create!(origin: "file", source: "x", feed: "debian", full: true, state: "succeeded", ecosystems: [ "Debian:13" ], started_at: now, finished_at: now)
+    import_kev(kev_file("CVE-2026-91000"))
+    package_set!(host)
+    vulns_evaluated!(host)
+    HostComplianceSummary.where(host_id: host.id).update_all(vuln_evaluated: true)
+    first, listed = findings!(host, "high", "high", rule: "F1")
+    [ first, listed ].zip([ 9.days.ago, 2.days.ago ]) { |finding, since| finding.update_columns(package: "openssl", fix_since: since) }
+    listed.advisory.update_columns(aliases: %w[CVE-2026-91000])
+    Deadlines.set_policy!(days: { known_exploited: 7, high: 30 }, actor: Audit::SYSTEM)
+    Deadlines.work!
+    row = Data.define(:package, :architecture) { def merged? = false }.new(package: "openssl", architecture: "amd64")
+    deadlines = described_class.new(host)
+    deadlines.load(VulnerabilityFinding.active.where(host_id: host.id).joins(:advisory), fix: { row => false }, attention: [])
+    expect(deadlines[row].to_h).to include(state: "unknown", reason: "not_worked_out")
   end
 
   it "says nothing is unknown of a retired host" do
