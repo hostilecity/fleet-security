@@ -1,14 +1,12 @@
 # Settings: Deadlines as typed (SLA-POLICY #551): the days of every host and those of each tag, as text, with what is wrong with each
 # field. Deadlines.set_policy! has the rules; this says them beside the field.
 class DeadlineForm
-  # What the owner recommends (2026-12-29). Not in the form: whether it starts with them is his to decide, and the approved screen's
-  # fields are empty. To fill them in, FIRST = RECOMMENDED; nothing is in force before it is saved either way.
+  # What the form opens with while there is no policy (owner, 2026-12-29). None of it is in force before it is saved, and the page says so.
   RECOMMENDED = { "known_exploited" => 7, "critical" => 15, "high" => 30, "medium" => 90 }.freeze
-  FIRST = {}.freeze
 
   attr_reader :days, :tag_days
 
-  def self.of(policy) = policy ? new(policy.days, policy.tag_days) : new(FIRST, {})
+  def self.of(policy) = policy ? new(policy.days, policy.tag_days) : new(RECOMMENDED, {})
 
   def self.from(params)
     texts = ->(given) { given.respond_to?(:to_unsafe_h) ? given.to_unsafe_h.slice(*DeadlinePolicy::TERMS).transform_values { |text| text.to_s.strip.first(10) } : {} }
@@ -23,6 +21,7 @@ class DeadlineForm
   end
 
   def tags = tag_days.keys
+  def recommended? = tags.empty? && given_days.transform_values(&:to_s) == RECOMMENDED.transform_values(&:to_s)
   # tag: nil for every host.
   def text(term, tag = nil) = (tag ? tag_days.fetch(tag) : days)[term].to_s
 

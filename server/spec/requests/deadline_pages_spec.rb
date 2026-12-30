@@ -60,14 +60,22 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
   def figures = page.css("#deadline_figures > div").map { |div| div.css("dt, dd").map { |line| line.text.squish } }
 
   describe "Settings: Deadlines" do
-    it "is off until it is saved, with empty fields" do
+    it "opens with the recommended days, and says that it is off until they are saved" do
       get "/settings/deadlines"
       expect(response).to have_http_status(:ok)
-      expect(page.css(".days-table input").to_h { |input| [ input["name"], input["value"].to_s ] }).to eq(DeadlinePolicy::TERMS.to_h { |term| [ "days[#{term}]", "" ] })
+      expect(page.css(".days-table input").to_h { |input| [ input["name"], input["value"].to_s ] }).to eq(days.transform_keys { |term| "days[#{term}]" })
+      expect(words("#off")).to eq("Off. These days are recommended. Nothing is due until you turn them on.")
       expect([ words("#deadline_form > .actions > .btn"), page.at_css("#turn_off"), page.at_css("#deadline_figures"), page.at_css("#set_by") ]).to eq([ "Turn on", nil, nil, nil ])
       expect(page.text).to include("Empty: no deadline.")
       expect(DeadlinePolicy.count).to eq(0)
-      expect(DeadlineForm.new(DeadlineForm::RECOMMENDED, {}).problems).to eq({})
+      advisories # with a fix, and no days in force
+      Deadlines.queue_missing!
+      Deadlines.work!
+      expect([ FindingDeadline.count, HostDeadlines.count ]).to eq([ 0, 0 ])
+      get "/"
+      expect(page.at_css("#deadlines")).to be_nil
+      patch "/settings/deadlines", params: { days: { high: "21" }, policy: "", add: "web" }
+      expect(words("#off")).to eq("Off. Nothing is due until you turn them on.")
       expect(page.at_css(".nav a[aria-current]")&.text&.squish).to eq("Settings")
       get "/settings"
       expect(page.css("nav.tabs a").map(&:text)).to include("Deadlines")
@@ -96,7 +104,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       expect(DeadlinePolicy.current).to have_attributes(days: { "known_exploited" => 7, "critical" => 15, "high" => 30, "medium" => 90 }, tag_days: {}, created_by: operator)
       follow_redirect!
       expect(words("#deadlines_working")).to eq("Working out the deadlines.0 of 1 host done.")
-      expect(figures).to eq([])
+      expect([ figures, page.at_css("#off") ]).to eq([ [], nil ])
       expect(words("#set_by")).to eq("Set by #{operator.display_name} a moment ago. Audit entries")
       expect(AuditEntry.where(action: Audit::Actions::DEADLINE_POLICY_SET).sole.actor_id).to eq(operator.id)
       patch "/settings/deadlines", params: { days:, **seen } # within the five minutes

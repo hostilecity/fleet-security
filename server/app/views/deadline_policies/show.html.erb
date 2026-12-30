@@ -10,6 +10,7 @@
 <div class="page-head"><div><h1>Deadlines</h1><p>Days to fix a finding, from when its host could first install the fix.</p></div>
   <% if policy %><div class="actions"><%= link_to "Turn off", turn_off_deadline_policy_path, class: "btn quiet", id: "turn_off" %></div><% end %></div>
 <%= render "figures", deadlines: @deadlines if policy %>
+<% unless policy %><p id="off"><strong>Off.</strong><%= " These days are recommended." if @form.recommended? %> Nothing is due until you turn them on.</p><% end %>
 <%= form_with url: deadline_policy_path, method: :patch, class: "deadline-form", id: "deadline_form",
       data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
   <%= hidden_field_tag :policy, @seen, id: nil %>

@@ -4,7 +4,7 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
-**Approval.** The owner approved the ten deadline screens in `docs/mockups/enterprise/`, the recommended days, the place of overdue work and the rule for a late listing on 2026-12-29 (PR #665, [ADR 0051](../../decisions/0051-deadlines.md)).
+**Approval.** The owner approved the ten deadline screens in `docs/mockups/enterprise/`, the recommended days, the place of overdue work, the rule for a late listing and a form that opens with the recommended days on 2026-12-29 (PR #665, [ADR 0051](../../decisions/0051-deadlines.md)).
 
 ## Slices
 
@@ -59,7 +59,7 @@ Decided in [ADR 0051](../../decisions/0051-deadlines.md). Direction and priority
 | A CVE's column | `CveDeadlines` |
 
 - **Second factor:** every change of the policy asks for it (`change_deadlines`), as the task limits do. Longer days, or none, make overdue work disappear, which is what pausing an alert rule does too.
-- **The form starts empty,** as approved. The recommended days are one constant (`DeadlineForm::RECOMMENDED`). Whether the form starts with them is the owner's to decide.
+- **The form opens with the recommended days** (`DeadlineForm::RECOMMENDED`) while there are none. The page says that deadlines are off and that nothing is due until they are turned on.
 - **A row says the most pressing thing about its findings:** overdue, then not known, then the first day due. Not known goes before a day to come, since that finding may be late already.
 - **Counts wait for the whole fleet.** While hosts that were there when the policy was set are not worked out, there is no count and no action, only how far it is. A host that came later is named as a new host beside the counts, and `DeadlineSweepJob` queues it within a minute (`Deadlines.queue_missing!`), also when it has nothing to fix.
 - **A filter never says "none" of what is not worked out.** The host list and a host's tab then say how far it is. An export of overdue findings of a host that is not worked out is refused, and one of overdue hosts names those whose deadlines are not known, so its name says that it is not complete.

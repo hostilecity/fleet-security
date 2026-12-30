@@ -86,7 +86,7 @@
   <% deadlines_waiting = @deadline == "overdue" && !@deadlines.worked_out? %>
   <%# No export of a filter that cannot be applied: it would read as "none". %>
   <% exportable = @state_counts[@state].positive? && !HostFindingFilter.unknown?(signal: @signal, evidence: @listening, signals: @signals, triaged: @debian || @ubuntu_chip, triage: @triage_status) && !deadlines_waiting %>
-  <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "toolbar", role: "search", id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+  <%= form_with url: vulnerabilities_host_path(@host), method: :get, class: "toolbar", html: { role: "search" }, id: "finding_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <% if @state != "open" %><%= hidden_field_tag :state, @state, id: nil %><% end %>
     <% if @debian %><%= hidden_field_tag :debian, @debian, id: nil %><% end %>
     <% if @ubuntu_chip %><%= hidden_field_tag :triage, @ubuntu_chip, id: nil %><% end %>

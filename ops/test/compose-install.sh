@@ -260,7 +260,7 @@ run up --new-encryption-key <<< remove
 expect "nor a lost one without a terminal" "1 1" "$rc $(factors)"
 in_terminal no
 expect "nor when the person does not agree: the server runs on, with no new key" "1 1 $running no" "$rc $(factors) $(app_id) $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
-contains "  it says for how many" "the second factor of 1 operator. Removed" "$out"
+contains "  it says for how many" "the second factor of 1 operator. Will be removed" "$out"
 contains "  and for alerts" "the address, and a webhook's signing secret, of 1 alert destination." "$out"
 mv "$work/kept" "$dir/secrets/encryption_key" # another person's second factor, made with another key: two keys in one database
 docker exec -e FLEET_ENCRYPTION_KEY_FILE= -e FLEET_ENCRYPTION_KEY="$(openssl rand -hex 32)" fleet-security-app-1 bin/docker-entrypoint bin/rails runner \

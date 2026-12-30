@@ -1,6 +1,6 @@
 # ADR 0051: Remediation deadlines: one rule for when a finding is due, worked out in the background, and never on time when it is not known
 
-- Status: Accepted for what the owner decided on 2026-12-29 (PR #665): the ten mockup screens, the recommended days, overdue work second, and a late CISA listing counted from its fix. The other points were not put to him one by one. Open: whether the form starts with the recommended days filled in
+- Status: Accepted for what the owner decided on 2026-12-29 (PR #665): the ten mockup screens, the recommended days, overdue work second, a late CISA listing counted from its fix, and a form that opens with the recommended days. The other points were not put to him one by one
 - Decision issue: #551 (SLA-POLICY)
 - Requirements: `FR-6.8`, `FR-6.4`
 - Changes nothing in [ADR 0032](0032-vulnerability-triage-buckets.md): no bucket, points, tier or order depends on a deadline
@@ -20,16 +20,14 @@ An operator wants to say "a critical finding is fixed within so many days" and s
 7. **Not known is never on time.** Whether a day to come can be relied on is asked when it is read (`Deadlines::State`): it is `unknown` while the host is not evaluated, its report or the advisories are old, CISA's list is old or missing where that matters, the host has not been worked out since something changed, CISA's list names it and no triage run has flagged it yet, or the start is not known. "No days" and "no fix" are not said either where old data leaves them open. Each count of what is not known comes with its reasons. A triage run in progress says nothing of the other findings, and a routine look at the fleet changes no count. A day that has passed is overdue on any data.
 8. **A fix that was there before the upgrade has no known start.** It is not guessed. The deadline counts from the latest time it can be, is `unknown` until that day passes, and overdue after it. Turning deadlines off and on again keeps that time. On an existing installation this is most findings at first, so the count is named wherever "not known" is shown.
 9. **A table of its own, worked out by a job.** Triggers append the hosts a change can move to `deadline_queue`, and `DeadlineJob` brings 100 hosts at a time in line in a fixed number of statements. *Rejected:* a due date on the finding, since every new policy would rewrite up to a third of the largest table with its indexes and the triggers of the summaries, and tell every API client that each finding changed. *Rejected:* working it out when read, since the fleet's count would read every finding.
-10. **There is no default.** Without a policy there are no deadlines, and the triggers read one row.
+10. **There is no default.** Without a policy there are no deadlines, and the triggers read one row. The form opens with the recommended days filled in, and says that deadlines are off until they are saved.
 11. **CISA's dates take no part.** They bind US agencies and stay in `kev`.
 
 ## Decided by the owner (2026-12-29)
 
-- **The recommended days:** known exploited 7, critical 15, high 30, medium 90, low none.
+- **The recommended days:** known exploited 7, critical 15, high 30, medium 90, low none. The form opens with them filled in, and nothing is on until it is saved. The screen `deadlines-off.html` was changed to show that.
 - **Order:** overdue work comes second under "Do next", after known exploited flaws. No other order changes (ADR 0032).
 - **A flaw that CISA lists later** counts from its fix, as point 3 says.
-
-**Open:** whether the form starts with the recommended days filled in. The approved screen (`deadlines-off.html`) shows empty fields.
 
 ## Consequences
 
