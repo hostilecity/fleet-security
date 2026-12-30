@@ -7,7 +7,7 @@
     <p class="muted">A snapshot is kept only when a fact changes, so there is nothing to compare until the facts change once.</p>
   </div>
 <% else %>
-  <%= form_with url: compare_config_host_path(@host), method: :get, class: "picker", "aria-label": "Choose two config snapshots", id: "snapshot_picker",
+  <%= form_with url: compare_config_host_path(@host), method: :get, class: "picker", html: { "aria-label": "Choose two config snapshots" }, id: "snapshot_picker",
                 data: { controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
     <% options = ->(selected) { options_for_select(@pickable.map { |row| [ snapshot_option_label(*row), row.first.id ] }, selected.id) } %>
     <label>From snapshot<%= select_tag :from, options.call(@from) %></label>

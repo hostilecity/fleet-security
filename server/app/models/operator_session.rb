@@ -14,6 +14,9 @@ class OperatorSession < ApplicationRecord
 
   encrypts :pending_second_factor_secret
 
+  # Those that live? holds for.
+  scope :live, ->(now = Time.current) { where(revoked_at: nil, created_at: (now - absolute_timeout).., last_seen_at: (now - idle_timeout)..) }
+
   # Returns [session, plaintext_token]. Also clears this operator's sessions that can no longer be used.
   def self.start!(operator, now: Time.current)
     where(operator:).where("revoked_at IS NOT NULL OR created_at < ?", now - absolute_timeout).delete_all

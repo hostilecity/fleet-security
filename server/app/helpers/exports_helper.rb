@@ -23,6 +23,10 @@ module ExportsHelper
     "no_result" => [ "has no result yet, so its checks are in the file as not evaluated", "have no result yet, so their checks are in the file as not evaluated" ],
     "not_known" => [ "is not in it: whether it is affected is not known", "are not in it: whether they are affected is not known" ],
     "left_out" => [ "is not in it: it is not evaluated, so whether it matches is not known", "are not in it: they are not evaluated, so whether they match is not known" ],
+    "not_triaged" => [ "is not in it: its findings are not triaged yet, so whether it matches is not known", "are not in it: their findings are not triaged yet, so whether they match is not known" ],
+    "left_out_old" => [ "is not in it: it is silent or its package report is old, so whether it matches now is not known",
+                        "are not in it: they are silent or their package reports are old, so whether they match now is not known" ],
+    "reboot_unknown" => [ "is not in it: whether it needs a reboot is not known, so whether it matches is not known", "are not in it: whether they need a reboot is not known, so whether they match is not known" ],
     "undecided" => [ "finding is not in it: whether it matches is not known", "findings are not in it: whether they match is not known" ]
   }.freeze
 

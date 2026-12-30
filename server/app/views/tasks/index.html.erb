@@ -19,7 +19,7 @@
     <li><%= link_to task_list_path(chip_base.merge(state: key)), "aria-current": (@list.state == key ? "true" : nil) do %><%= label %> <span class="n"><%= number_with_delimiter(counts[key]) %></span><% end %></li>
   <% end %>
 </ul>
-<%= form_with url: tasks_path, method: :get, class: "filters", role: "search", id: "task_filters", local: true do %>
+<%= form_with url: tasks_path, method: :get, class: "filters", html: { role: "search" }, id: "task_filters", local: true do %>
   <label>Host<%= search_field_tag :host, @list.host, id: "filter_host", placeholder: "Host name or hostname", maxlength: TaskList::HOST_MAX %></label>
   <label>Type<%= select_tag :type, options_for_select(TaskCatalog.current.types.map { |type| [ task_type_name(type), type ] }, @list.type), include_blank: "All types", id: "filter_type" %></label>
   <label>State<%= select_tag :state, options_for_select(TaskList::GROUPS.map { |key, (label, _)| [ label, key ] } + Task::STATES.map { |state| [ task_state_label(state), state ] }, @list.state), include_blank: "All states", id: "filter_state" %></label>

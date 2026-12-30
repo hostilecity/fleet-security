@@ -23,7 +23,7 @@
     <p class="muted"><%= pluralize(number_with_delimiter(@set.package_count), "package") %> from <strong><%= @set.manager %></strong>. The list is the package manager's own, with no packages added or left out. Source package is shown where the manager records one.</p>
     <% if (note = vendor_note(@summary.baseline)) %><p id="vendor_note"><%= note %></p><% end %>
     <% vendor = @summary.baseline&.vendor_packages || {} %>
-    <%= form_with url: packages_host_path(@host), method: :get, class: "filters", role: "search", id: "package_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
+    <%= form_with url: packages_host_path(@host), method: :get, class: "filters", html: { role: "search" }, id: "package_filters", data: { turbo_action: "replace", controller: "keep-edits", action: "turbo:before-morph-element->keep-edits#protect turbo:submit-start->keep-edits#submitted" } do %>
       <% if @list.sort != "name" %><%= hidden_field_tag :sort, @list.sort, id: nil %><% end %>
       <% if @list.direction != "asc" %><%= hidden_field_tag :dir, @list.direction, id: nil %><% end %>
       <label>Search name or source package<%= search_field_tag :q, @list.q, placeholder: "curl or util-linux", maxlength: HostPackageList::QUERY_MAX %></label>

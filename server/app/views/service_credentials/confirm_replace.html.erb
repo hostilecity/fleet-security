@@ -2,7 +2,7 @@
 <% turbo_exempts_page_from_cache %>
 <div class="page-head"><div><h1>Settings</h1><p>Credentials that provisioning tools use for the operator API.</p></div></div>
 <%= render "settings/tabs" %>
-<%= form_with url: replace_service_credential_path(@credential), method: :post, class: "form wide", "aria-labelledby": "replace_title", data: { turbo: false } do %>
+<%= form_with url: replace_service_credential_path(@credential), method: :post, class: "form wide", html: { "aria-labelledby": "replace_title" }, data: { turbo: false } do %>
   <h2 id="replace_title">Replace <%= @credential.name %> (<span class="mono"><%= @credential.key_id %></span>)</h2>
   <p>A new credential with the same name and scopes takes over the hosts this one manages, and this one is revoked, in one step.</p>
   <% if @credential.expired? %><div class="notice" role="note"><strong>This credential expired <%= utc(@credential.expires_at) %>.</strong><p>Replacing it gives the tool a working secret and its hosts back.</p></div><% end %>

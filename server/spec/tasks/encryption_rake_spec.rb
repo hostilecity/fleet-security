@@ -90,7 +90,7 @@ RSpec.describe "encryption:check" do
     run
     2.times { enrol_second_factor(create(:operator)) }
     before = stored
-    with_another_key { expect(run(new_key: "ask")).to include("lost with the key: the second factor of 2 operators. Removed", "Secrets it reads: 0, secrets it cannot read: 2") }
+    with_another_key { expect(run(new_key: "ask")).to include("lost with the key: the second factor of 2 operators. Will be removed", "Secrets it reads: 0, secrets it cannot read: 2") }
     expect([ SecondFactor.count, stored ]).to eq([ 2, before ])
   end
 
@@ -108,7 +108,7 @@ RSpec.describe "encryption:check" do
     expect(before).to be_present
     allow(Rails.configuration.active_record.encryption).to receive(:primary_key).and_call_original
     expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored secrets and cannot read 2")
-    expect(run(new_key: "ask")).to include("the second factor of 3 operators. Removed", "Secrets it reads: 1, secrets it cannot read: 2")
+    expect(run(new_key: "ask")).to include("the second factor of 3 operators. Will be removed", "Secrets it reads: 1, secrets it cannot read: 2")
     expect(stored).to eq(before)
     expect(run(new_key: "1")).to include("Second factors removed: 3")
     expect(run).to include("it belongs to this database")
@@ -119,6 +119,20 @@ RSpec.describe "encryption:check" do
     SecondFactors.begin_enrolment!(OperatorSession.start!(create(:operator)).first)
     with_another_key { enrol_second_factor(create(:operator)) }
     expect(run).to start_with("exit 1: encryption key: it reads 1 of the stored secrets and cannot read 1")
+  end
+
+  # Review of #643, fourth pass: it has no use any more, and the way out would cost every second factor.
+  it "leaves out a set-up of a session that has ended, signed out, idle or too old" do
+    ended = { revoked_at: Time.current }, { last_seen_at: (OperatorSession.idle_timeout + 1.minute).ago }, { created_at: (OperatorSession.absolute_timeout + 1.minute).ago }
+    sessions = ended.map { |state| OperatorSession.start!(create(:operator)).first.tap { |session| SecondFactors.begin_enrolment!(session) && session.update!(state) } }
+    with_another_key do
+      enrol_second_factor(create(:operator))
+      expect(run).to include("it belongs to this database")
+      expect(run(new_key: "ask")).to include("it belongs to this database")
+      expect(sessions.map(&:live?)).to eq([ false ] * 3)
+      expect(OperatorSession.live.count).to eq(0)
+    end
+    expect(run).to start_with("exit 1:") # the key of the ended ones alone is no proof of it
   end
 
   describe "with alert destinations" do
@@ -141,7 +155,7 @@ RSpec.describe "encryption:check" do
       Alerts::Setup.create_rule!(name: "All", destination: lost.first, kinds: %w[all], actor: Audit::SYSTEM)
       with_another_key do
         expect(run(new_key: "ask").lines.map(&:chomp)).to match([
-          start_with("lost with the key: the second factor of 1 operator. Removed."), "lost with the key: 1 set-up of a second factor, half done. Removed",
+          start_with("lost with the key: the second factor of 1 operator. Will be removed."), "lost with the key: 1 set-up of a second factor, half done. Will be removed",
           start_with("lost with the key: the address, and a webhook's signing secret, of 2 alert destinations. No alert reaches them until"), "encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 6"
         ])
         expect(run(new_key: "1")).to include("Second factors removed: 1. Alert destinations it cannot read: 2.")
@@ -150,8 +164,9 @@ RSpec.describe "encryption:check" do
         expect(run(new_key: "1")).to include("it belongs to this database") # not lost again
         expect(AlertRule.sole.alert_destination).to eq(lost.first)
 
-        destination("new") # as the guide says: made again, and the old ones deleted
-        AlertRule.all.each { |rule| Alerts::Setup.delete_rule!(rule, actor: Audit::SYSTEM) }
+        again = destination("new") # as the guide says: made again, the rules moved there, and the old ones deleted
+        expect(Alerts::Setup.update_rule!(AlertRule.sole, name: "All", destination: again, kinds: %w[all], actor: Audit::SYSTEM)).to be_present
+        expect(AlertRule.sole.alert_destination).to eq(again)
         lost.each { |old| Alerts::Setup.delete_destination!(AlertDestination.find(old.id), actor: Audit::SYSTEM) }
         expect(run).to end_with("it belongs to this database\n")
 
