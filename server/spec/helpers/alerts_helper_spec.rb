@@ -28,4 +28,19 @@ RSpec.describe AlertsHelper do
     forms = [ "IPv4-mapped", "IPv4-translated", "IPv4-compatible", "local NAT64", "6to4", "Teredo" ]
     expect(Alerts::AddressGuard::REFUSED.map(&:last).uniq - forms).to match_array(described_class::REFUSED_ADDRESSES.keys)
   end
+
+  # The examples beside the rule form are what a chat or a mailbox gets, word for word (owner, 2026-12-29).
+  it "shows examples in the words that arrive" do
+    hosts = [ [ "Web 03", "2026-12-27T09:45:00Z" ], [ "Web 09", "2026-12-27T09:46:00Z" ] ].map { |name, at| { "name" => name, "last_seen_at" => at } }
+    subjects = {
+      Alerts::KNOWN_EXPLOITED => { "id" => "DEBIAN-CVE-2026-90412", "cves" => %w[CVE-2026-90412] }, Alerts::HOST_OFFLINE => nil, Alerts::CIS_FAILED => { "title" => "SSH does not let root log in" },
+      Alerts::DATA_STALE => { "id" => "signal:kev", "updated_at" => "2026-12-20T09:12:00Z" }, Alerts::ROLLOUT_HALTED => { "version" => "1.4.0", "cause" => "update_failed" }, Alerts::JOB_FAILED => { "failed_at" => "2026-12-27T09:12:00Z" }
+    }
+    arrives = subjects.to_h do |kind, subject|
+      named = kind.in?([ Alerts::KNOWN_EXPLOITED, Alerts::HOST_OFFLINE, Alerts::CIS_FAILED ]) ? hosts : []
+      section = Alerts::Words.sections({ "kind" => kind, "host_count" => named.size, "hosts" => named, "subject_count" => subject ? 1 : 0, "subjects" => [ subject ].compact, "event_count" => 2, "cleared_count" => 0 }).sole
+      [ kind, [ section.title, *section.lines ] ]
+    end
+    expect(described_class::PREVIEWS).to eq(arrives)
+  end
 end

@@ -52,7 +52,7 @@ RSpec.describe "Privacy page", type: :request do
     expect(page.at_css("#exports").text).to include("Only you can download them", "deleted after #{Export::KEPT_FOR.in_hours.to_i} hours", "audit log permanently keeps what you asked for, with the searches and filters")
     expect(said).to include("network addresses", "account numbers, home directories and login shells (never passwords)")
     expect(page.at_css("#task_output").text).to include("keeps what the task printed", "kept permanently")
-    expect(page.at_css("#alerts").text).to include("each address encrypted, except the server's name and port", "audit log, permanently", "90 days by default")
+    expect(page.at_css("#alerts").text).to include("a chat, an on-call service or a mailbox", "each web address encrypted, except the server's name and port", "email address is stored as it is", "or the email address, are also in the audit log, permanently", "90 days by default")
     expect(page.at_css("#about_people").text).to include("can point to a person, perhaps you", "who a machine belongs to")
     expect(said).not_to include("not you.")
   end

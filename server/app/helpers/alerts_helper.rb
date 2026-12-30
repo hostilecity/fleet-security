@@ -10,14 +10,15 @@ module AlertsHelper
   RULE_WHEN = WHEN.merge(Alerts::KNOWN_EXPLOITED => "A flaw on CISA’s list is found", Alerts::DATA_STALE => "Advisories, CISA KEV or EPSS go stale").freeze
   SEVERITY_CHOICES = { "low" => "Any", "medium" => "Medium and above", "high" => "High and above", "critical" => "Critical" }.freeze
 
-  # What a message looks like for each kind, beside the form: [title, line]. Examples, never the fleet's own data.
+  # What a message looks like for each kind, beside the form: [title, lines]. Examples, never the fleet's own data, in
+  # the words that Alerts::Words has for them (alerts_helper_spec).
   PREVIEWS = {
-    Alerts::KNOWN_EXPLOITED => [ "Known exploited flaw on 2 hosts", "CVE-2026-90412: Web 03 and Web 09" ],
-    Alerts::HOST_OFFLINE => [ "2 hosts went offline", "Web 03 and Web 09, since 09:12 UTC" ],
-    Alerts::CIS_FAILED => [ "Check failed on 2 hosts: SSH does not let root log in", "Web 03 and Web 09" ],
-    Alerts::DATA_STALE => [ "Data is out of date", "CISA KEV, last updated 7 days ago" ],
+    Alerts::KNOWN_EXPLOITED => [ "Known exploited flaw on 2 hosts", "CVE-2026-90412 (DEBIAN-CVE-2026-90412)", "On Web 03 and Web 09" ],
+    Alerts::HOST_OFFLINE => [ "2 hosts went offline", "Web 03, last heard from 27 December 2026, 09:45 UTC", "Web 09, last heard from 27 December 2026, 09:46 UTC" ],
+    Alerts::CIS_FAILED => [ "Check failed on 2 hosts: SSH does not let root log in", "On Web 03 and Web 09" ],
+    Alerts::DATA_STALE => [ "Data is out of date", "CISA KEV, last updated 20 December 2026, 09:12 UTC" ],
     Alerts::ROLLOUT_HALTED => [ "An update rollout stopped", "Version 1.4.0: an update failed" ],
-    Alerts::JOB_FAILED => [ "A background job failed", "It failed at 09:12 UTC" ]
+    Alerts::JOB_FAILED => [ "A background job failed", "Failed on 27 December 2026, 09:12 UTC" ]
   }.freeze
 
   # "Today, 06:11", "19 December, 22:04", with the year when it is not this one. UTC, as the page or the column says.
