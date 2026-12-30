@@ -219,7 +219,7 @@ class HostVulnerabilitiesController < ApplicationController
     @pro_fix = params[:pro_fix] == PRO_FIX && @state == "open" ? PRO_FIX : nil
     # Overdue, or not known (SLA-POLICY #551): only while there are deadlines.
     @deadlines = HostFindingDeadlines.new(@host)
-    @deadline = params[:deadline] if @state == "open" && @deadlines.on? && HostFindingDeadlines::FILTERS.key?(params[:deadline])
+    @deadline = params[:deadline] if @state == "open" && HostFindingDeadlines::FILTERS.key?(params[:deadline]) && @deadlines.on?
     # VT-FIXABLE's ?fix=available is gone (#301): the bucket strip is the tab's only "Fix available", and an old link's
     # parameter is ignored like any other unknown one.
   end
@@ -368,7 +368,7 @@ class HostVulnerabilitiesController < ApplicationController
     @ubuntu_chip = params[:triage] == UBUNTU_CHIP && @state == "open" ? UBUNTU_CHIP : nil
     @pro_fix = params[:pro_fix] == PRO_FIX && @state == "open" ? PRO_FIX : nil
     @deadlines = HostFindingDeadlines.new(@host)
-    @deadline = params[:deadline] if @state == "open" && @deadlines.on? && HostFindingDeadlines::FILTERS.key?(params[:deadline])
+    @deadline = params[:deadline] if @state == "open" && HostFindingDeadlines::FILTERS.key?(params[:deadline]) && @deadlines.on?
     @arch = params[:arch].to_s if @architectures.include?(params[:arch].to_s) # one of the package's own, never echoed otherwise
     @rule = HostTriageSections.rule_param(params[:rule])
     section = params[:section].to_s

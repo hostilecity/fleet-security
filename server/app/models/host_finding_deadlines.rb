@@ -27,11 +27,17 @@ class HostFindingDeadlines
     Row.new(state:, reason:, due_at: (dated.filter_map { |answer| answer.deadline&.due_at }.min if reason.nil? || reason == "start_not_known"))
   end
 
-  attr_reader :policy, :now
+  attr_reader :now
 
   def initialize(host, now: Time.current)
     @host = host
     @now = now
+  end
+
+  # Read when it is asked for: a host's page for one package only needs it with the filter.
+  def policy
+    return @policy if defined?(@policy)
+
     @policy = DeadlinePolicy.current
   end
 
