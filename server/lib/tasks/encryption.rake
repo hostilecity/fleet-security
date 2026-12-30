@@ -13,7 +13,7 @@ namespace :encryption do
     else "taken as the new one. Second factors removed: #{found}"
     end
     unreadable = found.is_a?(EncryptionKeyCheck::Cost) ? 0 : EncryptionKeyCheck.unreadable_destinations
-    answer += ". Alert destinations it cannot read: #{unreadable}. Delete each with its rules and make them again" if unreadable.positive?
+    answer += ". Alert destinations it cannot read: #{unreadable}. Make each again, move its rules to the new one, and delete the old one" if unreadable.positive?
     puts "encryption key: #{answer}"
   rescue EncryptionKeyCheck::Mismatch => e
     abort "encryption key: #{e.message}"

@@ -7,7 +7,7 @@
 <% unless @log.valid? %>
   <div class="notice error" role="alert" id="filter_errors"><strong>Fix the dates to see entries.</strong></div>
 <% end %>
-<%= form_with url: audit_path, method: :get, class: "filters audit-filters", role: "search" do %>
+<%= form_with url: audit_path, method: :get, class: "filters audit-filters", html: { role: "search" } do %>
   <label>Actor type<%= select_tag :actor_type, options_for_select(AuditLog::ACTOR_TYPES.invert, @log.actor_type), include_blank: "Anyone" %></label>
   <label>Actor<%= search_field_tag :actor, @log.actor, placeholder: "Email or host name", maxlength: AuditLog::MAX_TEXT %></label>
   <label>Action<%= select_tag :action, audit_action_options(@log.action), include_blank: "All actions" %></label>

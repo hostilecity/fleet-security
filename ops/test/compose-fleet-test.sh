@@ -215,7 +215,7 @@ echo "== an encryption key that is lost for good"
 in_terminal() { : > "$STUB/calls"; out="$(script -qec "'$dir/fleet' up --new-encryption-key" /dev/null <<< "$1")" && rc=0 || rc=$?; }
 removed() { grep -c 'key-check NEW_KEY=1' "$STUB/calls" || true; }
 key_there() { [ -e "$dir/secrets/encryption_key" ] && echo yes || echo no; }
-lost="lost with the key: the second factor of 3 operators. Removed
+lost="lost with the key: the second factor of 3 operators. Will be removed
 lost with the key: the address, and a webhook's signing secret, of 2 alert destinations. No alert reaches them
 encryption key: not the right one. Secrets it reads: 0, secrets it cannot read: 7"
 ready; echo "encryption key: it belongs to this database" > "$STUB/cost"; in_terminal remove
@@ -231,7 +231,7 @@ for typed in "" yes Remove; do
   in_terminal "$typed"
   expect "the answer '$typed' removes nothing, and the key made for it is taken back" "1 0 no" "$rc $(removed) $(key_there)"
 done
-contains "  it says what would go, and for how many" "  - the second factor of 3 operators. Removed" "$out"
+contains "  it says what would go, and for how many" "  - the second factor of 3 operators. Will be removed" "$out"
 contains "  alert destinations too" "  - the address, and a webhook's signing secret, of 2 alert destinations." "$out"
 in_terminal remove
 expect "the answer 'remove': a new key is made and taken" "0 1 64" "$rc $(removed) $(wc -c < "$dir/secrets/encryption_key")"
