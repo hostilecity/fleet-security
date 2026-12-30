@@ -99,11 +99,11 @@ They change no score yet.
 
 ## Remote tasks
 
-A task runs one action from a fixed catalog (`docs/api/tasks/task-catalog.json`) on a host: **Refresh reports**, **Restart a service**, or **Apply package updates**. The dashboard cannot send a command, a script, or a program name, and each VM decides for itself what it will run (ADR 0014). Three things must line up before a task runs: the VM turns the task type on, the server allows it (for restarts, the service is on its allowlist), and you pass the second factor. What each task type may do on the VM, and as whom, is in [agent-task-privileges.md](agent-task-privileges.md).
+A task runs one action from a fixed catalog (`docs/api/tasks/task-catalog.json`) on a host: **Refresh reports**, **Restart a service**, or **Apply package updates**. The dashboard cannot send a command, a script, or a program name, and each VM decides for itself what it will run (ADR 0014). Three things must line up before a task runs: the VM has the task type on, the server allows it (for restarts, the service is on its allowlist), and you pass the second factor. What each task type may do on the VM, and as whom, is in [agent-task-privileges.md](agent-task-privileges.md).
 
-### Turn task types on for a VM
+### Turn task types on or off for a VM
 
-Only **Refresh reports** is on by default. **Restart a service** and **Apply package updates** stay off on every VM until you list them there. As root on the VM, in `/etc/fleet-agent/config.toml`:
+**Refresh reports** and **Apply package updates** are on by default ([ADR 0052](../decisions/0052-package-updates-on-by-default.md)); no update runs until an operator starts one. **Restart a service** stays off on every VM until you list it there. Agents up to 0.3.0 have only **Refresh reports** on by default. To change what a VM runs, as root on it, in `/etc/fleet-agent/config.toml`:
 
 ```toml
 [tasks]
@@ -118,16 +118,17 @@ fleet-agent check-config      # exit 0, or exit 78 and the mistake
 systemctl restart fleet-agent
 ```
 
-- `enabled` lists the task types this VM runs. Leave the key out for the default (`refresh_reports` alone); `enabled = []` turns every task off.
+- `enabled` lists the task types this VM runs. It replaces the default, so name every type you want. Leave the key out for the default (`refresh_reports` and `apply_package_updates`), also when you set only `allowed_services`.
+- **To refuse package updates,** `enabled = ["refresh_reports"]`. `enabled = []` turns every task off.
 - `allowed_services` is this VM's own restart allowlist: exact unit names such as `nginx.service`. A template instance (`postgresql@17-main.service`) must be listed by its full name, but the server's list takes no `@` instances (below), so such a restart cannot be created yet. Empty by default, so every restart is refused here even when the server allows it (AC-3.9).
 - Never restarted, even when listed: the agent's own units (`fleet-agent*`), `ssh`, `sshd` and `sshd-*`, `systemd` and `systemd-*`, `networking`, `NetworkManager*`, `ifup@*`, `dbus` and `dbus-broker`, template instances included, and any name that is a symbolic-link alias of one of them. Listing one of these names is a mistake in the section, which turns every task off (below); `sshd-*` is new with #452, so [check for such entries before you update agents](install-agent.md#before-the-first-release-that-protects-sshd--units-452).
-- `apply_package_updates` has no settings: its policy is fixed (ADR 0016).
+- `apply_package_updates` has no other settings: its policy is fixed (ADR 0016).
 - **A mistake turns every task type off** on that VM (fail safe): an unknown type, a malformed, protected, or repeated service, an unknown key. Heartbeats and reports carry on, the agent logs the error at start, and `check-config` names the mistake (it never repeats a service name). A misspelt section name (`[task]`) is a mistake of the whole file and stops the agent, as any unknown key does.
 - How often the agent polls is `[task_poll]` (300 s by default, see [agent/README.md](../../agent/README.md#tasks)); a heartbeat tells it at once when a task is waiting, so you rarely need to change it.
 
 **Check:** within a minute the host's **Tasks** tab, under what the agent will run, lists the types and the services as the VM reported them. A host whose agent does not report a type is left out of every task of that type, with the reason shown when you choose targets.
 
-To turn a type off again, remove it from `enabled` and restart the agent. Tasks of that type already queued for the VM are refused by the agent (`not_enabled_locally`) when they arrive, with nothing run.
+To turn a type off, leave it out of `enabled` and restart the agent. Without the key, that means adding a list. Tasks of that type already queued for the VM are refused by the agent (`not_enabled_locally`) when they arrive, with nothing run.
 
 ### Task settings (the server's side)
 
@@ -179,7 +180,7 @@ The task page shows the state and the reason in words, the reason code beside th
 | The task ends as | Reason | What it means, and what to do |
 |---|---|---|
 | **Succeeded** | — | Nothing to do. For package updates the page says if the VM needs a reboot; the task never reboots, so reboot when it suits you |
-| **Refused** (nothing ran) | `not_enabled_locally` | The VM has not turned this type on: add it to `[tasks] enabled` (above) |
+| **Refused** (nothing ran) | `not_enabled_locally` | The VM does not have this type on: add it to `[tasks] enabled` (above). For package updates without a list there, [updating an agent](install-agent.md#update-agents) up to 0.3.0 to a newer release does it too |
 | | `not_allowed_locally` | The service is not in the VM's `allowed_services` (AC-3.9) |
 | | `protected_service` | This unit, or the one it is an alias of, is never restarted remotely, by design. Use the console. Rarely, the agent could not follow the unit's links or read systemd's unit directories, so it could not rule that out; if it could not read them, its log on the VM says so |
 | | `not_allowed_on_server` | The service left the server's allowlist (or this host's tag left its entry) after the task was created; refused by the server when the agent claimed it |

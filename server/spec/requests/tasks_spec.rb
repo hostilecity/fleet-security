@@ -418,5 +418,14 @@ RSpec.describe "Tasks pages", type: :request do
       expect(page.at_css("nav.tabs a[aria-current=page]").text.squish).to eq("Tasks 1 waiting")
       expect(rows("#capabilities").map { |row| row.text.squish }).to include(a_string_starting_with("Restart a service Not supported"))
     end
+
+    it "names both reasons for package updates being off, since agents do not say which it is (ADR 0052)" do
+      get "/hosts/#{task_host(enabled: []).id}/tasks"
+      expect(rows("#capabilities").map { |row| row.text.squish }).to eq([
+        "Refresh reports Not enabledTurned off in the VM's configuration.",
+        "Restart a service Not enabledTurned off in the VM's configuration (the default).",
+        "Apply package updates Not enabledTurned off in the VM's configuration, or by default in agents up to 0.3.0."
+      ])
+    end
   end
 end

@@ -26,7 +26,7 @@ Names used below: the VM is `vm-p3.example.lan`, the dashboard `https://fleet.ex
    systemctl daemon-reload && systemctl start p3-demo
    ```
 
-6. **Turn the task types on** for the VM ([fleet-operations.md](fleet-operations.md#turn-task-types-on-for-a-vm)), in `/etc/fleet-agent/config.toml`:
+6. **Turn the task types on** for the VM ([fleet-operations.md](fleet-operations.md#turn-task-types-on-or-off-for-a-vm)), in `/etc/fleet-agent/config.toml`:
 
    ```toml
    [tasks]

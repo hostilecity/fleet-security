@@ -32,7 +32,7 @@
 #              (Ubuntu) AppArmor (fleet-agent-1.0.0)
 #   updates-a  301 to 304: the supervisor killed, a hard reset, a reboot after confirming (1.0.0, 1.0.1)
 #   updates-b  305, 306, 308: a reboot before the switch, a crash loop, the units refresh (1.0.0, 1.0.1)
-#   packages   370 to 373, 376, 377 (and 378 on Ubuntu): apply_package_updates, restart_service's refusals,
+#   packages   369 to 373, 376, 377 (and 378 on Ubuntu): apply_package_updates, restart_service's refusals,
 #              and the fleet profile's refusals (fleet-agent-1.0.0 is the fault build here, for the shorter
 #              lock wait of scenario 371; see below)
 #   recovery   375, a kill at the memory limit reported in the heartbeat, then 307, recovery mode (1.0.0,
@@ -96,6 +96,10 @@
 # acting as the task API, against a local repository of tiny packages built in the guest
 # (scripts/vm-test-packages.sh), with Debian's own sources set aside so the run is the same every time:
 #
+#   on by default            the fresh install, whose config has no [tasks] section: the agent reports
+#                            apply_package_updates enabled and restart_service not, and runs an upgrade. With
+#                            `enabled = []` it reports nothing enabled and asks for no task; with a list
+#                            without the type it refuses the task (not_enabled_locally), nothing run (ADR 0052)
 #   packages upgraded        a real apt-get upgrade: fvt-demo moves from 1.0 to 1.1, the held fvt-held
 #                            and fvt-rm (whose upgrade would remove another package) stay and are
 #                            reported held back, reboot_required is reported and the VM is
@@ -1978,7 +1982,8 @@ no_task_units() {
     [ -z "$(vm "systemctl list-units --all --plain --no-legend 'fleet-agent-task-*' | awk '{print \$1}'")" ]
 }
 
-updates_setup() {
+# The packages, their repository and needrestart, for every scenario after it; the agent's config is left alone.
+packages_setup() {
     vm 'systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service unattended-upgrades.service 2>/dev/null || true'
     # needrestart from the distribution, before its sources are set aside, with its stock configuration: on
     # Ubuntu that is Ubuntu's own mode (the apt hook's -m u), which restarts services; on Debian list or ask.
@@ -1999,6 +2004,7 @@ updates_setup() {
     put "$here/vm-test-packages.sh" /tmp/vm-test-packages.sh
     local p='bash /tmp/vm-test-packages.sh'
     vm "$p build fvt-demo 1.0 && $p build fvt-demo 1.1 'touch /run/reboot-required'
+        $p build fvt-default 1.0 && $p build fvt-default 1.1 && $p build fvt-default 1.2
         $p build fvt-held 1.0 && $p build fvt-held 1.1
         $p build fvt-victim 1.0 && $p build fvt-rm 1.0 && $p build fvt-rm 1.1 '' 'Conflicts: fvt-victim'
         $p build fvt-slow 1.0 && $p build fvt-slow 1.1 'sleep 45' && $p build fvt-slow 1.2
@@ -2006,7 +2012,7 @@ updates_setup() {
         $p build fvt-lib 1.0 && $p build fvt-lib 1.1 && $p build fvt-lib 1.2 && $p build fvt-lib 1.3 && $p build fvt-lib 1.4 && $p build fvt-loadlib 1.0
         $p build fvt-phased 1.0 && $p build fvt-phased 1.1 && echo 'Phased-Update-Percentage: 0' > /srv/fvt/debs/fvt-phased_1.1_all.deb.index
         $p build fvt-phsec 1.0 && $p build fvt-phsec 1.1 && echo 'Phased-Update-Percentage: 0' > /srv/fvt/debs/fvt-phsec_1.1_all.deb.index
-        dpkg -i /srv/fvt/debs/fvt-demo_1.0_all.deb /srv/fvt/debs/fvt-held_1.0_all.deb \
+        dpkg -i /srv/fvt/debs/fvt-demo_1.0_all.deb /srv/fvt/debs/fvt-default_1.0_all.deb /srv/fvt/debs/fvt-held_1.0_all.deb \
             /srv/fvt/debs/fvt-slow_1.0_all.deb /srv/fvt/debs/fvt-hang_1.0_all.deb \
             /srv/fvt/debs/fvt-victim_1.0_all.deb /srv/fvt/debs/fvt-rm_1.0_all.deb \
             /srv/fvt/debs/fvt-lib_1.0_all.deb /srv/fvt/debs/fvt-loadlib_1.0_all.deb /srv/fvt/debs/fvt-phased_1.0_all.deb /srv/fvt/debs/fvt-phsec_1.0_all.deb > /dev/null
@@ -2017,11 +2023,61 @@ updates_setup() {
         systemctl daemon-reload && systemctl start fvt-loadlib.service"
     vm_ok 'systemctl is-active --quiet fvt-demo' || fail "fvt-demo.service is not running: $(vm 'systemctl status --no-pager fvt-demo 2>&1 | tail -n 5')"
     wait_until "fvt-loadlib to load its library" 30 vm_ok "grep -q /usr/lib/fvt/libfvt-lib.so.1 /proc/\$(systemctl show -p MainPID --value fvt-loadlib)/maps"
-    # The owner's opt-in (DEC-14), and polls often enough for a test. restart_service for scenario 376; its
+}
+
+# tasks_config LINE...: the installed config as it was, with these lines after it and a poll every 10 s; restarts the
+# agent and waits for its heartbeat.
+tasks_config() {
+    vm "[ -e /root/vm-test-config.toml ] || cp -p /etc/fleet-agent/config.toml /root/vm-test-config.toml
+        cat /root/vm-test-config.toml > /etc/fleet-agent/config.toml
+        printf '%s\n' '' $(printf "'%s' " "$@") '[task_poll]' 'interval_seconds = 10' 'min_seconds = 5' >> /etc/fleet-agent/config.toml
+        $LIB/current/fleet-agent check-config > /dev/null && systemctl reset-failed fleet-agent && systemctl restart fleet-agent"
+    since=$(date +%s.%N)
+    wait_until "a heartbeat with the new task settings" 90 event_exists "[.[] | select(.kind == \"heartbeat\" and .status == 200 and .at > $since)] | length > 0"
+}
+enabled_types() { jq -c '.tasks.enabled' "$stub/heartbeat.json"; }
+
+# ADR 0052, on the config a real install wrote.
+updates_on_by_default() {
+    packages_setup
+    ! vm_ok "grep -qE '^[[:space:]]*(\[tasks\]|enabled)' /etc/fleet-agent/config.toml" || fail "the fresh install's config sets [tasks]"
+    local quiet shown
+    shown=$(vm "$LIB/current/fleet-agent check-config")
+    grep -qF 'apply_package_updates, refresh_reports (the default)' <<< "$shown" || fail "check-config does not name the default: $shown"
+    tasks_config
+    [ "$(enabled_types)" = '["apply_package_updates","refresh_reports"]' ] || fail "without [tasks] the agent reports $(enabled_types) enabled"
+    vm 'bash /tmp/vm-test-packages.sh publish fvt-default_1.1_all.deb'
+    run_task "$1" 3600
+    expect_task succeeded
+    [ "$(version_of fvt-default)" = 1.1 ] || fail "fvt-default is $(version_of fvt-default), expected 1.1"
+
+    # The VM's own list is respected: without the type it is refused, with an upgrade there to do.
+    vm 'bash /tmp/vm-test-packages.sh publish fvt-default_1.2_all.deb'
+    tasks_config '[tasks]' 'enabled = ["refresh_reports"]'
+    [ "$(enabled_types)" = '["refresh_reports"]' ] || fail "with a list without it the agent reports $(enabled_types) enabled"
+    run_task "$1"1 3600
+    expect_task refused not_enabled_locally
+    # An empty one turns every task off, so the agent asks for none, though one waits.
+    tasks_config '[tasks]' 'enabled = []'
+    [ "$(enabled_types)" = '[]' ] || fail "with an empty list the agent reports $(enabled_types) enabled"
+    quiet=$(date +%s.%N)
+    run_task "$1"2 3600
+    wait_until "a heartbeat while a task waits" 120 event_exists "[.[] | select(.kind == \"heartbeat\" and .status == 200 and .at > $quiet)] | length > 1"
+    ! event_exists "[.[] | select(.kind == \"task_poll\" and .at > $quiet)] | length > 0" || fail "the agent polled for tasks with every type off"
+    ! task_done || fail "a task ran with every type off"
+    set_plan '{}'
+    [ "$(version_of fvt-default)" = 1.1 ] || fail "fvt-default was upgraded to $(version_of fvt-default) although updates were off"
+    no_task_units || fail "a task unit is left"
+    vm 'dpkg --purge fvt-default > /dev/null && cat /root/vm-test-config.toml > /etc/fleet-agent/config.toml && rm /root/vm-test-config.toml'
+    printf '%s' 'on without [tasks], and an upgrade ran; a list without it: refused; an empty list: nothing asked for' > "$tmp/last-result"
+}
+
+updates_setup() {
+    # Every type on, and polls often enough for a test. restart_service for scenario 376; its
     # allowlist names only a test service (a protected one there is a configuration error, DEC-15), and the two
     # aliases of SSH units that scenario 376 makes, so that only the alias check can refuse them.
     vm "printf '%s\n' '' '[tasks]' 'enabled = [\"refresh_reports\", \"apply_package_updates\", \"restart_service\"]' 'allowed_services = [\"fvt-loadlib.service\", \"fvt-ssh-alias.service\", \"fvt-sshd-alias@1.service\"]' '' '[task_poll]' 'interval_seconds = 10' 'min_seconds = 5' \
-        >> /etc/fleet-agent/config.toml && $LIB/current/fleet-agent check-config > /dev/null && systemctl restart fleet-agent"
+        >> /etc/fleet-agent/config.toml && $LIB/current/fleet-agent check-config > /dev/null && systemctl reset-failed fleet-agent && systemctl restart fleet-agent"
     since=$(date +%s.%N)
     wait_until "a heartbeat after enabling the task" 90 event_exists "[.[] | select(.kind == \"heartbeat\" and .status == 200 and .at > $since)] | length > 0"
     jq -e '.tasks.supported | index("apply_package_updates")' "$stub/heartbeat.json" > /dev/null \
@@ -2617,6 +2673,7 @@ if in_group updates-b; then
     scenario 308 "Confirmed update refreshes the units (#232)" units_refreshed
 fi
 if in_group packages; then
+    scenario 369 "Package updates are on by default, and a VM's own list is respected (ADR 0052)" updates_on_by_default
     scenario 370 "Package updates applied, no reboot, library user kept and listed, phased held back (AC-3.4, AC-3.5, UB-TASKS)" packages_upgraded
     scenario 371 "Package manager lock held: lock_timeout" lock_contention
     scenario 372 "Agent restarted during the upgrade (L8)" agent_restart_mid_upgrade

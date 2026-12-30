@@ -34,7 +34,7 @@
 //! max_seconds = 300
 //!
 //! [tasks]                                    # optional (Phase 3); see crate::tasks::settings
-//! enabled = ["refresh_reports"]              # the default; restart_service, apply_package_updates
+//! enabled = ["refresh_reports", "apply_package_updates"]  # the default; also restart_service
 //! allowed_services = []                      # units restart_service may restart (DEC-15)
 //!
 //! [packages]                                 # optional (FR-2.6, VT-A02)
@@ -990,6 +990,8 @@ pub(crate) mod tests {
             .join("\n");
         assert_ne!(enabled, EXAMPLE);
         let enabled = Config::from_toml(&enabled).expect("the example with every option parses");
+        // The commented list is the real default (ADR 0052): uncommented, it changes nothing.
+        assert_eq!(enabled.tasks.enabled(), defaults.tasks.enabled());
         assert_eq!(
             enabled.ca_file.as_deref(),
             Some(Path::new("/etc/fleet-agent/ca.pem"))
@@ -1044,11 +1046,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_default_config_enables_only_refresh_reports() {
-        // P3-A01 acceptance: apply_package_updates and restart_service are off by default (DEC-14).
+    fn the_default_config_enables_reports_and_package_updates_only() {
+        // DEC-14, with the owner's exception for package updates (ADR 0052).
         let config = Config::from_toml(&minimal()).unwrap();
-        assert_eq!(config.tasks.enabled(), ["refresh_reports"]);
-        assert!(!config.tasks.is_enabled("apply_package_updates"));
+        assert_eq!(
+            config.tasks.enabled(),
+            ["apply_package_updates", "refresh_reports"]
+        );
         assert!(!config.tasks.is_enabled("restart_service"));
         assert_eq!(config.tasks.problem(), None);
     }

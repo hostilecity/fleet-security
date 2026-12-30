@@ -97,7 +97,7 @@ journalctl -u fleet-agent -n 20            # heartbeat and inventory lines, no e
 fleet-agent --version                      # the release you installed
 ```
 
-In the dashboard the host shows **Online** within a minute, with its inventory (OS, disks, interfaces) on its page. The audit log has the approval and the enrollment.
+In the dashboard the host shows **Online** within a minute, with its inventory (OS, disks, interfaces) on its page. The VM takes package updates that an operator starts; to refuse them, see [task types](fleet-operations.md#turn-task-types-on-or-off-for-a-vm). The audit log has the approval and the enrollment.
 
 If anything fails, the installer says what happened and what to do next, and exits with a code that says which kind of failure it was ([agent/README.md](../../agent/README.md#install-onboarding-and-uninstall)). Common cases are in [troubleshooting.md](troubleshooting.md).
 
@@ -119,6 +119,30 @@ For cloud-init, templates, and scripts, where nobody is at the terminal to appro
 **Check:** as for one VM; the host moves from **Pending** to **Online**.
 
 ## Update agents
+
+### Before the first release with package updates on by default
+
+From the first release after 0.3.0 on, the agent takes the task **Apply package updates** unless the VM's own configuration says otherwise ([ADR 0052](../decisions/0052-package-updates-on-by-default.md)). **A VM without an `enabled` list under `[tasks]` turns it on at the moment its agent is updated.** No update runs by itself: an operator starts each one. A VM with a list keeps exactly what it lists.
+
+To keep it off on a VM, do this **before** you update its agent:
+
+1. **See whether it applies.** On the VM, `sudo fleet-agent check-config` prints the types that are on. If its `tasks` line contains `(the default)`, the VM has no list and the update turns package updates on. That is so whatever comes after it: a VM that sets only `allowed_services` prints `refresh_reports (the default); restart_service may restart: …`, and is affected too. If the command says that the section is not valid, every task is off; fix it, then look again. On the server, this lists the hosts that do not take them now, with a list or without:
+
+   ```sh
+   docker exec fleet-cmdb bin/rails runner 'puts Host.in_fleet.where("NOT (? = ANY (task_types_enabled))", "apply_package_updates").order(:id).map { |h| "#{h.id} #{h.name}" }'
+   ```
+
+2. **Opt out.** In `/etc/fleet-agent/config.toml`, as root. If there is a `[tasks]` section already, for example with `allowed_services`, add only the second line to it:
+
+   ```toml
+   [tasks]
+   enabled = ["refresh_reports"]
+   ```
+
+   Then `sudo fleet-agent check-config && sudo systemctl restart fleet-agent`. The agent you have now accepts it, and the update keeps it.
+3. **Check:** `sudo fleet-agent check-config` no longer says `(the default)`.
+
+The same lines turn it off after the update too. Files that an older installer wrote have the comment `# enabled = ["refresh_reports"]` as the default. It is out of date after the update and sets nothing.
 
 ### Before the first release that protects `sshd-*` units (#452)
 

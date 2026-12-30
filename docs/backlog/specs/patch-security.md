@@ -12,7 +12,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 ## Rules and edge cases
 
-- Every rule of ADR 0014 holds: local opt-in, second factor, batch limits.
+- Every rule of ADR 0014 holds: local opt-in, second factor, batch limits. ADR 0052's exception is for `apply_package_updates` only.
 
 ## Tests
 

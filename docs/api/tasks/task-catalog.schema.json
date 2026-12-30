@@ -85,7 +85,7 @@
           "type": "boolean"
         },
         "enabled_by_default": {
-          "description": "Whether an agent runs this type without a local configuration change. Only read_only types may be (DEC-14).",
+          "description": "Whether an agent runs this type without a local configuration change. Only read_only types may be (DEC-14), and apply_package_updates, the one named exception (ADR 0052).",
           "type": "boolean"
         },
         "timeout_seconds": {

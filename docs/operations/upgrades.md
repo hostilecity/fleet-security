@@ -14,6 +14,18 @@ docker exec fleet-cmdb curl -s http://localhost:3000/health
 
 From elsewhere on the private network it is on the agents' hostname, such as `https://fleet-vm.example.com/health`. **The dashboard's hostname answers 404 there, on purpose:** it can be reached from the internet, and the state of the server is not for everyone.
 
+## Package updates are on by default (ADR 0052)
+
+**Decide before you update the agents, not before the deploy.** The deploy has no migration and changes nothing on a VM: only texts in the dashboard. Agents up to 0.3.0 keep their own default.
+
+1. Deploy the server.
+2. **On each VM that must not take package updates from the dashboard, opt out now:** `enabled = ["refresh_reports"]` under `[tasks]` ([install-agent.md](install-agent.md#before-the-first-release-with-package-updates-on-by-default)). Otherwise its agent turns them on when it is updated.
+3. Make an agent release and roll it out ([releases.md](../releases.md#making-a-release)).
+4. **Check:** an updated host's **Tasks** tab says "Enabled" for **Apply package updates**, or "Not enabled" where you opted out. Nothing was upgraded: an operator starts each update, with the second factor.
+
+- **The other order works too:** an updated agent with an older server is offered updates as if its VM had listed them.
+- **Rolling back** the server changes no VM. An agent that goes back to 0.3.0 or older has updates off again, unless its VM lists them.
+
 ## Deadlines (#551)
 
 **No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines,** in Settings > Deadlines or with the command ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.

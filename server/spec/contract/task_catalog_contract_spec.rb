@@ -25,17 +25,24 @@ RSpec.describe "Task catalog file (docs/api/tasks)" do
 
   it "has the initial entries (FR-3.1, DEC-13, DEC-15, DEC-16)" do
     catalog = TaskCatalog.current
-    expect(catalog.version).to eq(1)
+    expect(catalog.version).to eq(1) # not raised for ADR 0052: a since of 2 would take updates from agents that have them on
     expect(catalog.types).to eq(%w[refresh_reports restart_service apply_package_updates])
     expect(catalog.entries.map { |entry| [ entry.type, entry.privilege, entry.enabled_by_default, entry.interruptible ] }).to eq([
       [ "refresh_reports", "read_only", true, true ],
       [ "restart_service", "service_manager", false, false ],
-      [ "apply_package_updates", "package_manager", false, false ]
+      [ "apply_package_updates", "package_manager", true, false ] # the owner's exception to DEC-14 (ADR 0052)
     ])
     expect(catalog.entry("apply_package_updates").timeout).to eq(60.minutes) # DEC-16
     expect(catalog.entry("apply_package_updates").parameters).to eq([]) # DEC-16: no parameters in the first release
     expect(catalog.entries.map(&:expiry).uniq).to eq([ 24.hours ]) # DEC-14
     expect(catalog.entry("restart_service").parameter_names).to eq(%w[service])
+  end
+
+  it "has one type on by default that is not read_only, the one ADR 0052 names, and the agent names the same" do
+    on = TaskCatalog.current.entries.select(&:enabled_by_default).reject { |entry| entry.privilege == "read_only" }.map(&:type)
+    expect(on).to eq([ TaskCatalog::ON_BY_DEFAULT_EXCEPTION ])
+    agent = Rails.root.join("../agent/src/tasks/catalog.rs").read
+    expect(agent[/ON_BY_DEFAULT_EXCEPTION: &str = "([a-z_]+)"/, 1]).to eq(TaskCatalog::ON_BY_DEFAULT_EXCEPTION)
   end
 
   it "has valid and invalid examples" do

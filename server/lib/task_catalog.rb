@@ -14,7 +14,8 @@
 # - no parameter name suggests a command, a program, its arguments or environment, or a path (repeated from the
 #   schema, so loosening the schema alone does not loosen the lint);
 # - parameter schemas are closed (additionalProperties false) and hold only strings, bounded integers, and booleans;
-# - type ids are unique, versions line up, and only read_only types may run without a local opt-in (DEC-14).
+# - type ids are unique, versions line up, and only read_only types may run without a local opt-in (DEC-14), but for the one
+#   the owner excepted by name (ON_BY_DEFAULT_EXCEPTION, ADR 0052).
 # The file must be UTF-8 JSON without duplicate keys, because the agent and the server must read the same thing.
 module TaskCatalog
   class Invalid < StandardError; end
@@ -24,6 +25,8 @@ module TaskCatalog
   MAX_BYTES = 256.kilobytes
   MAX_PARAMETERS_BYTES = 4.kilobytes
   PRIVILEGES = %w[read_only service_manager package_manager].freeze
+  # The one type that is not read_only and may be on by default (ADR 0052); the agent names the same one.
+  ON_BY_DEFAULT_EXCEPTION = "apply_package_updates".freeze
 
   # The image copies docs/api/tasks in from the "api" build context, as it does the agent API schemas.
   DIR = Pathname(ENV.fetch("FLEET_TASK_CATALOG_DIR") { Rails.root.join("../docs/api/tasks").to_s }).expand_path
@@ -180,8 +183,8 @@ module TaskCatalog
 
   def task_problems(task, pointer)
     problems = []
-    if task["enabled_by_default"] == true && task["privilege"] != "read_only"
-      problems << Problem.new("#{pointer}/enabled_by_default", "only read_only task types may be enabled by default (DEC-14)")
+    if task["enabled_by_default"] == true && task["privilege"] != "read_only" && task["type"] != ON_BY_DEFAULT_EXCEPTION
+      problems << Problem.new("#{pointer}/enabled_by_default", "only read_only task types and #{ON_BY_DEFAULT_EXCEPTION} may be enabled by default (DEC-14, ADR 0052)")
     end
     schema = task["parameters"]
     return problems unless schema.is_a?(Hash)

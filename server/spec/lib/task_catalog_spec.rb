@@ -49,7 +49,8 @@ RSpec.describe TaskCatalog do
     it "names each semantic problem" do
       expect(lint_messages("duplicate-type")).to eq([ "/tasks: example_task is listed 2 times" ])
       expect(lint_messages("catalog-version-above-since")).to eq([ "/catalog_version: is 2 but the highest since is 1; they must be equal" ])
-      expect(lint_messages("risky-type-enabled-by-default")).to eq([ "/tasks/0/enabled_by_default: only read_only task types may be enabled by default (DEC-14)" ])
+      expect(lint_messages("risky-type-enabled-by-default")).to eq([ "/tasks/0/enabled_by_default: only read_only task types and apply_package_updates may be enabled by default (DEC-14, ADR 0052)" ])
+      expect(lint_messages("restart-service-enabled-by-default")).to eq(lint_messages("risky-type-enabled-by-default"))
       expect(lint_messages("required-not-a-parameter")).to eq([ "/tasks/0/parameters/required: names name, which is not a parameter" ])
       expect(lint_messages("integer-minimum-above-maximum")).to eq([ "/tasks/0/parameters/properties/count: minimum is above maximum" ])
       expect(lint_messages("min-length-above-max-length")).to eq([ "/tasks/0/parameters/properties/name: minLength is above maxLength" ])

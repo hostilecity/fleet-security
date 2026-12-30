@@ -21,6 +21,11 @@ pub const EMBEDDED: &str = include_str!("../../../docs/api/tasks/task-catalog.js
 /// The only catalog file format this agent reads (`format_version`).
 pub const FORMAT_VERSION: u32 = 1;
 
+/// The one type that is not `read_only` and may be on by default (the owner's decision, ADR 0052).
+/// The rule of DEC-14 holds for every other type, whatever the file says. The server's lint names
+/// the same one (`TaskCatalog::ON_BY_DEFAULT_EXCEPTION`).
+pub const ON_BY_DEFAULT_EXCEPTION: &str = "apply_package_updates";
+
 /// What a task type needs on the VM (FR-3.3, `privilege` in the catalog).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -51,7 +56,8 @@ pub struct TaskType {
     /// Whether a cancel or the agent's shutdown may stop a running task of this type (DEC-14).
     pub interruptible: bool,
     /// Whether an agent runs this type without a local configuration change (DEC-14). The agent
-    /// honours it only for [`Privilege::ReadOnly`] types, whatever the file says.
+    /// honours it only for [`Privilege::ReadOnly`] types and [`ON_BY_DEFAULT_EXCEPTION`], whatever
+    /// the file says.
     pub enabled_by_default: bool,
     pub timeout_seconds: u64,
     #[allow(dead_code)] // Read by the executor and the tasks (P3-A03 onwards).
@@ -64,7 +70,12 @@ pub struct TaskType {
 impl TaskType {
     /// Whether the type is on when the local configuration does not list `tasks.enabled` (DEC-14).
     pub fn on_by_default(&self) -> bool {
-        self.enabled_by_default && self.privilege == Privilege::ReadOnly
+        self.enabled_by_default && self.may_be_on_by_default()
+    }
+
+    /// DEC-14, with ADR 0052's one exception.
+    fn may_be_on_by_default(&self) -> bool {
+        self.privilege == Privilege::ReadOnly || self.id == ON_BY_DEFAULT_EXCEPTION
     }
 }
 
@@ -130,9 +141,9 @@ impl Catalog {
                     task.id, task.since, raw.catalog_version
                 ));
             }
-            if task.enabled_by_default && task.privilege != Privilege::ReadOnly {
+            if task.enabled_by_default && !task.may_be_on_by_default() {
                 return Err(format!(
-                    "task type `{}` is enabled_by_default but not read_only; only read-only types may be on by default (DEC-14)",
+                    "task type `{}` is enabled_by_default but not read_only; only read-only types and {ON_BY_DEFAULT_EXCEPTION} may be on by default (DEC-14, ADR 0052)",
                     task.id
                 ));
             }
@@ -238,8 +249,8 @@ mod tests {
     }
 
     #[test]
-    fn only_read_only_types_are_on_by_default() {
-        // DEC-14 and P3-A01's first acceptance criterion.
+    fn only_read_only_types_and_package_updates_are_on_by_default() {
+        // DEC-14, and the owner's one exception to it (ADR 0052).
         let catalog = Catalog::embedded().unwrap();
         let on: Vec<&str> = catalog
             .tasks
@@ -247,12 +258,12 @@ mod tests {
             .filter(|t| t.on_by_default())
             .map(|t| t.id.as_str())
             .collect();
-        assert_eq!(on, ["refresh_reports"]);
+        assert_eq!(on, ["refresh_reports", "apply_package_updates"]);
         let mut risky = catalog.get("restart_service").unwrap().clone();
         risky.enabled_by_default = true;
         assert!(
             !risky.on_by_default(),
-            "a privileged type is never on by default"
+            "no other privileged type is ever on by default"
         );
     }
 
@@ -313,6 +324,18 @@ mod tests {
                 .unwrap_err()
                 .contains("DEC-14")
         );
+
+        // ADR 0052 names one type; restart_service switched on is refused as any other.
+        for (id, privilege, accepted) in [
+            ("restart_service", "service_manager", false),
+            ("remove_packages", "package_manager", false),
+            ("apply_package_updates", "package_manager", true),
+        ] {
+            let mut on = entry(id);
+            on["privilege"] = json!(privilege);
+            on["enabled_by_default"] = json!(true);
+            assert_eq!(parse(&catalog_with(vec![on])).is_ok(), accepted, "{id}");
+        }
 
         let mut timeout = entry("a");
         timeout["timeout_seconds"] = json!(0);

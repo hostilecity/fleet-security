@@ -19,7 +19,7 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0011](0011-vulnerability-data.md) | OSV data for Debian 13 | DEC-11 |
 | [0012](0012-rule-condition-format.md) | Declarative rule condition format | DEC-12 |
 | [0013](0013-on-demand-reports.md) | Report-request directive in the heartbeat response | DEC-13 |
-| [0014](0014-task-trust-model.md) | Task trust model and safeguards | DEC-14 |
+| [0014](0014-task-trust-model.md) | Task trust model and safeguards (amended by 0052: package updates are on by default) | DEC-14 |
 | [0015](0015-restartable-services.md) | Restartable services allowlist | DEC-15 |
 | [0016](0016-package-update-policy.md) | Package update task policy | DEC-16 |
 | [0017](0017-agent-onboarding.md) | Onboarding from the installer, approved in the dashboard | DEC-17 |
@@ -55,5 +55,6 @@ ADRs before [0038](0038-fleet-security.md) use the project's old names: "Fleet C
 | [0049](0049-self-hosted-install.md) | Install the server anywhere with Docker Compose from signed, published images, with a given certificate or an internal authority; no apt repository for the agent; offline bundles signed by each organisation (accepted by the owner 2026-12-28) | #581 |
 | [0050](0050-alert-channels.md) | Alerts to Slack, Microsoft Teams and email, each formatted from the webhook's payload with names where the channel reads no markup; email through one mail server set in the environment; rules can send once a day (proposed; extends 0042) | #549 |
 | [0051](0051-deadlines.md) | Remediation deadlines: counted from when the fix was there, by the days the finding, its host's tags and the policy give now; what ended is never rewritten, and not known is never on time (accepted for what the owner decided on 2026-12-29) | #551 |
+| [0052](0052-package-updates-on-by-default.md) | The package update task is on by default on every agent, the one exception to "only read-only types"; an operator still starts each one, and a VM's own list can leave it out (accepted by the owner 2026-12-30; amends 0014) | none |
 
 Not an ADR: [`phase-3-threat-model.md`](phase-3-threat-model.md) is the Phase 3 threat model ([P3-X01](../backlog/specs/p3-security.md)). It decides nothing by itself; its proposals become binding only through a spec or an ADR.

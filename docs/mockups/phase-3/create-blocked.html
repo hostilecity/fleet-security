@@ -29,7 +29,7 @@
 
 <h2 id="disabled-everywhere" class="state-title">No host has the type enabled</h2>
 <ol class="flow" aria-label="New task: step 3 of 4"><li class="done"><a href="create-type.html"><span class="lbl">Task type</span></a></li><li class="done"><a href="create-params.html"><span class="lbl">Parameters</span></a></li><li aria-current="step"><span class="lbl">Targets</span></li><li><span class="lbl">Confirm</span></li></ol>
-<div class="notice error" role="alert"><strong>No host will run "Apply package updates".</strong><p>It is off by default on every VM, and none of the 41 active hosts has turned it on. To allow it on a VM, add <span class="mono">apply_package_updates</span> to <span class="mono">[tasks] enabled</span> in that VM's <span class="mono">/etc/fleet-agent/config.toml</span> and restart the agent; the host reports it within a minute. This cannot be turned on from the dashboard.</p></div>
+<div class="notice error" role="alert"><strong>No host will run "Apply package updates".</strong><p>No active host's agent supports it and has it enabled. It is on by default in <a href="#main">agents newer than 0.3.0</a>. To allow it on a VM with any agent, add <span class="mono">apply_package_updates</span> to <span class="mono">[tasks] enabled</span> in that VM's <span class="mono">/etc/fleet-agent/config.toml</span> and restart the agent; the host reports it within a minute. The dashboard cannot change that file.</p></div>
 <div class="actions"><a class="btn quiet" href="create-type.html">Choose another task</a></div>
 
 <h2 id="no-support" class="state-title">No agent runs tasks yet</h2>

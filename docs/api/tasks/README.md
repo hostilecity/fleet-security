@@ -19,12 +19,12 @@ The file is JSON so that both sides read it with the parsers they already have (
 | `since` | The `catalog_version` that added the type. An agent reporting a lower catalog version does not have it |
 | `privilege` | What the task needs on the VM: `read_only`, `service_manager`, or `package_manager` (FR-3.3; the per-task privilege table is P3-A05) |
 | `interruptible` | Whether a running task can be stopped safely on cancel (FR-3.2, DEC-14) |
-| `enabled_by_default` | Whether an agent runs the type without a local configuration change. Only `read_only` types may be (DEC-14) |
+| `enabled_by_default` | Whether an agent runs the type without a local configuration change. Only `read_only` types may be (DEC-14), and `apply_package_updates`, the one named exception ([ADR 0052](../../decisions/0052-package-updates-on-by-default.md)) |
 | `timeout_seconds` | Default time a task may run, from start to result (FR-3.2) |
 | `expiry_seconds` | Default time a task may wait to start, from creation; then it expires and is never delivered (AC-3.8). 24 hours for every initial type (DEC-14) |
 | `parameters` | A closed JSON Schema: `{"type": "object", "additionalProperties": false, "properties": {...}, "required": [...]}` |
 
-`catalog_version` at the top increases by one whenever a type is added or changed, and equals the highest `since`. `format_version` is 1.
+`catalog_version` at the top increases by one whenever a type is added, or what one runs or accepts is changed, and equals the highest `since`. A change of a name, a description or `enabled_by_default` does not raise it: the server offers a type only to agents whose catalog version is at least its `since`, so raising it would take the type away from every agent that has it. Which types are on is never derived from the version: each agent reports the ones it has enabled. `format_version` is 1.
 
 The initial entries: `refresh_reports` (no parameters; reuses the DEC-13 report path), `restart_service` (one `service` parameter, a full systemd service unit name; also checked against the server and agent allowlists, DEC-15), and `apply_package_updates` (no parameters, DEC-16).
 
@@ -36,7 +36,7 @@ The server runs the lint whenever it loads the file, so it does not boot with a 
 - **Only three parameter types.** A `string` with a `maxLength` (at most 256) and an `enum` or a `pattern`; an `integer` with `minimum` and `maximum`; a `boolean`. No lists and no objects, so no argument vectors and no environments.
 - **No free-form strings.** A pattern is anchored with `^` at the start and `$` at the end, and nowhere else. It may match only letters, digits, and `_ . @ + -`: never a space, a slash, a quote, or a shell character. No `.` wildcard outside a character class, no negated class (`[^...]`), no special group (`(?...)`), and no escape but `\.`, `\-`, `\+`, and `\d`. A range in a class stays within `A-Z`, `a-z`, or `0-9`, because a range like `[.-z]` would match `/` and `;`; write a literal `-` as `\-`, or first or last in the class. No `|` outside a group: `^ok|fine$` would anchor each alternative only at one end, so write `^(ok|fine)$`. Enum values use the same characters and fit the parameter's own length and pattern.
 - **No command-like names.** A parameter name containing `command`, `cmd`, `shell`, `script`, `exec`, `eval`, `sudo`, `program`, `binary`, or `executable`, or with a word (between `_`) such as `arg`, `args`, `argv`, `option`, `flag`, `env`, `environment`, `path`, `file`, `dir`, `url`, or `uri`, is refused.
-- **Consistent versions and safe defaults.** Type ids are unique, `catalog_version` equals the highest `since`, and only `read_only` types are `enabled_by_default`.
+- **Consistent versions and safe defaults.** Type ids are unique, `catalog_version` equals the highest `since`, and only `read_only` types and `apply_package_updates` are `enabled_by_default`. The exception is a name written in the server's lint and in the agent's own check, not a rule for a kind of type: another privileged type switched on fails both, and needs an owner decision and an ADR first.
 
 The server validates a task's parameters against its entry when the task is created and again when it is claimed: extra fields, missing required ones, wrong types (a number with a fraction is not an integer), oversize values, and values outside an enum or pattern are refused, and the reasons never repeat the value sent.
 
