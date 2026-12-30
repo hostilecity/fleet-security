@@ -167,17 +167,19 @@ module FleetListHelper
   end
 
   # "88.7%" with "8 failing, 1 excepted, 1 not readable". An excepted check still fails (ADR 0044).
-  def fleet_list_checks(row, rules_defined)
+  def fleet_list_checks(host, row, fleet, rules_defined)
     return tag.span("Not tracked", class: "muted") unless row
     return fleet_cell_parts(tag.span("Not known", class: "muted"), fleet_line(cis_reason_line(row, rules_defined))) unless row.cis_evaluated?
 
-    pending = row.config_report_pending?
     excepted = FleetCompliance::EXCEPTED.sum { |column| row.host.public_send(column) }
     unread = row.host.cis_not_readable
-    past = " when last evaluated" if pending
+    past = fleet_checks_past(host, row, fleet)
     detail = [ "#{row.cis_failed.zero? ? 'None' : number_with_delimiter(row.cis_failed)} failing#{past}", ("#{excepted} excepted" if excepted.positive?), ("#{unread} not readable" if unread.positive?) ].compact.join(", ")
-    fleet_cell_parts(tag.span(pass_percent(row.pass_rate), class: "rate"), fleet_line(detail), (fleet_line(ComplianceHelper::CONFIG_REPORT_PENDING, keep: true) if pending))
+    fleet_cell_parts(tag.span(pass_percent(row.pass_rate), class: "rate"), fleet_line(detail), (fleet_line(ComplianceHelper::CONFIG_REPORT_PENDING, keep: true) if row.config_report_pending?))
   end
+
+  # Of results that are not the host's now: a newer report waits, or nothing was heard from it for over a day (review of #671, S1).
+  def fleet_checks_past(host, row, fleet) = (" when last evaluated" if row.config_report_pending? || fleet.silent?(host))
 
   def fleet_list_distribution(host)
     return fleet_cell_parts(tag.span(host_release(host), class: "dist off"), fleet_line("Not in the fleet profile", keep: true)) if off_profile?(host)
@@ -199,7 +201,7 @@ module FleetListHelper
   # exactly where it drops the column (moved, for-<column>).
   def fleet_caveats(host, row, fleet, scores, shown:, cutoff:)
     caveats = { "exposure" => -> { fleet_exposure_caveats(host, row, fleet, scores) }, "work" => -> { [ fleet_reboot_caveat(row) ] },
-                "cis" => -> { [ (fleet_checks_line(row) if shown.include?("cis")), (ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending?) ] },
+                "cis" => -> { [ (fleet_checks_line(host, row, fleet) if shown.include?("cis")), (ComplianceHelper::CONFIG_REPORT_PENDING if row&.config_report_pending?) ] },
                 "distribution" => -> { [ off_profile?(host) ? "Not in the fleet profile" : baseline_line(host) ] }, "agent" => -> { fleet_agent_caveats(host, fleet, cutoff) } }
     safe_join(caveats.flat_map do |column, lines|
       next [] if shown.include?(column) && FleetLayout::DROPPED.exclude?(column)
@@ -210,11 +212,11 @@ module FleetListHelper
 
   # For a page with no room for the CIS checks (review of #637, Q1): whether the host fails any, or has no result. An operator who hid
   # the column chose not to see it.
-  def fleet_checks_line(row)
+  def fleet_checks_line(host, row, fleet)
     return unless row
     return "CIS checks not known" unless row.cis_evaluated?
 
-    "#{number_with_delimiter(row.cis_failed)} CIS #{'check'.pluralize(row.cis_failed)} failing#{' when last evaluated' if row.config_report_pending?}" if row.cis_failed.positive?
+    "#{number_with_delimiter(row.cis_failed)} CIS #{'check'.pluralize(row.cis_failed)} failing#{fleet_checks_past(host, row, fleet)}" if row.cis_failed.positive?
   end
 
   def fleet_reboot_caveat(row) = (reboot_unknown_words(row.scores, row.reboot_unknown) if row&.vulns_evaluated? && row.scores.scored?)

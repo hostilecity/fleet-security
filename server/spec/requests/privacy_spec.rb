@@ -49,10 +49,12 @@ RSpec.describe "Privacy page", type: :request do
     said = page.at_css("article.privacy").text.squish
     expect(page.at_css("#second_factor").text).to include("its key, encrypted", "cannot be read back")
     expect(page.at_css("#list_choices").text).to include("row height and columns", "views you saved", "Only you see your views")
-    expect(page.at_css("#exports").text).to include("Only you can download them", "deleted after #{Export::KEPT_FOR.in_hours.to_i} hours")
+    expect(page.at_css("#exports").text).to include("Only you can download them", "deleted after #{Export::KEPT_FOR.in_hours.to_i} hours", "audit log permanently keeps what you asked for, with the searches and filters")
     expect(said).to include("network addresses", "account numbers, home directories and login shells (never passwords)")
     expect(page.at_css("#task_output").text).to include("keeps what the task printed", "kept permanently")
-    expect(page.at_css("#alerts").text).to include("stores the addresses encrypted", "90 days by default")
+    expect(page.at_css("#alerts").text).to include("each address encrypted, except the server's name and port", "audit log, permanently", "90 days by default")
+    expect(page.at_css("#about_people").text).to include("can point to a person, perhaps you", "who a machine belongs to")
+    expect(said).not_to include("not you.")
   end
 
   it "is not served on the agent hostname" do

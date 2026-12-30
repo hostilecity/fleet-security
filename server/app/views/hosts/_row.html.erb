@@ -8,7 +8,7 @@
     <td class="c-<%= key %>" role="cell"><%= case key
       when "exposure" then fleet_list_exposure(host, row, @fleet, @scores)
       when "work" then fleet_list_work(row, @scores)
-      when "cis" then fleet_list_checks(row, @rules_defined)
+      when "cis" then fleet_list_checks(host, row, @fleet, @rules_defined)
       when "distribution" then fleet_list_distribution(host)
       when "agent" then fleet_list_agent(host, @fleet, cutoff: @terminated_cutoff)
       when "tags" then safe_join(host.tags.map { |name| link_to(name, hosts_path(tag: name), class: "tag") })

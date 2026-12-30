@@ -203,6 +203,10 @@ RSpec.describe "Fleet list views and layout", :signed_in, type: :request do
         "Failing" => "2 CIS checks failing", "One" => "1 CIS check failing", "Clean" => nil, "Unknown" => "CIS checks not known"
       )
       expect(fleet_cell(failing, "cis")).to end_with("2 failing") # the other of the two, where there is room
+      travel_to(2.days.ago) { record_heartbeat(one) } # silent (review of #671, S1)
+      Liveness.evaluate!
+      get "/hosts"
+      expect([ fleet_moved(one)["cis"], fleet_cell(one, "cis") ]).to match([ "1 CIS check failing when last evaluated", end_with("1 failing when last evaluated") ])
       record_config(failing, { "sshd.permitrootlogin" => ok_fact("no"), "sshd.permitemptypasswords" => ok_fact(false) })
       get "/hosts"
       expect(page.css("tr#row_host_#{failing.id} .c-name > .moved.for-cis").map(&:text)).to eq([ "2 CIS checks failing when last evaluated", "Latest config report not evaluated yet" ])

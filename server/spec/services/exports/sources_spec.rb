@@ -81,9 +81,39 @@ RSpec.describe Exports::Source do
       expect(export).to be_incomplete
       expect(ApplicationController.helpers.export_gaps(export)).to include(
         "Bare is not in it: it is not evaluated, so whether it matches is not known.", "Untriaged is not in it: its findings are not triaged yet, so whether it matches is not known.",
-        "Dated and Quiet are not in it, as last known: they are silent or their package reports are old, so whether they match now is not known."
+        "Dated and Quiet are not in it: they did not match when last known. They are silent or their package reports are old, so they may match now."
       )
       expect(export!("hosts", { tag: "none", findings: "critical" }).gaps).to eq({}) # another filter left them out
+    end
+
+    # Review of #671, S2.
+    it "knows the severities of a host that is not triaged yet, and names it only where something else decides" do
+      host = host!("Untriaged")
+      heard!(host)
+      vulns_evaluated!(host) && findings!(host, "critical")
+      expect(export!("hosts", { findings: "critical" })).to have_attributes(row_count: 1, gaps: {})
+      %w[high medium low unknown].each { |severity| expect(export!("hosts", { findings: severity })).to have_attributes(row_count: 0, gaps: {}, incomplete?: false) }
+      expect(export!("hosts", { findings: "high", work: "reboot" }).gaps).to eq({})
+      [ { findings: "critical", work: "reboot" }, { findings: "fix" }, { exposure: "fixes_waiting" } ].each { |filters| expect(gap(export!("hosts", filters), "not_triaged")).to(eq(%w[Untriaged]), filters.to_s) }
+    end
+
+    # Review of #671, S3.
+    it "names a host whose reboot state is not known where a filter asks for it" do
+      done, unsure, busy, quiet = %w[Done Unsure Busy Quiet].map { |name| host!(name) }
+      all = [ done, unsure, busy, quiet ].each { |host| vulns_evaluated!(host) }
+      [ done, unsure, quiet ].each { |host| findings!(host, "low", rule: "N4") }
+      findings!(busy, "critical", rule: "F1")
+      heard!(*all.first(3))
+      heard!(quiet, at: 9.days.ago)
+      [ unsure, busy, quiet ].each { |host| HostApplicability.create!(host:, reboot_unknown_reason: "permission denied") }
+      export = export!("hosts", { work: "nothing_to_install" })
+      expect(export_rows(export).pluck("host")).to eq(%w[Done])
+      expect(export.gaps.transform_values { |gap| gap["names"] }).to eq("left_out_old" => %w[Quiet], "reboot_unknown" => %w[Unsure]) # Busy has something to install
+      expect(export).to be_incomplete
+      expect(ApplicationController.helpers.export_gaps(export)).to include("Unsure is not in it: whether it needs a reboot is not known, so whether it matches is not known.")
+      expect(gap(export!("hosts", { work: "reboot" }), "reboot_unknown")).to eq(%w[Busy Unsure])
+      expect(gap(export!("hosts", { work: "nothing_to_install", exposure: "fixes_waiting" }), "reboot_unknown")).to be_nil
+      expect(gap(export!("hosts", { work: "new_kernel" }), "reboot_unknown")).to be_nil
     end
 
     # R2 of the re-check of #639: the CVE page's rule, whether or not the host is heard from.
