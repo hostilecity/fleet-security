@@ -68,11 +68,13 @@ class AdvisoryFeedRefreshJob < ApplicationJob
     result = download.not_modified? ? not_modified(last) : import(download)
     logger.info("[advisories] feed refresh from #{@source} succeeded: #{result.import.counts.to_json}")
     refresh_triage
+    refresh_set_up
     result
   rescue Advisories::Import::WithdrawalsRefused => e
     logger.warn("[advisories] feed refresh from #{@source} refused, nothing imported: #{e.message}")
     import = Advisories::Import.record_held_back(e, origin: "feed", source: @source, full: true, operator: @operator, feed: @feed.key)
     refresh_triage
+    refresh_set_up
     Advisories::Import::Result.new(import:, changed_packages: {})
   rescue Advisories::Feed::Unavailable, Advisories::Unreadable => e
     logger.warn("[advisories] feed refresh failed (attempt #{executions} of #{ATTEMPTS}): #{e.message}")
@@ -99,12 +101,15 @@ class AdvisoryFeedRefreshJob < ApplicationJob
     attempts = [ executions, 1 ].max
     logger.error("[advisories] feed refresh failed after #{attempts} #{'attempt'.pluralize(attempts)}: #{reason}")
     feed = @feed || Advisories::Feeds.for(arguments.first.is_a?(Hash) ? arguments.first.fetch(:feed, "debian") : "debian")
-    Advisories::Import.record_failure(origin: "feed", source: @source || feed.source, reason:, full: true, operator: @operator, feed: feed.key)
+    Advisories::Import.record_failure(origin: "feed", source: @source || feed.source, reason:, full: true, operator: @operator, feed: feed.key).tap { refresh_set_up }
   ensure
     refresh_triage
   end
 
   private
+
+  # The set-up steps of a new server show how its first import went (UX-FIRSTRUN #545). Later ones refresh the pages through what they change.
+  def refresh_set_up = (FleetBroadcast.refresh unless FirstRun.over?)
 
   # The tracker refresh, and the exploitation signals' (#257), after a manual refresh that asked for them, once.
   # Never raises: the OSV refresh's outcome stands whatever happens here.

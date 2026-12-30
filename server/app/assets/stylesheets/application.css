@@ -941,6 +941,18 @@ dl.answer + .small { margin-bottom: 0; }
 .named .lamps a::before { flex: none; }
 .named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .named .lamps a:hover { text-decoration: underline; }
+/* Set-up steps, and the panel before the first host (UX-FIRSTRUN) */
+.sockets .lamps i::before, .sockets .tier-col.tn .lamps i::before { background: none; box-shadow: inset 0 0 0 1px var(--panel-line); }
+.sockets .tiers { --rows: 3; }
+.sockets .tier-label:hover span { color: var(--panel-muted); text-decoration: none; }
+.setup { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+.setup > li { display: grid; grid-template-columns: 1.5rem minmax(0, 1fr) auto; gap: 0 var(--s4); padding: 1rem 0; border-bottom: 1px solid var(--line); align-items: start; }
+.setup .state .icon { display: block; width: 1.5rem; height: 1.5rem; }
+.setup .state { color: var(--text-muted); }
+.setup .done .state { color: var(--status-ok); }
+.setup :is(.now, .going) .state { color: var(--accent); }
+.setup h3 { font-size: 1rem; margin: 0; }
+.setup p { color: var(--text-muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 /* Below it: actions, changes, trends, figures */
 #panel { margin-bottom: var(--s6); }
 .columns > :is(section, div > section) > .group-head { margin: 0; }
@@ -1582,6 +1594,8 @@ div.answer.small .big { font-size: 1.5rem; }
   .nav a { min-height: 2.5rem; }
   .main { padding: 1.25rem 1.25rem 3rem; }
   .instrument { margin-inline: -1.25rem; border-radius: 0; padding: 1.125rem 1.25rem; }
+  .setup > li { grid-template-columns: 1.5rem minmax(0, 1fr); }
+  .setup > li > .act { grid-column: 2; justify-self: start; margin-top: var(--s3); }
   .door { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
   .door-panel { order: -1; min-height: 9rem; }
   .door-form { padding: 1.25rem 1.5rem; }

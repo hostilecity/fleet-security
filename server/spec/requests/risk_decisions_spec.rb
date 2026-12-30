@@ -117,6 +117,7 @@ RSpec.describe "Decisions due list", :signed_in, type: :request do
   end
 
   it "says so when nothing is due, and costs a fixed number of statements a page whatever the fleet size" do
+    create(:host, :active)
     get "/risk/decisions"
     expect(words(page.at_css("#none_due"))).to eq("No recorded decision is due now.")
     expect(words(page.at_css("#decisions_total"))).to start_with("0 decisions due")

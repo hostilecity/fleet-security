@@ -1133,6 +1133,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_549001) do
     t.datetime "updated_at", null: false
     t.string "theme", limit: 8, default: "system", null: false
     t.jsonb "list_layouts", default: {}, null: false
+    t.datetime "set_up_dismissed_at"
     t.index ["email"], name: "index_operators_on_email"
     t.index ["email"], name: "index_operators_on_email_trigram", opclass: :gin_trgm_ops, using: :gin
     t.index ["google_uid"], name: "index_operators_on_google_uid", unique: true

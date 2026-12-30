@@ -1,0 +1,11 @@
+<%# The panel with nothing in it. Its groups are a drawing of what comes: no figure here counts a host, so none is read out or leads anywhere. %>
+<section class="instrument sockets" aria-labelledby="panel_h" id="panel">
+  <div class="instrument-head"><h2 id="panel_h">No hosts yet</h2><p>Every host you add gets a lamp here</p></div>
+  <ul class="tiers" aria-hidden="true">
+    <% { 4 => 3, 3 => 9, 2 => 21, 1 => 24, 0 => 15, nil => 6 }.each do |tier, sockets| %>
+      <li class="tier-col t<%= tier || "n" %>"><ul class="lamps"><% sockets.times do %><li><i></i></li><% end %></ul>
+        <span class="tier-label"><b>0</b> <span><%= tier ? VulnerabilityExposure.tier_name(tier) : "Not evaluated" %></span></span></li>
+    <% end %>
+  </ul>
+  <ul class="instrument-key"><li><i class="unlit"></i>Waiting for hosts</li></ul>
+</section>

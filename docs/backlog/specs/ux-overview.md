@@ -47,7 +47,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 **With CVE-SEARCH (#554),** the page's header has the CVE box, and each CVE id leads to its page.
 
-**Not here.** Overdue work: SLA-POLICY. The first-run steps on an empty server: UX-FIRSTRUN.
+**Not here.** Overdue work: SLA-POLICY. The set-up steps that take this page's place until the first host is evaluated: [UX-FIRSTRUN](ux-firstrun.md).
 
 ## Tests
 

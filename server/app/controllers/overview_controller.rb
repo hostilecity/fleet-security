@@ -13,6 +13,8 @@ class OverviewController < ApplicationController
     @actions = FleetNextActions.new(overview: @overview, freshness: @data_freshness)
     @activity = FleetActivity.new
     @awaiting_approval = OnboardingRequest.awaiting.count
+    # A new server's set-up steps come first (UX-FIRSTRUN #545).
+    render "first_runs/show" if (@first_run = FirstRun.for(current_operator, overview: @overview))
   end
 
   private

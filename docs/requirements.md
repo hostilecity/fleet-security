@@ -436,6 +436,10 @@ An overview that shows posture, change and next actions; a fleet list and host p
 
 A new administrator is guided to a first evaluated host. A demo server with example data shows the product.
 
+- Until the first host is evaluated, the overview is a list of set-up steps: advisory data, the starter checks, the first agent, its first report, and the operator's own second factor. Each step's state is what the server has, never what was pressed. Each can be done from its row.
+- The steps end for everyone with the first evaluated host and do not come back. Each operator can put them away before that.
+- A page without a host says that there is none and how to add one. No count of nothing reads as good news.
+
 ### FR-6.4 Fleet-wide vulnerability answers
 
 For any CVE: affected, not affected, or not known, with hosts, fixes, exploitation facts and the data's date. Unknown is never shown as safe.

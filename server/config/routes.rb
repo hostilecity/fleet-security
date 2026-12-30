@@ -99,6 +99,9 @@ Rails.application.routes.draw do
   constraints(dashboard_host) do
     # The overview (UX-OVERVIEW #541). The fleet list was here: a link with one of its parameters goes on to it.
     root "overview#show"
+    # The set-up steps on a new server (UX-FIRSTRUN #545), shown in the overview's place: what their own buttons do.
+    post "set-up/advisories", to: "first_runs#advisories", as: :first_run_advisories
+    post "set-up/dismiss", to: "first_runs#dismiss", as: :dismiss_first_run
     resources :hosts, only: %i[index show new create edit update] do
       # #343: retire likely terminated hosts in bulk, from the fleet list's filter. A confirmation page naming every host
       # (GET) and a CSRF-protected POST, as the single Retire (FR-S.4).
@@ -175,6 +178,7 @@ Rails.application.routes.draw do
         post :preview, to: "rules#preview_new", as: :preview_new
         get :import, to: "rule_imports#new"
         post :import, to: "rule_imports#create"
+        post "import/starter", to: "rule_imports#starter", as: :starter_import
         get "import/:token", to: "rule_imports#show", as: :import_preview, constraints: { token: /[A-Za-z0-9_-]{1,64}/ }
         post "import/:token/apply", to: "rule_imports#apply", as: :apply_import, constraints: { token: /[A-Za-z0-9_-]{1,64}/ }
         delete "import/:token", to: "rule_imports#destroy", as: :cancel_import, constraints: { token: /[A-Za-z0-9_-]{1,64}/ }

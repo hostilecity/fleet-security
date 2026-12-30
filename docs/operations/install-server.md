@@ -329,14 +329,14 @@ Release files and the backup status file are in the Docker volume `fleet-cmdb_st
 
 ## 8. First steps in the dashboard
 
-The server is up but empty. In this order:
+The server is up but empty. Until the first host is evaluated, **Overview** lists what is left to do, with a button for each step. In this order:
 
 1. **Make the first agent release.** Generate the release keys once, then run **Actions > Agent release** ([docs/releases.md](../releases.md#generating-the-keys-once-by-the-owner)). Nothing needs building on your own machine.
 2. **Give the server the release key.** Set the **variable** (not a secret) `FLEET_RELEASE_KEY_CURRENT` to the second line of `agent/release-keys/current.pub`, then run **Actions > Deploy**.
 3. **Import the release** on the **Agents** page, by its version.
 4. **Install agents** on your VMs ([install-agent.md](install-agent.md)). VMs cloned from one template need one extra step: "VMs cloned from one template" in [troubleshooting.md](troubleshooting.md).
-5. **Load the starter rules,** one file per release in the fleet profile: `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml` and `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml` ([cis-rules.md](cis-rules.md)).
-6. **Vulnerability data** downloads every 6 hours by itself. To start now, choose **Data sources > Refresh now** ([health-and-jobs.md](health-and-jobs.md)).
+5. **Load the starter rules:** choose **Add the checks** on the overview, or **Add the starter checks** on **Rules**, and apply the preview. Or on the server, one file per release in the fleet profile: `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/debian-13.yml` and `docker exec fleet-cmdb bin/rails rules:import FILE=config/rules/ubuntu-26.04.yml` ([cis-rules.md](cis-rules.md)).
+6. **Vulnerability data** downloads every 6 hours by itself. To start now, choose **Import now** on the overview or **Data sources > Refresh now** ([health-and-jobs.md](health-and-jobs.md)).
 7. **For tasks,** set up your second factor under **Settings > Your second factor**, and turn tasks on in each VM ([fleet-operations.md](fleet-operations.md#run-a-task)).
 8. **For a provisioning tool** (optional), create a service credential with only the scopes it needs, under **Settings > Service credentials** (after the second factor) or, for the first one, `docker exec fleet-cmdb bin/rails service_credentials:create NAME="VM console" SCOPES=hosts:preregister,hosts:read` ([fleet-operations.md](fleet-operations.md#service-credentials)).
 
