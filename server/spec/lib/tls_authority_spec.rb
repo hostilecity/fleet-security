@@ -110,6 +110,16 @@ RSpec.describe TlsAuthority do
     end
   end
 
+  it "is read back from PEM, with its key or without, and says which part cannot be read" do
+    pem = authority.certificate.to_pem
+    expect(described_class.read(pem + authority.key.private_to_pem).issue(names, now:).names).to eq(names)
+    expect(described_class.read(pem)).to have_attributes(key: nil, fingerprint: authority.fingerprint)
+    damaged = ->(label) { "-----BEGIN #{label}-----\nAAAA\n-----END #{label}-----\n" }
+    expect { described_class.read("") }.to raise_error(described_class::Error, /holds no PEM certificate/)
+    expect { described_class.read(damaged["CERTIFICATE"]) }.to raise_error(described_class::Error, /certificate cannot be read/)
+    expect { described_class.read(pem + damaged["PRIVATE KEY"]) }.to raise_error(described_class::Error, /key cannot be read/)
+  end
+
   it "shows no key" do
     expect(authority.inspect).to match(/\A#<TlsAuthority fleet\.example\.com,agent\.fleet\.example\.com until \S+>\z/)
   end
