@@ -77,9 +77,9 @@ class HostFindingDeadlines
 
   # One finding of each kind in the packages, the first that is due: what Deadlines::State looks at is the same for all of a kind.
   def kinds(scope, packages)
-    listed = policy.exploited_days? ? "(NOT COALESCE(vulnerability_findings.kev, false) AND #{Deadlines::LISTED_SQL})" : "false"
+    listed = "(NOT COALESCE(vulnerability_findings.kev, false) AND #{Deadlines::LISTED_SQL})" if policy.exploited_days?
     parts = [ KERNEL_SQL, "vulnerability_findings.package", "vulnerability_findings.architecture", "advisories.severity", "vulnerability_findings.kev", listed,
-              "open_deadlines.start_exact", VulnerabilityFinding.sanitize_sql([ "(open_deadlines.due_at < ?)", now ]) ]
+              "open_deadlines.start_exact", VulnerabilityFinding.sanitize_sql([ "(open_deadlines.due_at < ?)", now ]) ].compact
     scope.except(:order, :preload, :includes).joins(OPEN_SQL).where(bucket: FIX, package: packages)
          .select(Arel.sql("DISTINCT ON (#{parts.join(', ')}) vulnerability_findings.id, vulnerability_findings.host_id, vulnerability_findings.state, vulnerability_findings.bucket, vulnerability_findings.kev"),
                  "vulnerability_findings.package", "vulnerability_findings.architecture", "advisories.severity", Arel.sql("#{KERNEL_SQL} AS kernel"))

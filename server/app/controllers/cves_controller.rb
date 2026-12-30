@@ -58,6 +58,7 @@ class CvesController < ApplicationController
 
     @list = FleetCveHosts::LISTS.key?(params[:hosts]) ? params[:hosts] : @hosts.first_list
     @page = @hosts.page(@list, **KeysetPage.cursor(params)) if @list
+    @deadlines = CveDeadlines.new(@cve, @list == "affected" ? @page.rows : [])
     @fixed = @hosts.recently_fixed(FIXED_NAMED)
     load_update
   end

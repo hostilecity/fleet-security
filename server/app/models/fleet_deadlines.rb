@@ -23,7 +23,7 @@ class FleetDeadlines
     @progress ||= begin
       row = HostComplianceSummary.from("host_compliance_summaries summaries").where(FleetList::ACTIVE).joins("JOIN hosts ON hosts.id = summaries.host_id")
                                  .joins(HostDeadlines.sanitize_sql([ "LEFT JOIN host_deadlines d ON d.host_id = summaries.host_id AND d.policy_id = ?", policy.id ]))
-                                 .pick(Arel.sql("count(d.host_id)"), Arel.sql("count(*)"), Arel.sql(HostDeadlines.sanitize_sql([ "count(*) FILTER (WHERE d.host_id IS NULL AND hosts.created_at < ?)", policy.created_at ])))
+                                 .pick(Arel.sql("count(d.host_id)"), Arel.sql("count(*)"), Arel.sql(HostDeadlines.sanitize_sql([ "count(*) FILTER (WHERE d.host_id IS NULL AND hosts.created_at <= ?)", policy.created_at ])))
       { done: row[0], hosts: row[1], left: row[2] }
     end
   end

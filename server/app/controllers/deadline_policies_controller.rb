@@ -21,7 +21,8 @@ class DeadlinePoliciesController < ApplicationController
 
   def update
     @form = DeadlineForm.from(params)
-    return refuse if @form.problems.any?
+    @error = "Give the days for at least one finding." if @form.given_days.empty? && @form.given_tag_days.empty?
+    return refuse if @error || @form.problems.any?
 
     changed = Deadlines.set_policy!(days: @form.given_days, tag_days: @form.given_tag_days, actor: current_operator)
     redirect_to deadline_policy_path, notice: changed ? "Deadlines saved." : "Nothing was different, so nothing was changed."
