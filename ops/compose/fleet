@@ -408,7 +408,7 @@ take_signed() {
 fingerprints() {
   local prefix
   for prefix in AUTHORITY NEXT; do
-    [ -z "${state[${prefix}_FINGERPRINT]:-}" ] || echo "  $([ "$prefix" = NEXT ] && echo "The next one's" || echo "Its") fingerprint, SHA-256: ${state[${prefix}_FINGERPRINT]}"
+    [ -z "${state[${prefix}_FINGERPRINT]:-}" ] || echo "  $([ "$prefix" = NEXT ] && echo "The next one's" || echo "The authority's") fingerprint, SHA-256: ${state[${prefix}_FINGERPRINT]}"
   done
   echo "  Every machine with an agent needs $PWD/ca.pem. Take it there with your own tools, never by a download"
   echo "  from this server, and compare what \"sha256sum ca.pem\" says there:"
