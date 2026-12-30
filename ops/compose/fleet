@@ -569,6 +569,8 @@ first_certificate() {
   authority_fits
   sign current || die "there is no certificate yet: $problem"
   take_signed
+  check_secrets
+  export_settings
   check_certificate || die "the new certificate does not pass its check (above)"
 }
 
