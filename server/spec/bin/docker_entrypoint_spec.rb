@@ -92,6 +92,7 @@ RSpec.describe "bin/docker-entrypoint" do
       certificate = lambda do |key|
         OpenSSL::X509::Certificate.new.tap do |cert|
           cert.public_key = key
+          cert.not_before = cert.not_after = Time.now
           cert.sign(key, OpenSSL::Digest.new("SHA256"))
         end.to_pem
       end
