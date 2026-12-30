@@ -49,7 +49,7 @@ The installer stops with `presented a certificate this VM does not trust`, or th
    - No certificate at all, or the connection is refused: the server is not serving HTTPS. `docker logs fleet-cmdb` says why it did not start (a key that does not match, or a certificate for another name).
 3. **Is the name pointing at the server?** `getent hosts fleet-vm.example.com` on the VM must give the server's address. A different address means the internal DNS record is missing or the VM uses another resolver.
 
-Only for a private certificate authority (not the default setup): pass `--ca-file ca.pem` to the installer.
+Only for a private certificate authority (not the default setup): pass `--ca-file ca.pem` to the installer. On a server installed with Docker Compose that has an authority of its own, `sudo ./fleet cert show` says what the file must be and until when the certificate lasts ([self-host.md](self-host.md#an-authority-of-its-own)).
 
 ## The dashboard does not open through the tunnel
 

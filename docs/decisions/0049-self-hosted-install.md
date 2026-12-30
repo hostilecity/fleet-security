@@ -67,6 +67,8 @@ One certificate covers both names, because the server has one HTTPS listener. Be
 
 **The internal authority can sign for only these two hostnames.** The limit is part of its own certificate (a critical name constraint). Whoever steals its key cannot pose as other sites to people who trust it. The agent needs no new build for this. An existing build was run against such an authority: it accepted a certificate inside the limit and refused one outside it, and refused the server when `ca_file` was not set.
 
+*Made precise by slice 2 (2026-12-29):* by the standard's own rule, a permitted name includes the names below it, so the key could also sign for `x.fleet.example.com`. A list of names alone leaves addresses unlimited, so every IP address is ruled out as well, and the authority is for servers only.
+
 - Its key is a file no running service can read. The guide recommends keeping it off the server between renewals.
 - `ca.pem` must reach each VM **by another way than the server**: with the provisioning tool, or by copying it and comparing the fingerprint that `init` printed. The download is still checked against the release signature.
 - The authority lasts 10 years. To replace it, put old and new in `ca_file` on every VM first, then change the server. The server cannot do this for the agents, on purpose.

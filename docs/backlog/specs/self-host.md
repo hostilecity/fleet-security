@@ -55,6 +55,23 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 - `reload` restarts `app`: Puma reads the certificate at start.
 - Changing a hostname needs a new authority, because of the constraint. `cert init` says so and does not overwrite.
 
+### As built (slice 2)
+
+`server/bin/tls-authority` and `server/lib/tls/authority.rb` do the work, in the service `authority` of `compose.yaml`. `fleet` keeps the files. Guide: [An authority of its own](../../operations/self-host.md#an-authority-of-its-own). What differs from the text above, or adds to it:
+
+- **Ruby's OpenSSL, not the `openssl` program,** so that specs run the same code.
+- **The key is not mounted.** It goes to the container on standard input, so it is in no container's files or settings, and can come from any path (`--authority-key FILE`). New files come back through one directory, `authority/.new`, which `fleet` then renames. The container has no network and no capability. It runs as root, so that the authority's files belong to root from the start and the services' user cannot read them.
+- **The limit** also covers names below the two (RFC 5280 gives no way to leave them out), excludes every IP address, and `extendedKeyUsage` is `serverAuth` only. Both names are always in the certificate, also behind a proxy.
+- **Files:** `authority/current/` and `authority/next/` with `ca.pem` and `ca.key` each, and `ca.pem` in the main directory, which holds the certificates of both and is what agents get.
+- **Whose certificate is in use is never written down.** Its signature says it. `up` renews only one that the authority signed, so a given one is never replaced.
+- **More commands:** `cert replace` makes the second authority beside the first, and `cert switch` goes over to it, in a terminal and after a typed word. On a server with a given certificate, `cert init` makes the authority as the second one, and the same `cert switch` takes it into use. `cert renew --now` renews before it is due. `cert renew` alone does nothing until then, so a timer can run it.
+- **Interrupted at any moment,** the next `up`, `init`, `admin` or `cert` finishes what was decided and removes what was not. Each step is one renaming of a complete directory. The certificate and its key are two files: if the power fails between them **and** Docker restarts the server before `fleet` runs again, the server does not start until `./fleet up`.
+- **A renewal that is due and fails** (key missing or another one, clock not synchronised, anything else) stops nothing while the certificate is valid: `up` goes on, and says at its end how many days are left. `cert renew` fails instead, so that a timer reports it. After the end `up` refuses, and leaves what runs alone. `up` also always says when the renewal begins, and whether the key is there.
+- **Clock:** nothing is signed while `timedatectl` says that synchronisation is on and not reached, nor by a clock earlier than the server's image or the authority. A clock that is ahead without that cannot be noticed here. The certificate it makes is refused once the clock is right, with `cert renew --now` as the way out. Comparing with an outside clock is the doctor's (slice 3). Certificates start one hour in the past.
+- **`reload`** checks the certificate, the database and the encryption key, then restarts `app` only.
+- **Near the authority's end** a certificate never outlasts it. From 457 days before, `up` asks to replace it.
+- **In CI** the agent is the published release 0.3.0, on the Debian 13 VM of the agent's own VM tests.
+
 **Tried for the ADR** with an existing agent build and OpenSSL 3.0: inside the constraint the agent connects; outside it `NameConstraintViolation`; without `ca_file` `UnknownIssuer`. curl also refuses the one outside.
 
 ## Slice 3: doctor

@@ -166,12 +166,15 @@ The [data dictionary](data-dictionary.md) lists every field. In short: the host'
 |---|---|---|
 | Agents talk HTTPS only, and refuse a certificate they do not trust or that has another name | `agent/src/client.rs`, `agent/src/config.rs` | `agent/src/config.rs` `http_server_url_is_rejected`; `agent/src/client.rs` `untrusted_certificate_is_refused`, `a_trusted_certificate_for_another_name_is_refused` |
 | No setting turns certificate checks off | `agent/src/client.rs`, `agent/src/config.rs` | None: there is no such code to test. `agent/src/config.rs` `insecure_key_is_rejected_as_unknown` shows that a setting the agent does not know stops it |
+| Where the Compose installation makes a certificate authority of its own, that can sign for the server's two hostnames and the names below them only, and an agent holds it to that | `server/lib/tls/authority.rb` | `server/spec/lib/tls_authority_spec.rb` "is no good to a thief for another name, any address, a mail address, or anything but a server"; `ops/test/compose-authority.sh` "a certificate of the authority for another name" "a certificate of the authority for an address" |
+| No running service of that installation can read the authority's key | `ops/compose/compose.yaml` | `ops/test/compose-authority.sh` "root in it finds no key of an authority" "it is in no command line, setting or log, and nor is the server's" |
 | An agent does not follow redirects, and sends its credential to its own server only. A release may be downloaded from another address that the server names, without the credential | `agent/src/client.rs` | `agent/src/client.rs` `redirects_are_not_followed`. None for the download without the credential |
 | Where the server has a certificate, it accepts TLS 1.2 and later | `server/config/puma.rb` `no_tlsv1: true, no_tlsv1_1: true` | None |
 | Alerts go over HTTPS with the certificate checked, and are signed (HMAC-SHA256). `FLEET_ALERTS_ALLOW_HTTP` also allows plain HTTP | `server/app/services/alerts/webhook.rb` | `server/spec/services/alerts/webhook_spec.rb` "takes https only unless http is turned on, and no user, password, or fragment" "posts the body with its id, kind, time, and signature" |
 | The session cookie is `Secure`, `HttpOnly` and `SameSite=Lax` | `server/config/initializers/session_store.rb` | `server/spec/requests/security_hardening_spec.rb` "is HttpOnly and SameSite=Lax" "is Secure in production, where every request is over TLS" |
 
 - Agents trust the VM's certificate store, Cloudflare's Origin CA (compiled in) and an optional file of yours. Whoever controls the Cloudflare account could therefore pose as the server on your network. They would gain what a compromised server has, and could not install unsigned code (threat S6).
+- With an authority of the Compose installation's own, whoever steals its key can pose as that server until the authority is replaced on every machine. There is no revocation (threat J5).
 - Cloudflare, and the VM that runs the tunnel, see dashboard traffic unencrypted. Agent traffic does not pass through them.
 - **The server speaks plain HTTP if it has no certificate.** The documented deployment stops without one. A container started another way, without `FLEET_TLS_CERT_BASE64` and `FLEET_TLS_KEY_BASE64`, does not. The Compose installation refuses to start without one (`ops/test/compose-install.sh`). With a certificate too, it answers plain HTTP on port 3000 inside the container. The deployment does not publish that port, so only the VM itself and containers on the same Docker network reach it.
 - The server does not require TLS to PostgreSQL. In the documented deployment both are containers on one Docker network. If yours are not, ask for TLS in the connection settings yourself. The Compose installation always checks TLS to a PostgreSQL of your own.
@@ -267,7 +270,7 @@ Accepted risks are in its section 12, and questions still open in section 11.
 | Static analysis for Rails security flaws | `server/config/ci.rb` "bin/brakeman" | The same |
 | Known vulnerabilities in dependencies | `server/config/ci.rb` "bin/bundler-audit"; `.github/workflows/agent-ci.yml` "cargo audit --deny warnings" | The same, and changes to the agent |
 | Agent tests, sandbox, task privileges and update on a real systemd | `.github/workflows/agent-ci.yml` "Sandbox smoke test" "Update smoke test" | Changes to the agent |
-| The Compose installation, from nothing on a machine of its own, and what it must refuse | `.github/workflows/deploy-ci.yml` "Install with Compose" | Changes to the deployment |
+| The Compose installation, from nothing on a machine of its own, and what it must refuse | `.github/workflows/deploy-ci.yml` "Install with Compose" "Internal authority with an agent" | Changes to the deployment |
 | Upgrades of dependencies proposed | `.github/dependabot.yml` "package-ecosystem: cargo" "package-ecosystem: bundler" | On its schedule |
 
 On 2026-12-28 `main` needed Server CI to pass before a merge. Agent CI did not block one, and an administrator could bypass both.
@@ -287,7 +290,7 @@ On 2026-12-28 `main` needed Server CI to pass before a merge. Agent CI did not b
 | What | Tracked in |
 |---|---|
 | Roles, access limited to groups of hosts, and sign-in with another provider than Google | #574, #576 |
-| The rest of the installation with Docker Compose: published and signed images, a certificate authority of its own, backup, upgrade and rollback. What is there installs and starts a server; its guide says not to keep needed data on it yet | #581 |
+| The rest of the installation with Docker Compose: published and signed images, backup, upgrade and rollback. What is there installs and starts a server; its guide says not to keep needed data on it yet | #581 |
 | Running without internet access | #582 |
 | Sending the audit log to a SIEM | #578 |
 
