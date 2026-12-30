@@ -445,7 +445,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         expect(actions).to eq([ [ "Update the 2 hosts with an old openssl", "Has fixes for 2 findings, more than any other package. None can take updates from here.", "Show 2 hosts" ] ])
         expect(page.css("a[href*=apply_package_updates]")).to be_empty
         expect(words("#next details.how-to summary")).to eq("How to enable updates")
-        expect(words("#next details.how-to")).to include('enabled = ["refresh_reports", "apply_package_updates"]', "An old agent has them off: update it.")
+        expect(words("#next details.how-to")).to include('enabled = ["refresh_reports", "apply_package_updates"]', "Agents newer than 0.3.0 have updates on without a list.")
         expect(listed(page.at_css("#next .btn"))).to eq(2)
       end
 

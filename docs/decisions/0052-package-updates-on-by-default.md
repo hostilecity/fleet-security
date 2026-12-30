@@ -48,7 +48,9 @@ In `/etc/fleet-agent/config.toml` on the VM, then `fleet-agent check-config && s
 enabled = ["refresh_reports"]
 ```
 
-An agent from before this decision accepts the same lines, so a VM can opt out **before** its agent is updated ([install-agent.md](../operations/install-agent.md#before-the-first-release-with-package-updates-on-by-default)). Do it where an unplanned upgrade is not acceptable, and on a VM that others depend on for their security, such as the tunnel VM (threat E1).
+An agent from before this decision accepts the same lines, so a VM can opt out **before** its agent is updated ([install-agent.md](../operations/install-agent.md#before-the-first-release-with-package-updates-on-by-default)).
+
+**Suggested, not decided by the owner:** opt out where an unplanned upgrade is not acceptable, and perhaps on the tunnel VM (threat E1). A VM kept out gets no updates from the dashboard, so it must be patched another way, such as unattended-upgrades or by hand. That matters most for the tunnel VM, which E1 also wants patched.
 
 ## Consequences
 

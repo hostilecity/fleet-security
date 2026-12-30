@@ -3,7 +3,7 @@
     vectors in agent/src/tasks/apply_updates/apt.rs and the fixed environment of agent/src/tasks/executor/spawn.rs. %>
 <%# locals: (parameters:, entry:) %>
 <ol>
-  <li>Checks that <span class="mono">apply_package_updates</span> is not turned off in the VM's configuration, and that the VM runs Debian 13 or Ubuntu 26.04 LTS on x86_64 (the fleet profile). If not, it refuses and runs nothing.</li>
+  <li>Checks that <span class="mono">apply_package_updates</span> is enabled on the VM, and that the VM runs Debian 13 or Ubuntu 26.04 LTS on x86_64 (the fleet profile). If not, it refuses and runs nothing.</li>
   <li>Refreshes the package lists from the VM's configured Debian or Ubuntu sources.</li>
   <li>Upgrades installed packages to their newest versions. Packages on hold are not touched. An upgrade that would remove a package or install a new one is held back and listed. On Ubuntu, an update the distribution is still phasing in is held back and listed as phased until Ubuntu releases it to every machine; the task never installs it early. Changed configuration files keep the local version. If another program holds the package manager, it waits a bounded time, then fails without changing anything.</li>
   <li>Reports which packages were upgraded and held back, whether a reboot is needed, and which services use old libraries, then sends a fresh package report.</li>

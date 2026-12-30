@@ -19,7 +19,7 @@ module TasksHelper
     "unknown_type" => [ "the agent does not know this task type", "Its catalog is older than the server's. Nothing ran." ],
     "invalid_params" => [ "the parameters did not pass the checks", "The parameters did not pass the catalog's checks. Nothing ran." ],
     "not_supported" => [ "not supported by this agent", "The host no longer reports supporting this task type. Nothing ran." ],
-    "not_enabled_locally" => [ "not enabled on this VM", "The task type is not turned on in the VM's agent configuration. Enabling it is an edit on the VM itself, never from the dashboard. Nothing ran." ],
+    "not_enabled_locally" => [ "not enabled on this VM", "The task type is off on the VM. An edit of the agent's configuration there turns it on. Nothing ran." ],
     "not_allowed_locally" => [ "not in this VM's own allowlist", "The service is not listed in [tasks] allowed_services in /etc/fleet-agent/config.toml on the VM. Nothing ran." ],
     "not_allowed_on_server" => [ "no longer allowed", "The service is not on the server's restart allowlist for this host any more. Nothing ran." ],
     "protected_service" => [ "protected service", "The agent itself, SSH, systemd-*, networking, and D-Bus are never restarted remotely. Nothing ran." ],

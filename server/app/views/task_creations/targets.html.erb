@@ -13,7 +13,7 @@
 
 <% if !@capable %>
   <div class="notice error" role="alert" id="no_host_runs_type"><strong>No host will run "<%= @entry.name %>".</strong>
-    <p><%= @entry.enabled_by_default ? "No active host's agent supports it and has it enabled. It is on by default in current agents, unless the VM's own list leaves it out." : "It is off by default on every VM, and no active host's agent supports it and has turned it on." %> To allow it on a VM, <% if @entry.enabled_by_default %><%= link_to "update its agent", agents_path %>. If that VM has a list, <% end %>add <span class="mono"><%= @entry.type %></span> to <span class="mono">[tasks] enabled</span> in that VM's <span class="mono">/etc/fleet-agent/config.toml</span> and restart the agent; the host reports it within a minute.<%= " This cannot be turned on from the dashboard." unless @entry.enabled_by_default %></p></div>
+    <p><%= @entry.enabled_by_default ? "No active host's agent supports it and has it enabled." : "It is off by default on every VM, and no active host's agent supports it and has turned it on." %> <% if default_changed?(@entry) %>It is on by default in <%= link_to "agents newer than #{TaskCreationsHelper::LAST_AGENT_WITHOUT_UPDATES}", agents_path %>. <% end %>To allow it on a VM with any agent, add <span class="mono"><%= @entry.type %></span> to <span class="mono">[tasks] enabled</span> in that VM's <span class="mono">/etc/fleet-agent/config.toml</span> and restart the agent; the host reports it within a minute. The dashboard cannot change that file.</p></div>
   <div class="actions"><%= link_to "Choose another task", new_task_path, class: "btn quiet" %></div>
 <% else %>
   <%= form_with url: new_task_targets_path, method: :get, class: "form wide", id: "selection", local: true do %>

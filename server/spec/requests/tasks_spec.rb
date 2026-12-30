@@ -424,7 +424,7 @@ RSpec.describe "Tasks pages", type: :request do
       expect(rows("#capabilities").map { |row| row.text.squish }).to eq([
         "Refresh reports Not enabledTurned off in the VM's configuration.",
         "Restart a service Not enabledTurned off in the VM's configuration (the default).",
-        "Apply package updates Not enabledTurned off in the VM's configuration, or its agent is older than this default."
+        "Apply package updates Not enabledTurned off in the VM's configuration, or by default in agents up to 0.3.0."
       ])
     end
   end

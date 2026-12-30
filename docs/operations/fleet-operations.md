@@ -180,7 +180,7 @@ The task page shows the state and the reason in words, the reason code beside th
 | The task ends as | Reason | What it means, and what to do |
 |---|---|---|
 | **Succeeded** | — | Nothing to do. For package updates the page says if the VM needs a reboot; the task never reboots, so reboot when it suits you |
-| **Refused** (nothing ran) | `not_enabled_locally` | The VM does not have this type on: add it to `[tasks] enabled` (above). For package updates without a list there, [update the agent](install-agent.md#update-agents) |
+| **Refused** (nothing ran) | `not_enabled_locally` | The VM does not have this type on: add it to `[tasks] enabled` (above). For package updates without a list there, [updating an agent](install-agent.md#update-agents) up to 0.3.0 to a newer release does it too |
 | | `not_allowed_locally` | The service is not in the VM's `allowed_services` (AC-3.9) |
 | | `protected_service` | This unit, or the one it is an alias of, is never restarted remotely, by design. Use the console. Rarely, the agent could not follow the unit's links or read systemd's unit directories, so it could not rule that out; if it could not read them, its log on the VM says so |
 | | `not_allowed_on_server` | The service left the server's allowlist (or this host's tag left its entry) after the task was created; refused by the server when the agent claimed it |

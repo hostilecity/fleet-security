@@ -22,7 +22,7 @@
             <ul class="props">
               <li><strong>Can be cancelled while running:</strong> <%= entry.interruptible ? "yes" : "no" %></li>
               <li><strong>Time limit:</strong> <%= task_duration(entry.timeout) %></li>
-              <li><strong>Enabled on agents by default:</strong> <%= entry.enabled_by_default ? "yes" : "no" %></li>
+              <li><strong>Enabled on agents by default:</strong> <%= entry.enabled_by_default ? "yes" : "no" %><%= ", in agents newer than #{TaskCreationsHelper::LAST_AGENT_WITHOUT_UPDATES}" if default_changed?(entry) %></li>
               <li><strong>Hosts that will run it:</strong> <%= choice.hosts_running %> of <%= choice.active_hosts %></li>
             </ul>
           </label>
@@ -48,7 +48,7 @@
           <% when "empty_allowlist" %>
             The server's allowlist of restartable services is empty, so there is nothing to restart. An operator adds services in <%= link_to "Settings: Tasks", task_settings_path(anchor: "allowlist") %>, and each VM must list them too.
           <% when "no_host" %>
-            No host will run this yet: no active host's agent supports it and has it enabled. <% if entry.enabled_by_default %>It is on by default in <%= link_to "current agents", agents_path %>, unless the VM's own list leaves it out<% else %>It is off by default on every VM. Turning it on is a deliberate edit on that VM<% end %> (<span class="mono">[tasks] enabled</span> in <span class="mono">/etc/fleet-agent/config.toml</span>).
+            No host will run this yet: no active host's agent supports it and has it enabled. <% if default_changed?(entry) %>It is on by default in <%= link_to "agents newer than #{TaskCreationsHelper::LAST_AGENT_WITHOUT_UPDATES}", agents_path %>. An edit on the VM turns it on for any agent<% elsif entry.enabled_by_default %>It is on by default, unless the VM's own list leaves it out<% else %>It is off by default on every VM. Turning it on is a deliberate edit on that VM<% end %> (<span class="mono">[tasks] enabled</span> in <span class="mono">/etc/fleet-agent/config.toml</span>).
           <% else %>
             This dashboard has no control for this type's parameters yet, and it never offers a free-text field for one.
           <% end %>

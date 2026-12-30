@@ -100,6 +100,8 @@ Each step names who enforces what. "Agent" checks hold even if the server is hos
 
 ### F0. Enabling a task type on a VM (local, out of band)
 
+Package updates do not need this step since ADR 0052: they are on in an agent without an `enabled` list. For them it is how a VM opts out.
+
 1. The owner edits `[tasks]` in `/etc/fleet-agent/config.toml` on the VM: enabled types, local service allowlist, limits (P3-A01). Root on the VM is required.
 2. Invalid config fails safe: nothing enabled (P3-A01).
 3. The agent reports supported types, enabled types, and catalog version (P3-A01). The server uses this **only to decide what to offer**; it is a hint from an untrusted source, never a permission.
@@ -290,7 +292,7 @@ Residual: a compromised server can run any enabled catalog task, with any parame
 
 | ID | Threat | Mitigation | Source | Status | Proven by |
 |---|---|---|---|---|---|
-| E1 | Tunnel VM compromised: reads operator cookies and TOTP codes in plaintext as they pass, then relays (S, I) | TOTP codes are single-use within their step (H5) and expire in 30 s, but a live relay still works. Session cookies are usable from the LAN (V7). Treat the tunnel VM as part of the dashboard's trust base: no other workloads, patched, `restart_service` left off, and `apply_package_updates`, on by default since ADR 0052, turned off there unless wanted | ADR 0024 | Accepted | — (operational: keep the tunnel VM single-purpose) |
+| E1 | Tunnel VM compromised: reads operator cookies and TOTP codes in plaintext as they pass, then relays (S, I) | TOTP codes are single-use within their step (H5) and expire in 30 s, but a live relay still works. Session cookies are usable from the LAN (V7). Treat the tunnel VM as part of the dashboard's trust base: no other workloads, patched, `restart_service` left off, and `apply_package_updates`, on by default since ADR 0052, turned off there if the owner chooses so; the VM must then be patched another way (suggested in ADR 0052, not decided) | ADR 0024 | Accepted | — (operational: keep the tunnel VM single-purpose) |
 | E2 | Server VM or `deploy` user compromised (`docker` group = root) (E) | Equivalent to a compromised server (6.2) | ADR 0023 | Accepted | — (equivalent to 6.2) |
 | E3 | Origin certificate key leaked (it is a GitHub secret) | With LAN or DNS position, impersonates the server to agents: same bound as 6.2 | ADR 0024 | Accepted | — (equivalent to 6.2) |
 | E4 | Backup sets read or altered on the backup location or the app VM (I, T) | Sets hold the whole inventory and audit log, but operators' second-factor keys only encrypted with `FLEET_ENCRYPTION_KEY` (C13), which is kept separately and never in a set. Sets belong to uid 1000, mode 0700; the location's own access control and encryption at rest are the owner's (backup-and-restore.md). No database password is stored for the backup (read from the app container at run time); the PostgreSQL client image mounts the app's volume read-only during a backup. Only `docker.sh restore`, with the app stopped, writes the release files through that image, and a short container of it with only `CAP_CHOWN` gives a new volume's top directory to uid 1000. A tampered set is caught only by its `SHA256SUMS`, which sits beside it | #138 | Accepted | Deploy CI: "the set belongs to the app's uid, mode 0700", "the backup env file holds no password" |

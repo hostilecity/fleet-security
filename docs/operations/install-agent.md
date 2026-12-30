@@ -126,13 +126,13 @@ From the first release after 0.3.0 on, the agent takes the task **Apply package 
 
 To keep it off on a VM, do this **before** you update its agent:
 
-1. **See whether it applies.** On the VM, `sudo fleet-agent check-config` prints the types that are on. If that line ends in `(the default)`, the update turns package updates on. On the server, this lists the hosts that do not take them now, with a list or without:
+1. **See whether it applies.** On the VM, `sudo fleet-agent check-config` prints the types that are on. If its `tasks` line contains `(the default)`, the VM has no list and the update turns package updates on. That is so whatever comes after it: a VM that sets only `allowed_services` prints `refresh_reports (the default); restart_service may restart: …`, and is affected too. If the command says that the section is not valid, every task is off; fix it, then look again. On the server, this lists the hosts that do not take them now, with a list or without:
 
    ```sh
    docker exec fleet-cmdb bin/rails runner 'puts Host.in_fleet.where("NOT (? = ANY (task_types_enabled))", "apply_package_updates").order(:id).map { |h| "#{h.id} #{h.name}" }'
    ```
 
-2. **Opt out.** In `/etc/fleet-agent/config.toml`, as root. If there is a `[tasks]` section already, add only the second line to it:
+2. **Opt out.** In `/etc/fleet-agent/config.toml`, as root. If there is a `[tasks]` section already, for example with `allowed_services`, add only the second line to it:
 
    ```toml
    [tasks]

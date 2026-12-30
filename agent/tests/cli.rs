@@ -124,6 +124,18 @@ fn check_config_validates_without_contacting_the_server() {
         stdout.contains("tasks      = apply_package_updates, refresh_reports (the default)"),
         "{stdout}"
     );
+    // The upgrade guide's check for a VM without a list (ADR 0052): also with only allowed_services.
+    let only_services = format!(
+        "{}\n[tasks]\nallowed_services = [\"nginx.service\"]\n",
+        valid_config(&url, &scratch.state_dir())
+    );
+    let path = scratch.config(&only_services, 0o600);
+    let (_, stdout, _) = run_with(&["check-config", "--config", path.to_str().unwrap()]);
+    assert!(
+        stdout
+            .contains("refresh_reports (the default); restart_service may restart: nginx.service"),
+        "{stdout}"
+    );
     assert!(
         listener.accept().is_err(),
         "check-config contacted the server"

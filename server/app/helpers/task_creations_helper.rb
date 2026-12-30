@@ -76,7 +76,7 @@ module TaskCreationsHelper
     when "not_supported"
       [ "Agent does not support this task.", "Agent #{host.agent_version || 'of unknown version'} does not run #{entry.type}. A newer agent may (Agents)." ]
     when "not_enabled"
-      [ "Not enabled on this VM.", privileged_default?(entry) ? "Its agent reports that #{entry.type} is not enabled. An old agent needs an update (Agents); otherwise the VM's own configuration leaves it out, and enabling it is an edit on the VM itself." : "Its agent reports that #{entry.type} is not enabled in its configuration. Enabling it is an edit on the VM itself." ]
+      [ "Not enabled on this VM.", default_changed?(entry) ? "Its agent reports that #{entry.type} is not enabled. An edit on the VM itself enables it. So does updating an agent up to #{LAST_AGENT_WITHOUT_UPDATES} (Agents), if the VM lists no tasks of its own." : "Its agent reports that #{entry.type} is not enabled in its configuration. Enabling it is an edit on the VM itself." ]
     when "not_allowed_on_server"
       tags = allowlist.select { |item| item.service == service }.filter_map(&:tag)
       [ "Service not allowed for this host.", "#{service} is allowed only on hosts tagged #{tags.to_sentence(two_words_connector: ' or ', last_word_connector: ', or ')}." ]
@@ -86,14 +86,16 @@ module TaskCreationsHelper
   end
 
   # Why a type is off on a host, on its Tasks tab. Agents report what is on, not why something is off, so for the type whose default changed
-  # (ADR 0052) both reasons are named.
+  # (ADR 0052) both reasons are named. The texts name the last release with the old default: true before and after a newer one exists.
   def task_off_reason(entry)
-    return "Turned off in the VM's configuration, or its agent is older than this default." if privileged_default?(entry)
+    return "Turned off in the VM's configuration, or by default in agents up to #{LAST_AGENT_WITHOUT_UPDATES}." if default_changed?(entry)
 
     "Turned off in the VM's configuration#{' (the default)' unless entry.enabled_by_default}."
   end
 
-  def privileged_default?(entry) = entry.enabled_by_default && entry.privilege != "read_only"
+  LAST_AGENT_WITHOUT_UPDATES = "0.3.0".freeze
+
+  def default_changed?(entry) = entry.type == TaskCatalog::ON_BY_DEFAULT_EXCEPTION
 
   # The short form, for the picking table and the confirmation: "not enabled on this VM". Without host (a reason
   # recorded on a batch earlier), nothing is said about the host as it is now.

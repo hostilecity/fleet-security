@@ -8,6 +8,7 @@
     "catalog_version": 1,
     "supported": [],
     "enabled": [
+      "apply_package_updates",
       "refresh_reports"
     ],
     "allowed_services": [],
