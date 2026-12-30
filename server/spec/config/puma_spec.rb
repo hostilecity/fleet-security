@@ -9,6 +9,15 @@ RSpec.describe "config/puma.rb" do
     expect(Integer(puma[/^http_content_length_limit (\S+)$/, 1].delete("_"))).to eq(AgentReleasesController::MAX_UPLOAD_BYTES)
   end
 
+  # #677: Solid Queue inside Puma is told to stop only once the requests have ended, so they must not hold that up. Puma adds
+  # up to 6 s, and Solid Queue 5: together well within the 30 s before Docker kills the container and its jobs.
+  it "ends the requests that hold up a stop" do
+    options = Puma::Configuration.new({ config_files: [ Rails.root.join("config/puma.rb").to_s ] }, {}, ENV).tap(&:clamp).options
+    expect(options[:force_shutdown_after]).to eq(5)
+    expect(SolidQueue.shutdown_timeout).to eq(5.seconds)
+    expect(Rails.root.join("../ops/deploy/deploy.sh").read).to match(/^stop_seconds=30$/)
+  end
+
   # #535: Solid Queue's plugin forks its processes from Puma's main process, which has the app in single mode (0) and,
   # because Puma then preloads it, with 2 workers or more. With 1 it has not, and no background job runs.
   describe "with Solid Queue inside Puma" do
@@ -30,6 +39,31 @@ RSpec.describe "config/puma.rb" do
 
     it "leaves the number to Puma when jobs have their own container" do
       expect([ nil, "1", "2" ].map { |count| options(count, in_puma: nil)[:workers] }).to eq([ 0, 1, 2 ])
+    end
+
+    # #677: the first interrupt reached a supervisor that was just forked and had no handler of its own yet.
+    it "interrupts a supervisor again that did not take the first interrupt" do
+      options(nil)
+      ready, started = IO.pipe
+      supervisor = fork do
+        interrupts = 0
+        trap(:INT) { exit!(0) if (interrupts += 1) == 2 }
+        started.close
+        sleep
+      end
+      started.close
+      ready.read
+      waits = []
+      plugin = Puma::Plugins.find("solid_queue").new
+      allow(plugin).to receive_messages(solid_queue_pid: supervisor, log: nil)
+      allow(plugin).to receive(:sleep) { |seconds| waits << seconds; Kernel.sleep(0.2) }
+
+      Timeout.timeout(10) { plugin.send(:stop_solid_queue_fork) }
+
+      expect(waits.uniq).to eq([ 8 ])
+      expect { Process.wait(supervisor) }.to raise_error(Errno::ECHILD) # it has ended
+    ensure
+      Process.kill(:KILL, supervisor) rescue nil
     end
 
     it "refuses what Puma refuses" do

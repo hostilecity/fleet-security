@@ -52,6 +52,14 @@ plugin :tmp_restart
 # Without it, a chunked body of any size is buffered to disk first (review of #74).
 http_content_length_limit 67_182_592
 
+# On SIGTERM Puma stops listening, waits for the requests it has, and only then stops the Solid Queue inside it (below),
+# which gives its jobs 5 s and puts back those that did not end. Puma waits without a limit by default, so one request that
+# never ends would hold that up until Docker kills the container, and the jobs with it: they would be marked failed (#677).
+# So a request that is not done after 5 s is ended, and one that cannot be ended is dropped 5 s later. The whole stop then
+# takes at most about 16 s (24 with the second interrupt below), within the 30 s that ops/deploy/deploy.sh and ops/compose
+# give it. Only a supervisor that hangs takes longer, until Docker kills it.
+force_shutdown_after 5
+
 # Load testing (FR-S.8, ADR 0039): the socket the load test's container checks in over, in a volume the deploy mounts
 # (ops/deploy/load-test.sh). HostSeparation serves nothing else on it. Puma ends when it cannot open a listener, and load
 # testing must never keep the app from starting: so what is not a socket is cleared away, a socket is tried in the folder
@@ -77,6 +85,27 @@ end
 # Run the Solid Queue supervisor inside of Puma for single-server deployments.
 if ENV["SOLID_QUEUE_IN_PUMA"]
   plugin :solid_queue
+
+  # To stop, the plugin interrupts Solid Queue's supervisor once and waits for it without a limit. A supervisor that was
+  # forked a moment ago still has Puma's signal handler, which drops the interrupt: Puma would wait until Docker kills the
+  # container (#677). A supervisor that took it is gone within its 5 s, so one that is there after 8 did not, and is
+  # interrupted again.
+  Puma::Plugins.find("solid_queue").prepend(Module.new do
+    def stop_solid_queue_fork
+      again = Thread.new do
+        loop do
+          sleep 8
+          Process.kill(:INT, solid_queue_pid)
+        end
+      rescue SystemCallError, TypeError
+        nil # it is gone, or was never started
+      end
+      super
+    ensure
+      again&.kill
+    end
+    private :stop_solid_queue_fork
+  end)
 
   # One process, asked for with WEB_CONCURRENCY=1 or by `auto` on one CPU, is Puma's single mode, as when it is unset
   # (#535). In cluster mode the plugin forks Solid Queue from Puma's main process, and with one worker Puma loads the app

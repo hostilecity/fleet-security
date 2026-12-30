@@ -96,10 +96,15 @@ if ! app_binds_port; then
   fi
 fi
 # The jobs container goes first, so no job of the old commit runs against the new commit's migrations. It is
-# removed when FLEET_JOBS_CONTAINER is off too, which goes back to one container. Stopped first (SIGTERM, up to
-# 30 s), so Solid Queue releases the jobs it claimed instead of leaving them to fail as pruned.
-docker stop -t 30 fleet-cmdb-jobs >/dev/null 2>&1 || true
+# removed when FLEET_JOBS_CONTAINER is off too, which goes back to one container. Both are stopped before they are removed
+# (SIGTERM, up to 30 s), so Solid Queue, which runs in the app container by default, puts back the jobs that do not end in
+# its 5 s instead of leaving them to be marked failed (#677). The app answers nothing from its SIGTERM on: with no job
+# running it is gone in under a second, with one in at most 5 s. server/config/puma.rb limits what else can hold it up. A
+# container that does not stop is killed after the 30 s, and removed by force as before.
+stop_seconds=30
+docker stop -t "$stop_seconds" fleet-cmdb-jobs >/dev/null 2>&1 || true
 docker rm -f fleet-cmdb-jobs >/dev/null 2>&1 || true
+docker stop -t "$stop_seconds" fleet-cmdb >/dev/null 2>&1 || true
 docker rm -f fleet-cmdb >/dev/null 2>&1 || true
 # Waits up to 30 s for the old container to be gone and nothing to listen on the port (#448), then starts the new app
 # whatever it found: the wait only adds time, and docker run decides, its own error printed below if it fails. A
@@ -120,9 +125,11 @@ fi
 # No capabilities and no privilege gain (setuid): the app binds ports above 1024 and needs neither. --init: Docker's
 # init is PID 1, forwards signals to the app and reaps orphans, such as an `xz -dc` child (UB-OSV) left by a worker
 # that was killed outright (an OOM kill, or Solid Queue's exit! after its shutdown timeout). Docker's own error is
-# printed with the step that failed, so the deploy's log says why (#448).
+# printed with the step that failed, so the deploy's log says why (#448). --stop-timeout: a docker stop or restart by hand
+# gives it as long as the deploy does, not Docker's 10 s (#677). So does a restart of the machine, but if PostgreSQL is on it,
+# it stops too, and running jobs cannot be put back (docs/operations/health-and-jobs.md).
 run_app() {
-  err="$(docker run -d --init --name fleet-cmdb -p "$https_port:3443" --network "$network" --restart unless-stopped \
+  err="$(docker run -d --init --stop-timeout "$stop_seconds" --name fleet-cmdb -p "$https_port:3443" --network "$network" --restart unless-stopped \
     --cap-drop ALL --security-opt no-new-privileges \
     -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb.env "$@" "fleet-cmdb:$sha" 2>&1 >/dev/null)"
 }
@@ -158,7 +165,7 @@ if [ "$jobs_container" = true ]; then
   # too much is killed here, and not PostgreSQL or the app by the VM's own OOM killer (docs/operations/scaling.md).
   echo "==> start the jobs container"
   (umask 077 && grep -v '^FLEET_TLS_' fleet-cmdb.env > fleet-cmdb-jobs.env)
-  if ! err="$(docker run -d --init --name fleet-cmdb-jobs --network "$network" --restart unless-stopped \
+  if ! err="$(docker run -d --init --stop-timeout "$stop_seconds" --name fleet-cmdb-jobs --network "$network" --restart unless-stopped \
     --memory "${jobs_memory}m" --memory-swap "${jobs_memory}m" \
     --cap-drop ALL --security-opt no-new-privileges \
     -v fleet-cmdb_storage:/rails/storage --env-file fleet-cmdb-jobs.env "fleet-cmdb:$sha" ./bin/jobs 2>&1 >/dev/null)"; then

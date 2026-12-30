@@ -3,10 +3,10 @@
 # after the last host it reached, until every host is done. A row left behind reads exactly as the derived result, so
 # nothing waits for it. Retried or duplicated runs are safe: a run deletes only rows that are still stale. One runs at a
 # time (limits_concurrency), so a duplicate waits rather than skipping the hosts the other holds. A worker killed
-# mid-run (a deploy that stops the jobs container past its shutdown timeout) leaves the job failed (Solid Queue's
-# ProcessExitError), not retried, and nothing enqueues it again at the next boot: the rows it left read the same, and
-# bin/rails rules:prune_stale_results finishes them (docs/operations/upgrades.md). A deploy that stops the worker within
-# its shutdown timeout releases the job, which resumes from its `after` once the new worker starts.
+# mid-run (the OOM killer, a power cut) leaves the job failed (Solid Queue's ProcessExitError or ProcessPrunedError), not
+# retried, and nothing enqueues it again at the next boot: the rows it left read the same, and
+# bin/rails rules:prune_stale_results finishes them (docs/operations/upgrades.md). A deploy puts the job back in its queue
+# (#677), and it resumes from its `after` once the new worker starts.
 class CisStaleResultsPruneJob < ApplicationJob
   queue_as :evaluation
 

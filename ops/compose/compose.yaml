@@ -23,6 +23,7 @@ x-server: &server
   env_file: [fleet.env]
   volumes: ["storage:/rails/storage"]
   networks: [default, database]
+  stop_grace_period: 30s # requests and jobs end, or are put back, in at most about 16 s (server/config/puma.rb)
   labels:
     # Restarts the service when a file in secrets/ was replaced, such as a renewed certificate.
     fleet-security.secrets-changed: "${FLEET_SECRETS_CHANGED:?start the server with ./fleet up}"
