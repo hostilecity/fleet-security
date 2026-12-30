@@ -239,6 +239,7 @@ RSpec.describe "Deadlines on the dashboard", type: :request do
       allow(Deadlines::Totals).to receive(:load).and_return(totals)
       get "/settings/deadlines"
       expect(figures.last.drop(1)).to eq([ "6", "1 had their fix before we recorded when. They become overdue once the last possible day has passed.", "2 on hosts without recent data", "1 on hosts with old advisories", "1 until CISA’s list is up to date", "1 not worked out yet" ])
+      Setting.create!(key: "set_up.existing_server", value: true) # else a server with no evaluated host shows its set-up page
       get "/"
       expect(words("#deadlines dd.small")).to eq("1 had their fix before we recorded when, 2 have no recent data, 1 has old advisories, 1 waits for CISA’s list, 1 not worked out yet")
     end
