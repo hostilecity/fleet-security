@@ -56,6 +56,12 @@ RSpec.describe "Stylesheet" do
     expect(css).to include(".fleet .c-name > .moved { display: none; }", ".sorted.in-heading { display: none; }")
   end
 
+  # Review of #676: a name in a row that cannot shrink pushed a phone's page sideways, and at any width ran over the next lamp.
+  it "ends a long host name on the overview's panel before the next lamp" do
+    expect(css).to match(/^\.named \.lamps a \{ display: flex;[^}]* min-width: 0;/)
+    expect(css).to include(".lamps li { display: grid; min-width: 0; }", ".named .tier-col { min-width: 0; }", ".named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }")
+  end
+
   it "gives a dark system the dark theme's own values" do
     expect(tokens(follows_system)).to eq(tokens(dark))
     expect([ dark, follows_system ]).to all(include("color-scheme: dark;"))
@@ -137,6 +143,13 @@ RSpec.describe "Stylesheet" do
       expect(rules).to match(/^\.instrument \{ background: var\(--board\);/)
       expect(rules).to match(/^\.lamps :is\(a, i\)::before \{[^}]*background: var\(--lamp\); \}/)
       { **(0..4).to_h { |tier| [ "t#{tier}", "--lamp-#{tier}" ] }, "tn" => "--lamp-off" }.each { |group, lamp| expect(rules).to include(".tier-col.#{group} { --lamp: var(#{lamp}); }") }
+    end
+
+    # The ratios above are of colours as written: what fades a part of the panel would lower them unseen.
+    it "has nothing that fades the overview's panel or a lamp on it" do
+      panel = /\.(?:instrument|tiers\b|tier-|lamps|named|t[0-4n]\b)|#panel\b/
+      faded = rules.scan(/([^{};]+)\{([^{}]*)\}/).select { |selector, body| selector.match?(panel) && body.match?(/(?:\A|[\s;])(?:opacity|filter|backdrop-filter|mix-blend-mode|mask(?:-image)?):/) }
+      expect(faded.map { |selector, _| selector.strip }).to eq([])
     end
 
     it "is enough for the simulated fleet's banner and bar, which are the same in both themes" do

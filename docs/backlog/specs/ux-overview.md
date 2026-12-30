@@ -45,7 +45,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 - 23 statements at 10 and at 50 hosts; up to six more with many known exploited hosts or when hosts have taken the largest updates. Measured at 10,000: [benchmark.md](../../operations/benchmark.md) (Overview).
 - Compared with the mockups at 1440, 1200, 768 and 390 pixels with the mockups' own fleets of 9, 148 and 10,000 hosts, and with stale data, no host evaluated, and no host; axe-core clean at each and at 320, light and dark; nothing scrolls sideways. The lamps and their key are drawn in forced colours and in print. In a browser: a retired host leaves the panel within 3 seconds, with the scroll position and the open ranking kept.
 
-**The panel in light (2026-12-29)** has no box and deeper lamps ([ux-design.md](ux-design.md), decided by the owner). Only the stylesheet changed. Looked at with 20, 39, 148 and 10,000 hosts, most of them silent, and none evaluated, at 1440, 768 and 390 pixels in both themes: axe-core clean, nothing scrolls sideways, and dark is the same to the pixel as before.
+**The panel in light (2026-12-29)** has no box and deeper lamps ([ux-design.md](ux-design.md), decided by the owner). Only the stylesheet changed. Looked at with 20, 39, 148 and 10,000 hosts, most of them silent, and none evaluated, at 1440, 768 and 390 pixels in both themes: axe-core clean, nothing scrolls sideways, and dark is the same to the pixel as before but for host names too long for their column, which now end in an ellipsis.
 
 **With CVE-SEARCH (#554),** the page's header has the CVE box, and each CVE id leads to its page.
 

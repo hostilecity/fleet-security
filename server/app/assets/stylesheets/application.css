@@ -980,7 +980,7 @@ dl.answer + .small { margin-bottom: 0; }
 .named .tiers { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .named .tier-col { min-width: 0; }
 .instrument.named .lamps { display: block; margin: 0 0 0.75rem; }
-.named .lamps a { display: flex; gap: 0.5rem; width: auto; height: 1.75rem; border-radius: 2px; font-size: var(--text-sm); }
+.named .lamps a { display: flex; gap: 0.5rem; width: auto; min-width: 0; height: 1.75rem; border-radius: 2px; font-size: var(--text-sm); }
 .named .lamps a::before { flex: none; }
 .named .lamps .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .named .lamps a:hover { text-decoration: underline; }
