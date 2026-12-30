@@ -18,21 +18,25 @@ module EncryptionKeyCheck
   end
 
   # Every encrypted column there is, by model (encryption_key_check_spec fails when one is missing here). kept: giving up a key
-  # leaves the rows, unreadable; the others go. loss: what a person is told before it, for how many rows.
-  Kind = Data.define(:model, :columns, :kept, :loss) do
-    def records = model.constantize
-    def there? = records.table_exists?
+  # leaves the rows, unreadable; the others go. loss: what a person is told before it, for how many rows. scope: the rows that count,
+  # where not all do.
+  Kind = Data.define(:model, :columns, :kept, :loss, :scope) do
+    def initialize(scope: :all, **) = super
+
+    def records = model.constantize.public_send(scope)
+    def there? = model.constantize.table_exists?
 
     # The rows with something encrypted in them.
     def rows = columns.map { |column| records.where.not(column => nil) }.reduce(:or).select(:id, *columns).to_a
   end
   ENCRYPTED = [
     Kind.new(model: "SecondFactor", columns: %i[secret], kept: false, loss: lambda { |count|
-      "the second factor of #{count} #{'operator'.pluralize(count)}. Removed. Until they set up a new one, their Google account alone is enough to do so in their name"
+      "the second factor of #{count} #{'operator'.pluralize(count)}. Will be removed. Until they set up a new one, their Google account alone is enough to do so in their name"
     }),
-    Kind.new(model: "OperatorSession", columns: %i[pending_second_factor_secret], kept: false, loss: ->(count) { "#{count} #{'set-up'.pluralize(count)} of a second factor, half done. Removed" }),
+    # Of an ended session it is of no use to anyone, so it says nothing against a key.
+    Kind.new(model: "OperatorSession", columns: %i[pending_second_factor_secret], kept: false, scope: :live, loss: ->(count) { "#{count} #{'set-up'.pluralize(count)} of a second factor, half done. Will be removed" }),
     Kind.new(model: "AlertDestination", columns: %i[url secret], kept: true, loss: lambda { |count|
-      "the address, and a webhook's signing secret, of #{count} alert #{'destination'.pluralize(count)}. No alert reaches #{count == 1 ? 'it' : 'them'} until you delete #{count == 1 ? 'it' : 'each'} with its rules and make them again"
+      "the address, and a webhook's signing secret, of #{count} alert #{'destination'.pluralize(count)}. No alert reaches #{count == 1 ? 'it' : 'them'} until you make #{count == 1 ? 'it' : 'each'} again and move its rules to the new one. Then delete the old #{'one'.pluralize(count)}"
     })
   ].freeze
 

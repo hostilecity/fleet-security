@@ -1,6 +1,6 @@
 # ADR 0050: Alerts to Slack, Microsoft Teams and email, and daily digests
 
-- Status: Proposed
+- Status: Accepted (owner, 2026-12-29)
 - Decision issue: #549 (ALERT-CHANNELS)
 - Requirements: `FR-6.5`, `NFR-1`
 - Extends: [ADR 0042](0042-alerts.md)

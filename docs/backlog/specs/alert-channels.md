@@ -43,4 +43,4 @@ For operators: [alerts.md](../../operations/alerts.md).
 
 ## Open questions
 
-- Whether email should be sent through your own SMTP relay only. Built that way: one mail server from the environment, and no other way out. The owner confirms it, or asks for more in an issue of its own.
+None. The owner accepted [ADR 0050](../../decisions/0050-alert-channels.md) on 2026-12-29, and with it email through one mail server of your own only.

@@ -4,6 +4,16 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **How such an upgrade shows itself.** A migration that would take too long at container start refuses before it changes anything, with a log line that starts `fleet-cmdb upgrade step needed:`. The container then stays up without serving: it does not restart into the migration again. `docker ps` still shows it `Up` (the image has no health check), while `/up` refuses connections, so the deploy's wait for `/up` fails and prints the container's log. **The dashboard and the agent API are down until the step is done**, for its whole length (hours on a very large database). Agents keep running and retry. They do not queue or replay what they missed (requirements, FR-1.2): when the server is back they send their current state. So changes in between are recorded as the state they led to, not one by one, and the hosts' status history has a gap for the outage.
 
+## Where `/health` is
+
+The steps below ask you to look at `/health`. On the server, that is:
+
+```sh
+docker exec fleet-cmdb curl -s http://localhost:3000/health
+```
+
+From elsewhere on the private network it is on the agents' hostname, such as `https://fleet-vm.example.com/health`. **The dashboard's hostname answers 404 there, on purpose:** it can be reached from the internet, and the state of the server is not for everyone.
+
 ## Deadlines (#551)
 
 **No step.** Migration `20261229551001` adds five empty tables, triggers on `vulnerability_findings`, `advisories` and `hosts`, and the empty column `fix_since`. No row is rewritten. Each lock is given up after 3 s: if a deploy stops there, run it again. **Nothing changes until you set deadlines** ([deadlines.md](deadlines.md)). From this upgrade on the server records since when each fix is there. Fixes that are there already have no known start: `deadlines:show` counts them as not known until the last day they can be due. The later you set deadlines, the fewer there are.
@@ -17,7 +27,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **Before the merge,** on the server, as the deploy user:
 
-1. Look that the last backup succeeded: `~/.local/share/fleet-cmdb/backup/docker.sh list` ends with a set from the last day, and `/health` has `"backup":"ok"`. The backup gives PostgreSQL the password exactly as it is set, as this version does, so a good backup shows that it works.
+1. Look that the last backup succeeded: `~/.local/share/fleet-cmdb/backup/docker.sh list` ends with a set from the last day, and [`/health`](#where-health-is) has `"backup":"ok"`. The backup gives PostgreSQL the password exactly as it is set, as this version does, so a good backup shows that it works.
 2. Ask whether the old version reads the password as it is set. This prints `yes` or `no`, never the password:
 
    ```sh
@@ -28,7 +38,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 
 **It is `no` for a password that** has a space at either end; is in quotes; has ` #` or `: ` inside; starts with a sign that means something in YAML (`#`, `*`, `&`, `!`, `%`, `@`, `` ` ``, `{`, `[`, `|`, `>`, `:`, or `-` and a space); is `null`, `~`, `yes`, `no`, `on` or `off`; or is a number written in a special way, such as `0123`, `0x1F`, `1_000`, `1,000`, `1:30`, `+15` or `1.50`. Other letters, digits and signs are read as they are.
 
-- **After it,** check that the dashboard opens and `/health` answers. Should the database refuse the password, roll back.
+- **After it,** check that the dashboard opens and [`/health`](#where-health-is) answers. Should the database refuse the password, roll back.
 - **The next agent release** also publishes a bill of materials. That part of the release workflow has not run yet: look at it when you make one ([releases.md](../releases.md)).
 - **Rolling back.** Run the Deploy run before this one again. Nothing is stored that the older code does not know, except the audit entry "Encryption key replaced", which only the Compose installation writes.
 
@@ -88,7 +98,7 @@ Almost every upgrade is a merge to `main`: the deploy builds the image, starts t
 **After it, in this order:**
 
 1. Open the dashboard. The menu is at the side now, "Fleet" is "Hosts" and "Risk" is "Findings". Every address is as before.
-2. Look at `/health`. If `finding_changes` is a warning, build the index ([below](#findings-through-the-operator-api-553)).
+2. Look at [`/health`](#where-health-is). If `finding_changes` is a warning, build the index ([below](#findings-through-the-operator-api-553)).
 3. Make an agent release and roll it out to every host ([releases.md](../releases.md#making-a-release)). Agents up to 0.2.1 do not report kernel settings, kernel modules or mounts. An updated agent reports them up to 10 minutes after its restart, so wait that long after the last host.
 4. Then import both rules files again ([cis-rules.md](cis-rules.md#kernel-settings-and-modules)). It brings 72 new Debian rules and 72 new Ubuntu rules, and new texts for 7 older rules in each. Pass rates drop: on a stock Debian 13 server from 43 of 71 checks to 72 of 143, on a stock Ubuntu 26.04 from 45 of 73 to 70 of 145. That is what the hosts were like before, only not checked.
 5. Make an exception where a check does not fit a host, from a shell on the server ([cis-rules.md](cis-rules.md#exceptions)). 25 rules in each file ask for one, and a server with one partition fails 18 of the mount checks.
@@ -166,7 +176,7 @@ The owner does this once, after the change above is deployed. **Never create a n
    |---|---|---|
    | **Settings > Actions > Runners** | The self-hosted runner is Idle | GitHub does not document this case. Remove the runner and register it again for the new address, with the same labels |
    | **Settings > Environments, Rules, Branches** | `production` and `release`, the `agent-v*` tag ruleset, and `main`'s required checks are there | Set them again ([docs/releases.md](../releases.md#repository-settings-the-release-relies-on)) |
-   | The follow-up's **Deploy** run on `main` | Green, and `/health` as before | The app is still the old one: read the failed step |
+   | The follow-up's **Deploy** run on `main` | Green, and [`/health`](#where-health-is) as before | The app is still the old one: read the failed step |
    | `curl -fsSLo /dev/null -w '%{http_code}\n' https://raw.githubusercontent.com/hostilecity/fleet-cmdb/refs/tags/agent-v0.2.0/agent/release-keys/current.pub`, then the same with `fleet-security` | `200` twice | If the old name fails, only older copies of the install commands are affected: once the follow-up is deployed, the server uses the new one |
    | `gh attestation verify <0.2.0 binary> --repo hostilecity/fleet-cmdb` | Verified ([docs/releases.md](../releases.md#verifying-a-download-by-hand)) | Report it on #500 |
 
@@ -357,8 +367,8 @@ The deploy shows itself as above: the container logs `fleet-cmdb upgrade step ne
    ```
 
    Dropping a table evaluates nothing, so none of `cmdb`'s code runs as the superuser. From here until step 3 the guard does not hold, so do the three steps together.
-2. **Restart the waiting container:** `docker restart fleet-cmdb` on the server VM. Until step 3, `/health` shows `"audit_guard":"warning"`. The migration adds the new constraint without checking the rows (`NOT VALID`, under a 3-second lock timeout), then validates it with a lock that lets audit writes carry on. Every existing entry already passes.
-3. **Run the guard's step again**, exactly as at install time ([install-server.md](install-server.md#the-audit-logs-guard-once-as-the-postgresql-superuser)): `ops/postgres/audit-guard.sql`, connected the same way. It recreates both event triggers and the default partition, and checks everything as it always does. `/health` then shows `"audit_guard":"ok"` again.
+2. **Restart the waiting container:** `docker restart fleet-cmdb` on the server VM. Until step 3, [`/health`](#where-health-is) shows `"audit_guard":"warning"`. The migration adds the new constraint without checking the rows (`NOT VALID`, under a 3-second lock timeout), then validates it with a lock that lets audit writes carry on. Every existing entry already passes.
+3. **Run the guard's step again**, exactly as at install time ([install-server.md](install-server.md#the-audit-logs-guard-once-as-the-postgresql-superuser)): `ops/postgres/audit-guard.sql`, connected the same way. It recreates both event triggers and the default partition, and checks everything as it always does. [`/health`](#where-health-is) then shows `"audit_guard":"ok"` again.
 
 A server without the guard (development, CI, or one where the step was never run) needs nothing: the migration runs at container start as usual. `spec/db/audit_guard_spec.rb` runs these exact statements from this page against an installed guard.
 
