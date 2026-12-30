@@ -297,7 +297,7 @@ The application side is built (ADR 0031, #198). Each part is an optional setting
        || { echo "cannot read the settings of image $image" >&2; return 1; }
      docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' fleet-cmdb \
        | grep -vxF -f <(printf '%s\n' "$image_env") \
-       | grep -Ev '^((QUEUE_|CACHE_|CABLE_|DIRECT_|REPLICA_)?DATABASE_URL|FLEET_DB_POOLER|FLEET_DB_PREPARE|FLEET_TLS_[A-Z0-9_]*|FLEET_ADVISORY_FEED_TOKEN)=' \
+       | grep -Ev '^((QUEUE_|CACHE_|CABLE_|DIRECT_|REPLICA_)?DATABASE_URL|FLEET_DB_POOLER|FLEET_DB_PREPARE|FLEET_TLS_[A-Z0-9_]*|FLEET_ADVISORY_FEED_TOKEN|FLEET_SMTP_[A-Z0-9_]*)=' \
        | grep -v '^$'
    }
    settings=$(app_settings) || exit 1

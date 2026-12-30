@@ -1,0 +1,43 @@
+{
+  "text": "Check failed on vm-03: SSH does not let root log in",
+  "mrkdwn": false,
+  "link_names": false,
+  "unfurl_links": false,
+  "unfurl_media": false,
+  "blocks": [
+    {
+      "type": "header",
+      "text": {
+        "type": "plain_text",
+        "text": "Check failed on vm-03: SSH does not let root log in",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "plain_text",
+        "text": "An exception ended",
+        "emoji": false
+      }
+    },
+    {
+      "type": "section",
+      "text": {
+        "type": "mrkdwn",
+        "text": "<https://fleet.example.com/compliance|Open in Fleet Security>",
+        "verbatim": true
+      }
+    },
+    {
+      "type": "context",
+      "elements": [
+        {
+          "type": "plain_text",
+          "text": "Sent by the rule “Everything”.",
+          "emoji": false
+        }
+      ]
+    }
+  ]
+}

@@ -25,6 +25,10 @@ module FleetDemo
       config.autoload_paths += [ APP.join("controllers").to_s, APP.join("jobs").to_s ]
       config.paths["app/views"].unshift(APP.join("views").to_s)
       config.to_prepare { ::Alerts::Webhook.singleton_class.prepend(Receivers) } # again after a reload, which makes a new module
+      config.to_prepare do
+        ::Alerts::Email.singleton_class.prepend(MailServer)
+        config.x.alerts.smtp = ::Alerts::Email::Settings.new(host: "mail.example.lan", port: 587, tls: "starttls", username: nil, password: nil, from: "fleet@example.lan")
+      end
       routes.prepend(&ROUTES) # before the application's own sign-in page
     end
 

@@ -1,0 +1,118 @@
+{
+  "type": "message",
+  "attachments": [
+    {
+      "contentType": "application/vnd.microsoft.card.adaptive",
+      "contentUrl": null,
+      "content": {
+        "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+        "type": "AdaptiveCard",
+        "version": "1.4",
+        "body": [
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "Daily digest: 3 alerts",
+                "size": "Large",
+                "weight": "Bolder"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "2 hosts went offline",
+                "size": "Medium",
+                "weight": "Bolder"
+              }
+            ],
+            "separator": true
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "vm-02, last heard from 27 December 2026, 09:45 UTC"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "vm-04, last heard from 27 December 2026, 21:14 UTC, already over"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "1 of 2 was already over when the message was made."
+              }
+            ]
+          },
+          {
+            "type": "ActionSet",
+            "actions": [
+              {
+                "type": "Action.OpenUrl",
+                "title": "Open in Fleet Security",
+                "url": "https://fleet.example.com/hosts?status=offline"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "A background job failed",
+                "size": "Medium",
+                "weight": "Bolder"
+              }
+            ],
+            "separator": true
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "Failed on 27 December 2026, 09:58 UTC"
+              }
+            ]
+          },
+          {
+            "type": "ActionSet",
+            "actions": [
+              {
+                "type": "Action.OpenUrl",
+                "title": "Open in Fleet Security",
+                "url": "https://fleet.example.com/jobs/failed"
+              }
+            ]
+          },
+          {
+            "type": "RichTextBlock",
+            "inlines": [
+              {
+                "type": "TextRun",
+                "text": "Sent by the rule “Every morning”.",
+                "size": "Small",
+                "isSubtle": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -36,7 +36,7 @@ module EncryptionKeyCheck
     # Of an ended session it is of no use to anyone, so it says nothing against a key.
     Kind.new(model: "OperatorSession", columns: %i[pending_second_factor_secret], kept: false, scope: :live, loss: ->(count) { "#{count} #{'set-up'.pluralize(count)} of a second factor, half done. Will be removed" }),
     Kind.new(model: "AlertDestination", columns: %i[url secret], kept: true, loss: lambda { |count|
-      "the address and the signing secret of #{count} alert #{'destination'.pluralize(count)}. No alert reaches #{count == 1 ? 'it' : 'them'} until you make #{count == 1 ? 'it' : 'each'} again and move its rules to the new one. Then delete the old #{'one'.pluralize(count)}"
+      "the address, and a webhook's signing secret, of #{count} alert #{'destination'.pluralize(count)}. No alert reaches #{count == 1 ? 'it' : 'them'} until you make #{count == 1 ? 'it' : 'each'} again and move its rules to the new one. Then delete the old #{'one'.pluralize(count)}"
     })
   ].freeze
 

@@ -1,8 +1,8 @@
 module Alerts
   # Changing destinations and rules (FR-6.5, ADR 0042). bin/rails alerts:* calls these with Audit::SYSTEM, and the dashboard
-  # (ALERT-UI #548) with the operator. Each change and its audit entry commit together. A destination's signing secret is
-  # returned once, by create_destination! and replace_secret!; its URL and secret are never logged or audited, only its host
-  # and port.
+  # (ALERT-UI #548) with the operator. Each change and its audit entry commit together. A webhook's signing secret is
+  # returned once, by create_destination! and replace_secret!; a URL and a secret are never logged or audited, only the host
+  # and port. An email address is no secret: it is shown and audited.
   #
   # confirm: the dashboard's second factor, for everything that changes a destination, and for pausing and deleting a rule. It is called inside the change's
   # transaction, before anything is written, and holds the operator's factor until the commit; only true goes on, and
@@ -10,7 +10,7 @@ module Alerts
   # without a check that passed, whatever other requests do meanwhile. What is refused after a check that passed is returned from
   # the block, not raised, and raised after the commit: a rollback would give the code back and lose its audit entry. The rake tasks give none: they need a shell on the server.
   module Setup
-    # One thing that is wrong. field: which value (name, url, kinds, tags, min_severity), or base. kinds: the event kinds it is about.
+    # One thing that is wrong. field: which value (name, channel, url, kinds, tags, min_severity, digest), or base. kinds: the event kinds it is about.
     Problem = Data.define(:field, :message, :kinds) do
       def initialize(field:, message:, kinds: []) = super
     end
@@ -45,22 +45,23 @@ module Alerts
 
     module_function
 
-    # Looks the address up (outside any transaction) and refuses one alerts are never sent to.
-    def create_destination!(name:, url:, actor:, confirm: nil)
-      record = AlertDestination.new(name: name.to_s.squish)
-      uri = destination_uri!(record, url)
+    # url: the address, which for channel "email" is an email address. Looks a URL's host up (outside any transaction) and
+    # refuses one alerts are never sent to. The secret in what it returns is nil but for a webhook, the only one that is signed.
+    def create_destination!(name:, url:, actor:, channel: "webhook", confirm: nil)
+      record = AlertDestination.new(name: name.to_s.squish, channel: channel.to_s)
+      place = destination_place!(record, url)
       full = -> { Invalid.new("there can be at most #{MAX_DESTINATIONS} destinations") if AlertDestination.count >= MAX_DESTINATIONS }
       refusal = full.call
       raise refusal if refusal # before a code is asked for, and again below, one at a time
 
-      secret = new_secret
-      record.assign_attributes(url: uri.to_s, secret:, address: Webhook.address(uri))
+      secret = new_secret if record.webhook?
+      record.assign_attributes(secret:, **place)
       confirmed(confirm) do
         one_at_a_time!
         refusal = full.call
         next refusal if refusal
 
-        save!(record, Audit::Actions::ALERT_DESTINATION_CREATED, actor, { "name" => record.name, "address" => record.address })
+        save!(record, Audit::Actions::ALERT_DESTINATION_CREATED, actor, { "name" => record.name, **(record.webhook? ? {} : { "channel" => record.channel }), "address" => record.address })
         Issued.new(record:, secret:)
       end
     end
@@ -69,24 +70,26 @@ module Alerts
     # Messages already waiting go to the new address. Returns whether anything changed.
     def update_destination!(destination, name:, actor:, url: nil, confirm: nil)
       name = name.to_s.squish
-      uri = destination_uri!(AlertDestination.new(name:), url, keep: true)
+      place = destination_place!(AlertDestination.new(name:, channel: destination.channel), url, keep: true)
       confirmed(confirm) do
         destination.lock!
         before = destination.slice(:name, :address)
-        moved = uri && uri.to_s != destination.url
+        moved = place && place.any? { |field, value| destination[field] != value }
         destination.name = name
-        destination.assign_attributes(url: uri.to_s, address: Webhook.address(uri)) if moved
+        destination.assign_attributes(rests_until: nil, **place) if moved
         next false unless destination.changed?
 
         # The host and port can stay the same when only the path changed, so the entry says that the URL was replaced.
         save!(destination, Audit::Actions::ALERT_DESTINATION_UPDATED, actor,
-              { "name" => destination.name, **changed(before, destination.slice(:name, :address)), **(moved ? { "url_replaced" => true } : {}) })
+              { "name" => destination.name, **changed(before, destination.slice(:name, :address)), **(moved && place[:url] ? { "url_replaced" => true } : {}) })
         true
       end
     end
 
-    # A new signing secret; the old one signs nothing from now on.
+    # A new signing secret; the old one signs nothing from now on. Only a webhook has one.
     def replace_secret!(destination, actor:, confirm: nil)
+      raise Invalid, "#{destination.name} is no webhook, so it has no signing secret" unless destination.webhook?
+
       secret = new_secret
       confirmed(confirm) do
         destination.lock!
@@ -109,10 +112,12 @@ module Alerts
       end
     end
 
-    def create_rule!(name:, destination:, kinds:, actor:, tags: [], min_severity: "low")
+    # digest_hour: nil sends at once, 0 to 23 once a day at that hour in time_zone (an IANA name).
+    def create_rule!(name:, destination:, kinds:, actor:, tags: [], min_severity: "low", digest_hour: nil, time_zone: nil)
       record = AlertRule.new
-      attributes = rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:)
+      attributes = rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:, digest_hour:, time_zone:)
       record.assign_attributes(attributes)
+      record.next_digest_at = record.digest_after(Time.current)
       AlertRule.transaction do
         one_at_a_time!
         raise Invalid, "there can be at most #{MAX_RULES} rules" if AlertRule.count >= MAX_RULES
@@ -122,15 +127,17 @@ module Alerts
       record
     end
 
-    # Returns whether anything changed. What the rule was still collecting is told, or not, by what it says when that is sent.
-    def update_rule!(rule, name:, destination:, kinds:, actor:, tags: [], min_severity: "low")
-      attributes = rule_attributes!(AlertRule.new, name:, destination:, kinds:, tags:, min_severity:)
+    # Returns whether anything changed. What the rule was still collecting is told, or not, by what it says when that is sent;
+    # what it collected for a digest is sent at once when it is changed to send at once.
+    def update_rule!(rule, name:, destination:, kinds:, actor:, tags: [], min_severity: "low", digest_hour: nil, time_zone: nil)
+      attributes = rule_attributes!(AlertRule.new, name:, destination:, kinds:, tags:, min_severity:, digest_hour:, time_zone:)
       rule.transaction do
         rule.lock!
         before = described(rule)
         rule.assign_attributes(attributes)
         next false unless rule.changed?
 
+        rule.next_digest_at = rule.digest_after(Time.current) if rule.digest_hour_changed? || rule.digest_time_zone_changed?
         save!(rule, Audit::Actions::ALERT_RULE_UPDATED, actor, { "name" => rule.name, **changed(before, described(rule)) })
         true
       end
@@ -147,13 +154,18 @@ module Alerts
     TOGGLES = { AlertDestination => [ Audit::Actions::ALERT_DESTINATION_RESUMED, Audit::Actions::ALERT_DESTINATION_PAUSED ],
                 AlertRule => [ Audit::Actions::ALERT_RULE_RESUMED, Audit::Actions::ALERT_RULE_PAUSED ] }.freeze
 
-    # Pauses or resumes a destination or rule. Returns false, with nothing written, when it is so already.
+    # Pauses or resumes a destination or rule. Returns false, with nothing written, when it is so already. A rule that sends
+    # once a day drops what it has collected, as one that sends at once drops the messages not made yet, and starts afresh.
     def enable!(record, enabled, actor:, confirm: nil)
       confirmed(confirm) do
         record.lock!
         next false if record.paused_at.nil? == enabled
 
         record.update!(paused_at: enabled ? nil : Time.current)
+        if record.is_a?(AlertRule) && record.digest?
+          AlertDigestEntry.where(alert_rule_id: record.id).delete_all
+          record.update_columns(next_digest_at: record.digest_after(Time.current))
+        end
         Audit.record(actor:, action: TOGGLES.fetch(record.class)[enabled ? 0 : 1], target: record, changes: { "name" => record.name, "enabled" => [ !enabled, enabled ] })
         true
       end
@@ -167,7 +179,7 @@ module Alerts
         operator(actor)&.lock! # first, as a confirmed change does: the delivery names the operator, so the other order can deadlock
         one_at_a_time!
         destination.lock!
-        raise Invalid, "another test message is still waiting for its answer: try again in a few seconds" if AlertDelivery.exists?(kind: TEST, state: "sending", next_attempt_at: Time.current..)
+        raise Invalid, "another test message is still waiting for its answer: try again in a few seconds" if AlertDelivery.exists?(kind: TEST, state: "sending", next_attempt_at: Time.current..Deliver::ABANDONED.from_now)
 
         Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_TESTED, target: destination, changes: { "name" => destination.name, "address" => destination.address })
         Deliver.new_test!(destination, sent_by: operator(actor))
@@ -196,6 +208,7 @@ module Alerts
         Audit.record(actor:, action: Audit::Actions::ALERT_DESTINATION_RESENT, target: destination,
                      changes: { "name" => destination.name, "address" => destination.address, "delivery" => delivery.uid })
         now = Time.current
+        destination.update_columns(rests_until: nil) # an operator asks for it now, though the destination asked to wait
         next delivery.tap { |pending| pending.update!(next_attempt_at: now) } if waiting
 
         uid = SecureRandom.uuid
@@ -230,13 +243,28 @@ module Alerts
       raise Invalid, "you sent #{MAX_RESENDS} messages again within #{RESEND_WINDOW.in_minutes.to_i} minutes: wait a little, so that new alerts are not held up" if sent >= MAX_RESENDS
     end
 
-    # The checked URL, or every problem with it and the name. keep: a blank one is no change.
-    def destination_uri!(record, url, keep: false)
-      problems = name_problems(record)
-      uri = checked(url) unless keep && url.blank?
-      problems.any? ? raise(Invalid, problems) : uri
+    # The checked address as the record's attributes, or every problem with it, the name and the channel. keep: a blank one is
+    # no change.
+    def destination_place!(record, url, keep: false)
+      problems = name_problems(record) + (keep ? [] : channel_problems(record))
+      place = record.email? ? mailbox(url) : checked(url).then { |uri| { url: uri.to_s, address: Webhook.address(uri) } } unless keep && url.blank?
+      problems.any? ? raise(Invalid, problems) : place
     rescue Webhook::InvalidUrl, AddressGuard::Refused, AddressGuard::Unresolved => e
       raise Invalid, [ *problems, Problem.new(field: :url, message: e.message) ]
+    end
+
+    # One recipient. Its domain is not looked up: the mail server set for this server finds the way there.
+    def mailbox(address)
+      address = address.to_s.strip
+      raise Webhook::InvalidUrl, "that is not one plain email address, such as ops@example.com" unless address.match?(Email::ADDRESS)
+
+      { address: }
+    end
+
+    def channel_problems(record)
+      return [ Problem.new(field: :channel, message: "choose where it goes: #{AlertDestination::CHANNELS.join(', ')}") ] unless AlertDestination::CHANNELS.include?(record.channel)
+
+      record.email? && !Email.configured? ? [ Problem.new(field: :channel, message: "no mail server is set up on this server") ] : []
     end
 
     def checked(url)
@@ -253,7 +281,7 @@ module Alerts
     end
 
     # What a rule is made of, checked, or every problem with it.
-    def rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:)
+    def rule_attributes!(record, name:, destination:, kinds:, tags:, min_severity:, digest_hour:, time_zone:)
       record.name = name.to_s.squish
       problems = name_problems(record)
       problems << Problem.new(field: :destination, message: "choose a destination") unless destination
@@ -264,7 +292,8 @@ module Alerts
         nil
       end
       kinds = check.() { kinds!(kinds) } || []
-      attributes = { name: record.name, alert_destination: destination, kinds:, tags: check.() { tags!(tags, kinds) }, min_severity: check.() { severity!(min_severity, kinds) } }
+      attributes = { name: record.name, alert_destination: destination, kinds:, tags: check.() { tags!(tags, kinds) }, min_severity: check.() { severity!(min_severity, kinds) },
+                     **(check.() { digest!(digest_hour, time_zone) } || {}) }
       problems.any? ? raise(Invalid, problems) : attributes
     end
 
@@ -302,15 +331,26 @@ module Alerts
       minimum
     end
 
+    def digest!(hour, zone)
+      return { digest_hour: nil, digest_time_zone: nil } if hour.to_s.empty?
+
+      number = Integer(hour.to_s, 10, exception: false)
+      invalid!(:digest, "the hour of a daily digest is a whole number from 0 to 23") unless number&.between?(0, 23)
+      invalid!(:digest, "#{zone.to_s.truncate(64)} is not a time zone, such as Europe/Berlin or UTC") unless AlertRule.time_zone?(zone)
+
+      { digest_hour: number, digest_time_zone: zone }
+    end
+
     def invalid!(field, message, kinds: []) = raise(Invalid, [ Problem.new(field:, message:, kinds:) ])
 
     # A rule as the audit log records it.
     def described(rule)
-      { "name" => rule.name, "destination" => rule.alert_destination.name, "kinds" => rule.kinds, "tags" => rule.tags, "minimum_severity" => SEVERITIES.key(rule.min_severity) }
+      { "name" => rule.name, "destination" => rule.alert_destination.name, "kinds" => rule.kinds, "tags" => rule.tags, "minimum_severity" => SEVERITIES.key(rule.min_severity),
+        **(rule.digest? ? { "daily_at" => format("%02d:00", rule.digest_hour), "time_zone" => rule.digest_time_zone } : {}) }
     end
 
     # { field => [before, after] } of what differs.
-    def changed(before, after) = after.filter_map { |field, value| [ field.to_s, [ before[field], value ] ] if before[field] != value }.to_h
+    def changed(before, after) = (before.keys | after.keys).filter_map { |field| [ field.to_s, [ before[field], after[field] ] ] if before[field] != after[field] }.to_h
 
     def new_secret = "#{SECRET_PREFIX}#{SecureRandom.urlsafe_base64(32)}"
 
@@ -326,6 +366,6 @@ module Alerts
       raise Invalid, [ Problem.new(field: :destination, message: "that destination was deleted") ]
     end
 
-    private_class_method :confirmed, :one_at_a_time!, :refuse_flood!, :destination_uri!, :checked, :name_problems, :rule_attributes!, :kinds!, :tags!, :severity!, :invalid!, :described, :changed, :new_secret, :operator, :save!
+    private_class_method :confirmed, :one_at_a_time!, :refuse_flood!, :destination_place!, :mailbox, :channel_problems, :checked, :name_problems, :rule_attributes!, :kinds!, :tags!, :severity!, :digest!, :invalid!, :described, :changed, :new_secret, :operator, :save!
   end
 end

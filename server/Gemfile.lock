@@ -449,6 +449,7 @@ DEPENDENCIES
   fx (~> 0.11)
   importmap-rails
   json_schemer
+  net-smtp (~> 0.5)
   omniauth (~> 2.1)
   omniauth-google-oauth2 (~> 1.2)
   omniauth-rails_csrf_protection (~> 2.0)

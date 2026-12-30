@@ -1,9 +1,11 @@
 # Alert webhooks
 
+For a destination of the kind Webhook. Slack, Microsoft Teams and email get text for people, not this format.
+
 What a receiver of Fleet Security's alerts gets, and how to check it (FR-6.5, [ADR 0042](../../decisions/0042-alerts.md)). Setting alerts up on the server: [alerts.md](../../operations/alerts.md).
 
 - [`message.schema.json`](message.schema.json): the JSON Schema of the body, `schema_version` 1.
-- [`examples/`](examples): one message of each kind.
+- [`examples/`](examples): one message of each kind, and a daily digest.
 
 `server/spec/contract/alert_message_contract_spec.rb` checks the examples, the messages the server makes, and the signature below against these files.
 
@@ -53,4 +55,5 @@ signature: v1=0ed948e388d1e6884edc3b1d9b01b87952f7af1db262623d0dfea917afea39e1
 - **`cleared_count`** counts what was already over when the message was made, such as a host that came back within the window. There is no message when something ends later.
 - **`exception_ended_count`** on a check: that many of its events came because an exception ended, not because the check broke. When it equals `event_count`, nothing changed on the hosts.
 - **Untrusted text.** Host names are whatever someone called the machine. Escape them wherever you show them.
+- **A daily digest** has the kind `digest`, and comes only from a rule that sends once a day. `alerts` holds what each kind has to say, in the form of a message about that kind alone. The counts and `hosts` beside it are of all kinds together; `subjects` is empty there, though `subject_count` counts them.
 - **New fields** can appear in version 1. Ignore the ones you do not know.
