@@ -33,7 +33,7 @@ RSpec.describe AlertsHelper do
   it "shows examples in the words that arrive" do
     hosts = [ [ "Web 03", "2026-12-27T09:45:00Z" ], [ "Web 09", "2026-12-27T09:46:00Z" ] ].map { |name, at| { "name" => name, "last_seen_at" => at } }
     subjects = {
-      Alerts::KNOWN_EXPLOITED => { "id" => "DEBIAN-CVE-2026-90412", "cves" => %w[CVE-2026-90412] }, Alerts::HOST_OFFLINE => nil, Alerts::CIS_FAILED => { "title" => "SSH does not let root log in" },
+      Alerts::KNOWN_EXPLOITED => { "id" => "DSA-9012-1", "cves" => %w[CVE-2026-90412] }, Alerts::HOST_OFFLINE => nil, Alerts::CIS_FAILED => { "title" => "SSH does not let root log in" },
       Alerts::DATA_STALE => { "id" => "signal:kev", "updated_at" => "2026-12-20T09:12:00Z" }, Alerts::ROLLOUT_HALTED => { "version" => "1.4.0", "cause" => "update_failed" }, Alerts::JOB_FAILED => { "failed_at" => "2026-12-27T09:12:00Z" }
     }
     arrives = subjects.to_h do |kind, subject|
