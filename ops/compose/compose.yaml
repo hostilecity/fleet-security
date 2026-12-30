@@ -116,6 +116,22 @@ services:
     secrets: [tls_certificate, tls_key]
     network_mode: none
 
+  # The internal authority, for as long as it takes to make it or to sign a certificate. Its key comes on standard input and is
+  # in no service's files. It runs as root without a capability: so its files belong to the machine's root from the start,
+  # and the user of the running services cannot read them.
+  authority:
+    <<: *hardening
+    profiles: [checks]
+    restart: "no"
+    image: ${FLEET_SERVER_IMAGE:?start the server with ./fleet up}
+    user: "0:0"
+    read_only: true
+    command: ["./bin/tls-authority"]
+    env_file: [fleet.env]
+    volumes:
+      - { type: bind, source: ./authority/.new, target: /out, bind: { create_host_path: false } }
+    network_mode: none
+
   # Whether the encryption key belongs to the database's second factors. Without the certificate and its key.
   key-check:
     <<: *server

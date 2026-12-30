@@ -1,0 +1,76 @@
+#!/usr/bin/env ruby
+
+# The internal certificate authority (FR-6.15, ADR 0049 section 4). ops/compose/fleet runs it in a container of its own,
+# without a network, for as long as one of these takes:
+#
+#   bin/tls-authority make DIRECTORY     a new authority for FLEET_DASHBOARD_HOST and FLEET_AGENT_HOST: ca.pem and ca.key
+#   bin/tls-authority issue DIRECTORY    a certificate for both: tls_certificate.pem and tls_key.pem. The authority's
+#                                        certificate and key come on standard input
+#   bin/tls-authority state              what there is, as NAME=value lines. Certificates come on standard input, after the
+#                                        lines "== authority", "== next" and "== certificate". No key is needed
+#
+# A key is read from standard input or written to a new file for its owner only, and nothing else: it is in no argument, in
+# no setting and in no output. Exits 1 with one line that says what is wrong.
+require "time"
+require_relative "../lib/tls/authority"
+
+def refuse(problem)
+  warn "authority: #{problem}"
+  exit 1
+end
+
+def write(path, text)
+  File.open(path, File::WRONLY | File::CREAT | File::EXCL, 0o400) do |file|
+    file.write(text)
+    file.fsync
+  end
+end
+
+def hostnames = %w[FLEET_DASHBOARD_HOST FLEET_AGENT_HOST].map { |name| ENV[name].to_s.strip.downcase }
+
+def show(prefix, authority)
+  puts "#{prefix}_FOR_THESE_HOSTS=#{authority.for?(hostnames) ? 'yes' : 'no'}", "#{prefix}_NAMES=#{authority.names.join(',')}",
+       "#{prefix}_ENDS=#{authority.certificate.not_after.utc.iso8601}", "#{prefix}_FINGERPRINT=#{authority.fingerprint}",
+       "#{prefix}_ENDING=#{authority.ending? ? 'yes' : 'no'}"
+end
+
+def state(parts)
+  authorities = %w[authority next].filter_map { |part| [ part, TlsAuthority.read(parts[part]) ] if parts[part] }.to_h
+  authorities.each { |part, authority| show(part.upcase, authority) }
+  certificate = begin
+    OpenSSL::X509::Certificate.new(parts["certificate"].to_s[ServerTls::PEM_CERTIFICATE].to_s)
+  rescue OpenSSL::X509::CertificateError
+    nil # none, or a given one that bin/tls-check judges
+  end
+  part, authority = authorities.find { |_, candidate| certificate && candidate.signed?(certificate) }
+  puts "CERTIFICATE_SIGNED_BY=#{part || 'other'}"
+  return unless authority
+
+  now = Time.now
+  puts "CERTIFICATE_ENDS=#{certificate.not_after.utc.iso8601}", "CERTIFICATE_DAYS=#{((certificate.not_after - now) / TlsAuthority::DAY).floor}",
+       "CERTIFICATE_RENEWED_FROM=#{(certificate.not_after - TlsAuthority::RENEW_DAYS * TlsAuthority::DAY).utc.strftime('%Y-%m-%d')}",
+       "CERTIFICATE_STARTED=#{certificate.not_before <= now ? 'yes' : 'no'}", "CERTIFICATE_DUE=#{authority.due?(certificate) ? 'yes' : 'no'}"
+end
+
+command, directory, *rest = ARGV
+begin
+  case [ command, directory.nil?, rest ]
+  when [ "make", false, [] ]
+    authority = TlsAuthority.create(hostnames)
+    write(File.join(directory, "ca.pem"), authority.certificate.to_pem)
+    write(File.join(directory, "ca.key"), authority.key.private_to_pem)
+  when [ "issue", false, [] ]
+    tls = TlsAuthority.read($stdin.read).issue(hostnames)
+    write(File.join(directory, "tls_certificate.pem"), tls.cert_pem)
+    write(File.join(directory, "tls_key.pem"), tls.key_pem)
+  when [ "state", true, [] ]
+    state($stdin.read.split(/^== (\w+)\n/, -1).drop(1).each_slice(2).to_h)
+  else
+    warn "usage: tls-authority make DIRECTORY | issue DIRECTORY | state"
+    exit 2
+  end
+rescue TlsAuthority::Error, ServerTls::Error => e
+  refuse(e.message)
+rescue SystemCallError => e
+  refuse("a file could not be written: #{e.message}")
+end

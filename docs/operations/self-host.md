@@ -2,7 +2,7 @@
 
 For an organisation that installs Fleet Security on its own machine, without GitHub Actions and without Cloudflare ([ADR 0049](../decisions/0049-self-hosted-install.md)). The owner's own server is deployed another way: [install-server.md](install-server.md).
 
-**This is the first part.** It installs and starts a server. Not here yet: published images (you build the image, step 1), an authority of its own for the certificate, a check-up command, and backup, upgrade and rollback. **Do not keep data you need on it before backups exist.** Until then `/health` answers `503` with `"backup":"failing"`, which is right.
+**This is the first part.** It installs and starts a server. Not here yet: published images (you build the image, step 1), a check-up command, and backup, upgrade and rollback. **Do not keep data you need on it before backups exist.** Until then `/health` answers `503` with `"backup":"failing"`, which is right.
 
 | Name below | What it is |
 |---|---|
@@ -14,7 +14,9 @@ For an organisation that installs Fleet Security on its own machine, without Git
 
 - **A Linux machine** on x86-64 with Docker, its Compose plugin 2.24 or later (tested with 2.38), and `git` for step 1. 2 cores and 4 GB of memory are a starting point. Rootless Docker, remapped users and Podman are not supported: they can hide the agents' addresses, which the limits on failed sign-ins need.
 - **Two hostnames** that lead to one private IPv4 address of that machine, on your network and VPN only. **IPv6 does not work yet:** the server would see one address for all agents, so one client's failed sign-ins would lock out the rest. `fleet` refuses it.
-- **One certificate for both names**, with its chain and its key, as PEM files. From your own authority, or a publicly trusted one. If a proxy or tunnel with its own certificate serves the dashboard, the agents' name is enough: answer `true` when `init` asks.
+- **One certificate for both names**, in one of two ways:
+  - **Given:** yours, with its chain and its key, as PEM files. From your own authority, or a publicly trusted one. If a proxy or tunnel with its own certificate serves the dashboard, the agents' name is enough: answer `true` when `init` asks.
+  - **Internal:** you have none. `init` makes an authority that can sign for this server only, and a certificate from it. Every machine with an agent, and every browser that opens the dashboard, then needs one file ([below](#an-authority-of-its-own)).
 - **A Google OAuth client** of type web application, with the redirect address `https://fleet.example.com/auth/google_oauth2/callback`. Sign-in means Google for now, and Google accepts only names under a public domain: `fleet.example.com` works, `fleet.example.lan` does not. The name need not be reachable from the internet.
 - **PostgreSQL**, only if you bring your own (below).
 
@@ -46,6 +48,8 @@ It asks for the names, the address, the sign-in client, the database, the certif
 - **Settings** are in `fleet.env`. Any other setting of [configuration.md](configuration.md) may be added there, unless it is a secret. Two do not work here yet: `FLEET_ALERTS_CA_FILE`, since `compose.yaml` gives the container no such file, and `FLEET_LOAD_TEST`, since it needs a container that this installation does not have.
 - **Secrets** are files in `secrets/`. `init` makes the session key, the encryption key and the database passwords. It never replaces one.
 
+With an internal certificate, `init` ends with two more things to do before the first agent: [below](#an-authority-of-its-own).
+
 **Copy `secrets/` to a safe place away from the server now.** No backup will hold it. Without the encryption key a restored database makes everyone set up their second factor again, and every alert destination has to be made again.
 
 ## 3. Start it
@@ -62,7 +66,78 @@ If you mistyped the first administrator's address, **remove it at once:** whoeve
 sudo docker exec fleet-security-app-1 bin/docker-entrypoint bin/rails operators:disallow EMAIL=mistyped@example.com
 ```
 
-Then install agents ([install-agent.md](install-agent.md)). **If your authority is not publicly trusted,** each machine needs its certificate, given to the installer with `--ca-file`. Bring that file there with your own tools, never from this server: the machine cannot know yet that it is the right server. The dashboard's install commands leave the option out for now, so add it, and give `curl` the same file with `--cacert`.
+Then install agents ([install-agent.md](install-agent.md)). **If your authority is not publicly trusted, or is this server's own,** each machine needs its certificate, given to the installer with `--ca-file`. Bring that file there with your own tools, never by a download from this server: the machine cannot know yet that it is the right server. The dashboard's install commands leave the option out for now, so add it, and give `curl` the same file with `--cacert`.
+
+## An authority of its own
+
+Only if you answered `internal`. `fleet` made two things:
+
+| File | What it is | Where it belongs |
+|---|---|---|
+| `ca.pem` | The authority's certificate. No secret | On every machine with an agent, and in every browser that opens the dashboard directly |
+| `authority/current/ca.key` | Its key. **Whoever has it can pose as this server** | In a safe place away from the server. It is needed only to renew the certificate |
+
+The authority can sign for your two hostnames, for names below them, and for nothing else. So a stolen key cannot be used against people who trust `ca.pem` anywhere but here. No running service can read the key.
+
+**Before the first agent,** take `ca.pem` to each machine with your own tools (your provisioning tool, or `scp` from your workstation), and compare it there with what `init` showed. `sudo ./fleet cert show` shows it again.
+
+```sh
+sha256sum ca.pem
+```
+
+Then install the agent as [install-agent.md](install-agent.md) says, with that file:
+
+```sh
+sudo ./fleet-agent install --server https://agent.fleet.example.com --ca-file ca.pem
+```
+
+**Move the key away,** for example to a USB stick that stays in a safe. Then copy it a second time: without it you have to replace the authority on every machine.
+
+```sh
+sudo mv authority/current/ca.key /media/usb/ca.key
+```
+
+### Renew it
+
+The certificate lasts 397 days, and can be renewed from 60 days before its end. The agents need nothing new for this. `./fleet up` does it when it is due, and always says when that will be. To renew it without running `up`:
+
+- **With the key elsewhere,** put a date in your calendar and run:
+
+  ```sh
+  sudo ./fleet cert renew --authority-key /media/usb/ca.key
+  ```
+- **With the key left on the server,** a weekly job can do it. It does nothing until the certificate is due, then restarts the server, which is away for about half a minute. If it cannot renew it fails, and cron sends its text by mail if mail is set up:
+
+  ```sh
+  echo '17 4 * * 1 root /opt/fleet-security/fleet cert renew' | sudo tee /etc/cron.d/fleet-certificate
+  ```
+
+If it cannot be renewed, the server keeps running with the present certificate until that ends. After that no agent reaches it, until you renew it.
+
+### Replace it
+
+Do this when the key was lost or may be in other hands, when a hostname changes, or when `fleet` says that the authority is near its end (it lasts 10 years).
+
+1. **Make a second authority.** The server keeps its certificate. `ca.pem` now holds both.
+
+   ```sh
+   sudo ./fleet cert replace
+   ```
+2. **Bring the new `ca.pem` to every machine,** and let the agent take it. It keeps its enrollment.
+
+   ```sh
+   sudo fleet-agent install --ca-file ca.pem
+   ```
+3. **Go over to the new one.** This asks first. **An agent that has no new `ca.pem` loses the server at this moment,** until you do step 2 there. The old key is removed from the server.
+
+   ```sh
+   sudo ./fleet cert switch
+   ```
+4. **Bring `ca.pem` to every machine once more,** as in step 2. It now holds the new authority only. Do it at once if the old key may be in other hands: until then, the agents trust that one too. Move the new key away.
+
+If you change your mind before step 3, delete `authority/next`. If a hostname changes, change it in `fleet.env` first: `./fleet up` refuses it until step 3 is done, and the running server keeps its old names until then. Run `sudo ./fleet up` after step 3. The agents also have to be told the new address (`sudo fleet-agent install --reenroll --server …`).
+
+**From a given certificate to an authority of its own:** `sudo ./fleet cert init` makes it and changes nothing else. Go on with step 2. If your agents already trust an authority of yours through a `ca_file`, they need one file with both.
 
 ## Keep the agent API private
 
@@ -113,13 +188,15 @@ With PostgreSQL 16, leave `-c event_triggers=off` out. Until this is done, `/hea
 | Stop it | `sudo docker compose -p fleet-security stop`. `sudo ./fleet up` starts it again |
 | Remove it with all its data | `sudo docker compose -p fleet-security down -v`, then delete the directory |
 
-**Renew the certificate** in `/opt/fleet-security`, with the new files' paths:
+**Renew a certificate you gave** in `/opt/fleet-security`, with the new files' paths. One of an internal authority: [above](#renew-it).
 
 ```sh
 sudo install -o 72310 -g 72310 -m 0400 /root/new.pem secrets/tls_certificate.pem
 sudo install -o 72310 -g 72310 -m 0400 /root/new.key secrets/tls_key.pem
-sudo ./fleet up
+sudo ./fleet cert reload
 ```
+
+It checks the files, then restarts the server and nothing else. If another authority signed the new one, every agent needs that authority's file first.
 
 A bad one is refused, and the running server keeps the old one until it restarts, so put a good one there before that. `sudo ./fleet init` then asks for both files again.
 
@@ -128,6 +205,9 @@ A bad one is refused, and the running server keeps the old one until it restarts
 `fleet` stops at the first problem and says what to do. The ones that need care:
 
 - **A secret is missing,** or the encryption key is not the one the database's data was made with. Put your copy of `secrets/` back. Only if the key is lost for good: `sudo ./fleet up --new-encryption-key`, in a terminal. It names everything that is lost with the key, the second factors and the alert destinations, with how many, and does nothing until you type `remove`. It refuses when the key is the right one. It is also the way out when the stored secrets were made with two keys, which `./fleet up` tells you with both numbers. It makes a new key if there is none, and records what it did in the audit log. **Until a person has set up a new second factor, their Google account alone is enough to set one up in their name,** so ask everyone to do it at once. **Alert destinations stay in the list, but no alert reaches them:** delete each with its rules, and make them again. Until then `./fleet up` says how many are left.
+- **"The certificate could not be renewed".** The authority's key is not there, is another one, or the clock is not synchronised. `fleet` says which. While the certificate is valid this stops nothing.
+- **"The certificate is not valid yet".** The machine's clock is wrong now, or it was when the certificate was made. Check `date` first. If it is right: `sudo ./fleet cert renew --now`.
+- **"The authority can sign for … only".** The hostnames in `fleet.env` were changed. [Replace the authority](#replace-it).
 - **An account has the number 72310 or 72311.** Give that account another number, or use another machine.
 - **"There is a database from before".** An earlier installation left its data in the Docker volume `fleet-security_postgres`. Use that installation's `secrets/`, or remove the volume if you mean to start over.
 - **"This machine has a container fleet-cmdb".** GitHub Actions deploys a server to this machine. Use another one.

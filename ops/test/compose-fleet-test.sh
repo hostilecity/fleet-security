@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Tests ops/compose/fleet (FR-6.15, ADR 0049) against a stub `docker`: the questions, the files and their modes, what a
 # second or an interrupted run does, and each refusal that needs no container. It proves nothing about Compose, the images
-# or the database: ops/test/compose-install.sh runs the real thing. Deploy CI runs both. Needs root (chown) and flock.
+# or the database: ops/test/compose-install.sh and compose-authority.sh run the real thing. Deploy CI runs all three. The internal
+# authority's program, server/bin/tls-authority, is the real one here too, run by this machine's ruby. Needs root (chown), flock,
+# ruby and openssl.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "run this as root" >&2; exit 2; }
 
@@ -12,7 +14,7 @@ contains() { if [[ "$3" == *"$2"* ]]; then echo "ok   $1"; else echo "FAIL $1: '
 
 root="$(mktemp -d)"
 trap 'rm -rf "$root"' EXIT
-export STUB="$root/stub" PATH="$root/bin:$PATH"
+export STUB="$root/stub" REPO="$repo" PATH="$root/bin:$PATH"
 mkdir -p "$root/bin"
 cat > "$root/bin/docker" <<'STUB'
 #!/usr/bin/env bash
@@ -21,6 +23,13 @@ case "$*" in
   *"--env-file"*) [ "$DOCKER_HOST${DOCKER_CONTEXT:-}" = unix:///var/run/docker.sock ] || exit 9 ;;&
   "compose version --short") cat "$STUB/version" ;;
   info*) cat "$STUB/security" ;;
+  *" authority ./bin/tls-authority "*) # the real program, with the container's /out
+    [ ! -e "$STUB/no-signing" ] || [[ "$*" != *" issue "* ]] || { echo "authority: broken" >&2; exit 1; }
+    args=("${@##*/out}"); while [ "${args[0]}" != ./bin/tls-authority ]; do args=("${args[@]:1}"); done
+    set -a; . ./fleet.env; set +a
+    exec ruby "$REPO/server/bin/tls-authority" "${args[1]}" ${args[2]+"$PWD/authority/.new"} ;;
+  *" ps -q app") if [ -s "$STUB/labels" ]; then echo app; fi ;;
+  "container inspect -f "*) tail -n 1 "$STUB/labels" ;;
   "container inspect fleet-cmdb") [ -e "$STUB/old-server" ] ;;
   "volume inspect "*) [ -e "$STUB/volume" ] ;;
   "image inspect -f {{.Config.User}} "*) cat "$STUB/user" ;;
@@ -69,7 +78,7 @@ fresh() { # a new directory in "dir", and a Docker with nothing in it
   printf -- '-----BEGIN PRIVATE KEY-----\n' > "$root/given.key"
 }
 run() { out="$("$dir/fleet" "$@" 2>&1)" && rc=0 || rc=$?; } # standard input: the caller's
-answers=(fleet.example.com agent.fleet.example.com 10.99.0.10 "" 1-a.apps.googleusercontent.com "" "$google" "$root/given.pem" "$root/given.key" admin@example.com)
+answers=(fleet.example.com agent.fleet.example.com 10.99.0.10 "" 1-a.apps.googleusercontent.com "" "$google" $'given\n'"$root/given.pem" "$root/given.key" admin@example.com)
 init() { run init < <(printf '%s\n' "$@"); }
 ready() { fresh; init "${answers[@]}"; [ "$rc" = 0 ] || { echo "FAIL init: $out"; exit 1; }; }
 tree() { (cd "$dir" && find . -type f ! -name .lock -exec sha256sum {} + | sort -k 2; stat -c '%n %a %u %Y' "$dir"/secrets/* "$dir/fleet.env"); }
@@ -288,5 +297,199 @@ fresh; echo "data: yes" > "$STUB/report"; init "${external[@]}"
 expect "init makes no keys over its data" "1 no" "$rc $([ -e "$dir/secrets/encryption_key" ] && echo yes || echo no)"
 fresh; init "${external[@]}"; touch "$STUB/no-database"; run up < /dev/null
 expect "a database that does not accept the server: nothing is started" "1 0" "$rc $(started)"
+
+echo "== an internal authority (ADR 0049, section 4)"
+internal=("${answers[@]:0:7}" internal admin@example.com)
+cat > "$root/real-check" <<'CHECK'
+#!/usr/bin/env bash
+# server/bin/tls-check itself, on the files in secrets/
+set -a; . ./fleet.env; set +a
+FLEET_TLS_CERT_BASE64="$(base64 -w0 secrets/tls_certificate.pem)" FLEET_TLS_KEY_BASE64="$(base64 -w0 secrets/tls_key.pem)" exec ruby "$REPO/server/bin/tls-check"
+CHECK
+inside() { fresh; cp "$root/real-check" "$STUB/check"; init "${internal[@]}"; [ "$rc" = 0 ] || { echo "FAIL init with an authority: $out"; exit 1; }; }
+certificate="secrets/tls_certificate.pem"
+signed_by() { openssl verify -purpose sslserver -CAfile "$dir/$1" "$dir/$certificate" > /dev/null 2>&1 && echo yes || echo no; }
+pair() { [ "$(openssl x509 -in "$dir/$certificate" -noout -pubkey)" = "$(openssl pkey -in "$dir/secrets/tls_key.pem" -pubout 2> /dev/null)" ] && echo pair || echo torn; }
+serial() { openssl x509 -in "$dir/$certificate" -noout -serial; }
+authorities() { grep -c BEGIN "$dir/ca.pem" || true; }
+restarts() { grep -c ' up .*app$' "$STUB/calls" || true; }
+# lasts DAYS [AUTHORITY]: the certificate in use is one of the authority that ends in DAYS
+lasts() {
+  local ca="$dir/authority/${2:-current}"
+  openssl req -new -key "$dir/secrets/tls_key.pem" -subj /CN=x -out "$root/csr" 2> /dev/null
+  printf 'subjectAltName=DNS:fleet.example.com,DNS:agent.fleet.example.com\nextendedKeyUsage=serverAuth\n' > "$root/ext"
+  openssl x509 -req -in "$root/csr" -CA "$ca/ca.pem" -CAkey "$ca/ca.key" -days "$1" -extfile "$root/ext" -out "$root/aged.pem" 2> /dev/null
+  install -o $app_uid -g $app_uid -m 0400 "$root/aged.pem" "$dir/$certificate"
+}
+in_a_terminal() { local line="'$dir/fleet'"; line+="$(printf " '%s'" "${@:2}")"; out="$(script -qec "$line" /dev/null <<< "$1")" && rc=0 || rc=$?; }
+
+inside
+expect "init makes one when asked, and a certificate that it signed" "yes pair 1" "$(signed_by ca.pem) $(pair) $(authorities)"
+expect "its key is for root alone, and the directory too" "400 0 700 0" "$(stat -c '%a %u' "$dir/authority/current/ca.key" "$dir/authority" | xargs)"
+expect "ca.pem can be read and copied by anyone" 644 "$(stat -c %a "$dir/ca.pem")"
+contains "init shows its fingerprint" "$(openssl x509 -in "$dir/ca.pem" -noout -fingerprint -sha256 | cut -d= -f2)" "$out"
+contains "  and what to compare on each machine" "$(sha256sum "$dir/ca.pem" | cut -d' ' -f1)" "$out"
+contains "  and says to move the key away" "Move it off this machine" "$out"
+expect "no key in a docker command line or in the output" 0 "$(grep -c -F -f <(grep -hv -e '-----' "$dir/authority/current/ca.key" "$dir/secrets/tls_key.pem") "$STUB/calls" <(printf '%s' "$out") | awk -F: '{ n += $NF } END { print n }')"
+before="$(tree)$(cat "$dir/ca.pem" "$dir/authority/current/ca.key")"
+run init < /dev/null
+expect "a second init changes nothing" "0 same" "$rc $([ "$before" = "$(tree)$(cat "$dir/ca.pem" "$dir/authority/current/ca.key")" ] && echo same)"
+run cert init < /dev/null
+expect "nor does cert init" "0 same" "$rc $([ "$before" = "$(tree)$(cat "$dir/ca.pem" "$dir/authority/current/ca.key")" ] && echo same)"
+before="$(cat "$dir/ca.pem" "$dir/authority/current/ca.key" "$dir"/secrets/*)"; run up < /dev/null
+expect "it starts with it" "0 same" "$rc $([ "$before" = "$(cat "$dir/ca.pem" "$dir/authority/current/ca.key" "$dir"/secrets/*)" ] && echo same)"
+contains "  and says from when it is renewed" "From $(date -u -d "$(openssl x509 -in "$dir/$certificate" -noout -enddate | cut -d= -f2) - 60 days" +%F) on" "$out"
+put FLEET_AGENT_HOST other.fleet.example.com
+refuses "other hostnames than the authority's" "New hostnames need a new authority: ./fleet cert replace"
+run cert init < /dev/null
+expect "and cert init does not overwrite it" "1 1" "$rc $(authorities)"
+fresh; init "${internal[@]:0:7}" neither
+expect "another answer than given or internal is refused" 1 "$rc"
+fresh; echo mine > "$dir/ca.pem"; init "${internal[@]}"
+expect "a ca.pem of somebody else is kept" "1 mine" "$rc $(cat "$dir/ca.pem")"
+
+echo "== renewing"
+inside; run up < /dev/null; lasts 62; first="$(serial)"; run up < /dev/null
+expect "62 days before its end nothing is renewed" "0 $first" "$rc $(serial)"
+lasts 59; first="$(serial)"; : > "$STUB/calls"; run up < /dev/null
+expect "59 days before, up renews it, with a new key, and restarts the server" "0 yes pair renewed 1" "$rc $(signed_by ca.pem) $(pair) $([ "$(serial)" = "$first" ] || echo renewed) $(restarts)"
+expect "  for 397 days" "$(date -u -d '+397 days -1 hour' +%F)" "$(date -u -d "$(openssl x509 -in "$dir/$certificate" -noout -enddate | cut -d= -f2)" +%F)"
+first="$(serial)"; : > "$STUB/calls"; run cert renew < /dev/null
+expect "cert renew has nothing to do then" "0 $first 0" "$rc $(serial) $(restarts)"
+run cert renew --now < /dev/null
+expect "  unless told to" "0 renewed 1" "$rc $([ "$(serial)" = "$first" ] || echo renewed) $(restarts)"
+lasts 59; mkdir "$root/usb" 2> /dev/null || true; mv "$dir/authority/current/ca.key" "$root/usb/key"; first="$(serial)"; : > "$STUB/calls"; run up < /dev/null
+expect "without the authority's key a valid certificate stays, and the server starts" "0 $first 1" "$rc $(serial) $(restarts)"
+contains "  and up says so, with the days left" "in 58 days, and could not be renewed: the authority's key is not at authority/current/ca.key" "$out"
+run cert renew < /dev/null
+expect "  cert renew fails, for the timer that runs it" "1 $first" "$rc $(serial)"
+(cd "$root" && "$dir/fleet" cert renew --authority-key usb/key < /dev/null > "$root/out" 2>&1) && rc=0 || rc=$?
+expect "  and renews with the key from elsewhere, which stays there" "0 renewed no yes" "$rc $([ "$(serial)" = "$first" ] || echo renewed) $([ -e "$dir/authority/current/ca.key" ] && echo yes || echo no) $([ -e "$root/usb/key" ] && echo yes)"
+run up < /dev/null
+contains "up says that the key is elsewhere, long before it is needed" "with the authority's key, which is not on this machine" "$out"
+install -m 0400 "$root/usb/key" "$dir/authority/current/ca.key"; lasts -1; rm "$dir/authority/current/ca.key"; first="$(serial)"
+refuses "an expired certificate that cannot be renewed" "could not be renewed: the authority's key is not at"
+install -m 0400 "$root/usb/key" "$dir/authority/current/ca.key"; run up < /dev/null
+expect "with the key back, up renews even that" "0 yes" "$rc $(signed_by ca.pem)"
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$root/usb/other" 2> /dev/null
+lasts 59; first="$(serial)"; install -m 0400 "$root/usb/other" "$dir/authority/current/ca.key"; run up < /dev/null
+expect "another key than the authority's signs nothing, and stops nothing" "0 $first" "$rc $(serial)"
+contains "  and up says so" "does not belong to the authority's certificate" "$out"
+install -m 0400 "$root/usb/key" "$dir/authority/current/ca.key"; touch "$STUB/no-signing"; run up < /dev/null
+expect "nor does a renewal that fails for another reason" "0 $first" "$rc $(serial)"
+rm "$STUB/no-signing"; chmod 0444 "$dir/authority/current/ca.key"; refuses "an authority's key that others can read" "must be a file that only root can read"
+chmod 0400 "$dir/authority/current/ca.key"; chmod 0755 "$dir/authority"; refuses "an authority/ that others can look into" "others can look into authority/"
+inside; run up < /dev/null; lasts 59; first="$(serial)"; exec 8>> "$dir/.lock"; flock 8; run cert renew < /dev/null
+expect "not while another fleet runs" "1 $first" "$rc $(serial)"
+exec 8>&-
+
+echo "== a clock that is wrong"
+cat > "$root/bin/timedatectl" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in *NTPSynchronized*) cat "$STUB/synchronised" ;; *) echo yes ;; esac
+STUB
+chmod +x "$root/bin/timedatectl"
+fresh; echo no > "$STUB/synchronised"; init "${internal[@]}"
+expect "not synchronised yet: no authority is made" "1 no" "$rc $([ -e "$dir/authority/current" ] && echo yes || echo no)"
+echo yes > "$STUB/synchronised"; cp "$root/real-check" "$STUB/check"; init internal admin@example.com
+expect "  and init goes on once it is" 0 "$rc"
+lasts 59; first="$(serial)"; echo no > "$STUB/synchronised"; run up < /dev/null
+expect "  nor is a valid certificate renewed, and the server starts" "0 $first" "$rc $(serial)"
+contains "  and up says why" "clock is not synchronised yet" "$out"
+rm "$root/bin/timedatectl"
+
+echo "== a given certificate is never replaced"
+ready; run up < /dev/null; given="$(cat "$dir/$certificate")"
+run cert init < /dev/null
+expect "cert init makes the authority beside it" "0 1 given" "$rc $(authorities) $([ "$(cat "$dir/$certificate")" = "$given" ] && echo given)"
+run up < /dev/null
+expect "up keeps it" "0 given" "$rc $([ "$(cat "$dir/$certificate")" = "$given" ] && echo given)"
+run cert renew --now < /dev/null
+expect "and cert renew refuses" "1 given" "$rc $([ "$(cat "$dir/$certificate")" = "$given" ] && echo given)"
+cp "$root/real-check" "$STUB/check"; in_a_terminal switch cert switch
+expect "cert switch goes over to the authority" "0 yes pair" "$rc $(signed_by ca.pem) $(pair)"
+install -o $app_uid -g $app_uid -m 0400 "$root/given.pem" "$dir/$certificate"; rm "$STUB/check"; : > "$STUB/calls"; run cert reload < /dev/null
+expect "cert reload restarts the server with files that were replaced, and only the server" "0 1 0" "$rc $(restarts) $(grep -c ' up .*jobs$' "$STUB/calls" || true)"
+: > "$STUB/calls"; touch "$STUB/bad-certificate"; run cert reload < /dev/null
+expect "  not with a bad one" "1 0" "$rc $(restarts)"
+rm "$STUB/bad-certificate"; touch "$STUB/other-key"; run cert reload < /dev/null
+expect "  nor with another encryption key" "1 0" "$rc $(restarts)"
+rm "$STUB/other-key"; run up < /dev/null
+expect "up leaves the given one, though there is an authority" "0 $(cat "$root/given.pem")" "$rc $(cat "$dir/$certificate")"
+
+echo "== replacing the authority"
+inside; run up < /dev/null; first="$(serial)"; cp "$dir/ca.pem" "$root/old-ca.pem"
+in_a_terminal switch cert switch
+expect "there is nothing to go over to" "1 $first" "$rc $(serial)"
+: > "$STUB/calls"; run cert replace < /dev/null
+expect "the new one is made beside the old one: ca.pem holds both, and the server is left alone" "0 2 $first 0" "$rc $(authorities) $(serial) $(restarts)"
+expect "  the old one's part is unchanged" "$(cat "$root/old-ca.pem")" "$(head -n "$(wc -l < "$root/old-ca.pem")" "$dir/ca.pem")"
+both="$(cat "$dir/ca.pem")"; run cert replace < /dev/null
+expect "again: the same two" "0 same" "$rc $([ "$both" = "$(cat "$dir/ca.pem")" ] && echo same)"
+lasts 59; run up < /dev/null
+expect "the old one still renews meanwhile" "0 2 $first-not" "$rc $(authorities) $([ "$(serial)" = "$first" ] || echo "$first-not")"
+first="$(serial)"
+run cert switch <<< switch
+expect "cert switch asks in a terminal only" "1 $first" "$rc $(serial)"
+for typed in "" yes Switch; do in_a_terminal "$typed" cert switch; expect "the answer '$typed' changes nothing" "1 2 $first" "$rc $(authorities) $(serial)"; done
+cp -a "$dir" "$root/before-switch"; cp -a "$STUB" "$root/stub-before-switch"
+in_a_terminal switch cert switch
+expect "the answer 'switch': a certificate of the new one, and ca.pem holds that alone" "0 yes pair 1 no" "$rc $(signed_by ca.pem) $(pair) $(authorities) $(openssl verify -CAfile "$root/old-ca.pem" "$dir/$certificate" > /dev/null 2>&1 && echo yes || echo no)"
+expect "  and the old key is gone" "current" "$(find "$dir/authority" -mindepth 1 -maxdepth 1 -printf '%f ' | xargs)"
+
+inside; run up < /dev/null; put FLEET_AGENT_HOST other.fleet.example.com; run cert replace < /dev/null
+expect "another hostname: a second authority, for the new names" "0 2" "$rc $(authorities)"
+in_a_terminal switch cert switch; run up < /dev/null
+expect "  and after the switch it starts with them" "0 yes 1" "$rc $(signed_by ca.pem) $(openssl x509 -in "$dir/$certificate" -noout -ext subjectAltName | grep -c other.fleet.example.com)"
+
+echo "== cut off at any step, by a kill that nothing can catch"
+for name in mv rm; do
+  cat > "$root/bin/$name" <<STUB
+#!/usr/bin/env bash
+if [ -e "\$STUB/kill-at" ]; then
+  echo x >> "\$STUB/steps"
+  if [ "\$(wc -l < "\$STUB/steps")" = "\$(cat "\$STUB/kill-at")" ]; then kill -9 "\$PPID"; exit 1; fi
+fi
+exec $(command -v "$name") "\$@"
+STUB
+  chmod +x "$root/bin/$name"
+done
+steps() { grep -c x "$STUB/steps" 2> /dev/null || true; }
+# cut_off WHAT COMMAND...: runs COMMAND, killed before its first, second, ... step, until it gets through. After each, up must
+# start a server whose certificate and key belong together and are signed by what ca.pem holds.
+cut_off() {
+  local what="$1" n=0 bad=''
+  while true; do
+    n=$((n + 1))
+    [ "$n" -lt 40 ] || { bad=endless; break; }
+    rm -rf "$dir" "$STUB"; cp -a "$root/cut-dir" "$dir"; cp -a "$root/cut-stub" "$STUB"
+    echo "$n" > "$STUB/kill-at"; : > "$STUB/steps"
+    "${@:2}"
+    if [ "$(steps)" -lt "$n" ]; then break; fi # it got through
+    rm "$STUB/kill-at"; run up < /dev/null
+    [ "$rc $(signed_by ca.pem) $(pair) $(find "$dir" -name '.new*' -o -name .issued -o -name .old -o -name issued | wc -l)" = "0 yes pair 0" ] || bad+=" $n($rc $(signed_by ca.pem) $(pair) $(find "$dir/authority" -mindepth 1 -maxdepth 1 -printf '%f '))"
+    [ "$(tail -n 1 "$STUB/labels")" = "$(cd "$dir" && stat -c '%n %i %y %z' secrets/* | sha256sum | cut -c1-16)" ] || bad+=" $n(old files served)"
+  done
+  expect "$what: whole after each of its $((n - 1)) steps" "" "$bad"
+}
+rm -rf "$root/cut-dir" "$root/cut-stub"; cp -a "$root/before-switch" "$root/cut-dir"; cp -a "$root/stub-before-switch" "$root/cut-stub"
+cut_off "a switch" in_a_terminal switch cert switch
+cut_off "a renewal" run cert renew --now
+rm -rf "$root/cut-dir/authority/next"
+cut_off "a replacement" run cert replace
+fresh; init "${internal[@]:0:7}"; cp "$root/real-check" "$STUB/check"; rm -rf "$root/cut-dir" "$root/cut-stub"; cp -a "$dir" "$root/cut-dir"; cp -a "$STUB" "$root/cut-stub"
+n=0 bad=''
+while true; do
+  n=$((n + 1)); [ "$n" -lt 40 ] || { bad=endless; break; }
+  rm -rf "$dir" "$STUB"; cp -a "$root/cut-dir" "$dir"; cp -a "$root/cut-stub" "$STUB"
+  : > "$STUB/steps"; echo "$n" > "$STUB/kill-at"; init internal admin@example.com
+  [ "$(steps)" -ge "$n" ] || break
+  rm "$STUB/kill-at"; rest=(admin@example.com) # what was answered is not asked again
+  if ! [ -e "$dir/authority/current" ]; then rest=(internal "${rest[@]}"); fi
+  init "${rest[@]}"
+  [ "$rc $(signed_by ca.pem) $(pair)" = "0 yes pair" ] || bad+=" $n($rc $out)"
+done
+expect "init with an authority: goes on after each of its $((n - 1)) steps" "" "$bad"
+rm "$root/bin/mv" "$root/bin/rm"
 
 exit "$failed"
