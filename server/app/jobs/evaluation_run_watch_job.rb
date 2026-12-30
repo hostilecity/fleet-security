@@ -1,6 +1,6 @@
 # Resumes the evaluation runs of every kind whose work died with its worker (reviews of #277 for triage runs, #278 for
-# the others). Solid Queue fails the job of a worker that was killed (the OOM killer, a power cut) without a retry, so its after_discard never runs and the run would stay queued or running for good,
-# showing "No progress" with nothing to press.
+# the others). Solid Queue fails the job of a worker that was killed (the OOM killer, a power cut) without a
+# retry, so its after_discard never runs and the run would stay queued or running for good, showing "No progress" with nothing to press.
 #
 # Every 10 minutes: the live Solid Queue jobs are read first (not finished and not failed), then the runs unfinished
 # and untouched for STALE_AFTER. A job live at the first read cannot leave a dead run behind without touching the run,

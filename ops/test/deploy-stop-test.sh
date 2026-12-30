@@ -51,10 +51,12 @@ watch_outage() {
 
 # during WHAT COMMAND...: runs the command, which replaces or restarts the app, and checks what became of the job.
 during() {
-  local what="$1" before watcher
+  local what="$1" before watcher follower
   shift
   touch "$RUNNER_TEMP/watch-outage"
   watch_outage & watcher=$!
+  # The old container's log, which goes with it.
+  docker logs -f --tail 50 fleet-cmdb > "$RUNNER_TEMP/old-app.log" 2>&1 & follower=$!
   sleep 1
   before="$(now)"
   "$@"
@@ -64,6 +66,9 @@ during() {
   wait "$watcher"
   # No request or job may hold the stop for longer than about 16 s, and the new app starts in a few.
   expect "$what: the app was not stopped by Docker's limit" yes "$([ "$(cat "$RUNNER_TEMP/outage")" -lt 25000 ] && echo yes || echo no)"
+  kill "$follower" 2> /dev/null || true # it ends with the old container
+  wait "$follower" || true
+  if [ "$(cat "$RUNNER_TEMP/outage")" -ge 25000 ]; then echo "the old app's log:"; tail -n 100 "$RUNNER_TEMP/old-app.log"; fi
   [ -n "$(queue "SELECT 1 FROM solid_queue_jobs WHERE $job LIMIT 1")" ] || return 0
   wait_for_job "$before"
   # Solid Queue finds a dead process by its last sign of life, 5 minutes old, and marks its jobs failed: those 5 minutes

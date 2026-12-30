@@ -56,7 +56,8 @@ http_content_length_limit 67_182_592
 # which gives its jobs 5 s and puts back those that did not end. Puma waits without a limit by default, so one request that
 # never ends would hold that up until Docker kills the container, and the jobs with it: they would be marked failed (#677).
 # So a request that is not done after 5 s is ended, and one that cannot be ended is dropped 5 s later. The whole stop then
-# takes at most about 16 s (24 with the second interrupt below), within the 30 s that ops/deploy/deploy.sh and ops/compose give it.
+# takes at most about 16 s (24 with the second interrupt below), within the 30 s that ops/deploy/deploy.sh and ops/compose
+# give it. Only a supervisor that hangs takes longer, until Docker kills it.
 force_shutdown_after 5
 
 # Load testing (FR-S.8, ADR 0039): the socket the load test's container checks in over, in a volume the deploy mounts

@@ -91,7 +91,7 @@ module Exports
     Export.where(expires_at: ..now).delete_all
   end
 
-  # A worker that is killed (for its memory, or by a deploy that would not wait) leaves its job failed or gone, and nobody to tell the
+  # A worker that is killed (for its memory, or by a power cut) leaves its job failed or gone, and nobody to tell the
   # export. An export whose job still waits, or runs, is left alone however long that takes.
   def resume_lost!(now: Time.current)
     still = Export.unfinished.where(updated_at: ..(now - LOST_AFTER)).to_a

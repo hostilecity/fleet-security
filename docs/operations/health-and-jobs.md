@@ -28,12 +28,14 @@ Every job is retried 5 times with a growing delay (about 3 s, 18 s, 83 s, 4 min)
 
 ## Jobs during a deploy or a restart
 
-A deploy, `docker stop`, `docker restart` and a restart of the machine all stop the app the same way (#677):
+A deploy, `docker stop` and `docker restart` all stop the app the same way (#677):
 
 1. The app takes no new request. The requests it has get 5 seconds, and one that cannot be ended is dropped 5 seconds later. Open pages' live connections hold nothing up; they connect again by themselves.
 2. Running jobs then get 5 seconds. One that has not ended goes back to its queue and starts again in the new container. It is not a failed job.
 
-With no job running this takes under a second, with a long job about 5, and at most about 16 (8 more if the app was only just starting). The app does not answer meanwhile, or until the new one has started. After 30 seconds Docker kills what is left, and only then are the jobs marked failed. A server deployed from a commit before #677 kills them at once.
+With no job running this takes under a second, with a long job about 5, and at most about 16 (8 more if the app was only just starting), unless Solid Queue itself hangs. The app does not answer meanwhile, or until the new one has started. After 30 seconds Docker kills what is left, and only then are the jobs marked failed. A server deployed from a commit before #677 kills them at once.
+
+**Before a planned restart of the machine,** run `docker stop fleet-cmdb-jobs fleet-cmdb` (`fleet-cmdb-jobs` exists only with `FLEET_JOBS_CONTAINER=true`). Otherwise PostgreSQL, when it runs on the same machine, stops at the same moment, a running job cannot be put back, and it is marked failed after the restart. Docker does not start a container again that was stopped by hand, so afterwards run `docker start fleet-cmdb`, and `docker start fleet-cmdb-jobs` if you have it. With Docker Compose: `sudo docker compose -p fleet-security stop app jobs` before, and `sudo ./fleet up` after.
 
 ## Fleet-wide evaluation
 

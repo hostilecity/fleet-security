@@ -125,8 +125,9 @@ fi
 # No capabilities and no privilege gain (setuid): the app binds ports above 1024 and needs neither. --init: Docker's
 # init is PID 1, forwards signals to the app and reaps orphans, such as an `xz -dc` child (UB-OSV) left by a worker
 # that was killed outright (an OOM kill, or Solid Queue's exit! after its shutdown timeout). Docker's own error is
-# printed with the step that failed, so the deploy's log says why (#448). --stop-timeout: a docker stop or restart by hand,
-# and a restart of the machine, give it as long as the deploy does, not Docker's 10 s (#677).
+# printed with the step that failed, so the deploy's log says why (#448). --stop-timeout: a docker stop or restart by hand
+# gives it as long as the deploy does, not Docker's 10 s (#677). So does a restart of the machine, but if PostgreSQL is on it,
+# it stops too, and running jobs cannot be put back (docs/operations/health-and-jobs.md).
 run_app() {
   err="$(docker run -d --init --stop-timeout "$stop_seconds" --name fleet-cmdb -p "$https_port:3443" --network "$network" --restart unless-stopped \
     --cap-drop ALL --security-opt no-new-privileges \

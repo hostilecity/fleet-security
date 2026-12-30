@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# #278: an advisory re-match, a matching re-match (#270), or a rule run whose worker is killed (a deploy's restart past
-# the shutdown timeout, the OOM killer). Solid Queue fails the job without a retry and after_discard never runs, so
+# #278: an advisory re-match, a matching re-match (#270), or a rule run whose worker is killed (the OOM killer, a power
+# cut). Solid Queue fails the job without a retry and after_discard never runs, so
 # EvaluationRunWatchJob resumes the run from what it recorded, and fails it with a reason after
 # EvaluationRun::RESUMES resumes with no progress. Each spec kills the worker at one point and checks that both hosts
 # end up as one job matching (or evaluating) the whole fleet leaves them. The triage runs' own cases are in
