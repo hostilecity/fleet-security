@@ -6,6 +6,9 @@ require "rails_helper"
 RSpec.describe "Overview", :signed_in, type: :request do
   let(:now) { Time.current }
 
+  # Without the set-up steps, which only a new server has (UX-FIRSTRUN, first_run_spec.rb).
+  before { Setting.create!(key: "set_up.existing_server", value: true) }
+
   def words(selector) = page.at_css(selector)&.text&.squish
   def text(node) = node.text.squish
 
@@ -75,12 +78,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
   end
 
-  # A server whose first host was evaluated before, so that the set-up steps are over (UX-FIRSTRUN, first_run_spec.rb).
-  def set_up! = VulnerabilityDailyTotals.build!.then { VulnerabilityDailyTotal.update_all(hosts: 1, hosts_evaluated: 1) }
-
   describe "with no host" do
-    before { set_up! }
-
     it "says so with the way to the first one, claims nothing, and lists installers that wait" do
       get "/"
       expect(words("#no_active_hosts")).to include("No active hosts to show.")
@@ -180,7 +178,6 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
 
     it "never reads as good news what is not known" do
-      set_up!
       host = enrolled_host.first
       record_heartbeat(host)
       get "/"
@@ -200,7 +197,6 @@ RSpec.describe "Overview", :signed_in, type: :request do
   end
 
   it "says when the last day changed nothing" do
-    set_up!
     create(:host, :active)
     later = FleetActivity.new(now: 3.days.from_now)
     allow(FleetActivity).to receive(:new).and_return(later)

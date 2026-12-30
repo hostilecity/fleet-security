@@ -7,6 +7,7 @@ class FirstRunsController < ApplicationController
     never = Advisories::Freshness.statuses(refused: false).select(&:never?).map { |status| Ecosystems.feed(status.ecosystem) }.uniq
     feeds = never.select { |feed| Advisories::Feeds.for(feed).configured? }
     started = feeds.map { |feed| Advisories::ManualRefresh.request!(actor: current_operator, feed:) }.count(&:accepted?)
+    FirstRun.changed! if started.positive?
     return redirect_to root_path if started.positive? || feeds.empty?
 
     redirect_to root_path, notice: "An import was started moments ago."

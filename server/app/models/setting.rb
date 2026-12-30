@@ -41,7 +41,10 @@ class Setting < ApplicationRecord
     # older than this, and a run kept through a new fixable critical for this long. The database reads the grace too
     # (host_compliance_summaries_refresh), when a fixable critical goes.
     "vulnerabilities.badge_report_max_age_days" => { default: 3, range: 1..30 },
-    "vulnerabilities.run_grace_days" => { default: 7, range: 1..30 }
+    "vulnerabilities.run_grace_days" => { default: 7, range: 1..30 },
+    # Whether this server is from before the set-up steps (FirstRun, #545): written once, by the migration that brought them, and changed
+    # by nobody.
+    "set_up.existing_server" => { default: false, range: nil }
   }.freeze
   VULNERABILITY_BADGE_KEYS = { report_max_age: "vulnerabilities.badge_report_max_age_days", run_grace: "vulnerabilities.run_grace_days" }.freeze
 

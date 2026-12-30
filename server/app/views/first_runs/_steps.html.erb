@@ -1,0 +1,11 @@
+<%# local: first_run. %>
+<ol class="setup">
+  <% first_run.steps.each do |step| %>
+    <% said, mark = FirstRunHelper::SETUP_STATES.fetch(step.state) %>
+    <li class="<%= step.state %>" id="setup_<%= step.key %>"<%= tag.attributes("aria-current": ("step" if step.now?)) %>>
+      <span class="state"><%= icon(mark) %><span class="visually-hidden"><%= said %></span></span>
+      <div><h3><%= FirstRunHelper::SETUP_TITLES.fetch(step.key) %></h3><p><%= setup_words(first_run, step) %></p></div>
+      <%= setup_button(first_run, step) %>
+    </li>
+  <% end %>
+</ol>

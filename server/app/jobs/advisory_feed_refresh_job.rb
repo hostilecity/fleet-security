@@ -109,7 +109,7 @@ class AdvisoryFeedRefreshJob < ApplicationJob
   private
 
   # The set-up steps of a new server show how its first import went (UX-FIRSTRUN #545). Later ones refresh the pages through what they change.
-  def refresh_set_up = (FleetBroadcast.refresh unless FirstRun.over?)
+  def refresh_set_up = FirstRun.changed!
 
   # The tracker refresh, and the exploitation signals' (#257), after a manual refresh that asked for them, once.
   # Never raises: the OSV refresh's outcome stands whatever happens here.

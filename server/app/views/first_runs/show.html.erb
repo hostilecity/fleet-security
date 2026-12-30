@@ -6,17 +6,10 @@
 <% if @overview.hosts.zero? %>
   <%= render "first_runs/sockets" %>
 <% else %>
+  <%# With no host yet, the steps say it. %>
+  <%= render "hosts/awaiting_approval", count: @awaiting_approval %>
   <%= render "overview/panel", overview: @overview, actions: @actions, activity: @activity, freshness: @data_freshness %>
 <% end %>
 <section class="section" aria-labelledby="setup_h" id="setup"><h2 class="visually-hidden" id="setup_h">Steps</h2>
-  <ol class="setup">
-    <% @first_run.steps.each do |step| %>
-      <% said, mark = FirstRunHelper::SETUP_STATES.fetch(step.state) %>
-      <li class="<%= step.state %>" id="setup_<%= step.key %>"<%= tag.attributes("aria-current": ("step" if step.now?)) %>>
-        <span class="state"><%= icon(mark) %><span class="visually-hidden"><%= said %></span></span>
-        <div><h3><%= FirstRunHelper::SETUP_TITLES.fetch(step.key) %></h3><p><%= setup_words(@first_run, step) %></p></div>
-        <%= setup_button(@first_run, step) %>
-      </li>
-    <% end %>
-  </ol>
+  <%= render "first_runs/steps", first_run: @first_run %>
 </section>

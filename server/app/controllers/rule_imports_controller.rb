@@ -56,6 +56,7 @@ class RuleImportsController < ApplicationController
     return gone if result == :gone
     return refuse_file(result.errors.map { |text| CisRules::RuleFile::Problem.new(pointer: text.split(": ", 2).first, message: text.split(": ", 2).last) }) unless result.ok?
 
+    FirstRun.changed! if result.changed?
     redirect_to setting_up? ? root_path : rules_path, notice: applied_notice(result)
   rescue CisRules::Import::Stale
     # Nothing was written. The same file is previewed again against the rules as they are, under a new token, so a
@@ -69,6 +70,8 @@ class RuleImportsController < ApplicationController
 
   def destroy
     @preview.destroy!
+    return redirect_to(starter_back, notice: "Cancelled. No check was added.") if starter?
+
     redirect_to import_rules_path, notice: "Import cancelled. The uploaded file was discarded; nothing was imported."
   end
 
@@ -88,7 +91,10 @@ class RuleImportsController < ApplicationController
   end
 
   # Whether these are the starter checks, added at the set-up steps: the operator goes back to them.
-  def setting_up? = @preview.filename == CisRules.starter_set[:name] && FirstRun.for(current_operator, overview: FleetOverview.new).present?
+  def setting_up? = starter? && FirstRun.for(current_operator, overview: FleetOverview.new)&.left? == false
+
+  def starter? = @preview&.filename == CisRules.starter_set[:name]
+  def starter_back = setting_up? ? root_path : rules_path
 
   def load_preview
     @preview = RuleImportPreview.for_operator(current_operator, params[:token])
@@ -96,6 +102,9 @@ class RuleImportsController < ApplicationController
   end
 
   def gone
+    @preview ||= RuleImportPreview.find_by(operator: current_operator, token: params[:token].to_s) # expired and not deleted yet
+    return redirect_to(starter_back, alert: "That preview is no longer there. Start again if the checks are missing.") if starter?
+
     redirect_to import_rules_path, alert: "That preview has expired, was already applied or cancelled, or was replaced by a later upload. Nothing was imported. Upload the file again."
   end
 

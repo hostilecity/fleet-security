@@ -7,12 +7,15 @@
 # - going: it runs by itself now (an import, an agent's first report), and nothing is to be done but wait;
 # - now: the first of the others; or later.
 #
-# The steps end for everyone with the first host evaluated, for good: a fleet that is no longer evaluated, or whose hosts were all retired,
-# is not a new server, and its overview says what is wrong. An operator can put them away before that.
+# With the first host evaluated they are over for everyone, for good: a fleet that is no longer evaluated, or whose hosts were all retired,
+# is not a new server, and its overview says what is wrong. What is then left of LEFT, a second factor and a backup, is a section of the
+# overview until it is there (approved mockup first-run-left.html). An operator can put all of it away at any time.
 #
-# On a server with an evaluated host, or for an operator who put them away, for? asks the database nothing.
+# A server from before these steps never shows any of it (the setting set_up.existing_server; owner decision 2026-12-29), nor does the
+# overview ask it more than that, from the copy each process keeps for seconds. For an operator who put them away, for asks the database nothing.
 class FirstRun
-  KEYS = %i[advisories checks agent report second_factor].freeze
+  KEYS = %i[advisories checks agent report second_factor backup].freeze
+  LEFT = %i[second_factor backup].freeze
   # How long an import that was started may show nothing before it is no longer said to run: longer than Ubuntu's 30 minutes and its retries.
   IMPORT_MAX = 1.hour
   # How long after it joined a host is waited for: an agent reports within minutes of starting.
@@ -28,12 +31,18 @@ class FirstRun
   end
 
   class << self
-    # The steps for this operator, or nil when the overview is to be shown.
+    # What this operator is to be shown, or nil. left? says which: every step in the overview's place, or what is left as a part of it.
     def for(operator, overview:)
-      return if operator.set_up_dismissed_at || overview.totals.evaluated.positive? || over?
+      return if operator.set_up_dismissed_at || existing_server?
 
-      new(operator, overview:)
+      first_run = new(operator, overview:, left: overview.totals.evaluated.positive? || over?)
+      first_run unless first_run.left? && (overview.hosts.zero? || first_run.steps.empty?)
     end
+
+    def existing_server? = SettingsCache.fetch("set_up.existing_server") { Setting.get("set_up.existing_server") }
+
+    # Something the steps show has changed: open pages show it. Nothing on a server that is past them, whose pages have their own refreshes.
+    def changed! = (FleetBroadcast.refresh unless existing_server? || over?)
 
     # Whether a host was ever evaluated here: now, before it stopped being (its findings are then kept), or on a day that was counted.
     def over?
@@ -44,15 +53,20 @@ class FirstRun
 
   attr_reader :overview, :now
 
-  def initialize(operator, overview:)
+  def initialize(operator, overview:, left: false)
     @operator = operator
+    @left = left
     @overview = overview
     @now = overview.now
   end
 
+  def left? = @left
+
+  # Of what is left, only that.
   def steps
     @steps ||= begin
-      found = KEYS.map { |key| Step.new(key, *send(key)) }
+      found = (left? ? LEFT : KEYS).map { |key| Step.new(key, *send(key)) }
+      found = found.reject(&:done?) if left?
       first = found.find { |step| step.state.nil? }
       found.map { |step| step.state ? step : step.with(state: step == first ? :now : :later) }
     end
@@ -66,21 +80,23 @@ class FirstRun
   def advisories_failed = advisories_missing.select { |status| import_state(status) == :failed }
 
   # { profile of the fleet => enabled rules for it }.
-  def checks_by_profile
-    @checks_by_profile ||= begin
-      applies = CisRule.enabled.joins(:current_version).pluck("cis_rule_versions.applies_to")
-      Ecosystems::TABLE.to_h { |(id, version), profile| [ profile, applies.count { |platforms| CisRules::Evaluator.applies?(platforms, { "id" => id, "version_id" => version }) } ] }
-    end
-  end
+  def checks_by_profile = @checks_by_profile ||= Ecosystems.supported.index_with(0).merge(profiles_of(CisRule.enabled).tally)
 
-  def checks_enabled = @checks_enabled ||= CisRule.enabled.count
   def hosts = overview.hosts
-  # The first host that joined, for the words: one host is what a first run has.
-  def host = @host ||= Host.active.order(:id).first
+  # The host that the words are about: the newest, since a second machine is what one tries when the first does not come through.
+  def host = @host ||= Host.active.order(id: :desc).first
   def awaiting = @awaiting ||= OnboardingRequest.awaiting(now).count
+  # Whether an installer was approved and has not collected its credential yet, which it does within seconds.
+  def joining? = OnboardingRequest.where(state: "approved").where("expires_at > ?", now).exists?
   def release? = AgentRelease.current.present? # as the install page asks
 
   private
+
+  # The profile of each rule for each distribution it is for, so once for every rule and profile.
+  def profiles_of(rules)
+    applies = rules.joins(:current_version).pluck("cis_rule_versions.applies_to")
+    Ecosystems::TABLE.flat_map { |(id, version), profile| [ profile ] * applies.count { |platforms| CisRules::Evaluator.applies?(platforms, { "id" => id, "version_id" => version }) } }
+  end
 
   def freshness = @freshness ||= Advisories::Freshness.statuses(now:, refused: false)
   def feed_on?(status) = Advisories::Feeds.for(Ecosystems.feed(status.ecosystem)).configured?
@@ -106,29 +122,49 @@ class FirstRun
     :failed if last && last.state.in?(%w[failed held_back])
   end
 
+  # Done when a check is on for every distribution. why: some are there and only turned off, or some are missing.
   def checks
-    return [ :done, nil ] if checks_enabled.positive?
+    off = checks_by_profile.select { |_, count| count.zero? }.keys
+    return [ :done, nil ] if off.empty?
+    return [ nil, nil ] if CisRule.none?
 
-    [ nil, (:all_off if CisRule.exists?) ]
+    [ nil, (off - profiles_of(CisRule.all)).any? ? :some : :off ]
   end
 
-  # Installed is what the server can know of it: an installer that asks to join, or a host that has.
+  # Installed is what the server can know of it: an installer that asks to join, one that was let in and is about to, or a host that has.
   def agent
-    return [ :done, nil ] if hosts.positive? || awaiting.positive?
+    return [ :done, nil ] if hosts.positive? || awaiting.positive? || joining?
 
     [ nil, (:no_release unless release?) ]
   end
 
-  # Never done here: with the first evaluated host the steps are over.
+  # Never done here: with the first evaluated host the steps are over. It is under way for REPORT_MAX at most, from what was last to come:
+  # the host, its packages or the data they are compared with. After that it says what is missing.
   def report
-    return [ nil, (:approve if awaiting.positive?) ] if hosts.zero?
+    return (if awaiting.positive? then [ nil, :approve ] elsif joining? then [ :going, :joining ] else [ nil, nil ] end) if hosts.zero?
 
-    reason = HostVulnerabilityEvaluation.where(host_id: host.id).pick(:reason)
-    return [ nil, :not_evaluated ] unless reason == "no_advisory_data" || NOT_REPORTED.include?(reason)
-    return [ nil, :silent ] if reason != "no_advisory_data" && host.first_seen_at && host.first_seen_at < now - REPORT_MAX && HostPackageSet.where(host_id: host.id).none?
+    reason, ecosystem = HostVulnerabilityEvaluation.where(host_id: host.id).pick(:reason, :ecosystem)
+    if reason == "no_advisory_data" then without_data(ecosystem)
+    elsif NOT_REPORTED.exclude?(reason) then [ nil, :not_evaluated ]
+    elsif (reported = HostPackageSet.where(host_id: host.id).maximum(:received_at)) then waiting(since: reported, late: :not_checked)
+    else waiting(since: joined_at, late: host.last_seen_at ? :no_packages : :no_contact)
+    end
+  end
 
-    [ :going, (:no_advisories if advisories_missing.any?) ]
+  def waiting(since:, late:) = since > now - REPORT_MAX ? [ :going, nil ] : [ nil, late ]
+  # Its credential's: first_seen_at is not known before the first contact.
+  def joined_at = host.agent_credentials.maximum(:created_at) || host.created_at
+
+  # Its distribution's advisories are not in: they come with the first step, or this server does not get them.
+  def without_data(ecosystem)
+    status = Advisories::Freshness.for_profile(freshness, ecosystem)
+    return waiting(since: status.updated_at, late: :not_checked) if status && !status.never?
+    return [ nil, :no_data ] unless status && feed_on?(status)
+
+    [ (:going if import_state(status) == :going), :no_advisories ]
   end
 
   def second_factor = [ (:done if @operator.second_factor), nil ]
+  # Whether one was ever completed. That it is recent is for /health to say.
+  def backup = [ (:done if Backup::Status.last_success_at), nil ]
 end
