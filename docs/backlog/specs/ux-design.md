@@ -57,7 +57,7 @@ His words: "Approve of all of your mockups and yes to your questions". Each of t
 
 His words: "the overview banner being dark on the light theme just clashes". Of three versions shown on the real page (a white panel with a fine border, a tinted panel, no box) he chose the one without a box.
 
-- **Light:** no ground, edge or inset. Lamps are solid, without a rim, in deeper colours: each is at least 3 to 1 on the page. The lowest is fixes waiting (`#cc8000`, 3.08): a brighter yellow does not reach 3, so it is amber, and orange is a little redder to stay apart from it. A known exploited host's lamp keeps its halo, without the glow, and the number of such hosts is red while there are any.
+- **Light:** no ground, edge or inset. Lamps are solid, without a rim, in deeper colours: each is at least 3 to 1 on the page. The lowest is fixes waiting (`#cc8000`, 3.07): a brighter yellow does not reach 3, so it is amber, and orange is a little redder to stay apart from it. A known exploited host's lamp keeps its halo, without the glow, and the number of such hosts is red while there are any.
 - **Dark:** as it was.
 - **Print and forced colours:** no box in either. Print is always light. The shapes are the same: a disc, a thick ring while silent, a thin one while not evaluated.
 - **Not changed:** the sign-in page's panel, code, output, one-time secrets and the bar of a selection stay ink in both themes (`--panel`).
