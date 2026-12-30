@@ -72,7 +72,7 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 - **Near the authority's end** a certificate never outlasts it. From 457 days before, `up` asks to replace it.
 - **What must be kept** is `fleet.env`, `secrets/` and `authority/`. A certificate names its authority, so `up` and `cert` say at once when that authority's files are missing here, and not only when it is due. They also say when a given certificate has 60 days or less left.
 - **Advice is tested:** `compose-fleet-test.sh` brings about each state in which `fleet` names another command, and runs that command.
-- **A running agent reads `ca_file` only when it starts,** and `fleet-agent install --ca-file` with a changed file does not restart it (found in CI with release 0.3.0). So the guide restarts it, and `cert replace` says so.
+- **A running agent reads `ca_file` only when it starts,** and `fleet-agent install --ca-file` with a changed file does not restart it (found in CI with release 0.3.0). So the guide restarts it, and `cert replace` says so. The agent's own fix is #674.
 - **In CI** the agent is the published release 0.3.0, on the Debian 13 VM of the agent's own VM tests.
 
 **Tried for the ADR** with an existing agent build and OpenSSL 3.0: inside the constraint the agent connects; outside it `NameConstraintViolation`; without `ca_file` `UnknownIssuer`. curl also refuses the one outside.
