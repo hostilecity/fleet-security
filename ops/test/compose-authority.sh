@@ -34,6 +34,7 @@ guide() {
 }
 # shellcheck disable=SC2317 # the trap calls it
 cleanup() {
+  chmod a+r "$console" 2> /dev/null || true # for the workflow, which keeps it after a failure
   if [ -s "$work/qemu.pid" ]; then kill "$(cat "$work/qemu.pid")" 2> /dev/null || true; fi
   if [ -s "$work/impostor.pid" ]; then kill "$(cat "$work/impostor.pid")" 2> /dev/null || true; fi
 }
@@ -102,7 +103,7 @@ expect "(the watch saw the container that signs)" "yes yes" "$(grep -q 'saw an a
 for name in fleet-security-app-1 fleet-security-jobs-1 fleet-security-postgres-1; do docker inspect "$name"; docker logs "$name" 2>&1; done > "$work/seen-3"
 grep -hv -e '-----' "$key" "$dir/secrets/tls_key.pem" > "$work/patterns"
 expect "it is in no command line, setting or log, and nor is the server's" "0 0 0" "$(for n in 1 2 3; do grep -c -F -f "$work/patterns" "$work/seen-$n" || true; done | xargs)"
-expect "(the search finds what is there)" 1 "$(grep -c -F -f <(grep -v -e '-----' "$key") "$key")"
+expect "(the search finds what is there)" yes "$(grep -q -F -f "$work/patterns" "$key" && echo yes)"
 for name in fleet-security-app-1 fleet-security-jobs-1 fleet-security-postgres-1; do
   expect "$name: root in it finds no key of an authority" "" "$(docker exec -u 0 "$name" find / -xdev -name 'ca.key' 2> /dev/null | xargs; docker inspect -f '{{json .Mounts}}' "$name" | grep -o 'authority[^"]*' || true)"
   uid="$(docker exec "$name" id -u)"
@@ -232,7 +233,7 @@ in_guide "$(guide 'cert replace')"
 echo "$out"
 expect "it is made beside the first, and nothing else changes" "0 2 $current $running" "$rc $(grep -c BEGIN "$dir/ca.pem") $(served) $(started app)"
 give "$dir/ca.pem" ca.pem
-in_vm "cd /root && $(guide 'fleet-agent install --ca-file')"
+in_vm "set -e; cd /root; $(guide 'fleet-agent install --ca-file')"
 expect "the guide's command gives the agent both" "0 2" "$rc $(vm 'grep -c BEGIN /etc/fleet-agent/ca.pem')"
 heartbeat "  and it goes on with the first"
 in_terminal no "$dir/fleet cert switch"
@@ -246,7 +247,7 @@ in_vm "cp /etc/fleet-agent/ca.pem /root/both.pem; fleet-agent install --ca-file 
 expect "with the first authority alone it refuses the server" 3 "$rc"
 contains "  because the certificate is not of that one" "$untrusted" "$out"
 give "$dir/ca.pem" ca.pem
-in_vm "cd /root && $(guide 'fleet-agent install --ca-file')"
+in_vm "set -e; cd /root; $(guide 'fleet-agent install --ca-file')"
 expect "and with the new one alone" "0 1" "$rc $(vm 'grep -c BEGIN /etc/fleet-agent/ca.pem')"
 heartbeat "  it goes on"
 expect "the same host all along" 1 "$(psql -c 'SELECT count(*) FROM hosts')"

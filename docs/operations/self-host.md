@@ -123,10 +123,11 @@ Do this when the key was lost or may be in other hands, when a hostname changes,
    ```sh
    sudo ./fleet cert replace
    ```
-2. **Bring the new `ca.pem` to every machine,** and let the agent take it. It keeps its enrollment.
+2. **Bring the new `ca.pem` to every machine,** and let the agent take it. It keeps its enrollment. **The restart is needed:** the installer alone does not make a running agent read the file again.
 
    ```sh
    sudo fleet-agent install --ca-file ca.pem
+   sudo systemctl restart fleet-agent
    ```
 3. **Go over to the new one.** This asks first. **An agent that has no new `ca.pem` loses the server at this moment,** until you do step 2 there. The old key is removed from the server.
 

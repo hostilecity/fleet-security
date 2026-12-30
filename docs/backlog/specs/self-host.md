@@ -70,6 +70,7 @@ The current deployment (`cd.yml`, `ops/deploy/`) is not changed by any slice.
 - **Clock:** nothing is signed while `timedatectl` says that synchronisation is on and not reached, nor by a clock earlier than the server's image or the authority. A clock that is ahead without that cannot be noticed here. The certificate it makes is refused once the clock is right, with `cert renew --now` as the way out. Comparing with an outside clock is the doctor's (slice 3). Certificates start one hour in the past.
 - **`reload`** checks the certificate, the database and the encryption key, then restarts `app` only.
 - **Near the authority's end** a certificate never outlasts it. From 457 days before, `up` asks to replace it.
+- **A running agent reads `ca_file` only when it starts,** and `fleet-agent install --ca-file` with a changed file does not restart it (found in CI with release 0.3.0). So the guide restarts it, and `cert replace` says so.
 - **In CI** the agent is the published release 0.3.0, on the Debian 13 VM of the agent's own VM tests.
 
 **Tried for the ADR** with an existing agent build and OpenSSL 3.0: inside the constraint the agent connects; outside it `NameConstraintViolation`; without `ca_file` `UnknownIssuer`. curl also refuses the one outside.
