@@ -48,7 +48,7 @@ module DeadlinesTask
   def refuse_mistakes!(arguments = ARGV)
     given = arguments.filter_map { |argument| argument[/\A([A-Za-z_]+)=/, 1] } - names - %w[RAILS_ENV RAILS_LOG_LEVEL]
     near = DidYouMean::SpellChecker.new(dictionary: names - %w[LOW]) # LOG and FLOW are names of others
-    given += ENV.keys.select { |name| !names.include?(name) && (ENV[name].match?(/\A\d+\z/) || name.start_with?("TAG")) && near.correct(name.upcase).any? }
+    given += ENV.keys.select { |name| !names.include?(name) && (ENV[name].match?(/\A\d+\z/) || name.start_with?("TAG")) && (near.correct(name.upcase).any? || name.upcase.chars.sort == %w[L O W]) }
     abort "Nothing was changed: #{given.first} is not one of #{names.join(', ')}." if given.any?
   end
 
