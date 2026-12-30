@@ -180,7 +180,7 @@ sudo apt-get install -y imagemagick
 
 Ask for a package report. **See,** on **Vulnerabilities**: `tar` with `USN-8477-1` in **Fix available**; "Pro-only fix: N", in **Needs attention**. **Evidence:** both lines.
 
-Allow the update task: add this to `/etc/fleet-agent/config.toml`, then `sudo fleet-agent check-config && sudo systemctl restart fleet-agent`.
+The update task is on by default in agents after 0.3.0. On an older one, allow it: add this to `/etc/fleet-agent/config.toml`, then `sudo fleet-agent check-config && sudo systemctl restart fleet-agent`.
 
 ```toml
 [tasks]
@@ -376,7 +376,7 @@ echo 'deb [signed-by=/usr/share/keyrings/debian-archive-keyring.gpg] http://deb.
 
 1. Compare with what you saved in step 1. Debian hosts may differ only by new Debian advisories and by rules step 5 changed.
 2. Delete B, C, D and E, and **Retire** their hosts.
-3. On A, remove the `[tasks]` lines of step 11, restart the agent, and run:
+3. On A, remove the `[tasks]` lines of step 11 if you added them, restart the agent, and run:
 
    ```sh
    sudo apt-get purge -y --autoremove docker-ce-cli

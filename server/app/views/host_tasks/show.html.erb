@@ -20,7 +20,7 @@
               <% elsif @host.task_types_enabled.to_a.include?(type) %>
                 <span class="lamp online">Enabled</span><% if type == "restart_service" %><span class="state-sub">Services in its own allowlist: <%= @host.task_services_allowed.to_a.join(", ").presence || "none" %>.</span><% end %>
               <% else %>
-                <span class="lamp na">Not enabled</span><span class="state-sub">Turned off in the VM's configuration<%= " (the default)" unless entry.enabled_by_default %>.</span>
+                <span class="lamp na">Not enabled</span><span class="state-sub"><%= task_off_reason(entry) %></span>
               <% end %>
             </td>
           </tr>
@@ -30,7 +30,7 @@
   <% else %>
     <p class="muted intro">Its agent has not reported which tasks it runs<%= " (agent #{@host.agent_version})" if @host.agent_version %>. Tasks need an agent that does.</p>
   <% end %>
-  <p class="hint tail">Task types are turned on or off only in <span class="mono">/etc/fleet-agent/config.toml</span> on the VM, never from the dashboard.</p>
+  <p class="hint tail">The VM decides which tasks it runs, in <span class="mono">/etc/fleet-agent/config.toml</span>. The dashboard cannot change that file.</p>
 </section>
 <section class="sheet" aria-labelledby="now_title" id="now">
   <h2 id="now_title">Now</h2>

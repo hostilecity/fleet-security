@@ -3,9 +3,9 @@
 //!
 //! - [`catalog`]: the shared task catalog, compiled in. The agent never takes a task definition
 //!   from the server.
-//! - [`settings`]: the `[tasks]` section of the config. Only `refresh_reports` is on by default;
-//!   `restart_service` and `apply_package_updates` need a local edit (DEC-14), and restarts need the
-//!   unit in the local allowlist (DEC-15). A bad section turns every task off.
+//! - [`settings`]: the `[tasks]` section of the config. `refresh_reports` and
+//!   `apply_package_updates` are on by default (DEC-14, ADR 0052); `restart_service` needs a local edit
+//!   and the unit in the local allowlist (DEC-15). A bad section turns every task off.
 //! - [`Capabilities`]: sent in every heartbeat as `tasks`, so the server offers a host only the
 //!   types it both supports and has enabled (FR-3.1), and a restart only of a service its local
 //!   allowlist names (owner, P3-D01 Q7).
@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(caps.supported, implemented);
         assert!(caps.supported.contains(&"refresh_reports".to_owned()));
         assert!(caps.supported.contains(&"restart_service".to_owned()));
-        assert_eq!(caps.enabled, ["refresh_reports"]);
+        assert_eq!(caps.enabled, ["apply_package_updates", "refresh_reports"]);
         assert_eq!(caps.local_config, "valid");
 
         assert!(caps.allowed_services.is_empty());

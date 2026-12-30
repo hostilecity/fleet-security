@@ -364,6 +364,7 @@ Phase 3 starts only after Phase 2 is accepted, and the task catalog starts small
 - Adding a new task type requires a new agent release and a matching server catalog entry. It is never a dashboard-only change.
 - The agent reports the task types and catalog version it supports, and the server offers only supported types for each host.
 - Initial catalog, at minimum: apply operating system package updates, restart a named service, and re-collect inventory, config, and package reports on demand.
+- `apply_package_updates` and `refresh_reports` are on by default; the restart task, and any later type that changes a VM, is off until the VM's own configuration lists it. A VM's own list always decides, and can turn package updates off. Being on starts nothing: an operator creates each task. (decided, DEC-14; package updates by the owner 2026-12-30, [ADR 0052](decisions/0052-package-updates-on-by-default.md))
 - The service name for restart validates against a server-configured allowlist **and** an allowlist in the agent's own local configuration; the agent refuses a restart unless both permit it. The agent's own units, every SSH unit (`ssh`, `sshd`, `sshd-*`), systemd's own units, networking, and D-Bus are always refused, even if listed, and so is any other name (an alias) for one of them, which the agent checks; restarting them is a job for the console (DEC-15, owner 2026-11-08).
 
 ### FR-3.2 Task lifecycle

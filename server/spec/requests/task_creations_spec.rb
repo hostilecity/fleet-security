@@ -88,7 +88,7 @@ RSpec.describe "Creating a task", type: :request do
       expect(page.css(".notice.error").map(&:text).join).to include("No task can be created now.")
       expect(page.css("form .catalog")).to be_empty
       expect(page.at_css("#unavailable_restart_service .why-off").text).to include("allowlist of restartable services is empty")
-      expect(page.at_css("#unavailable_apply_package_updates .why-off").text).to include("No host will run this yet", "off by default on every VM")
+      expect(page.at_css("#unavailable_apply_package_updates .why-off").text).to include("No host will run this yet", "It is on by default in current agents, unless the VM's own list leaves it out")
       expect(page.at_css("#unavailable_refresh_reports .why-off").text).not_to include("off by default")
     end
 
@@ -270,15 +270,27 @@ RSpec.describe "Creating a task", type: :request do
       expect(page.css("#pick input[checked]").size).to eq(3)
     end
 
+    it "says that a host without package updates needs a newer agent or an edit on the VM" do
+      task_host
+      off = task_host(enabled: %w[refresh_reports])
+      get "/tasks/new/targets", params: { type: "apply_package_updates", target: { host_ids: [ off.id ] }, by: "hosts", host_ids: [ off.id ] }
+      expect(page.at_css("#no_target").text).to include("1 not enabled on this VM")
+      expect(page.at_css("#excluded + .table-wrap tbody tr td:last-child").text.squish).to eq("Not enabled on this VM. Its agent reports that apply_package_updates is not enabled. An old agent needs an update (Agents); otherwise the VM's own configuration leaves it out, and enabling it is an edit on the VM itself.")
+    end
+
     it "says when no host will run the type at all" do
       task_host(enabled: %w[refresh_reports])
       get "/tasks/new/targets", params: { type: "apply_package_updates" }
-      expect(page.at_css("#no_host_runs_type").text).to include('No host will run "Apply package updates".', "off by default on every VM")
+      expect(page.at_css("#no_host_runs_type").text).to include('No host will run "Apply package updates".', "on by default in current agents", "update its agent")
+      expect(page.at_css("#no_host_runs_type a")["href"]).to eq("/agents")
       expect(page.css("#selection")).to be_empty
       SecondFactor.none
       Host.update_all(task_types_enabled: [])
       get "/tasks/new/targets", params: { type: "refresh_reports" }
       expect(page.at_css("#no_host_runs_type").text).to include("No active host's agent supports it and has it enabled.")
+      allow_restart("nginx.service")
+      get "/tasks/new/targets", params: { type: "restart_service", parameters: { service: "nginx.service" } }
+      expect(page.at_css("#no_host_runs_type").text).to include("It is off by default on every VM", "To allow it on a VM, add restart_service")
     end
   end
 

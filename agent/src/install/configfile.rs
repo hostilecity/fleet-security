@@ -20,7 +20,8 @@ pub struct Carried {
     pub task_poll: Option<Interval>,
     /// `update_confirm_seconds` when it is not the default (P1-AGENT-UPDATE).
     pub update_confirm_seconds: Option<u64>,
-    /// The `[tasks]` settings (P3-A01), so re-running the installer never turns a task on or off.
+    /// The `[tasks]` settings (P3-A01), so re-running the installer never turns a task on or off:
+    /// a list is kept as it is, and a config without one keeps following the agent's defaults.
     pub tasks: TaskSettings,
     /// `[packages] library_scan` (VT-A02), so re-running the installer never turns the scan on or off.
     pub library_scan: bool,
@@ -123,7 +124,7 @@ fn tasks(settings: &TaskSettings, out: &mut String) {
     }
     if settings.uses_default_types() && settings.allowed_services().is_empty() {
         out.push_str(
-            "\n# [tasks]                                    # remote tasks (DEC-14, DEC-15); defaults shown\n# enabled = [\"refresh_reports\"]            # also restart_service, apply_package_updates\n# allowed_services = []                      # units restart_service may restart\n",
+            "\n# [tasks]                                    # remote tasks (DEC-14, DEC-15); defaults shown\n# enabled = [\"refresh_reports\", \"apply_package_updates\"]  # also restart_service; a list without a type turns it off\n# allowed_services = []                      # units restart_service may restart\n",
         );
         return;
     }
@@ -293,6 +294,7 @@ mod tests {
         for tasks in [
             "",
             "[tasks]\nenabled = []\n",
+            "[tasks]\nenabled = [\"refresh_reports\"]\n",
             "[tasks]\nenabled = [\"restart_service\", \"apply_package_updates\"]\nallowed_services = [\"nginx.service\", \"app@blue.service\"]\n",
             "[tasks]\nallowed_services = [\"nginx.service\"]\n",
         ] {
@@ -306,6 +308,14 @@ mod tests {
         assert!(text.contains("`reboot`"), "{text}");
         let (_, _, text) = render_from("");
         assert!(text.contains("# [tasks]"), "{text}");
+        // The commented default is the real one (ADR 0052): uncommented, it changes nothing.
+        let list = text
+            .lines()
+            .find_map(|line| line.strip_prefix("# enabled = "))
+            .unwrap();
+        let shown =
+            Config::from_toml(&format!("{}[tasks]\nenabled = {list}\n", minimal())).unwrap();
+        assert_eq!(shown.tasks.enabled(), TaskSettings::default().enabled());
     }
 
     #[test]

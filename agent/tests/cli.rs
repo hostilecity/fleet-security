@@ -121,7 +121,7 @@ fn check_config_validates_without_contacting_the_server() {
     );
     assert!(stdout.contains("heartbeat  = 60 s"), "{stdout}");
     assert!(
-        stdout.contains("tasks      = refresh_reports (the default)"),
+        stdout.contains("tasks      = apply_package_updates, refresh_reports (the default)"),
         "{stdout}"
     );
     assert!(

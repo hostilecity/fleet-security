@@ -3,14 +3,15 @@
 //!
 //! ```toml
 //! [tasks]
-//! # Task types this VM runs. Absent: only the types the catalog marks on by default, which is
-//! # refresh_reports alone (DEC-14). `enabled = []` turns every task off.
+//! # Task types this VM runs. Absent: only the types the catalog marks on by default:
+//! # refresh_reports and apply_package_updates (DEC-14, ADR 0052). `enabled = []` turns every task off.
 //! enabled = ["refresh_reports", "restart_service", "apply_package_updates"]
 //! # Services restart_service may restart, as full unit names. Empty by default (DEC-15).
 //! allowed_services = ["nginx.service"]
 //! ```
 //!
-//! `apply_package_updates` has no local setting beyond being enabled: DEC-16 fixes its policy and
+//! `apply_package_updates` has no local setting beyond being on or off: a list without it turns it
+//! off. DEC-16 fixes its policy and
 //! gives it no parameters.
 //!
 //! The section is checked strictly, like the rest of the config: an unknown key, a wrong type, an
@@ -114,6 +115,8 @@ impl TaskSettings {
                 .iter()
                 .filter(|t| t.on_by_default())
                 .map(|t| t.id.clone())
+                .collect::<BTreeSet<_>>()
+                .into_iter()
                 .collect(),
             Some(list) => {
                 let mut seen = BTreeSet::new();
@@ -301,17 +304,16 @@ mod tests {
     }
 
     #[test]
-    fn by_default_only_refresh_reports_is_enabled() {
-        // P3-A01 acceptance: with the default configuration the risky types are off (DEC-14).
+    fn by_default_only_reports_and_package_updates_are_enabled() {
+        // DEC-14, amended by the owner for package updates (ADR 0052): restarts stay off.
         for s in [
             TaskSettings::default(),
             settings("[tasks]\n"),
             settings("[tasks]\nallowed_services = []\n"),
         ] {
             assert_eq!(s.problem(), None);
-            assert_eq!(s.enabled(), ["refresh_reports"]);
+            assert_eq!(s.enabled(), ["apply_package_updates", "refresh_reports"]);
             assert!(s.uses_default_types());
-            assert!(!s.is_enabled("apply_package_updates"));
             assert!(!s.is_enabled("restart_service"));
             assert!(s.allowed_services().is_empty());
             assert!(!s.allows_restart_of("nginx.service"));
@@ -345,6 +347,21 @@ mod tests {
         assert_eq!(s.problem(), None);
         assert!(s.enabled().is_empty());
         assert!(!s.is_enabled("refresh_reports"));
+        assert!(!s.is_enabled("apply_package_updates"));
+    }
+
+    #[test]
+    fn a_list_without_package_updates_keeps_them_off() {
+        // ADR 0052: a VM's own list is respected as it is; the default adds nothing to it.
+        for (list, want) in [
+            ("\"refresh_reports\"", vec!["refresh_reports"]),
+            ("\"restart_service\"", vec!["restart_service"]),
+        ] {
+            let s = settings(&format!("[tasks]\nenabled = [{list}]\n"));
+            assert_eq!(s.problem(), None);
+            assert_eq!(s.enabled(), want);
+            assert!(!s.uses_default_types());
+        }
     }
 
     #[test]
@@ -355,10 +372,15 @@ mod tests {
             s.remarks(&[]),
             [
                 "tasks.allowed_services has no effect while restart_service is not in tasks.enabled",
+                "this agent version cannot run apply_package_updates yet; the server is told so and does not offer it",
                 "this agent version cannot run refresh_reports yet; the server is told so and does not offer it",
             ]
         );
-        assert!(s.remarks(&["refresh_reports"]).len() == 1);
+        assert!(
+            s.remarks(&["apply_package_updates", "refresh_reports"])
+                .len()
+                == 1
+        );
         let s = settings("[tasks]\nenabled = [\"restart_service\"]\n");
         assert!(s.remarks(&["restart_service"])[0].contains("every restart is refused"));
     }

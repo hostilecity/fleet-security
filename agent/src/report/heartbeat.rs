@@ -755,7 +755,10 @@ mod tests {
                 body["tasks"],
                 serde_json::to_value(caps.as_ref().unwrap()).unwrap()
             );
-            assert_eq!(body["tasks"]["enabled"], json!(["refresh_reports"]));
+            assert_eq!(
+                body["tasks"]["enabled"],
+                json!(["apply_package_updates", "refresh_reports"])
+            );
             assert_eq!(body["tasks"]["local_config"], "valid");
         }
         // Without capabilities (the catalog unusable) the field is left out, never sent empty.

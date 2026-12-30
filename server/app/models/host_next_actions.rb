@@ -5,7 +5,7 @@
 # A host not heard from is offered nothing that it cannot do while it is silent. A likely terminated one has only that and retiring it (approved mockup host-silent.html).
 #
 # What an action says is what it does. The update covers every package of the host and is offered only when the host takes the task now
-# (Host#task_exclusion_reason; off on every VM until its own configuration enables it) and none is under way. Packages that belong to one
+# (Host#task_exclusion_reason; on by default, off where the VM's own configuration or an older agent's default says so) and none is under way. Packages that belong to one
 # kernel are not among its fixes, since no update replaces them. Reboots and new kernels are done on the host: no task does them (DEC-14,
 # DEC-16). None says that it clears findings: an update can be held back.
 #

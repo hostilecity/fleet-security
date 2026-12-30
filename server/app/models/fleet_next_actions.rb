@@ -5,7 +5,7 @@
 #
 # What an action says is what it does. The update task covers every package of a host, on at most `limit` hosts (the setting in Settings:
 # Tasks, never above 25; ADR 0014, ADR 0016). It is offered for the hosts that can take it: their agent supports and enables it
-# (Host.takes_task_sql; off on every VM until enabled there) and was heard from in the last day. The others are counted beside it. For
+# (Host.takes_task_sql; on by default, off where the VM's own configuration or an older agent's default says so) and was heard from in the last day. The others are counted beside it. For
 # more hosts than `limit`, or when none can take it, the action lists the hosts instead. Reboots, new kernels and silent hosts are
 # listed: no task does those (DEC-14, DEC-16).
 #

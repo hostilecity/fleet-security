@@ -59,11 +59,12 @@ The server cannot send a command, a script or a program name.
 |---|---|---|
 | `refresh_reports` | Sends fresh reports | On |
 | `restart_service` | Restarts one systemd service that the VM's own list allows | Off |
-| `apply_package_updates` | `apt-get update`, then `apt-get upgrade`. Never reboots | Off |
+| `apply_package_updates` | `apt-get update`, then `apt-get upgrade`. Never reboots | On |
 
 | Claim | Code | Proven by |
 |---|---|---|
-| Only `refresh_reports` is on until someone with root on the VM turns on another | `agent/src/tasks/settings.rs` | `agent/src/tasks/settings.rs` `by_default_only_refresh_reports_is_enabled`, `every_other_mistake_fails_safe_too` |
+| Only `refresh_reports` and `apply_package_updates` are on until someone with root on the VM says otherwise. The second is a named exception ([ADR 0052](../decisions/0052-package-updates-on-by-default.md)): the agent refuses a catalog that turns on another type that changes the VM | `agent/src/tasks/settings.rs`; `agent/src/tasks/catalog.rs` | `agent/src/tasks/settings.rs` `by_default_only_reports_and_package_updates_are_enabled`, `every_other_mistake_fails_safe_too`; `agent/src/tasks/catalog.rs` `only_read_only_types_and_package_updates_are_on_by_default`, `catalogs_the_agent_would_misread_are_refused` |
+| A VM's own list is respected: `enabled = []`, or a list without a type, refuses it whatever the server sends | `agent/src/tasks/settings.rs` | `agent/src/tasks/settings.rs` `an_empty_list_turns_every_task_off`, `a_list_without_package_updates_keeps_them_off`; `agent/src/tasks/poller/tests.rs` `this_build_polls_by_default_takes_package_updates_and_refuses_what_is_not_enabled` |
 | The agent checks a task against its own catalog, whatever the server sent | `agent/src/tasks/catalog.rs` | `agent/src/tasks/poller/tests.rs` `every_local_refusal_is_reported_with_its_reason_and_nothing_starts`; `agent/src/tasks/wire.rs` `a_hostile_servers_extra_fields_never_reach_the_task_and_bad_type_ids_are_not_tasks` |
 | No shell, and no command line built from text, in the task code | `agent/src/tasks/executor/spawn.rs` | `agent/scripts/check-task-spawns.sh` "no shell, and every task process goes through" |
 | The restart task refuses the agent's own unit, SSH, systemd, networking and D-Bus, even if listed or under another name. A package upgrade may restart any of them | `docs/api/tasks/protected-services.json` | `agent/src/tasks/settings.rs` `protected_services_are_refused_even_when_listed`; `agent/src/tasks/restart_service.rs` `refused_names_run_nothing`, `the_agents_own_unit_is_refused_by_default_and_when_enabled` |
@@ -71,7 +72,7 @@ The server cannot send a command, a script or a program name.
 
 **What a compromised server can still do:**
 
-- Run every task type a VM has turned on, on all of them at once and as often as it likes. Turn on a type only where that is acceptable.
+- Run every task type a VM has on, on all of them at once and as often as it likes. **That includes a package upgrade, on every VM that has not turned it off**, from the package sources the VM is configured with. The server chooses when, not which packages. Where that is not acceptable, set `enabled = ["refresh_reports"]` under `[tasks]` in `/etc/fleet-agent/config.toml` ([how](../operations/fleet-operations.md#turn-task-types-on-or-off-for-a-vm)).
 - Hold back a newer agent release, or offer a signed one that has since been withdrawn, if it is newer than the one running.
 - Learn whether any file on the VM exists, and its owner and mode, by naming it in the list of facts.
 
@@ -99,7 +100,7 @@ The agent runs as root. A systemd sandbox takes most of root's power away again.
 **The sandboxes limit mistakes, not an attacker.**
 
 - **Code running inside the agent** can ask systemd to start any unit as root (threat model, F-2). What protects the VM is that the agent starts only its own fixed programs and signed releases.
-- **A hostile package** has root during `apply_package_updates`, as in any `apt-get upgrade`. Its scripts can unmount the mask over the agent's files or start another unit, and so read the credential.
+- **A hostile package** has root during `apply_package_updates`, as in any `apt-get upgrade`. The task is on by default, so whoever controls the server can choose the moment such a package, once it is in a VM's sources, is installed. Its scripts can unmount the mask over the agent's files or start another unit, and so read the credential.
 
 ## 4. Data the agent collects
 
@@ -257,7 +258,7 @@ The [threat model](../decisions/phase-3-threat-model.md) assumes that each of th
 |---|---|---|
 | One VM | That VM, and false reports about it | Other hosts' data or tasks (V1, V9, V12) |
 | An operator's session | All reports, as files too, and everything in section 6 that needs no code: revoking and retiring hosts, rollouts, rules, exceptions, settings | Where alerts go, tasks, and re-enrolling a host that was enrolled before, without the authenticator too (H1, H14). An operator who has not set one up is exposed: the thief may be able to add their own (H4) |
-| The server or its database | All reports, where alerts go, every task type a VM has turned on, and which signed release an agent is offered, or none | Any other command, or an unsigned or older agent (C1 to C10) |
+| The server or its database | All reports, where alerts go, every task type a VM has on (package upgrades by default), and which signed release an agent is offered, or none | Any other command, or an unsigned or older agent (C1 to C10) |
 | A service credential | What its scopes allow. With `findings:read` or `packages:read`, the weaknesses or packages of every host (K12). With `hosts:reenroll`, the identity of the hosts it added (K2) | Tasks, rules, releases, settings, operators (6.11) |
 | The Cloudflare account | Dashboard traffic, sessions and codes included, and a certificate to pose as the server | Unsigned agent code (S6) |
 | The self-hosted runner | The key to the server's `deploy` user, which is root on that VM, and the production secrets at the next deployment (S5, E2) | The release key |

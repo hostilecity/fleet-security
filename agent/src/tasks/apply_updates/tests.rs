@@ -787,7 +787,7 @@ fn the_parameters_match_the_catalogs_closed_empty_schema() {
     assert_eq!(entry.parameters["additionalProperties"], json!(false));
     assert!(!entry.interruptible);
     assert_eq!(entry.timeout_seconds, 3600);
-    assert!(!entry.on_by_default());
+    assert!(entry.on_by_default()); // the owner's exception to DEC-14 (ADR 0052)
 }
 
 // --- Recovery after an agent restart (threat model L8) ------------------------------------------------

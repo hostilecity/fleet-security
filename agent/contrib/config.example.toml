@@ -69,13 +69,15 @@ max_seconds = 300
 
 # Remote tasks (Phase 3, FR-3.1): which maintenance tasks from the agent's built-in catalog this VM
 # runs when an operator asks for them in the dashboard. The server can only ask; this section decides.
-# Only refresh_reports (send fresh reports now; changes nothing) is on unless you list otherwise.
-# restart_service and apply_package_updates are off on every VM until enabled here (DEC-14).
+# Without a list here, refresh_reports (send fresh reports now; changes nothing) and
+# apply_package_updates are on, and restart_service is off (DEC-14, ADR 0052). Nothing runs by itself:
+# an operator starts each task. A list replaces the default, so one without a type turns that type off;
+# for example, `enabled = ["refresh_reports"]` refuses package updates.
 # A mistake in this section turns every task off; the agent keeps reporting and logs why, and
 # `fleet-agent check-config` fails until it is fixed. Changes apply when the agent restarts.
 [tasks]
 # The task types to run: refresh_reports, restart_service, apply_package_updates. [] turns all off.
-# enabled = ["refresh_reports"]
+# enabled = ["refresh_reports", "apply_package_updates"]
 # The services restart_service may restart, as full unit names (for example "nginx.service"), at
 # most 64. Empty by default, so every restart is refused. The server keeps its own list too, and a
 # restart needs both. The agent's own unit, the SSH units (ssh, sshd, sshd-*), systemd-* units,

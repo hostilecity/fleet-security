@@ -1,6 +1,6 @@
 # ADR 0014: Task trust model and safeguards
 
-- Status: Accepted (owner, first requirements review); task signing stays rejected, and agent releases are signed separately under [ADR 0018](0018-signed-agent-updates.md)
+- Status: Accepted (owner, first requirements review); task signing stays rejected, and agent releases are signed separately under [ADR 0018](0018-signed-agent-updates.md). Amended by [ADR 0052](0052-package-updates-on-by-default.md) (owner, 2026-12-30): `apply_package_updates` is on by default
 - Decision issue: DEC-14
 - Requirements: `docs/requirements.md`
 
@@ -10,7 +10,7 @@ The catalog limits what can run, but anyone controlling the server or an operato
 
 ## Decision
 
-- **Agent-side opt-in:** risky task types (`apply_package_updates`, `restart_service`) are **disabled by default** on each agent and enabled per VM in its local config. Only `refresh_reports` is on by default.
+- **Agent-side opt-in:** risky task types (`apply_package_updates`, `restart_service`) are **disabled by default** on each agent and enabled per VM in its local config. Only `refresh_reports` is on by default. *(Amended by [ADR 0052](0052-package-updates-on-by-default.md): `apply_package_updates` is on by default too, as the one named exception. `restart_service` stays off.)*
 - **Agent-side service allowlist** in addition to the server's.
 - **Task expiry** (default 24 hours) and **claim leases**.
 - **TOTP** to create or cancel tasks and change allowlists (ADR 0006, amended 2026-11-08: TOTP only).
@@ -20,5 +20,5 @@ The catalog limits what can run, but anyone controlling the server or an operato
 
 ## Consequences
 
-- Enabling updates on a VM is a deliberate local edit.
+- Enabling updates on a VM is a deliberate local edit. *(Amended by [ADR 0052](0052-package-updates-on-by-default.md): turning them off is.)*
 - Because the agent API is private (ADR 0005), a compromise needs access to the LAN as well.
