@@ -81,7 +81,7 @@ RSpec.describe Exports::Source do
       expect(export).to be_incomplete
       expect(ApplicationController.helpers.export_gaps(export)).to include(
         "Bare is not in it: it is not evaluated, so whether it matches is not known.", "Untriaged is not in it: its findings are not triaged yet, so whether it matches is not known.",
-        "Dated and Quiet are not in it: they did not match when last known. They are silent or their package reports are old, so they may match now."
+        "Dated and Quiet are not in it: they are silent or their package reports are old, so whether they match now is not known."
       )
       expect(export!("hosts", { tag: "none", findings: "critical" }).gaps).to eq({}) # another filter left them out
     end

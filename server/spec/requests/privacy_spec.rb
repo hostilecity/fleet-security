@@ -40,7 +40,7 @@ RSpec.describe "Privacy page", type: :request do
 
   it "says that alerts about the machines go where the administrator chose (#548)" do
     get privacy_path
-    expect(page.at_css("#alerts").text).to include("the addresses the administrator chose", "Nothing about you is in them")
+    expect(page.at_css("#alerts").text).to include("the addresses the administrator chose", "Nothing about your account here is in them")
   end
 
   # FR-6.15: what the review of the security documents (#645) and the views, exports and alerts since then left out.
@@ -53,7 +53,8 @@ RSpec.describe "Privacy page", type: :request do
     expect(said).to include("network addresses", "account numbers, home directories and login shells (never passwords)")
     expect(page.at_css("#task_output").text).to include("keeps what the task printed", "kept permanently")
     expect(page.at_css("#alerts").text).to include("a chat, an on-call service or a mailbox", "each web address encrypted, except the server's name and port", "email address is stored as it is", "or the email address, are also in the audit log, permanently", "90 days by default")
-    expect(page.at_css("#about_people").text).to include("can point to a person, perhaps you", "who a machine belongs to")
+    expect(page.at_css("#about_people").text).to include("can point to a person, perhaps you", "who a machine belongs to", "audit log keeps such a note permanently, also after it is changed", "If alerts are set up, some of it is also sent to the places named below")
+    expect(said).to include("authenticator codes that were used or wrong (never the code itself)")
     expect(said).not_to include("not you.")
   end
 
