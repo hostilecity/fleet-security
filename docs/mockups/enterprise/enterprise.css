@@ -717,3 +717,31 @@ ol.list { list-style: decimal; }
   .due-list tr.group-row th { display: block; padding: var(--s2) var(--s3); }
   .due-list .group-row .in { flex-wrap: wrap; }
 }
+
+/* ---------- The overview's strip (OVERVIEW-STRIP): what is known exploited in one line with its fix, then the hosts by exposure ---------- */
+.flaw { display: flex; align-items: center; gap: var(--s3) var(--s4); background: var(--tint-critical); border-radius: var(--radius-panel); padding: 0.875rem 1rem; }
+.flaw > svg { width: 1.25rem; height: 1.25rem; flex: none; align-self: flex-start; margin-top: 0.125rem; color: var(--status-critical); }
+.flaw > div { flex: 1; min-width: 0; }
+.exposure h2 { font-size: var(--text-lg); line-height: 1.35; }
+.flaw p { font-size: var(--text-sm); margin-top: 0.125rem; }
+.flaw .btn { white-space: nowrap; }
+.flaw .btn.quiet { background: var(--surface-raised); }
+.groups { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s6); margin: 0; padding: var(--s3) 0 0; list-style: none; }
+.flaw + .groups { padding: var(--s4) 1rem 0; }
+.groups a { display: inline-flex; align-items: center; gap: var(--s2); min-height: 1.5rem; color: inherit; text-decoration: none; }
+.groups a::before { content: ""; flex: none; width: 0.75rem; height: 0.75rem; border-radius: 50%; background: var(--c); }
+.groups .silent a::before { background: none; box-shadow: inset 0 0 0 3px var(--c); }
+.groups .tn a::before { background: none; box-shadow: inset 0 0 0 1.5px var(--c); }
+.groups .t4 { --c: var(--lamp-4); } .groups .t3 { --c: var(--lamp-3); } .groups .t2 { --c: var(--lamp-2); } .groups .t1 { --c: var(--lamp-1); } .groups .t0 { --c: var(--lamp-0); } .groups .tn { --c: var(--lamp-off); }
+.groups b { font-variant-numeric: tabular-nums; }
+.groups span { color: var(--text-muted); font-size: var(--text-sm); }
+.groups a:hover { text-decoration: underline; }
+.exposure > .lamp { margin: var(--s3) 1rem 0; font-size: var(--text-sm); white-space: normal; }
+@media (max-width: 45rem) {
+  .flaw { flex-wrap: wrap; }
+  .flaw > div { flex-basis: calc(100% - 3rem); }
+  .flaw .btn { margin-left: 2.25rem; }
+  .groups { gap: var(--s1) var(--s5); }
+  .flaw + .groups { padding-inline: 0; }
+  .exposure > .lamp { margin-inline: 0; }
+}

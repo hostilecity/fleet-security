@@ -4,6 +4,8 @@ Implementation details for the GitHub issue with this key. The issue states only
 
 Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.md).
 
+**Changed by [OVERVIEW-STRIP](overview-strip.md) (owner, 2026-12-31):** a strip takes the panel's place at the top of the overview, at every fleet size, once it is built.
+
 ## Scope
 
 - Screens: sign-in, overview, fleet list, host overview, host vulnerabilities, fleet-wide CVE search and CVE page, compliance with an exception, alerts (rules, a rule's form, deliveries), first run (empty fleet), and the narrow layout of the overview and fleet list.
