@@ -1,9 +1,9 @@
-# The overview's words and drawings (UX-OVERVIEW #541; approved mockups docs/mockups/enterprise/overview.html and panel.html), with the
+# The overview's words and drawings (UX-OVERVIEW #541, OVERVIEW-STRIP; approved mockups docs/mockups/enterprise/overview.html and overview-strip*.html), with the
 # honesty rules of the Findings page (VT-M5): a count says how many hosts it is over, a host not evaluated is never counted as low,
 # data that is old or was never imported says so where it matters, and nothing here calls a host or the fleet safe.
 module OverviewHelper
-  # A group of the panel: its class, name and the host list's filter.
-  PANEL_GROUPS = { 4 => "known_exploited", 3 => "exposed_no_fix", 2 => "fixes_waiting", 1 => "low_exposure", 0 => "minimal_exposure", nil => "no_exposure" }.freeze
+  # A group of hosts by exposure tier: the host list's filter.
+  EXPOSURE_GROUPS = { 4 => "known_exploited", 3 => "exposed_no_fix", 2 => "fixes_waiting", 1 => "low_exposure", 0 => "minimal_exposure", nil => "no_exposure" }.freeze
   # A bucket: the mark's class in the stylesheet.
   BUCKET_MARKS = { "fix" => "fix", "attention" => "attn", "low_risk" => "low", "ignorable" => "ign" }.freeze
   SPARK = { width: 144, height: 32, top: 4.0, bottom: 26.0 }.freeze
@@ -14,29 +14,24 @@ module OverviewHelper
   WARNINGS_MAX = 2
 
   # The last group holds the hosts with no tier: not evaluated, or evaluated with findings that wait for their first triage.
-  def panel_group_name(tier, group)
+  def exposure_group_name(tier, group)
     return VulnerabilityExposure.tier_name(tier) if tier
     return "Not evaluated" if group.evaluated.zero?
 
     group.evaluated == group.hosts ? "Not triaged yet" : "Not evaluated or triaged"
   end
 
-  # How many lamps high the groups are, so that all of them fit side by side: the fewest rows that do, for a wide page and for a
-  # narrower one (the stylesheet's two widths; below those each group is a row). In pixels: the panel's inside, a group's least width,
-  # the gap between two.
-  PANEL_WIDTHS = { "wide" => [ 1000, 110, 18, 6 ], "narrow" => [ 824, 100, 14, 8 ] }.freeze
-  ROWS_MAX = 20
-  LAMP = 24
-  def panel_rows_class(overview)
-    lamps = overview.groups.keys.map { |tier| overview.lamp_count(tier) }
-    PANEL_WIDTHS.map do |width, (inside, least, gap, rows)|
-      fits = (rows..ROWS_MAX).step(2).find { |high| lamps.sum { |count| [ count.fdiv(high).ceil * LAMP, least ].max } + (gap * (lamps.size - 1)) <= inside }
-      "#{width}-#{fits || ROWS_MAX}"
-    end.join(" ")
+  # "Fixes waiting, 1 silent": a group's name, and how many of its hosts are shown as last known.
+  def exposure_group_words(tier, group) = [ exposure_group_name(tier, group), ("#{number_with_delimiter(group.silent)} silent" if group.silent.positive?) ].compact.join(", ")
+
+  # The same beside one host's name.
+  def named_host_words(host)
+    group = if host.tier then VulnerabilityExposure.tier_name(host.tier) else host.evaluated ? "Not triaged yet" : "Not evaluated" end
+    [ group, ("silent" if host.silent), ("not heard from yet" if host.unheard) ].compact.join(", ")
   end
 
-  # What the panel shows, in a sentence over the hosts evaluated.
-  def panel_sentence(overview, freshness)
+  # What is known exploited, in a sentence over the hosts evaluated.
+  def exposure_sentence(overview, freshness)
     evaluated, exploited = overview.scored, overview.known_exploited
     return "None of #{pluralize(number_with_delimiter(overview.hosts), 'host')} is #{overview.totals.evaluated.zero? ? 'evaluated' : 'triaged'} yet" if evaluated.zero?
 
@@ -47,31 +42,34 @@ module OverviewHelper
     "None of #{of} has a known exploited flaw to act on"
   end
 
-  # Beside it: what makes the sentence read low, that the first group is new, when all of it is, or the size of the fleet.
-  def panel_note(overview, freshness, actions, activity)
+  # With it: what makes the sentence read low, or that the known exploited hosts are new, when all of them are.
+  def exposure_note(overview, freshness, actions, activity)
     if overview.scored.positive? && (retriage = retriage_note(freshness.signal(Signals::KEV)))
-      return "CISA’s list: #{retriage}"
+      return "CISA’s list: #{retriage}."
     end
-    if activity.listed_at && actions.exploited_since?(activity.listed_since)
-      who = { 1 => "Since", 2 => "Both since" }.fetch(overview.known_exploited) { "All #{number_with_delimiter(overview.known_exploited)} since" }
-      return "#{who} CISA’s list of #{clock_time(activity.listed_at)} #{activity.listed_at.utc.to_date == overview.today ? 'today' : 'yesterday'}"
-    end
+    return unless activity.listed_at && actions.exploited_since?(activity.listed_since)
 
-    pluralize(number_with_delimiter(overview.hosts), "host")
+    who = { 1 => "Since", 2 => "Both since" }.fetch(overview.known_exploited) { "All #{number_with_delimiter(overview.known_exploited)} since" }
+    "#{who} CISA’s list of #{clock_time(activity.listed_at)} #{activity.listed_at.utc.to_date == overview.today ? 'today' : 'yesterday'}."
   end
 
-  # A lamp's name and why it is a ring.
-  def lamp_words(lamp, now)
-    return "#{lamp.name}, not heard from yet" if lamp.unheard
+  # Under the sentence: what fixes it, and which hosts that leaves out. action: the first for what is known exploited; there is none only
+  # while each such flaw is under a control.
+  def flaw_reasons(action, overview, limit)
+    return [ "#{overview.known_exploited == 1 ? 'It is' : 'All are'} under a control." ] if action.nil?
 
-    lamp.silent_since ? "#{lamp.name}, silent for #{silence_words(now - lamp.silent_since)}" : lamp.name
+    case action.kind
+    when :update, :package then [ *known_exploited_reasons(action, limit, by: "An update#{" of #{action.source}" if action.source}"), left_out_reason(action), unfixed_reason(action.unfixed) ].compact
+    when :reboot, :new_kernel then [ "#{action_title(action)}.", *action_reasons(action, overview, limit) ]
+    else action_reasons(action, overview, limit)
+    end
   end
 
-  # "27 hours", then whole days.
-  def silence_words(seconds) = seconds < 2.days ? pluralize((seconds / 1.hour).floor, "hour") : pluralize((seconds / 1.day).floor, "day")
+  # At its end: that action's button, or the list of the hosts.
+  def flaw_link(action, overview) = action_link(action || FleetNextActions::Action.new(kind: :flaw, hosts: overview.known_exploited, filter: { vulns: "known_exploited" }))
 
-  # What old data does to the panel: a line for each source that is not current, or one for them all when there are many.
-  def panel_warnings(freshness, now)
+  # What old data does to it: a line for each source that is not current, or one for them all when there are many.
+  def exposure_warnings(freshness, now)
     behind = freshness.behind
     return [ "#{behind.size} data sources are out of date or not imported, so exposure may read wrong" ] if behind.size > WARNINGS_MAX
 
@@ -159,13 +157,13 @@ module OverviewHelper
     [ ("#{number_with_delimiter(silent)}#{more} #{silent == 1 ? 'is' : 'are'} silent." if silent.positive?), ("#{number_with_delimiter(off)}#{more} cannot take updates from here." if off.positive?) ].compact.join(" ")
   end
 
-  # With no action: what is still open, each part a link to it. First what the vulnerabilities leave; only without any of it the rest,
+  # With no action in the list: what is still open, each part a link to it. What the strip has an action for is not said again. First what the vulnerabilities leave; only without any of it the rest,
   # which has its own section or notice on the page. Empty only when nothing the page knows of is open or unknown.
-  def still_open(overview, freshness, awaiting)
+  def still_open(overview, freshness, awaiting, urgent: nil)
     totals = overview.totals
     open_link = ->(number, noun, words, path) { link_to("#{pluralize(number_with_delimiter(number), noun)} #{words}".strip, path) if number.positive? }
     [
-      open_link.(overview.known_exploited, "host", "with a known exploited flaw", hosts_path(vulns: "known_exploited")),
+      (open_link.(overview.known_exploited, "host", "with a known exploited flaw", hosts_path(vulns: "known_exploited")) unless urgent),
       open_link.(totals.attention, "finding", totals.attention == 1 ? "that needs attention" : "that need attention", hosts_path(vulns: "attention")),
       open_link.(totals.fix, "finding", "with a fix", hosts_path(vulns: "fix")),
       open_link.(overview.hosts - overview.scored, "host", "not evaluated or triaged", hosts_path(vulns: "no_exposure"))
@@ -180,7 +178,8 @@ module OverviewHelper
   end
 
   # Before them: why no update is named.
-  def no_action_lead(overview)
+  def no_action_lead(overview, actions)
+    return actions.unranked? ? "Other updates are not ranked yet." : "Nothing else to suggest." if actions.urgent
     return "No host is evaluated yet." if overview.scored.zero?
 
     overview.totals.fix.positive? ? "Updates are not ranked yet." : "No update to suggest."
@@ -194,16 +193,17 @@ module OverviewHelper
     "#{number_with_delimiter(terminated)} #{terminated == 1 ? 'is' : 'are'} likely terminated."
   end
 
-  # "Has the fix for CVE-2026-90412 in samba." or "Has fixes for 3 known exploited flaws in curl, samba and sudo."; for a package,
+  # by: what has it, where no title says so ("An update has the fix for ..."). "Has the fix for CVE-2026-90412 in samba." or "Has fixes for 3 known exploited flaws in curl, samba and sudo."; for a package,
   # "Has the fix for a known exploited flaw, as does sudo."
-  def known_exploited_reasons(action, limit)
+  def known_exploited_reasons(action, limit, by: nil)
+    has = by ? "#{by} has" : "Has"
     if action.source
       others = action.sources - [ action.source ]
       also = ", as #{others.one? ? 'does' : 'do'} #{source_packages(others)}" if others.any?
-      return [ "Has the fix for a known exploited flaw#{also}.", (up_to(limit) if action.kind == :package && action.updatable?) ].compact
+      return [ "#{has} the fix for a known exploited flaw#{also}.", (up_to(limit) if action.kind == :package && action.updatable?) ].compact
     end
 
-    what = action.cves.one? ? safe_join([ "Has the fix for ", cve_reference(action.cves.first) ]) : (action.cves.empty? ? "Has the fix for a known exploited flaw" : "Has fixes for #{pluralize(action.cves.size, 'known exploited flaw')}")
+    what = action.cves.one? ? safe_join([ "#{has} the fix for ", cve_reference(action.cves.first) ]) : (action.cves.empty? ? "#{has} the fix for a known exploited flaw" : "#{has} fixes for #{pluralize(action.cves.size, 'known exploited flaw')}")
     [ safe_join([ what, (" in #{source_packages(action.sources)}" if action.sources.any?), "." ].compact) ]
   end
 

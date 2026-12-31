@@ -1,21 +1,16 @@
-# The overview (UX-OVERVIEW #541, FR-6.2; approved mockups docs/mockups/enterprise/overview.html and panel.html): the fleet's
-# exposure as a panel of lamps, its open findings with their last DAYS days, its CIS-aligned checks and its agents. What to do next
-# is FleetNextActions, what changed FleetActivity, and the data's age DataFreshness.
+# The overview (UX-OVERVIEW #541, OVERVIEW-STRIP, FR-6.2; approved mockups docs/mockups/enterprise/overview.html and overview-strip*.html): the
+# fleet's exposure, its open findings with their last DAYS days, its CIS-aligned checks and its agents. What to do next is FleetNextActions,
+# what changed FleetActivity, and the data's age DataFreshness.
 #
 # Everything here comes from the active hosts' summaries (ADR 0026) in one statement, grouped by exposure tier: a group for each tier
 # and one for the hosts with none, which are not evaluated or not triaged yet and are never counted as low. The totals are the groups'
-# sums, so the panel and the sections below it always agree. Two more statements read the daily totals and, up to LAMPS_MAX hosts, one
-# row a host for its lamp.
+# sums, so the hosts by exposure and the sections below them always agree. Two more statements read the daily totals and, up to NAMED_MAX
+# hosts, each host's name.
 #
-# The panel (ux-design.md): up to NAMED_MAX hosts each lamp has its name, up to LAMPS_MAX there is one for each host, and above that one
-# stands for `scale` hosts, rounded up in each group, so one host is enough to light a lamp. A lamp is lit while its host was heard
-# from in the last day, and a ring when it was not: its tier is then the last known. Where a lamp stands for many hosts each group
-# says how many are silent instead.
+# A host not heard from in the last day is silent: its tier is then the last known.
 class FleetOverview
   DAYS = 30
   NAMED_MAX = 24
-  LAMPS_MAX = 200
-  LAMPS_ABOUT = 100
   TIERS = VulnerabilityExposure::TIERS.keys.sort.reverse.freeze # worst first
   BUCKETS = FleetCompliance::BUCKETS
   CIS_SEVERITIES = FleetCompliance::CIS_SEVERITIES
@@ -52,9 +47,9 @@ class FleetOverview
   end
   NONE = Counts.new(**COUNTS.to_h { |name, _| [ name, 0 ] })
 
-  # One host's lamp. silent_since: its last heartbeat when that is over a day ago. unheard: it has sent none since it enrolled.
-  Lamp = Data.define(:host_id, :name, :tier, :silent_since, :unheard) do
-    def lit? = silent_since.nil? && !unheard
+  # One host by name. silent: its last heartbeat is over a day ago. unheard: it has sent none since it enrolled.
+  Named = Data.define(:host_id, :name, :tier, :evaluated, :silent, :unheard) do
+    def heard? = !silent && !unheard
   end
 
   attr_reader :now, :today, :terminated_after
@@ -79,49 +74,28 @@ class FleetOverview
   def totals = @totals ||= Counts.new(**COUNTS.to_h { |name, _| [ name, groups.values.sum(&name) ] })
 
   def hosts = totals.hosts
-  # The hosts with a tier: what the panel's sentence counts over.
+  # The hosts with a tier: what the strip's sentence counts over.
   def scored = hosts - groups.fetch(nil).hosts
   def known_exploited = groups.fetch(4).hosts
 
   def named? = hosts <= NAMED_MAX
-  def scaled? = hosts > LAMPS_MAX
 
-  # How many hosts a lamp stands for: 1, or 5, 10, 20, 50, ... so about LAMPS_ABOUT are drawn.
-  def scale
-    return 1 unless scaled?
-
-    @scale ||= begin
-      share = hosts.fdiv(LAMPS_ABOUT)
-      power = 10**Math.log10(share).floor
-      [ 1, 2, 5, 10 ].map { |step| step * power }.find { |step| step >= share }
-    end
-  end
-
-  # How many lamps a group has.
-  def lamp_count(tier) = groups.fetch(tier).hosts.fdiv(scale).ceil
-
-  # { tier or nil => [Lamp] }, worst host first and the silent last; empty when a lamp stands for many hosts.
-  def lamps
-    @lamps ||= scaled? ? {} : read_lamps.group_by(&:tier)
-  end
+  # Every host of a small fleet, by tier, the worst first and in each tier the silent last; empty for a larger one.
+  def names = @names ||= named? ? read_names : []
 
   # The daily totals of the last DAYS days, oldest first.
   def days = @days ||= VulnerabilityDailyTotal.where(day: (today - DAYS)...today).order(:day).to_a
 
   private
 
-  def read_lamps
-    rank = "summaries.status_rank"
+  def read_names
     HostComplianceSummary.from("host_compliance_summaries summaries").where("summaries.enrollment_state = 'active'")
                          .joins("JOIN hosts ON hosts.id = summaries.host_id").joins("LEFT JOIN host_liveness heard ON heard.host_id = summaries.host_id")
-                         .order(Arel.sql("summaries.exposure_points DESC NULLS LAST, summaries.name_key, summaries.host_id")).limit(LAMPS_MAX)
-                         .pluck("summaries.host_id", "hosts.name", "summaries.exposure_tier", Arel.sql(rank), Arel.sql("heard.last_seen_at"))
-                         .map { |id, name, tier, status, seen| lamp(id, name, tier, status, seen) }
-                         .partition(&:lit?).flatten
+                         .order(Arel.sql("summaries.exposure_points DESC NULLS LAST, summaries.name_key, summaries.host_id")).limit(NAMED_MAX)
+                         .pluck("summaries.host_id", "hosts.name", "summaries.exposure_tier", "summaries.vuln_evaluated", Arel.sql("summaries.status_rank"), Arel.sql("heard.last_seen_at"))
+                         .map { |id, name, tier, evaluated, status, seen| Named.new(host_id: id, name:, tier:, evaluated:, silent: silent?(status, seen), unheard: seen.nil?) }
+                         .sort_by.with_index { |host, i| [ -(host.tier || -1), host.heard? ? 0 : 1, i ] }
   end
 
-  def lamp(host_id, name, tier, status, seen)
-    silent = seen && status != FleetList::STATUS_RANKS.fetch("online") && seen < now - FleetList::SILENT_AFTER
-    Lamp.new(host_id:, name:, tier:, silent_since: (seen if silent), unheard: seen.nil?)
-  end
+  def silent?(status, seen) = seen.present? && status != FleetList::STATUS_RANKS.fetch("online") && seen < now - FleetList::SILENT_AFTER
 end

@@ -41,6 +41,15 @@ In `docs/mockups/enterprise/`: [every host known exploited](../../mockups/enterp
 - `spec/requests/overview_spec.rb`: the strip with a fix, with none, above one update's hosts, and with hosts that cannot take it; the action is not repeated in Do next; names at 24 hosts and counts at 25; no empty group; silent hosts in words; none known exploited, not evaluated, never checked against CISA's list, and old data.
 - axe-core in both themes at 1440, 768 and 390 pixels.
 
+## As built
+
+- `overview/_exposure`, `OverviewHelper` (`exposure_sentence`, `flaw_reasons`, `flaw_link`), `FleetNextActions#urgent` and `#following`, `FleetOverview#names`. With more than 24 hosts the page reads one statement less than before.
+- **A flaw that is under a control everywhere** has no action. The strip says "It is under a control" and leads to the hosts.
+- **A reboot or a new kernel that fixes the flaw** is said whole in the strip: "Reboot 3 hosts to finish their updates."
+- **With nothing after the strip's action,** Do next says "Nothing else to suggest" and what is still open.
+- **"How to enable updates"** stays at the end of Do next, for the strip's hosts too.
+- **A new server's empty panel is gone too,** by the recommendation below: its page opens on the set-up steps, whose words speak of the first report and not of a lamp.
+
 ## Open questions
 
-- The empty panel on a new server ([UX-FIRSTRUN](ux-firstrun.md)) is the same drawing with nothing lit, and says "Every host you add gets a lamp here". Recommended: remove it too, so that a new server opens on its set-up steps.
+- The empty panel on a new server was removed as recommended, not by a decision of the owner. He was asked on 2026-12-31.

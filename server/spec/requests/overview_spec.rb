@@ -1,7 +1,7 @@
 require "rails_helper"
 
-# The overview, the dashboard's front page (UX-OVERVIEW #541, FR-6.2; approved mockups docs/mockups/enterprise/overview.html and
-# panel.html): the panel of lamps at every size, what to do next in its published order, what changed, the findings with their trend,
+# The overview, the dashboard's front page (UX-OVERVIEW #541, OVERVIEW-STRIP, FR-6.2; approved mockups docs/mockups/enterprise/
+# overview.html and overview-strip*.html): what is known exploited with its fix, the hosts by exposure, what to do next in its published order, what changed, the findings with their trend,
 # the CIS checks, the agents and the data's age. Every number is the list's behind its link, and nothing not known reads as good news.
 RSpec.describe "Overview", :signed_in, type: :request do
   let(:now) { Time.current }
@@ -47,7 +47,9 @@ RSpec.describe "Overview", :signed_in, type: :request do
 
   def signal!(signal, at, **) = SignalImport.create!(signal:, origin: "file", source: "x", state: "succeeded", started_at: at, finished_at: at, **)
 
-  def groups = page.css("#panel .tier-label").map { |link| [ text(link.at_css("b")), text(link.css("span").first) ] }
+  def groups = page.css("#exposure .groups a").map { |link| [ text(link.at_css("b")), text(link.at_css("span")) ] }
+  # The strip: [sentence, what is under it, its button], or nil.
+  def flaw = page.at_css("#flaw")&.then { |strip| [ text(strip.at_css("h2")), text(strip.at_css("p")), text(strip.at_css(".btn")) ] }
   def actions = page.css("#next ol.next > li").map { |li| [ text(li.at_css(".what")), text(li.at_css(".why")), text(li.at_css(".btn")) ] }
 
   # The number of hosts the list behind a link shows.
@@ -83,7 +85,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       get "/"
       expect(words("#no_active_hosts")).to include("No active hosts to show.")
       expect(page.at_css("#no_active_hosts a")["href"]).to eq("/agents/install")
-      expect(page.css("#panel, #next, #findings, #checks, #agents")).to be_empty
+      expect(page.css("#exposure, #next, #findings, #checks, #agents")).to be_empty
       expect(page.css("#data dd").map { |dd| text(dd) }.uniq).to eq([ "Never imported" ])
       expect(words("#data_state")).to eq("No data imported")
 
@@ -93,105 +95,98 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
   end
 
-  describe "the panel" do
-    it "groups the hosts by exposure and counts over those evaluated, each lamp with its name while they are few" do
+  describe "the hosts by exposure" do
+    it "are named on a small fleet, the worst first and the silent last in each group, each with its group" do
       current_data!
       nas = scored("NAS", tier: 4)
       scored("Proxy", tier: 3)
       scored("Web", tier: 2)
       scored("DNS", tier: 1, seen: now - 2.days)
+      scored("Mail", tier: 1)
       scored("Git")
+      findings!(scored("Untriaged"), "high") # evaluated, and waits for its first triage
       enrolled_host(name: "Lab")
       get "/"
-      expect(words("#panel_h")).to eq("1 of 5 evaluated hosts has a known exploited flaw")
-      expect(words(".instrument-head p")).to eq("6 hosts")
-      expect(groups).to eq([ [ "1", "Known exploited" ], [ "1", "Exposed, no fix" ], [ "1", "Fixes waiting" ], [ "1", "Low" ], [ "1", "Minimal" ], [ "1", "Not evaluated" ] ])
-      lamps = page.css("#panel .lamps a").map { |a| [ text(a), a["class"].presence, a.ancestors("li.tier-col").first["id"] ] }
-      expect(lamps).to eq([ [ "NAS", nil, "panel_4" ], [ "Proxy", nil, "panel_3" ], [ "Web", nil, "panel_2" ], [ "DNS, silent for 2 days", "silent", "panel_1" ], [ "Git", nil, "panel_0" ],
-                            [ "Lab, not heard from yet", "silent", "panel_none" ] ])
-      expect(page.at_css("#panel_4 .lamps a")["href"]).to eq("/hosts/#{nas.id}")
-      expect(page.css("#panel [aria-hidden=true]")).to be_empty
+      expect(words("#exposure_h")).to eq("1 of 6 evaluated hosts has a known exploited flaw")
+      expect(groups).to eq([ [ "NAS", "Known exploited" ], [ "Proxy", "Exposed, no fix" ], [ "Web", "Fixes waiting" ], [ "Mail", "Low" ], [ "DNS", "Low, silent" ], [ "Git", "Minimal" ],
+                             [ "Untriaged", "Not triaged yet" ], [ "Lab", "Not evaluated, not heard from yet" ] ])
+      expect(page.css("#exposure .groups li").map { |li| li["class"] }).to eq([ "t4", "t3", "t2", "t1", "t1 silent", "t0", "tn", "tn silent" ])
+      expect(page.at_css("#exposure .groups a")["href"]).to eq("/hosts/#{nas.id}")
+      expect(page.css("#exposure .groups .visually-hidden").map { |span| text(span) }).to eq([ "Known exploited" ]) # the strip says it to who sees
+      expect(page.css("#exposure [aria-hidden=true]")).to be_empty
     end
 
-    it "links each group to the hosts it counts" do
+    it "say that a known exploited one is silent" do
+      scored("NAS", tier: 4, seen: now - 2.days)
+      get "/"
+      expect(groups).to eq([ [ "NAS", "Known exploited, silent" ] ])
+      expect(page.css("#exposure .groups .visually-hidden")).to be_empty
+    end
+
+    it "are named up to 24, and counted by group from 25 on, with the silent in words and no empty group" do
+      fleet_of(4 => 1, 1 => 21, nil => 1)
+      scored("Old", tier: 1, seen: now - 27.hours)
+      get "/"
+      expect(page.css("#exposure .groups:not(.counts) li").size).to eq(24)
+      fleet_of(2 => 1)
+      get "/"
+      expect(page.css("#exposure .groups.counts").size).to eq(1)
+      expect(groups).to eq([ [ "1", "Known exploited" ], [ "1", "Fixes waiting" ], [ "22", "Low, 1 silent" ], [ "1", "Not evaluated" ] ])
+    end
+
+    it "lead from each count to the hosts it counts" do
+      stub_const("FleetOverview::NAMED_MAX", 2)
       { 4 => "NAS", 3 => "Proxy", 2 => "Web", 1 => "DNS", 0 => "Git" }.each { |tier, name| scored(name, tier:) }
       findings!(scored("Untriaged"), "high") # evaluated, not triaged yet: no tier
       enrolled_host(name: "Lab")
       get "/"
-      expect(words("#panel_h")).to include("5 evaluated hosts")
-      page.css("#panel .tier-label").to_h { |link| [ link, text(link.at_css("b")).to_i ] }.each { |link, count| expect(listed(link)).to eq(count), link["href"] }
+      expect(words("#exposure_h")).to include("5 evaluated hosts")
+      expect(groups.last).to eq([ "2", "Not evaluated or triaged" ])
+      links = page.css("#exposure .groups a").to_h { |link| [ link, text(link.at_css("b")).to_i ] }
+      expect(links.size).to eq(6)
+      links.each { |link, count| expect(listed(link)).to eq(count), link["href"] }
       expect(fleet_names).to eq(%w[Lab Untriaged]) # the last list
     end
 
-    it "says when the hosts with no tier are evaluated and wait for their triage" do
+    it "say when those with no tier are evaluated and wait for their triage" do
+      stub_const("FleetOverview::NAMED_MAX", 0)
       findings!(scored("Untriaged"), "critical", kev: true)
       get "/"
-      expect(words("#panel_h")).to eq("None of 1 host is triaged yet")
-      expect(groups.last).to eq([ "1", "Not triaged yet" ])
-      expect(words(".instrument-key")).to include("Not triaged yet")
-      enrolled_host(name: "Lab")
-      get "/"
-      expect(groups.last).to eq([ "2", "Not evaluated or triaged" ])
+      expect(words("#exposure_h")).to eq("None of 1 host is triaged yet")
+      expect(groups).to eq([ [ "1", "Not triaged yet" ] ])
     end
 
-    it "says beside its sentence that a re-check against CISA's list failed" do
+    it "have beside the sentence that a re-check against CISA's list failed" do
       current_data!
       scored("Web")
-      # beside the sentence, not only in the key below
       EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "failed", finished_at: now)
       get "/"
-      expect(words(".instrument-head p")).to eq("CISA’s list: re-check failed, may read lower until it is retried")
+      expect(words("#exposure_note")).to eq("CISA’s list: re-check failed, may read lower until it is retried.")
     end
 
-    it "gives every host a lamp up to 200, as a shortcut for a pointer only, with its name and its silence on it" do
-      fleet_of(4 => 1, 1 => 23, nil => 1)
-      scored("Old", tier: 1, seen: now - 27.hours)
+    it "have no strip with none known exploited" do
+      current_data!
+      scored("Web", tier: 2)
       get "/"
-      expect(page.css("#panel .lamps li").size).to eq(26)
-      expect(page.css("#panel.named")).to be_empty
-      expect(page.css("#panel ul.lamps").map { |ul| ul["aria-hidden"] }.uniq).to eq([ "true" ])
-      expect(page.css("#panel .lamps a").map { |a| a["tabindex"] }.uniq).to eq([ "-1" ])
-      silent = page.at_css("#panel_1 .lamps li:last-child a")
-      expect([ silent["class"], silent["data-host"] ]).to eq([ "silent", "Old, silent for 27 hours" ])
-      expect(page.css("#panel .tier-label").map { |link| text(link) }).to eq([ "1 Known exploited", "0 Exposed, no fix", "0 Fixes waiting", "24 Low 1 silent", "0 Minimal", "1 Not evaluated" ])
-    end
-
-    it "lights a lamp for many hosts above 200, rounded up so one is never lost, and says how many are silent" do
-      stub_const("FleetOverview::NAMED_MAX", 2)
-      stub_const("FleetOverview::LAMPS_MAX", 10)
-      stub_const("FleetOverview::LAMPS_ABOUT", 4)
-      fleet_of(4 => 1, 2 => 11, 1 => 5, nil => 2)
-      scored("Old", tier: 1, seen: now - 2.days)
-      get "/" # 20 hosts, a lamp for every 5
-      expect(page.css("#panel .tier-col").to_h { |li| [ li["id"], li.css(".lamps i").size ] }).to eq("panel_4" => 1, "panel_3" => 0, "panel_2" => 3, "panel_1" => 2, "panel_0" => 0, "panel_none" => 1)
-      expect(page.css("#panel .tier-label").map { |a| text(a.css("span").last) }).to eq([ "None silent", "None silent", "None silent", "1 silent", "None silent", "None silent" ])
-      expect(words(".instrument-key")).to include("5 hosts, rounded up: one host is enough to light a lamp")
-      expect(page.css("#panel .lamps a")).to be_empty
-    end
-
-    it "draws about a hundred lamps whatever the size" do
-      { 201 => 5, 1_000 => 10, 1_001 => 20, 10_000 => 100, 123_456 => 2_000 }.each do |hosts, scale|
-        overview = FleetOverview.new
-        allow(overview).to receive(:hosts).and_return(hosts)
-        expect(overview.scale).to eq(scale)
-      end
+      expect(flaw).to be_nil
+      expect(page.css("#exposure .btn, #exposure_note")).to be_empty
     end
 
     it "never reads as good news what is not known" do
       host = enrolled_host.first
       record_heartbeat(host)
       get "/"
-      expect(words("#panel_h")).to eq("None of 1 host is evaluated yet")
+      expect(words("#exposure_h")).to eq("None of 1 host is evaluated yet")
       expect(words("#findings")).to include("Not evaluated")
       expect(words("#checks")).to include("Not evaluated")
       expect(page.css("#findings table, #checks dl")).to be_empty
 
       scored("Web")
       get "/"
-      expect(words("#panel_h")).to eq("1 evaluated host not checked against CISA’s list of exploited flaws") # KEV was never imported
+      expect(words("#exposure_h")).to eq("1 evaluated host not checked against CISA’s list of exploited flaws") # KEV was never imported
       current_data!
       get "/"
-      expect(words("#panel_h")).to eq("None of 1 evaluated host has a known exploited flaw to act on")
+      expect(words("#exposure_h")).to eq("None of 1 evaluated host has a known exploited flaw to act on")
       expect(response.body).not_to match(/\b(secure|protected|safe)\b/i)
     end
   end
@@ -205,18 +200,18 @@ RSpec.describe "Overview", :signed_in, type: :request do
   end
 
   describe "stale data" do
-    it "is said on the panel, in the actions, in the data list and in the navigation" do
+    it "is said under the hosts, in the actions, in the data list and in the navigation" do
       current_data!
       scored("Web")
       get "/"
       expect(words("#data_state")).to eq("Data current")
-      expect(page.css("#next_data, #panel .lamp.stale, #data .lamp.stale")).to be_empty
+      expect(page.css("#next_data, #exposure .lamp.stale, #data .lamp.stale")).to be_empty
       expect(page.css("#data dt").map { |dt| text(dt) }).to eq([ "Debian and Ubuntu advisories", "Known exploited (CISA KEV)", "Exploit scores (FIRST EPSS)" ])
       expect(text(page.css("#data dd").last)).to eq("Today")
 
       SignalImport.where(signal: "epss").update_all(score_date: now.utc.to_date - 9, finished_at: now - 9.days)
       get "/"
-      expect(words("#panel .lamp.stale")).to eq("Exploit scores are 9 days old, so exposure may read low")
+      expect(words("#exposure .lamp.stale")).to eq("Exploit scores are 9 days old, so exposure may read low")
       expect(actions.last).to eq([ "Refresh the exploit scores", "The newest are from #{(now.utc.to_date - 9).strftime('%-d %B')}.", "Open data sources" ])
       expect(words("#data .lamp.stale")).to eq("9 days ago")
       expect(words("#data_state")).to eq("1 source out of date")
@@ -237,7 +232,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
   describe "Do next" do
     before { current_data! }
 
-    it "puts a known exploited flaw with a fix first, then reboots, the update that clears the most, silent hosts" do
+    it "has a known exploited flaw with its fix in the strip and not again in the list, which goes on with reboots, the update that clears the most, silent hosts" do
       kev = scored("NAS", tier: 4)
       VulnerabilityFinding.find_by(host_id: kev.id).advisory.update!(aliases: %w[CVE-2026-1001])
       KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date - 20)
@@ -246,30 +241,30 @@ RSpec.describe "Overview", :signed_in, type: :request do
       scored("DNS", tier: 1, seen: now - 9.days)
       VulnerabilityQuickWins.build!
       get "/"
+      expect(flaw).to eq([ "1 of 4 evaluated hosts has a known exploited flaw", "An update has the fix for CVE-2026-1001 in samba.", "Update 1 host" ])
       expect(actions).to eq([
-        [ "Update all packages on 1 host", "Known exploited Has the fix for CVE-2026-1001 in samba.", "Update 1 host" ],
         [ "Reboot 1 host to finish its updates", "Clears 2 findings. No update needed.", "Show 1 host" ],
         [ "Update all packages on 2 hosts", "Has fixes for 2 findings in openssl, more than any other package.", "Update 2 hosts" ],
         [ "Check 1 host silent for over a day", "It is likely terminated.", "Show 1 host" ]
       ])
-      links = page.css("#next .btn")
+      links = page.css("#flaw .btn, #next .btn")
       expect(Rack::Utils.parse_nested_query(URI(links[0]["href"]).query)).to eq("type" => "apply_package_updates", "target" => { "host_ids" => [ kev.id.to_s ] })
       expect(Rack::Utils.parse_nested_query(URI(links[2]["href"]).query).dig("target", "host_ids")).to match_array(others.map { |host| host.id.to_s })
       expect([ links[1], links[3] ].map { |link| listed(link) }).to eq([ 1, 1 ])
       get "/"
-      expect(page.css("#ranking li").map { |li| text(li) }).to eq([ "Known exploited, with a fix first", "Reboot to finish an update", "The update that clears the most findings", "Hosts silent for over a day", "Data out of date" ])
+      expect(page.css("#ranking li").map { |li| text(li) }).to eq([ "Known exploited, with a fix first: the first is at the top of the page", "Reboot to finish an update", "The update that clears the most findings", "Hosts silent for over a day", "Data out of date" ])
     end
 
-    it "says so on the panel when CISA's newest list is why hosts are in the first group, and not when one was there before" do
+    it "says so in the strip when CISA's newest list is why hosts are in the first group, and not when one was there before" do
       hosts = Array.new(2) { |i| scored("NAS #{i}", tier: 4) }
       hosts.each { |host| VulnerabilityFinding.find_by(host_id: host.id).advisory.update!(aliases: %w[CVE-2026-1001]) }
       entry = KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date)
       at = signal!("kev", now - 5.minutes, counts: { "added" => 1 }).finished_at.utc
       get "/"
-      expect(words(".instrument-head p")).to eq("Both since CISA’s list of #{at.strftime('%H:%M')} UTC #{at.to_date == now.utc.to_date ? 'today' : 'yesterday'}")
+      expect(flaw.second).to end_with(" Both since CISA’s list of #{at.strftime('%H:%M')} UTC #{at.to_date == now.utc.to_date ? 'today' : 'yesterday'}.")
       entry.update!(date_added: now.utc.to_date - 20)
       get "/"
-      expect(words(".instrument-head p")).to eq("2 hosts")
+      expect(flaw.second).to eq("An update has the fix for CVE-2026-1001 in samba.")
     end
 
     it "lists the hosts instead when there are more than one update takes, and names the packages of a flaw on many" do
@@ -281,11 +276,11 @@ RSpec.describe "Overview", :signed_in, type: :request do
       VulnerabilityFinding.where(last_ecosystem: nil).update_all(last_ecosystem: "Debian:13")
       VulnerabilityQuickWins.build!
       get "/"
+      expect(flaw).to eq([ "3 of 6 evaluated hosts have a known exploited flaw", "An update of samba has the fix for a known exploited flaw. Up to 2 hosts at a time.", "Show 3 hosts" ])
       expect(actions).to eq([
-        [ "Update the 3 hosts with an old samba", "Known exploited Has the fix for a known exploited flaw. Up to 2 hosts at a time.", "Show 3 hosts" ],
         [ "Update the 3 hosts with an old openssl", "Has fixes for 9 findings, more than any other package. Up to 2 hosts at a time.", "Show 3 hosts" ]
       ])
-      page.css("#next .btn").to_a.each { |link| expect(listed(link)).to eq(3) }
+      page.css("#flaw .btn, #next .btn").to_a.each { |link| expect(listed(link)).to eq(3) }
       expect(fleet_chips).to eq([ "Fix waiting in openssl" ])
       expect(page.at_css("form.filters input[name=fix]")["value"]).to eq("openssl") # another filter keeps it
     end
@@ -296,9 +291,9 @@ RSpec.describe "Overview", :signed_in, type: :request do
       findings!(b, "high", rule: "K1", source: "linux")
       VulnerabilityQuickWins.build!
       get "/"
-      expect(actions.map(&:first)).to eq([ "Install the new kernel on 1 host", "Reboot 1 host to finish its updates", "Update all packages on 1 host" ])
-      expect(actions.first.second).to eq("Known exploited Has the fix for 1 finding. Done on the host: no task installs new packages.")
-      expect(listed(page.at_css("#next .btn"))).to eq(1)
+      expect(flaw.drop(1)).to eq([ "Install the new kernel on 1 host. Has the fix for 1 finding. Done on the host: no task installs new packages.", "Show 1 host" ])
+      expect(actions.map(&:first)).to eq([ "Reboot 1 host to finish its updates", "Update all packages on 1 host" ])
+      expect(listed(page.at_css("#flaw .btn"))).to eq(1)
     end
 
     it "names the new kernel when it clears more than any package" do
@@ -398,11 +393,13 @@ RSpec.describe "Overview", :signed_in, type: :request do
         host = scored("NAS")
         findings!(host, "high", rule: "N1", kev: true)
         get "/"
-        expect(words("#panel_h")).to eq("1 of 1 evaluated host has a known exploited flaw")
-        expect(actions).to eq([ [ "1 host has a known exploited flaw", "Known exploited No fix yet: decide, or put a control in place.", "Show 1 host" ] ])
-        expect(listed(page.at_css("#next .btn"))).to eq(1)
+        expect(words("#exposure_h")).to eq("1 of 1 evaluated host has a known exploited flaw")
+        expect(flaw.drop(1)).to eq([ "No fix yet: decide, or put a control in place.", "Show 1 host" ])
+        expect(words("#next_none")).to eq("Nothing else to suggest. Still open: 1 finding that needs attention.")
+        expect(listed(page.at_css("#flaw .btn"))).to eq(1)
         VulnerabilityFinding.update_all(bucket: VulnerabilityTriage::BUCKETS["low_risk"], bucket_rule: VulnerabilityTriage::RULE_IDS["O1"])
         get "/"
+        expect(flaw.drop(1)).to eq([ "It is under a control.", "Show 1 host" ])
         expect(words("#next_none")).to start_with("No update to suggest. Still open: 1 host with a known exploited flaw")
       end
     end
@@ -453,15 +450,15 @@ RSpec.describe "Overview", :signed_in, type: :request do
         scored("NAS", tier: 4, updates: false)
         findings!(scored("Proxy"), "high", rule: "N1", kev: true)
         get "/"
-        expect(actions.first.values_at(0, 2)).to eq([ "Update all packages on 1 host", "Show 1 host" ])
-        expect(actions.first.second).to eq("Known exploited Has the fix for a known exploited flaw in samba. It cannot take updates from here. 1 more has no fix yet.")
-        expect(listed(page.at_css("#next .btn"))).to eq(1)
+        expect(flaw.drop(1)).to eq([ "An update has the fix for a known exploited flaw in samba. It cannot take updates from here. 1 more has no fix yet.", "Show 1 host" ])
+        expect(words("#next details.how-to summary")).to eq("How to enable updates")
+        expect(listed(page.at_css("#flaw .btn"))).to eq(1)
         expect(fleet_chips).to include("Update for a known exploited flaw")
         get "/hosts", params: { fix: "known_exploited", q: "nowhere" }
         expect(fleet_chips).to include("Update for a known exploited flaw")
         Host.find_by(name: "NAS").update_columns(task_types_enabled: %w[apply_package_updates])
         get "/"
-        expect(actions.first.last).to eq("Update 1 host")
+        expect(flaw.last).to eq("Update 1 host")
       end
 
       it "are told how to enable updates once, below all actions" do
@@ -469,7 +466,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         scored("Web", tier: 2, updates: false)
         VulnerabilityQuickWins.build!
         get "/"
-        expect(actions.map(&:last)).to eq([ "Show 1 host", "Show 1 host" ])
+        expect([ flaw.last, *actions.map(&:last) ]).to eq([ "Show 1 host", "Show 1 host" ])
         expect(page.css("#next details.how-to").size).to eq(1)
         expect(page.css("#next li details.how-to")).to be_empty
       end
@@ -492,14 +489,14 @@ RSpec.describe "Overview", :signed_in, type: :request do
         VulnerabilityQuickWins.build! # before CISA's list
         exploited!(3)
         get "/"
-        expect(actions.first).to eq([ "3 hosts have a known exploited flaw", "Known exploited The update that fixes it is not ranked yet.", "Show 3 hosts" ])
-        expect(listed(page.at_css("#next .btn"))).to eq(3)
+        expect(flaw).to eq([ "3 of 6 evaluated hosts have a known exploited flaw", "The update that fixes it is not ranked yet.", "Show 3 hosts" ])
+        expect(listed(page.at_css("#flaw .btn"))).to eq(3)
         VulnerabilityQuickWins.build!
         get "/"
-        expect(actions.first.first).to eq("Update the 3 hosts with an old samba")
+        expect(flaw.second).to start_with("An update of samba has the fix")
         EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "finished", shown_changed: true, finished_at: 1.minute.from_now)
         get "/" # listed again since: samba may not be the package most of them wait for
-        expect(actions.first.first(2)).to eq([ "3 hosts have a known exploited flaw", "Known exploited The update that fixes it is not ranked yet." ])
+        expect(flaw.second).to eq("The update that fixes it is not ranked yet.")
       end
 
       it "says that another has no fix beside the update for the one that has" do
@@ -507,16 +504,16 @@ RSpec.describe "Overview", :signed_in, type: :request do
         findings!(hosts.first, "high", rule: "N1", kev: true).first.advisory.update!(aliases: %w[CVE-2026-1001])
         VulnerabilityQuickWins.build!
         get "/"
-        expect(actions.first.second).to end_with("Up to 2 hosts at a time. Another known exploited flaw has no fix yet.")
+        expect(flaw.second).to end_with("Up to 2 hosts at a time. Another known exploited flaw has no fix yet.")
       end
 
       it "says so first when it has no fix" do
         exploited!(3, rule: "N1")
         get "/"
-        expect(actions.first.first(2)).to eq([ "3 hosts have a known exploited flaw", "Known exploited No fix yet: decide, or put a control in place." ])
+        expect(flaw.second).to eq("No fix yet: decide, or put a control in place.")
       end
 
-      it "keeps the mark and the place of a reboot or a new kernel that fixes it" do
+      it "has the reboot or the new kernel that fixes it" do
         %w[K1 K2].zip([ "Reboot 3 hosts to finish their updates", "Install the new kernel on 3 hosts" ]).each do |rule, title|
           VulnerabilityFinding.delete_all
           KevEntry.delete_all
@@ -526,8 +523,8 @@ RSpec.describe "Overview", :signed_in, type: :request do
           VulnerabilityFinding.where(last_ecosystem: nil).update_all(last_ecosystem: "Debian:13")
           VulnerabilityQuickWins.build!
           get "/"
-          expect(actions.first.first).to eq(title)
-          expect(actions.first.second).to start_with("Known exploited")
+          expect(flaw.second).to start_with("#{title}. ")
+          expect(actions.map(&:first)).to eq([ "Update the 3 hosts with an old openssl" ])
         end
       end
     end
@@ -622,13 +619,13 @@ RSpec.describe "Overview", :signed_in, type: :request do
     end
   end
 
-  it "leaves a CVE that is only ignorable here out of what CISA listed, as the panel does" do
+  it "leaves a CVE that is only ignorable here out of what CISA listed, as the strip does" do
     current_data!
     findings!(scored("Web"), "high", rule: "I5", kev: true).first.advisory.update!(aliases: %w[CVE-2026-1001])
     KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date)
     signal!("kev", now - 5.minutes, counts: { "added" => 1 })
     get "/"
-    expect(words("#panel_h")).to eq("None of 1 evaluated host has a known exploited flaw to act on")
+    expect(words("#exposure_h")).to eq("None of 1 evaluated host has a known exploited flaw to act on")
     expect(words("#activity")).not_to include("CISA listed")
   end
 
@@ -714,13 +711,13 @@ RSpec.describe "Overview", :signed_in, type: :request do
     get "/" # warm up
     few = count_queries { get "/" }
     build.(40, 10)
-    expect(count_queries { get "/" }).to eq(few)
+    expect(count_queries { get "/" }).to eq(few - 1) # the hosts' names, which a larger fleet has no room for
     expect(few).to be <= 25 # +1: whether there are deadlines (#551)
     started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
     get "/"
     elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
     expect(elapsed).to be < 2.0
-    expect(page.css("#panel .lamps li").size).to eq(50)
+    expect(groups.sum { |count, _| count.to_i }).to eq(50)
   end
 
   it "adds no statement to another page for the data's age" do
@@ -741,6 +738,6 @@ RSpec.describe "Overview", :signed_in, type: :request do
     scored("<script>alert(1)</script>")
     get "/"
     expect(response.body).not_to include("<script>alert(1)")
-    expect(words("#panel .lamps")).to eq("<script>alert(1)</script>")
+    expect(words("#exposure .groups b")).to eq("<script>alert(1)</script>")
   end
 end

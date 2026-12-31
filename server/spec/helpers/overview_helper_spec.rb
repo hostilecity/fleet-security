@@ -16,9 +16,9 @@ RSpec.describe OverviewHelper, type: :helper do
   it "names each source that is behind, and one line for them all when there are many" do
     debian = source(:advisories, "Debian:13")
     kev = source(:kev, at: nil)
-    expect(helper.panel_warnings(freshness(debian, kev), now)).to eq([ "Debian 13 advisories are 9 days old, so exposure may read low", "CISA’s list was never imported, so exposure may read low" ])
-    expect(helper.panel_warnings(freshness(source(:triage, "debian", at: now - 30.hours)), now)).to eq([ "Debian's tracker is 30 hours old, so exposure may read wrong" ])
-    expect(helper.panel_warnings(freshness(debian, kev, source(:epss)), now)).to eq([ "3 data sources are out of date or not imported, so exposure may read wrong" ])
+    expect(helper.exposure_warnings(freshness(debian, kev), now)).to eq([ "Debian 13 advisories are 9 days old, so exposure may read low", "CISA’s list was never imported, so exposure may read low" ])
+    expect(helper.exposure_warnings(freshness(source(:triage, "debian", at: now - 30.hours)), now)).to eq([ "Debian's tracker is 30 hours old, so exposure may read wrong" ])
+    expect(helper.exposure_warnings(freshness(debian, kev, source(:epss)), now)).to eq([ "3 data sources are out of date or not imported, so exposure may read wrong" ])
   end
 
   it "says what to do about the data: refresh it, or import it where this server does not" do
@@ -57,13 +57,12 @@ RSpec.describe OverviewHelper, type: :helper do
     expect(helper.activity_words(entry(:listed, hosts: 3, cves: Array.new(4) { |i| "CVE-2027-100#{i}" }))).to eq("CISA listed 4 CVEs as exploited. 3 hosts affected.")
   end
 
-  it "keeps the panel's groups side by side whatever their shape" do
-    shapes = { [ 200, 0, 0, 0, 0, 0 ] => "wide-14 narrow-20", [ 2, 9, 38, 64, 28, 7 ] => "wide-6 narrow-8", [ 100, 100, 0, 0, 0, 0 ] => "wide-12 narrow-16" }
-    shapes.each do |hosts, rows|
-      overview = FleetOverview.new
-      groups = [ *FleetOverview::TIERS, nil ].zip(hosts).to_h { |tier, count| [ tier, FleetOverview::NONE.with(hosts: count) ] }
-      allow(overview).to receive(:groups).and_return(groups)
-      expect(helper.panel_rows_class(overview)).to eq(rows), hosts.inspect
-    end
+  it "says in the strip what fixes a known exploited flaw, by a package or by all of them" do
+    overview = instance_double(FleetOverview, known_exploited: 40)
+    action = FleetNextActions::Action.new(kind: :package, hosts: 40, known_exploited: true, source: "samba", sources: %w[samba sudo], left_silent: 2, unfixed: 0)
+    expect(helper.flaw_reasons(action, overview, 25)).to eq([ "An update of samba has the fix for a known exploited flaw, as does sudo.", "Up to 25 hosts at a time.", "2 are silent.", "Another known exploited flaw has no fix yet." ])
+    action = FleetNextActions::Action.new(kind: :update, hosts: 4, known_exploited: true, sources: %w[curl samba], cves: %w[CVE-2027-1001 CVE-2027-1002], left_silent: 1)
+    expect(helper.flaw_reasons(action, overview, 25)).to eq([ "An update has fixes for 2 known exploited flaws in curl and samba.", "1 more is silent." ])
+    expect(helper.flaw_reasons(nil, overview, 25)).to eq([ "All are under a control." ])
   end
 end

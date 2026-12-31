@@ -6,6 +6,8 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 **Approval.** The owner approved `docs/mockups/enterprise/first-run.html` on 2026-12-27 (PR #594). He approved `first-run-left.html`, what is left once the first host is evaluated, on 2026-12-29 (PR #675). This issue builds both.
 
+**Changed by [OVERVIEW-STRIP](overview-strip.md) (2026-12-31):** the empty panel above the steps is gone, and with a host that is not evaluated yet the overview's list of hosts is in its place.
+
 ## Scope
 
 - State is derived from existing tables; only the dismissal, and whether the server is from before the steps, are stored.

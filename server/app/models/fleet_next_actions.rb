@@ -96,7 +96,9 @@ class FleetNextActions
     end
   end
 
-  def any? = to_a.any?
+  # The first action when it is for something known exploited: the overview's strip has it (OVERVIEW-STRIP). And what follows it in "Do next".
+  def urgent = to_a.first&.then { |action| action if action.known_exploited }
+  def following = urgent ? to_a.drop(1) : to_a
 
   # Whether the published order has overdue findings in it.
   def deadlines? = @deadlines.on?
@@ -105,7 +107,7 @@ class FleetNextActions
   # came since. Those that a reboot or a new kernel clears are not an update's.
   def unranked? = to_a && waiting.empty? && @totals.fix > built("reboot").to_i + built("kernel_install").to_i
 
-  # The known exploited findings behind the panel's first group: read only while at most `limit` hosts have any.
+  # The known exploited findings behind the overview's strip: read only while at most `limit` hosts have any.
   def exploited
     @exploited ||= if @overview.known_exploited.between?(1, limit)
       read(KNOWN_EXPLOITED).map { |host_id, rule, source, cve_id, listed_on, takes, silent| Exploited.new(host_id:, rule:, source:, cve_id:, listed_on: listed_on&.to_date, takes:, silent:) }

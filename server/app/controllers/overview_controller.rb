@@ -1,5 +1,5 @@
-# The overview, the dashboard's front page (UX-OVERVIEW #541, FR-6.2; approved mockups docs/mockups/enterprise/overview.html,
-# overview-stale.html and panel.html): read-only, from the summaries, the daily totals and the quick wins, in a fixed number of
+# The overview, the dashboard's front page (UX-OVERVIEW #541, OVERVIEW-STRIP, FR-6.2; approved mockups docs/mockups/enterprise/overview.html
+# and overview-strip*.html): read-only, from the summaries, the daily totals and the quick wins, in a fixed number of
 # statements whatever the fleet's size, on a caught-up replica when one is configured (#198). Live, as the fleet pages.
 #
 # The fleet list was here before. A link with any of its parameters goes on to it, with them.
