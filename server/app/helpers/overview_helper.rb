@@ -124,7 +124,6 @@ module OverviewHelper
     case action.kind
     when :update then "Update all packages on #{hosts}"
     when :package then action.source ? safe_join([ "Update the #{action.hosts == 1 ? 'host' : hosts} with an old ", action.source ]) : "Update all packages on #{hosts}"
-    when :flaw then "#{hosts} #{action.hosts == 1 ? 'has' : 'have'} a known exploited flaw"
     when :overdue then "Fix #{pluralize(number_with_delimiter(action.findings), 'overdue finding')} on #{hosts}"
     when :reboot then "Reboot #{hosts} to finish #{action.hosts == 1 ? 'its' : 'their'} updates"
     when :new_kernel then "Install the new kernel on #{hosts}"
