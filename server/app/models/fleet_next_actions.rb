@@ -51,7 +51,7 @@ class FleetNextActions
   # findings by their advisory, so it reads the known exploited ones alone. NULL where there is none.
   STEPS = <<~SQL.squish.freeze
     WITH listed AS MATERIALIZED (#{VulnerabilityQuickWins::KNOWN_EXPLOITED})
-    SELECT #{[ *RULES.values.map { |ids| "bool_or(f.bucket_rule IN (#{ids.join(', ')}))" }, "bool_or(f.bucket = #{VulnerabilityTriage::BUCKETS.fetch('attention')})" ].join(', ')}
+    SELECT #{[ *RULES.values.map { |ids| "bool_or(f.bucket_rule IN (#{ids.join(', ')}))" }, "bool_or(f.bucket = #{VulnerabilityTriage::BUCKETS.fetch('attention')})", "bool_and(f.bucket_rule = #{VulnerabilityTriage::RULE_IDS.fetch('O1')}) FILTER (WHERE f.bucket <> #{VulnerabilityTriage::BUCKETS.fetch('ignorable')})" ].join(', ')}
       FROM listed JOIN vulnerability_findings f ON f.advisory_id = listed.id JOIN host_compliance_summaries summaries ON summaries.host_id = f.host_id
      WHERE f.state IN ('open', 'reopened') AND f.kev AND #{FleetList::SCORED} AND summaries.exposure_tier = 4
   SQL
@@ -96,7 +96,28 @@ class FleetNextActions
     end
   end
 
-  def any? = to_a.any?
+  # The first action when it is for something known exploited: the overview's strip has it (OVERVIEW-STRIP). And what follows it in "Do next".
+  def urgent = to_a.first&.then { |action| action if action.known_exploited }
+  def following = urgent ? to_a.drop(1) : to_a
+
+  # Whether each known exploited flaw is under a control. Not known while the hosts wait to be checked against CISA's list as it is now:
+  # above `limit` the flaws are looked up from that list, and one it has dropped would be missed.
+  def controlled?
+    return exploited.any? && exploited.all? { |finding| finding.rule == VulnerabilityTriage::RULE_IDS.fetch("O1") } unless many_exploited?
+
+    steps[:controlled] == true && @freshness.signal(Signals::KEV).retriage.nil?
+  end
+
+  # How many known exploited hosts the urgent action does nothing for, beside those with no fix yet: where nothing has one, those under a
+  # control. nil when they are too many to look at each.
+  def beyond
+    return if urgent.nil? || many_exploited?
+
+    return @overview.known_exploited - unfixed.to_i if urgent.kind == :flaw
+
+    rules = RULES.fetch({ update: :fix, package: :fix }.fetch(urgent.kind, urgent.kind))
+    @overview.known_exploited - exploited.select { |finding| rules.include?(finding.rule) }.map(&:host_id).uniq.size - urgent.unfixed.to_i
+  end
 
   # Whether the published order has overdue findings in it.
   def deadlines? = @deadlines.on?
@@ -105,7 +126,7 @@ class FleetNextActions
   # came since. Those that a reboot or a new kernel clears are not an update's.
   def unranked? = to_a && waiting.empty? && @totals.fix > built("reboot").to_i + built("kernel_install").to_i
 
-  # The known exploited findings behind the panel's first group: read only while at most `limit` hosts have any.
+  # The known exploited findings behind the overview's strip: read only while at most `limit` hosts have any.
   def exploited
     @exploited ||= if @overview.known_exploited.between?(1, limit)
       read(KNOWN_EXPLOITED).map { |host_id, rule, source, cve_id, listed_on, takes, silent| Exploited.new(host_id:, rule:, source:, cve_id:, listed_on: listed_on&.to_date, takes:, silent:) }
@@ -178,8 +199,8 @@ class FleetNextActions
 
   def flaw(unranked: false) = Action.new(kind: :flaw, hosts: @overview.known_exploited, filter: { vulns: "known_exploited" }, known_exploited: true, unranked:)
 
-  # { fix, reboot, new_kernel, attention => whether a known exploited flaw is there }.
-  def steps = @steps ||= [ *RULES.keys, :attention ].zip(read(STEPS, prefixes: Ecosystems::ADVISORY_PREFIXES).first).to_h
+  # { fix, reboot, new_kernel, attention => whether a known exploited flaw is there; controlled => whether each is under a control }.
+  def steps = @steps ||= [ *RULES.keys, :attention, :controlled ].zip(read(STEPS, prefixes: Ecosystems::ADVISORY_PREFIXES).first).to_h
 
   def reboot = Action.new(kind: :reboot, hosts: @totals.reboot_hosts, filter: { vulns: "reboot" }, findings: built("reboot"), known_exploited: exploited_by?(:reboot))
   def new_kernel = Action.new(kind: :new_kernel, hosts: @totals.new_kernel_hosts, filter: { vulns: "new_kernel" }, findings: built("kernel_install"), known_exploited: exploited_by?(:new_kernel))

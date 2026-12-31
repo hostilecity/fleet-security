@@ -258,7 +258,8 @@ RSpec.describe "Host page", :signed_in, type: :request do
       expect(actions.map(&:first)).to eq([ "Update all packages", "Reboot" ])
       expect(actions.last[1]).to eq("Known exploited A newer kernel is installed, not running. It has the fix for 1 finding, 1 known exploited flaw among them.")
       get "/"
-      expect(page.css("#next ol.next > li .what").map { |what| text(what) }).to start_with("Update all packages on 1 host", start_with("Reboot 1 host"))
+      expect(text(page.at_css("#flaw .btn"))).to eq("Update 1 host") # the first is in the strip (OVERVIEW-STRIP)
+      expect(page.css("#next ol.next > li .what").map { |what| text(what) }).to start_with(start_with("Reboot 1 host"))
     end
 
     # Review of #633, 6.

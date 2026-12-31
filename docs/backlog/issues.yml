@@ -1146,7 +1146,7 @@
     - "The page matches the approved mockups in both themes at 1440, 768 and 390 pixels, in no more statements than before."
   blocked_by: [UX-OVERVIEW]
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
-  questions: ["Does the empty panel on a new server go too? Recommended: yes."]
+  questions: ["Does the empty panel on a new server go too? Built as recommended: yes."]
 
 - key: UX-FLEET
   title: "FR-6.2: a fleet list with quick filters, saved views and column choice"

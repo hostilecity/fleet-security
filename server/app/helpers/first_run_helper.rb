@@ -74,8 +74,8 @@ module FirstRunHelper
     when :not_evaluated then "#{name} has reported, but cannot be evaluated."
     when :no_data then "This server has no advisory data for the distribution of #{name}."
     when :no_advisories then "#{name} is evaluated once the advisory data is in."
-    when :joining then "Its lamp lights here in a few minutes."
-    else step.going? ? "The lamp of #{name} lights here in a few minutes." : "Approve it with the code the installer prints. Its lamp lights here a few minutes later."
+    when :joining then "Its first report comes in a few minutes."
+    else step.going? ? "The first report of #{name} comes in a few minutes." : "Approve it with the code the installer prints. Its first report comes a few minutes later."
     end
   end
 

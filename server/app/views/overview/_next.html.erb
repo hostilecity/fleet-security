@@ -1,12 +1,12 @@
-<%# Do next (FleetNextActions): the published order is one press away, and each action says what it does and how many hosts it is for. %>
+<%# Do next (FleetNextActions), after the action that the strip has (OVERVIEW-STRIP): the published order is one press away, and each action says what it does and how many hosts it is for. %>
 <section aria-labelledby="next_h" id="next">
   <div class="group-head"><h2 id="next_h">Do next</h2>
     <details class="ranking" id="ranking" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary>How this is ranked</summary>
-      <div class="floating"><ol><li>Known exploited, with a fix first</li><% if actions.deadlines? %><li>Overdue findings</li><% end %><li>Reboot to finish an update</li><li>The update that clears the most findings</li><li>Hosts silent for over a day</li><li>Data out of date</li></ol>
+      <div class="floating"><ol><li>Known exploited, with a fix first<%= ": the first is at the top of the page" if actions.urgent %></li><% if actions.deadlines? %><li>Overdue findings</li><% end %><li>Reboot to finish an update</li><li>The update that clears the most findings</li><li>Hosts silent for over a day</li><li>Data out of date</li></ol>
         <% if actions.built_at %><p>Packages are ranked once a day, last at <%= utc(actions.built_at) %>.</p><% end %></div></details></div>
-  <% if actions.any? %>
+  <% if actions.following.any? %>
     <ol class="next">
-      <% actions.to_a.each_with_index do |action, i| %>
+      <% actions.following.each_with_index do |action, i| %>
         <li id="next_<%= [ action.kind, ("exploited" if action.known_exploited) ].compact.join("_") %>"><span class="place" aria-hidden="true"><%= i + 1 %></span>
           <% if action.kind == :data %>
             <% title, reason = data_action_words(freshness, overview.now) %>
@@ -18,11 +18,11 @@
           <% end %></li>
       <% end %>
     </ol>
-    <% if actions.to_a.any? { |action| action.left_out.positive? } %><%= render "overview/enable_updates" %><% end %>
     <% if actions.unranked? %><p id="next_unranked" class="small muted">Updates are not ranked yet.</p><% end %>
-  <% elsif (open = still_open(overview, freshness, awaiting)).any? %>
-    <p id="next_none"><%= no_action_lead(overview) %> Still open: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.</p>
+  <% elsif (open = still_open(overview, freshness, awaiting, urgent: actions.urgent)).any? %>
+    <p id="next_none"><%= no_action_lead(overview, actions) %> Still open<%= ", what is at the top included" if actions.urgent %>: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.</p>
   <% else %>
-    <p id="next_none">Nothing to do now on <%= pluralize(number_with_delimiter(overview.scored), "evaluated host") %>.</p>
+    <p id="next_none">Nothing <%= "else " if actions.urgent %>to do now on <%= pluralize(number_with_delimiter(overview.scored), "evaluated host") %>.</p>
   <% end %>
+  <% if actions.to_a.any? { |action| action.left_out.positive? } %><%= render "overview/enable_updates" %><% end %>
 </section>

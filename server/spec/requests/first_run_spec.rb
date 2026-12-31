@@ -33,29 +33,20 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
   end
 
   describe "on an empty server" do
-    it "takes the overview's place, with the panel unlit and the first thing to do" do
+    it "takes the overview's place, with the first thing to do" do
       get "/"
       expect(response).to have_http_status(:ok)
       expect(page.at_css("h1").text).to eq("Set up Fleet Security")
-      expect(words("#panel_h")).to eq("No hosts yet")
-      expect(page.css("#next, #findings, #checks, #agents, #no_active_hosts")).to be_empty
+      expect(page.css("#exposure, #next, #findings, #checks, #agents, #no_active_hosts")).to be_empty
       expect(steps).to eq(
         advisories: [ "Now", "Known vulnerabilities in #{both}.", "Import now", true ],
         checks: [ "Not started", "CIS-aligned, for #{both}.", "Add the checks", false ],
         agent: [ "Not started", "This server has no agent to install yet. Import one first.", "Import an agent", false ],
-        report: [ "Not started", "Approve it with the code the installer prints. Its lamp lights here a few minutes later.", nil, nil ],
+        report: [ "Not started", "Approve it with the code the installer prints. Its first report comes a few minutes later.", nil, nil ],
         second_factor: [ "Not started", "Needed before you can run tasks.", "Set up", false ],
         backup: [ "Not started", "No backup is known yet.", "See how", false ]
       )
       expect(page.css("#setup [aria-current=step]").map { |li| li["id"] }).to eq([ "setup_advisories" ])
-    end
-
-    # The zeros are the drawing's: a screen reader is not told that no host has a known exploited flaw, and no link leads to a list of none.
-    it "does not read the panel's zeros out or link them" do
-      get "/"
-      expect(page.css("#panel .tiers").map { |list| list["aria-hidden"] }).to eq([ "true" ])
-      expect(page.css("#panel a")).to be_empty
-      expect(page.at_css("#panel").text).not_to match(/evaluated host|has a known/)
     end
 
     it "keeps the old links to the host list going" do
@@ -218,8 +209,8 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
       host = enrolled_host(name: "vm-01").first
       OnboardingRequest.delete_all
       expect(steps[:agent]).to eq([ "Done", "vm-01 has joined.", nil, nil ])
-      expect(steps[:report]).to eq([ "Under way", "The lamp of vm-01 lights here in a few minutes.", nil, nil ])
-      expect(words("#panel_h")).to eq("None of 1 host is evaluated yet") # the panel is the real one from the first host on
+      expect(steps[:report]).to eq([ "Under way", "The first report of vm-01 comes in a few minutes.", nil, nil ])
+      expect(words("#exposure_h")).to eq("None of 1 host is evaluated yet") # as on the overview, from the first host on
       expect(steps[:second_factor].values_at(0, 3)).to eq([ "Now", true ])
 
       package_set!(host)
@@ -236,7 +227,7 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
       onboarding = start_onboarding
       Onboarding::Approve.call(request: OnboardingRequest.last, operator:, attributes: { "name" => "vm-01", "hostname" => "vm-01.example.lan" })
       expect(steps[:agent]).to eq([ "Done", "Approved. It joins within seconds.", nil, nil ])
-      expect(steps[:report]).to eq([ "Under way", "Its lamp lights here in a few minutes.", nil, nil ])
+      expect(steps[:report]).to eq([ "Under way", "Its first report comes in a few minutes.", nil, nil ])
       collect_onboarding(onboarding.device_code)
       expect(steps[:agent].first(2)).to eq([ "Done", "vm-01 has joined." ])
       # The agent never makes contact: no heartbeat, so no first_seen_at.
@@ -296,7 +287,7 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
       expect(words("#awaiting_approval")).to include("1 VM is waiting for approval.")
       expect(page.at_css("#awaiting_approval a")["href"]).to eq("/onboard")
       enrolled_host(name: "vm-02")
-      expect(steps[:report].second).to eq("The lamp of vm-02 lights here in a few minutes.")
+      expect(steps[:report].second).to eq("The first report of vm-02 comes in a few minutes.")
       expect(steps[:agent].second).to eq("2 hosts have joined.")
     end
 
@@ -309,7 +300,7 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
     it "show a host's name as text" do
       enrolled_host(name: "<b>x</b>")
       get "/"
-      expect(page.css("#setup b, #panel .lamps b")).to be_empty
+      expect(page.css("#setup b, #exposure .groups b b")).to be_empty
       expect(words("#setup_agent p")).to eq("<b>x</b> has joined.")
     end
   end
@@ -359,7 +350,7 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
       evaluated_host
       expect(steps).to eq(second_factor: [ "Now", "Needed before you can run tasks.", "Set up", true ], backup: [ "Not started", "No backup is known yet.", "See how", false ])
       expect(words("#setup h2")).to eq("Finish setting up")
-      expect(page.css("#panel ~ #setup ~ .columns #next").size).to eq(1) # between the panel and the rest, which is all there
+      expect(page.css("#exposure ~ #setup ~ .columns #next").size).to eq(1) # between the hosts and the rest, which is all there
       expect(page.at_css("#setup_backup a")["href"]).to end_with("/docs/operations/backup-and-restore.md")
 
       enrol_second_factor(operator)
@@ -385,7 +376,7 @@ RSpec.describe "Set-up steps", :signed_in, type: :request do
       host = evaluated_host
       HostVulnerabilityEvaluation.find_by!(host:).update!(state: "not_evaluated", reason: "no_package_report", kept_from_at: 1.day.ago, kept_from_ecosystem: "Debian:13")
       expect(steps.keys).to eq(%i[second_factor backup])
-      expect(words("#panel_h")).to eq("None of 1 host is evaluated yet")
+      expect(words("#exposure_h")).to eq("None of 1 host is evaluated yet")
 
       host.retire!(actor: operator)
       get "/"

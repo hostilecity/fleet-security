@@ -1,0 +1,27 @@
+<%# What is known exploited, in one strip with its fix (OVERVIEW-STRIP), then every active host by exposure: by name on a small fleet, and
+    a count for each group that has any on a larger one. A mark's shape says what its words say: a ring is silent, a thin one not evaluated. %>
+<% note = exposure_note(overview, freshness, actions, activity) %>
+<section class="exposure" aria-labelledby="exposure_h" id="exposure">
+  <% if overview.known_exploited.positive? %>
+    <div class="flaw" id="flaw"><div><h2 id="exposure_h"><%= exposure_sentence(overview, freshness) %></h2>
+      <p><%= safe_join([ *flaw_reasons(actions, overview), note ].compact, " ") %></p></div>
+      <%= flaw_link(actions.urgent, overview) %></div>
+  <% else %>
+    <h2 id="exposure_h"><%= exposure_sentence(overview, freshness) %></h2>
+    <% if note %><p class="small muted" id="exposure_note"><%= note %></p><% end %>
+  <% end %>
+  <% if overview.named? %>
+    <ul class="groups">
+      <% overview.names.each do |host| %>
+        <li class="t<%= host.tier || "n" %><%= " silent" unless host.heard? %>"><%= link_to host_path(host.host_id) do %><b><%= host.name %></b> <%= tag.span(named_host_words(host), class: ("visually-hidden" if host.tier == 4 && host.heard?)) %><% end %></li>
+      <% end %>
+    </ul>
+  <% else %>
+    <ul class="groups counts">
+      <% overview.groups.each do |tier, group| %><% next if group.hosts.zero? %>
+        <li class="t<%= tier || "n" %>"><%= link_to hosts_path(vulns: OverviewHelper::EXPOSURE_GROUPS.fetch(tier)) do %><b><%= number_with_delimiter(group.hosts) %></b> <span><%= exposure_group_words(tier, group) %></span><% end %></li>
+      <% end %>
+    </ul>
+  <% end %>
+  <% if overview.scored.positive? %><% exposure_warnings(freshness, overview.now).each do |warning| %><p class="lamp stale"><%= warning %></p><% end %><% end %>
+</section>
