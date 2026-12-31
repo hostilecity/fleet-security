@@ -1134,6 +1134,20 @@
   decisions: [docs/decisions/0040-self-hosted-enterprise.md]
   questions: []
 
+- key: OVERVIEW-STRIP
+  title: "FR-6.2: the overview leads with what is known exploited and its fix, in one strip"
+  milestone: 7
+  labels: ["area:dashboard"]
+  covers: [FR-6.2]
+  goal: "The top of the overview says how many hosts have a known exploited flaw and fixes them from there, at any fleet size."
+  done:
+    - "One strip has the count over the evaluated hosts, what fixes it and its button, and Do next does not repeat it; with none there is no strip, and no claim that the fleet is safe."
+    - "Under it are the hosts by name up to 24, and above that a count for each group that has any, with its silent hosts, each leading to its list."
+    - "The page matches the approved mockups in both themes at 1440, 768 and 390 pixels, in no more statements than before."
+  blocked_by: [UX-OVERVIEW]
+  decisions: [docs/decisions/0040-self-hosted-enterprise.md]
+  questions: ["Does the empty panel on a new server go too? Recommended: yes."]
+
 - key: UX-FLEET
   title: "FR-6.2: a fleet list with quick filters, saved views and column choice"
   milestone: 7
