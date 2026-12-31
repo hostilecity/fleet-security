@@ -948,7 +948,6 @@ dl.answer + .small { margin-bottom: 0; }
 .setup h3 { font-size: 1rem; margin: 0; }
 .setup p { color: var(--text-muted); font-size: var(--text-sm); margin: 0; overflow-wrap: anywhere; }
 /* Below it: actions, changes, trends, figures */
-#panel { margin-bottom: var(--s6); }
 .columns > :is(section, div > section) > .group-head { margin: 0; }
 .columns > section, .columns > div > section { margin-bottom: var(--s6); }
 .columns > section > .group-head :is(.small, summary) { font-size: var(--text-xs); white-space: nowrap; }

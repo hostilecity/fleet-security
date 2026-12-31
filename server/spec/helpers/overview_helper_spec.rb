@@ -59,10 +59,10 @@ RSpec.describe OverviewHelper, type: :helper do
 
   it "says in the strip what fixes a known exploited flaw, by a package or by all of them" do
     overview = instance_double(FleetOverview, known_exploited: 40)
-    action = FleetNextActions::Action.new(kind: :package, hosts: 40, known_exploited: true, source: "samba", sources: %w[samba sudo], left_silent: 2, unfixed: 0)
-    expect(helper.flaw_reasons(action, overview, 25)).to eq([ "An update of samba has the fix for a known exploited flaw, as does sudo.", "Up to 25 hosts at a time.", "2 are silent.", "Another known exploited flaw has no fix yet." ])
-    action = FleetNextActions::Action.new(kind: :update, hosts: 4, known_exploited: true, sources: %w[curl samba], cves: %w[CVE-2027-1001 CVE-2027-1002], left_silent: 1)
-    expect(helper.flaw_reasons(action, overview, 25)).to eq([ "An update has fixes for 2 known exploited flaws in curl and samba.", "1 more is silent." ])
-    expect(helper.flaw_reasons(nil, overview, 25)).to eq([ "All are under a control." ])
+    reasons = ->(beyond: nil, **action) { helper.flaw_reasons(instance_double(FleetNextActions, urgent: FleetNextActions::Action.new(known_exploited: true, **action), limit: 25, beyond:), overview) }
+    expect(reasons.(kind: :package, hosts: 40, source: "samba", sources: %w[samba sudo], left_silent: 2, unfixed: 0)).to eq([
+      "An update of all packages has fixes for known exploited flaws in samba and sudo. 40 hosts have an old samba.", "Up to 25 hosts at a time.", "2 are silent.", "Another known exploited flaw has no fix yet." ])
+    expect(reasons.(kind: :update, hosts: 4, sources: %w[curl samba], cves: %w[CVE-2027-1001 CVE-2027-1002], left_silent: 1, beyond: 1)).to eq([
+      "An update of all packages has fixes for 2 known exploited flaws in curl and samba.", "1 more is silent.", "1 more is not fixed by it." ])
   end
 end

@@ -241,7 +241,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       scored("DNS", tier: 1, seen: now - 9.days)
       VulnerabilityQuickWins.build!
       get "/"
-      expect(flaw).to eq([ "1 of 4 evaluated hosts has a known exploited flaw", "An update has the fix for CVE-2026-1001 in samba.", "Update 1 host" ])
+      expect(flaw).to eq([ "1 of 4 evaluated hosts has a known exploited flaw", "An update of all packages has the fix for CVE-2026-1001 in samba.", "Update 1 host" ])
       expect(actions).to eq([
         [ "Reboot 1 host to finish its updates", "Clears 2 findings. No update needed.", "Show 1 host" ],
         [ "Update all packages on 2 hosts", "Has fixes for 2 findings in openssl, more than any other package.", "Update 2 hosts" ],
@@ -264,7 +264,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       expect(flaw.second).to end_with(" Both since CISA’s list of #{at.strftime('%H:%M')} UTC #{at.to_date == now.utc.to_date ? 'today' : 'yesterday'}.")
       entry.update!(date_added: now.utc.to_date - 20)
       get "/"
-      expect(flaw.second).to eq("An update has the fix for CVE-2026-1001 in samba.")
+      expect(flaw.second).to eq("An update of all packages has the fix for CVE-2026-1001 in samba.")
     end
 
     it "lists the hosts instead when there are more than one update takes, and names the packages of a flaw on many" do
@@ -276,7 +276,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
       VulnerabilityFinding.where(last_ecosystem: nil).update_all(last_ecosystem: "Debian:13")
       VulnerabilityQuickWins.build!
       get "/"
-      expect(flaw).to eq([ "3 of 6 evaluated hosts have a known exploited flaw", "An update of samba has the fix for a known exploited flaw. Up to 2 hosts at a time.", "Show 3 hosts" ])
+      expect(flaw).to eq([ "3 of 6 evaluated hosts have a known exploited flaw", "An update of all packages has the fix for a known exploited flaw in samba. 3 hosts have an old samba. Up to 2 hosts at a time.", "Show 3 hosts" ])
       expect(actions).to eq([
         [ "Update the 3 hosts with an old openssl", "Has fixes for 9 findings, more than any other package. Up to 2 hosts at a time.", "Show 3 hosts" ]
       ])
@@ -291,9 +291,29 @@ RSpec.describe "Overview", :signed_in, type: :request do
       findings!(b, "high", rule: "K1", source: "linux")
       VulnerabilityQuickWins.build!
       get "/"
-      expect(flaw.drop(1)).to eq([ "Install the new kernel on 1 host. Has the fix for 1 finding. Done on the host: no task installs new packages.", "Show 1 host" ])
+      expect(flaw.drop(1)).to eq([ "The new kernel has the fix for a known exploited flaw: 1 host waits for it. Has the fix for 1 finding. Done on the host: no task installs new packages.", "Show 1 host" ])
       expect(actions.map(&:first)).to eq([ "Reboot 1 host to finish its updates", "Update all packages on 1 host" ])
       expect(listed(page.at_css("#flaw .btn"))).to eq(1)
+    end
+
+    it "counts the known exploited hosts that the strip's action does nothing for" do
+      scored("A", tier: 4)
+      findings!(scored("B"), "high", rule: "K1", kev: true, source: "linux")
+      findings!(scored("C"), "high", rule: "N1", kev: true)
+      VulnerabilityFinding.where(bucket_rule: VulnerabilityTriage::RULE_IDS["N1"]).update_all(bucket: VulnerabilityTriage::BUCKETS["low_risk"], bucket_rule: VulnerabilityTriage::RULE_IDS["O1"])
+      findings!(scored("D"), "high", rule: "N1", kev: true)
+      get "/"
+      expect(flaw).to eq([ "4 of 4 evaluated hosts have a known exploited flaw", "An update of all packages has the fix for a known exploited flaw in samba. 2 more are not fixed by it. 1 more has no fix yet.", "Update 1 host" ])
+      VulnerabilityFinding.where(last_source: "samba").delete_all
+      HostComplianceSummary.where(host_id: Host.find_by(name: "A").id).update_all(exposure_tier: 0)
+      get "/"
+      expect(flaw.second).to start_with("A reboot finishes the fix for a known exploited flaw: 1 host waits for one. 1 more is not fixed by it.").and end_with("1 more has no fix yet.")
+    end
+
+    it "says at the ranking that the first is at the top only while it is" do
+      scored("Web")
+      get "/"
+      expect(words("#ranking li")).to eq("Known exploited, with a fix first")
     end
 
     it "names the new kernel when it clears more than any package" do
@@ -395,7 +415,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         get "/"
         expect(words("#exposure_h")).to eq("1 of 1 evaluated host has a known exploited flaw")
         expect(flaw.drop(1)).to eq([ "No fix yet: decide, or put a control in place.", "Show 1 host" ])
-        expect(words("#next_none")).to eq("Nothing else to suggest. Still open: 1 finding that needs attention.")
+        expect(words("#next_none")).to eq("Nothing else to suggest. Still open, what is at the top included: 1 finding that needs attention.")
         expect(listed(page.at_css("#flaw .btn"))).to eq(1)
         VulnerabilityFinding.update_all(bucket: VulnerabilityTriage::BUCKETS["low_risk"], bucket_rule: VulnerabilityTriage::RULE_IDS["O1"])
         get "/"
@@ -450,7 +470,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         scored("NAS", tier: 4, updates: false)
         findings!(scored("Proxy"), "high", rule: "N1", kev: true)
         get "/"
-        expect(flaw.drop(1)).to eq([ "An update has the fix for a known exploited flaw in samba. It cannot take updates from here. 1 more has no fix yet.", "Show 1 host" ])
+        expect(flaw.drop(1)).to eq([ "An update of all packages has the fix for a known exploited flaw in samba. It cannot take updates from here. 1 more has no fix yet.", "Show 1 host" ])
         expect(words("#next details.how-to summary")).to eq("How to enable updates")
         expect(listed(page.at_css("#flaw .btn"))).to eq(1)
         expect(fleet_chips).to include("Update for a known exploited flaw")
@@ -493,7 +513,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
         expect(listed(page.at_css("#flaw .btn"))).to eq(3)
         VulnerabilityQuickWins.build!
         get "/"
-        expect(flaw.second).to start_with("An update of samba has the fix")
+        expect(flaw.second).to start_with("An update of all packages has the fix for a known exploited flaw in samba. 3 hosts have an old samba.")
         EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "finished", shown_changed: true, finished_at: 1.minute.from_now)
         get "/" # listed again since: samba may not be the package most of them wait for
         expect(flaw.second).to eq("The update that fixes it is not ranked yet.")
@@ -513,8 +533,26 @@ RSpec.describe "Overview", :signed_in, type: :request do
         expect(flaw.second).to eq("No fix yet: decide, or put a control in place.")
       end
 
+      it "never says that all are under a control while CISA's list has changed and the hosts are not checked against it yet" do
+        exploited!(3, rule: "N1")
+        KevEntry.delete_all
+        EvaluationRun.create!(kind: "triage", scope: { "reason" => "kev" }, state: "failed", finished_at: now)
+        get "/"
+        expect(flaw.second).to start_with("What fixes it is not known yet. CISA’s list: re-check failed")
+        KevEntry.create!(cve_id: "CVE-2026-1001", date_added: now.utc.to_date - 20)
+        VulnerabilityFinding.update_all(bucket: VulnerabilityTriage::BUCKETS["low_risk"], bucket_rule: VulnerabilityTriage::RULE_IDS["O1"])
+        get "/"
+        expect(flaw.second).to start_with("What fixes it is not known yet.")
+        EvaluationRun.delete_all
+        get "/"
+        expect(flaw.second).to eq("All are under a control.")
+        VulnerabilityFinding.where(id: VulnerabilityFinding.first.id).update_all(bucket_rule: VulnerabilityTriage::RULE_IDS["L5"])
+        get "/"
+        expect(flaw.second).to eq("What fixes it is not known yet.")
+      end
+
       it "has the reboot or the new kernel that fixes it" do
-        %w[K1 K2].zip([ "Reboot 3 hosts to finish their updates", "Install the new kernel on 3 hosts" ]).each do |rule, title|
+        %w[K1 K2].zip([ "A reboot finishes the fix for a known exploited flaw: 3 hosts wait for one.", "The new kernel has the fix for a known exploited flaw: 3 hosts wait for it." ]).each do |rule, fix|
           VulnerabilityFinding.delete_all
           KevEntry.delete_all
           Host.where("name LIKE 'NAS%'").update_all(enrollment_state: "retired", name: Arel.sql("'Old ' || id"))
@@ -523,7 +561,7 @@ RSpec.describe "Overview", :signed_in, type: :request do
           VulnerabilityFinding.where(last_ecosystem: nil).update_all(last_ecosystem: "Debian:13")
           VulnerabilityQuickWins.build!
           get "/"
-          expect(flaw.second).to start_with("#{title}. ")
+          expect(flaw.second).to start_with("#{fix} ")
           expect(actions.map(&:first)).to eq([ "Update the 3 hosts with an old openssl" ])
         end
       end

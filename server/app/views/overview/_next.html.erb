@@ -2,7 +2,7 @@
 <section aria-labelledby="next_h" id="next">
   <div class="group-head"><h2 id="next_h">Do next</h2>
     <details class="ranking" id="ranking" data-controller="keep-open floating" data-action="turbo:before-morph-attribute->keep-open#protect keydown.esc->floating#close click@window->floating#leave"><summary>How this is ranked</summary>
-      <div class="floating"><ol><li>Known exploited, with a fix first: the first is at the top of the page</li><% if actions.deadlines? %><li>Overdue findings</li><% end %><li>Reboot to finish an update</li><li>The update that clears the most findings</li><li>Hosts silent for over a day</li><li>Data out of date</li></ol>
+      <div class="floating"><ol><li>Known exploited, with a fix first<%= ": the first is at the top of the page" if actions.urgent %></li><% if actions.deadlines? %><li>Overdue findings</li><% end %><li>Reboot to finish an update</li><li>The update that clears the most findings</li><li>Hosts silent for over a day</li><li>Data out of date</li></ol>
         <% if actions.built_at %><p>Packages are ranked once a day, last at <%= utc(actions.built_at) %>.</p><% end %></div></details></div>
   <% if actions.following.any? %>
     <ol class="next">
@@ -20,7 +20,7 @@
     </ol>
     <% if actions.unranked? %><p id="next_unranked" class="small muted">Updates are not ranked yet.</p><% end %>
   <% elsif (open = still_open(overview, freshness, awaiting, urgent: actions.urgent)).any? %>
-    <p id="next_none"><%= no_action_lead(overview, actions) %> Still open: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.</p>
+    <p id="next_none"><%= no_action_lead(overview, actions) %> Still open<%= ", what is at the top included" if actions.urgent %>: <%= to_sentence(open, two_words_connector: " and ", last_word_connector: " and ") %>.</p>
   <% else %>
     <p id="next_none">Nothing <%= "else " if actions.urgent %>to do now on <%= pluralize(number_with_delimiter(overview.scored), "evaluated host") %>.</p>
   <% end %>

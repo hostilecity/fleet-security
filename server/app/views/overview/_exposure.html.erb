@@ -4,7 +4,7 @@
 <section class="exposure" aria-labelledby="exposure_h" id="exposure">
   <% if overview.known_exploited.positive? %>
     <div class="flaw" id="flaw"><div><h2 id="exposure_h"><%= exposure_sentence(overview, freshness) %></h2>
-      <p><%= safe_join([ *flaw_reasons(actions.urgent, overview, actions.limit), note ].compact, " ") %></p></div>
+      <p><%= safe_join([ *flaw_reasons(actions, overview), note ].compact, " ") %></p></div>
       <%= flaw_link(actions.urgent, overview) %></div>
   <% else %>
     <h2 id="exposure_h"><%= exposure_sentence(overview, freshness) %></h2>

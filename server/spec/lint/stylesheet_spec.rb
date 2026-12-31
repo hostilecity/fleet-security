@@ -175,7 +175,7 @@ RSpec.describe "Stylesheet" do
 
     it "is checked for every colour, so a new one is given its minimum here" do
       colours = names.select { |name| themes[:light][name].match?(/\A#\h+\z/) }
-      checked = texts + grounds + lamps + names.grep(/\A--(panel|board)(?!-line)/) + %w[--on-accent --line-strong --door-lamp --brand-lamp --sim --sim-text --sim-line --sim-bar]
+      checked = texts + grounds + lamps + names.grep(/\A--panel(?!-line)/) + %w[--on-accent --line-strong --door-lamp --brand-lamp --sim --sim-text --sim-line --sim-bar]
       expect(colours - checked).to match_array(%w[--line --panel-line --qr-ground])
     end
   end

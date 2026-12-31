@@ -16,8 +16,8 @@ In `docs/mockups/enterprise/`: [every host known exploited](../../mockups/enterp
 
 ## The strip
 
-- **The sentence** is `panel_sentence`, unchanged: it counts over the evaluated hosts.
-- **Under it,** what fixes it, in the words of the first known exploited action, and which hosts that leaves out. Then what `panel_note` says about CISA's list, when it says something. The size of the fleet is not repeated.
+- **The sentence** is `exposure_sentence` (`panel_sentence` before), unchanged: it counts over the evaluated hosts.
+- **Under it,** what fixes it, in the words of the first known exploited action, and which hosts that leaves out. Then what `exposure_note` says about CISA's list, when it says something. The size of the fleet is not repeated.
 - **At its end,** that action's button: the update for the hosts that can take it, or the list of hosts when there are more than one update takes, when none can take it, or when nothing fixes it yet.
 - **That action leaves Do next,** which starts with what follows it. The order stays as published, and "How this is ranked" says that what is known exploited is at the top of the page.
 - **With no known exploited flaw** there is no tint, mark or button: the sentence alone. It still never calls the fleet safe. "Not evaluated yet" and "not checked against CISA's list" are said the same way.
@@ -27,7 +27,7 @@ In `docs/mockups/enterprise/`: [every host known exploited](../../mockups/enterp
 - **Up to 24 hosts, by name,** worst first and the silent last in each group. Each name leads to its host, with its group's name beside it, except for known exploited, which the strip says.
 - **Above that, a count for each group,** leading to the list it counts. A group with no host is left out. Silent hosts are said in words beside the count, at every size, as no lamp shows them any more.
 - Not evaluated is a group of its own, never counted as low.
-- **Old or missing data** is one line under the groups, in the words of `panel_warnings`.
+- **Old or missing data** is one line under the groups, in the words of `exposure_warnings`.
 - The mark beside a name or a count is a disc, a thick ring while silent, a thin ring while not evaluated. The words always say it too.
 
 ## To build
@@ -43,10 +43,12 @@ In `docs/mockups/enterprise/`: [every host known exploited](../../mockups/enterp
 
 ## As built
 
-- `overview/_exposure`, `OverviewHelper` (`exposure_sentence`, `flaw_reasons`, `flaw_link`), `FleetNextActions#urgent` and `#following`, `FleetOverview#names`. With more than 24 hosts the page reads one statement less than before.
-- **A flaw that is under a control everywhere** has no action. The strip says "It is under a control" and leads to the hosts.
-- **A reboot or a new kernel that fixes the flaw** is said whole in the strip: "Reboot 3 hosts to finish their updates."
-- **With nothing after the strip's action,** Do next says "Nothing else to suggest" and what is still open.
+- `overview/_exposure`, `OverviewHelper` (`exposure_sentence`, `flaw_reasons`, `flaw_link`), `FleetNextActions#urgent` and `#following`, `FleetOverview#names`. The names are one statement, which only a fleet of up to 24 hosts needs; before, one of up to 200 did.
+- **An update is named for what it does** (FR-6.2): "An update of all packages has the fix for ... in samba", where the mockups have "An update has the fix".
+- **A flaw that is under a control everywhere** has no action. The strip says "It is under a control" and leads to the hosts, but only while that is known. When it is not, as while a re-check against CISA's list waits, it says "What fixes it is not known yet."
+- **A reboot or a new kernel that fixes the flaw:** "A reboot finishes the fix for a known exploited flaw: 4 hosts wait for one." Those may be more than the known exploited ones, as all that wait are listed.
+- **Hosts that the action does nothing for** are counted beside it: "2 more are not fixed by it", apart from those with no fix yet. Above one update's hosts they are not looked at one by one, and the strip says how many hosts the button lists.
+- **With nothing after the strip's action,** Do next says "Nothing else to suggest" and what is still open, "what is at the top included".
 - **"How to enable updates"** stays at the end of Do next, for the strip's hosts too.
 - **A new server's empty panel is gone too,** by the recommendation below: its page opens on the set-up steps, whose words speak of the first report and not of a lamp.
 

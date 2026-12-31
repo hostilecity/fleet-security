@@ -6,7 +6,7 @@ Direction and priority: [ADR 0040](../../decisions/0040-self-hosted-enterprise.m
 
 **Approval.** The owner approved every mockup in `docs/mockups/enterprise/` on 2026-12-27 (PR #594). This issue builds `overview.html`, `overview-stale.html`, `panel.html` and the overview in `narrow.html`.
 
-**Changed by [OVERVIEW-STRIP](overview-strip.md) (owner, 2026-12-31):** a strip takes the panel's place at the top of the overview, at every fleet size, once it is built.
+**Changed by [OVERVIEW-STRIP](overview-strip.md) (owner, 2026-12-31):** a strip has the panel's place at the top of the overview, at every fleet size. What this file says of the panel is what was built first.
 
 ## Scope
 

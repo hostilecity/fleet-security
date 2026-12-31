@@ -53,16 +53,27 @@ module OverviewHelper
     "#{who} CISA’s list of #{clock_time(activity.listed_at)} #{activity.listed_at.utc.to_date == overview.today ? 'today' : 'yesterday'}."
   end
 
-  # Under the sentence: what fixes it, and which hosts that leaves out. action: the first for what is known exploited; there is none only
-  # while each such flaw is under a control.
-  def flaw_reasons(action, overview, limit)
-    return [ "#{overview.known_exploited == 1 ? 'It is' : 'All are'} under a control." ] if action.nil?
-
-    case action.kind
-    when :update, :package then [ *known_exploited_reasons(action, limit, by: "An update#{" of #{action.source}" if action.source}"), left_out_reason(action), unfixed_reason(action.unfixed) ].compact
-    when :reboot, :new_kernel then [ "#{action_title(action)}.", *action_reasons(action, overview, limit) ]
+  # Under the sentence: what fixes it, and which hosts that leaves out. An update is named for what it does: every package of a host.
+  def flaw_reasons(actions, overview)
+    action, limit = actions.urgent, actions.limit
+    beyond = "#{number_with_delimiter(actions.beyond)} more #{actions.beyond == 1 ? 'is' : 'are'} not fixed by it." if actions.beyond.to_i.positive?
+    case action&.kind
+    when nil then [ actions.controlled? ? "#{overview.known_exploited == 1 ? 'It is' : 'All are'} under a control." : "What fixes it is not known yet." ]
+    when :update, :package then [ update_fixes(action), (up_to(limit) if action.kind == :package && action.updatable?), left_out_reason(action), beyond, unfixed_reason(action.unfixed) ].compact
+    when :reboot, :new_kernel
+      wait = "#{pluralize(number_with_delimiter(action.hosts), 'host')} #{action.hosts == 1 ? 'waits' : 'wait'}"
+      [ action.kind == :reboot ? "A reboot finishes the fix for a known exploited flaw: #{wait} for one." : "The new kernel has the fix for a known exploited flaw: #{wait} for it.", beyond, *action_reasons(action, overview, limit) ]
     else action_reasons(action, overview, limit)
     end
+  end
+
+  # "An update of all packages has the fix for CVE-2026-90412 in samba." Where only its packages are known, which of them the button lists.
+  def update_fixes(action)
+    by = "An update of all packages has"
+    return known_exploited_reasons(action, nil, by:).first if action.source.nil?
+
+    what = action.sources.many? ? "fixes for known exploited flaws" : "the fix for a known exploited flaw"
+    "#{by} #{what} in #{source_packages(action.sources)}. #{pluralize(number_with_delimiter(action.hosts), 'host')} #{action.hosts == 1 ? 'has' : 'have'} an old #{action.source}."
   end
 
   # At its end: that action's button, or the list of the hosts.
@@ -179,7 +190,7 @@ module OverviewHelper
 
   # Before them: why no update is named.
   def no_action_lead(overview, actions)
-    return actions.unranked? ? "Other updates are not ranked yet." : "Nothing else to suggest." if actions.urgent
+    return actions.unranked? ? "Updates are not ranked yet." : "Nothing else to suggest." if actions.urgent
     return "No host is evaluated yet." if overview.scored.zero?
 
     overview.totals.fix.positive? ? "Updates are not ranked yet." : "No update to suggest."
@@ -196,7 +207,7 @@ module OverviewHelper
   # by: what has it, where no title says so ("An update has the fix for ..."). "Has the fix for CVE-2026-90412 in samba." or "Has fixes for 3 known exploited flaws in curl, samba and sudo."; for a package,
   # "Has the fix for a known exploited flaw, as does sudo."
   def known_exploited_reasons(action, limit, by: nil)
-    has = by ? "#{by} has" : "Has"
+    has = by || "Has"
     if action.source
       others = action.sources - [ action.source ]
       also = ", as #{others.one? ? 'does' : 'do'} #{source_packages(others)}" if others.any?
