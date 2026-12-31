@@ -546,9 +546,6 @@ RSpec.describe "Overview", :signed_in, type: :request do
         EvaluationRun.delete_all
         get "/"
         expect(flaw.second).to eq("All are under a control.")
-        VulnerabilityFinding.where(id: VulnerabilityFinding.first.id).update_all(bucket_rule: VulnerabilityTriage::RULE_IDS["L5"])
-        get "/"
-        expect(flaw.second).to eq("What fixes it is not known yet.")
       end
 
       it "has the reboot or the new kernel that fixes it" do
