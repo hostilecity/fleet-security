@@ -307,7 +307,11 @@ RSpec.describe "Overview", :signed_in, type: :request do
       VulnerabilityFinding.where(last_source: "samba").delete_all
       HostComplianceSummary.where(host_id: Host.find_by(name: "A").id).update_all(exposure_tier: 0)
       get "/"
-      expect(flaw.second).to start_with("A reboot finishes the fix for a known exploited flaw: 1 host waits for one. 1 more is not fixed by it.").and end_with("1 more has no fix yet.")
+      expect(flaw.second).to start_with("A reboot finishes the fix for a known exploited flaw: 1 host waits for one.").and end_with("No update needed. 1 known exploited host is not fixed by it. 1 known exploited host is without a fix yet.")
+      VulnerabilityFinding.where(last_source: "linux").delete_all
+      HostComplianceSummary.where(host_id: Host.find_by(name: "B").id).update_all(exposure_tier: 0, work_reboot: false)
+      get "/"
+      expect(flaw).to eq([ "2 of 4 evaluated hosts have a known exploited flaw", "No fix yet: decide, or put a control in place. 1 is under a control already.", "Show 2 hosts" ])
     end
 
     it "says at the ranking that the first is at the top only while it is" do
@@ -546,6 +550,10 @@ RSpec.describe "Overview", :signed_in, type: :request do
         EvaluationRun.delete_all
         get "/"
         expect(flaw.second).to eq("All are under a control.")
+        ignorable = findings!(Host.find_by(name: "NAS 0"), "high", rule: "I1", kev: true).each { |finding| finding.advisory.update!(aliases: %w[CVE-2026-1001]) }
+        expect(ignorable.size).to eq(1)
+        get "/" # one that is ignorable there is no less so for being on the list
+        expect(flaw).to eq([ "3 of 3 evaluated hosts have a known exploited flaw", "All are under a control.", "Show 3 hosts" ])
       end
 
       it "has the reboot or the new kernel that fixes it" do

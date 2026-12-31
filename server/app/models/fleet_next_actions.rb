@@ -51,7 +51,7 @@ class FleetNextActions
   # findings by their advisory, so it reads the known exploited ones alone. NULL where there is none.
   STEPS = <<~SQL.squish.freeze
     WITH listed AS MATERIALIZED (#{VulnerabilityQuickWins::KNOWN_EXPLOITED})
-    SELECT #{[ *RULES.values.map { |ids| "bool_or(f.bucket_rule IN (#{ids.join(', ')}))" }, "bool_or(f.bucket = #{VulnerabilityTriage::BUCKETS.fetch('attention')})", "bool_and(f.bucket_rule = #{VulnerabilityTriage::RULE_IDS.fetch('O1')})" ].join(', ')}
+    SELECT #{[ *RULES.values.map { |ids| "bool_or(f.bucket_rule IN (#{ids.join(', ')}))" }, "bool_or(f.bucket = #{VulnerabilityTriage::BUCKETS.fetch('attention')})", "bool_and(f.bucket_rule = #{VulnerabilityTriage::RULE_IDS.fetch('O1')}) FILTER (WHERE f.bucket <> #{VulnerabilityTriage::BUCKETS.fetch('ignorable')})" ].join(', ')}
       FROM listed JOIN vulnerability_findings f ON f.advisory_id = listed.id JOIN host_compliance_summaries summaries ON summaries.host_id = f.host_id
      WHERE f.state IN ('open', 'reopened') AND f.kev AND #{FleetList::SCORED} AND summaries.exposure_tier = 4
   SQL
@@ -108,12 +108,14 @@ class FleetNextActions
     steps[:controlled] == true && @freshness.signal(Signals::KEV).retriage.nil?
   end
 
-  # How many known exploited hosts the urgent action does nothing for, beside those with no fix yet, which it counts itself. nil when they
-  # are too many to look at each.
+  # How many known exploited hosts the urgent action does nothing for, beside those with no fix yet: where nothing has one, those under a
+  # control. nil when they are too many to look at each.
   def beyond
     return if urgent.nil? || many_exploited?
 
-    rules = RULES.fetch({ update: :fix, package: :fix }.fetch(urgent.kind, urgent.kind)) { return 0 }
+    return @overview.known_exploited - unfixed.to_i if urgent.kind == :flaw
+
+    rules = RULES.fetch({ update: :fix, package: :fix }.fetch(urgent.kind, urgent.kind))
     @overview.known_exploited - exploited.select { |finding| rules.include?(finding.rule) }.map(&:host_id).uniq.size - urgent.unfixed.to_i
   end
 

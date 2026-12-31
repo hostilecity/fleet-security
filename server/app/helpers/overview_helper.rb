@@ -55,16 +55,26 @@ module OverviewHelper
 
   # Under the sentence: what fixes it, and which hosts that leaves out. An update is named for what it does: every package of a host.
   def flaw_reasons(actions, overview)
-    action, limit = actions.urgent, actions.limit
-    beyond = "#{number_with_delimiter(actions.beyond)} more #{actions.beyond == 1 ? 'is' : 'are'} not fixed by it." if actions.beyond.to_i.positive?
+    action, limit, beyond = actions.urgent, actions.limit, actions.beyond.to_i
     case action&.kind
     when nil then [ actions.controlled? ? "#{overview.known_exploited == 1 ? 'It is' : 'All are'} under a control." : "What fixes it is not known yet." ]
-    when :update, :package then [ update_fixes(action), (up_to(limit) if action.kind == :package && action.updatable?), left_out_reason(action), beyond, unfixed_reason(action.unfixed) ].compact
-    when :reboot, :new_kernel
-      wait = "#{pluralize(number_with_delimiter(action.hosts), 'host')} #{action.hosts == 1 ? 'waits' : 'wait'}"
-      [ action.kind == :reboot ? "A reboot finishes the fix for a known exploited flaw: #{wait} for one." : "The new kernel has the fix for a known exploited flaw: #{wait} for it.", beyond, *action_reasons(action, overview, limit) ]
-    else action_reasons(action, overview, limit)
+    when :update, :package
+      [ update_fixes(action), (up_to(limit) if action.kind == :package && action.updatable?), left_out_reason(action),
+        ("#{number_with_delimiter(beyond)} more #{beyond == 1 ? 'is' : 'are'} not fixed by it." if beyond.positive?), unfixed_reason(action.unfixed) ].compact
+    when :reboot, :new_kernel then [ kernel_fixes(action), *own_reasons(action, overview, limit), *not_fixed_by_kernel(beyond, action.unfixed) ]
+    else [ *own_reasons(action, overview, limit), ("#{number_with_delimiter(beyond)} #{beyond == 1 ? 'is' : 'are'} under a control already." if beyond.positive?) ].compact
     end
+  end
+
+  def kernel_fixes(action)
+    wait = "#{pluralize(number_with_delimiter(action.hosts), 'host')} #{action.hosts == 1 ? 'waits' : 'wait'}"
+    action.kind == :reboot ? "A reboot finishes the fix for a known exploited flaw: #{wait} for one." : "The new kernel has the fix for a known exploited flaw: #{wait} for it."
+  end
+
+  # Not "more": the hosts that wait for it are not only the known exploited ones, so these may be among them.
+  def not_fixed_by_kernel(beyond, unfixed)
+    exploited = ->(hosts) { "#{pluralize(number_with_delimiter(hosts), 'known exploited host')} #{hosts == 1 ? 'is' : 'are'}" }
+    [ ("#{exploited.(beyond)} not fixed by it." if beyond.positive?), (unfixed&.positive? ? "#{exploited.(unfixed)} without a fix yet." : unfixed_reason(unfixed)) ].compact
   end
 
   # "An update of all packages has the fix for CVE-2026-90412 in samba." Where only its packages are known, which of them the button lists.
@@ -204,7 +214,7 @@ module OverviewHelper
     "#{number_with_delimiter(terminated)} #{terminated == 1 ? 'is' : 'are'} likely terminated."
   end
 
-  # by: what has it, where no title says so ("An update has the fix for ..."). "Has the fix for CVE-2026-90412 in samba." or "Has fixes for 3 known exploited flaws in curl, samba and sudo."; for a package,
+  # by: what has it, where no title says so ("An update of all packages has the fix for ..."). "Has the fix for CVE-2026-90412 in samba." or "Has fixes for 3 known exploited flaws in curl, samba and sudo."; for a package,
   # "Has the fix for a known exploited flaw, as does sudo."
   def known_exploited_reasons(action, limit, by: nil)
     has = by || "Has"
